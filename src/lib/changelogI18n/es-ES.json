@@ -1,4 +1,23 @@
 {
+ "0.9.13": {
+  "added": [
+   "Ajustes › Capacidades › Voz permite elegir el micrófono y los altavoces, que comparten el dictado, las llamadas de voz y las muestras de voces, y fijar el idioma del dictado en uno de 30 o dejarlo automático.",
+   "Con Omitir permisos activado, las herramientas de archivos llegan a cualquier carpeta del ordenador, como ya hacía la terminal. Los demás modos se quedan en el proyecto y en las carpetas añadidas.",
+   "Tareas en segundo plano muestra solo las tareas de la sesión abierta y limpia las terminadas."
+  ],
+  "improved": [
+   "Las palabras dictadas llegan al cuadro de mensaje unas tres veces más rápido.",
+   "La pestaña de delante del panel lateral se une a su vista con esquinas curvas, la vista Agentes desaparece y Plan solo aparece cuando la sesión tiene un plan.",
+   "Los temas ilustrados gastan mucha menos CPU mientras la ventana está en reposo.",
+   "Si la conexión se corta mientras se escribe una respuesta, Nyxs vuelve a intentarlo y sigue desde donde se quedó en vez de terminar con un error.",
+   "Un comando que cambia miles de archivos (un archivo comprimido que se descomprime, una app descompilada) ya no hace crecer la sesión hasta que la ventana se recarga; lo único es que sus archivos no se pueden rebobinar."
+  ],
+  "fixed": [
+   "Una llamada a herramienta que el modelo escribe como texto en otro formato (como <tool_code>) se vuelve a pedir en vez de terminar el turno, y una respuesta que solo explica ese formato se conserva entera.",
+   "Los botones de ejecutar y copiar se quedan en el borde derecho del bloque de comando cuando una línea es demasiado larga para el chat.",
+   "Los submenús del menú de la cuenta se cierran al instante cuando el puntero sale de ellos."
+  ]
+ },
  "0.9.12": {
   "added": [
    "Cinco temas ilustrados propios de Nyxs en Ajustes › Apariencia: Luna Carmesí, Tinta y Arce, Eclipse de Plata, Santuario de Oro y Cerezos de Medianoche, cada uno con sus colores y unas partículas que no se meten en el chat. Cerezos de Medianoche viene activado por defecto.",

@@ -1,4 +1,23 @@
 {
+ "0.9.13": {
+  "added": [
+   "Pengaturan › Kemampuan › Suara kini bisa memilih mikrofon dan speaker, yang dipakai bersama oleh dikte, panggilan suara, dan contoh suara, serta menetapkan bahasa dikte ke salah satu dari 30 bahasa atau membiarkannya otomatis.",
+   "Dengan Lewati izin aktif, alat file bisa menjangkau folder mana pun di komputer, seperti terminal sejak dulu. Mode lainnya tetap di dalam proyek dan folder yang ditambahkan.",
+   "Tugas latar belakang hanya menampilkan tugas dari sesi yang sedang terbuka, dan membersihkan yang sudah selesai."
+  ],
+  "improved": [
+   "Kata yang didiktekan masuk ke kotak pesan sekitar tiga kali lebih cepat.",
+   "Tab terdepan di panel samping menyatu dengan tampilannya lewat sudut melengkung, tampilan Agen dihapus, dan Rencana hanya muncul saat sesi punya rencana.",
+   "Tema ilustrasi memakai CPU jauh lebih sedikit saat jendela sedang diam.",
+   "Jika koneksi putus saat balasan sedang ditulis, Nyxs mencoba lagi dan melanjutkan dari titik terakhir, bukan berhenti dengan galat.",
+   "Perintah yang mengubah ribuan file (arsip yang diekstrak, aplikasi yang didekompilasi) tidak lagi membuat sesi membesar sampai jendela dimuat ulang; hanya saja file-filenya tidak bisa dikembalikan."
+  ],
+  "fixed": [
+   "Panggilan alat yang ditulis model sebagai teks dalam format lain (seperti <tool_code>) diminta ulang alih-alih mengakhiri giliran, dan balasan yang hanya menjelaskan format itu tetap utuh.",
+   "Tombol jalankan dan salin tetap di tepi kanan blok perintah saat sebuah baris terlalu panjang untuk chat.",
+   "Submenu di menu akun langsung tertutup saat penunjuk meninggalkannya."
+  ]
+ },
  "0.9.12": {
   "added": [
    "Lima tema bergambar buatan Nyxs sendiri di Pengaturan › Tampilan: Luna Carmesí, Tinta y Arce, Eclipse de Plata, Santuario de Oro, dan Cerezos de Medianoche, masing-masing dengan warnanya sendiri dan partikel yang tidak masuk ke area chat. Cerezos de Medianoche aktif secara default.",

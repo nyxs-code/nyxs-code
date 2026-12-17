@@ -13,6 +13,284 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.13",
+    "date": "December 17, 2026",
+    "added": [
+      "Settings › Capabilities › Voice lets you pick the microphone and speakers, which dictation, voice calls and the voice samples share, and set the dictation language to one of 30 or leave it automatic.",
+      "With Skip permissions on, the file tools reach any folder of your computer, as the terminal already did. The other modes keep to the project and the folders you add.",
+      "Background tasks lists only the tasks of the session you're in, and clears the finished ones."
+    ],
+    "improved": [
+      "Dictated words reach the message box about three times faster.",
+      "The side panel's tab in front joins its view with curved corners, the Agents view is gone, and Plan only shows when the session has a plan.",
+      "The illustrated themes use much less CPU while the window sits idle.",
+      "When the connection drops while a reply is being written, Nyxs tries again and goes on from where it stopped instead of ending with an error.",
+      "A command that changes thousands of files (an unpacked archive, a decompiled app) no longer makes the session grow until the window reloads; its files just can't be rewound."
+    ],
+    "fixed": [
+      "A tool call the model wrote as text in another format (such as <tool_code>) is asked for again instead of ending the turn, and a reply that only explains that format stays whole.",
+      "Run and Copy stay on the right edge of a command box when a line is too long for the chat.",
+      "The account menu's submenus close at once when the pointer leaves them."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Your mic, your speakers",
+            "es-ES": "Tu micro y tus altavoces",
+            "fr-FR": "Ton micro, tes enceintes",
+            "de-DE": "Mikro und Lautsprecher",
+            "it-IT": "Microfono e altoparlanti",
+            "pt-BR": "Microfone e alto-falantes",
+            "id-ID": "Mikrofon dan speaker",
+            "ja-JP": "マイクとスピーカーを選択",
+            "ko-KR": "마이크와 스피커 선택",
+            "hi-IN": "माइक और स्पीकर चुनें"
+          },
+          "desc": {
+            "en-US": "Pick them in Settings › Capabilities › Voice, and set the dictation language.",
+            "es-ES": "Elígelos en Ajustes › Capacidades › Voz y fija el idioma del dictado.",
+            "fr-FR": "Choisis-les dans Paramètres › Capacités › Voix, avec la langue de dictée.",
+            "de-DE": "In Einstellungen › Funktionen › Stimme, samt Diktiersprache.",
+            "it-IT": "Scegli in Impostazioni › Funzionalità › Voce, e la lingua di dettatura.",
+            "pt-BR": "Escolha em Configurações › Recursos › Voz e fixe o idioma do ditado.",
+            "id-ID": "Pilih di Pengaturan › Kemampuan › Suara, juga bahasa dikte.",
+            "ja-JP": "設定 › 機能 › 音声で選べます。ディクテーションの言語も固定できます。",
+            "ko-KR": "설정 › 기능 › 음성에서 고르고, 받아쓰기 언어도 정할 수 있어요.",
+            "hi-IN": "सेटिंग्स › क्षमताएँ › वॉइस में चुनें, और डिक्टेशन की भाषा भी।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "Dictation, 3× faster",
+              "es-ES": "Dictado 3× más rápido",
+              "fr-FR": "Dictée 3× plus rapide",
+              "de-DE": "Diktat 3× schneller",
+              "it-IT": "Dettatura 3× più veloce",
+              "pt-BR": "Ditado 3× mais rápido",
+              "id-ID": "Dikte 3× lebih cepat",
+              "ja-JP": "ディクテーションが3倍速く",
+              "ko-KR": "받아쓰기 3배 빠르게",
+              "hi-IN": "डिक्टेशन 3× तेज़"
+            },
+            "voice": true
+          }
+        },
+        {
+          "title": {
+            "en-US": "Any folder of your PC",
+            "es-ES": "Cualquier carpeta del PC",
+            "fr-FR": "N'importe quel dossier",
+            "de-DE": "Jeder Ordner des PCs",
+            "it-IT": "Qualsiasi cartella",
+            "pt-BR": "Qualquer pasta do PC",
+            "id-ID": "Folder mana pun",
+            "ja-JP": "PCのどのフォルダーでも",
+            "ko-KR": "PC의 모든 폴더",
+            "hi-IN": "PC का कोई भी फ़ोल्डर"
+          },
+          "desc": {
+            "en-US": "With Skip permissions, the file tools reach any folder, as the terminal already did.",
+            "es-ES": "Con Omitir permisos, las herramientas de archivos llegan a cualquier carpeta.",
+            "fr-FR": "Avec Ignorer les autorisations, les outils de fichiers atteignent tout dossier.",
+            "de-DE": "Mit Berechtigungen überspringen erreichen die Dateitools jeden Ordner.",
+            "it-IT": "Con Salta permessi, gli strumenti dei file raggiungono ogni cartella.",
+            "pt-BR": "Com Ignorar permissões, as ferramentas de arquivos alcançam qualquer pasta.",
+            "id-ID": "Dengan Lewati izin, alat file bisa menjangkau folder mana pun.",
+            "ja-JP": "権限をスキップ中は、ファイルツールがどのフォルダーにも届きます。",
+            "ko-KR": "권한 건너뛰기에서는 파일 도구가 모든 폴더에 닿습니다.",
+            "hi-IN": "अनुमतियाँ छोड़ें में फ़ाइल टूल किसी भी फ़ोल्डर तक पहुँचते हैं।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Reading ~/notes",
+                  "es-ES": "Leyendo ~/notes",
+                  "fr-FR": "Lecture ~/notes",
+                  "de-DE": "Liest ~/notes",
+                  "it-IT": "Legge ~/notes",
+                  "pt-BR": "Lendo ~/notes",
+                  "id-ID": "Membaca ~/notes",
+                  "ja-JP": "~/notes を読む",
+                  "ko-KR": "~/notes 읽는 중",
+                  "hi-IN": "~/notes पढ़ रहे"
+                }
+              },
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Editing D:\\docs",
+                  "es-ES": "Editando D:\\docs",
+                  "fr-FR": "Édition D:\\docs",
+                  "de-DE": "Ändert D:\\docs",
+                  "it-IT": "Modifica D:\\docs",
+                  "pt-BR": "Editando D:\\docs",
+                  "id-ID": "Mengedit D:\\docs",
+                  "ja-JP": "D:\\docs を編集",
+                  "ko-KR": "D:\\docs 편집 중",
+                  "hi-IN": "D:\\docs बदल रहे"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "A refreshed side panel",
+            "es-ES": "Panel lateral renovado",
+            "fr-FR": "Panneau latéral revu",
+            "de-DE": "Neues Seitenpanel",
+            "it-IT": "Pannello laterale rivisto",
+            "pt-BR": "Painel lateral renovado",
+            "id-ID": "Panel samping baru",
+            "ja-JP": "サイドパネルを刷新",
+            "ko-KR": "새로워진 사이드 패널",
+            "hi-IN": "नया साइड पैनल"
+          },
+          "desc": {
+            "en-US": "Background tasks shows only this session's, and the tab in front joins its view.",
+            "es-ES": "Tareas en segundo plano muestra solo las de esta sesión, y la pestaña se une a su vista.",
+            "fr-FR": "Tâches en arrière-plan montre celles de la session ; l'onglet rejoint sa vue.",
+            "de-DE": "Hintergrundaufgaben zeigt nur die dieser Sitzung; der Tab geht in die Ansicht über.",
+            "it-IT": "Attività in background mostra quelle di questa sessione; la scheda si unisce alla vista.",
+            "pt-BR": "Tarefas em segundo plano mostra só as desta sessão; a aba se une à sua vista.",
+            "id-ID": "Tugas latar belakang hanya untuk sesi ini; tab menyatu dengan tampilannya.",
+            "ja-JP": "バックグラウンドタスクはこのセッションの分だけを表示し、タブはビューとつながります。",
+            "ko-KR": "백그라운드 작업은 이 세션 것만 보여 주고, 탭은 화면과 이어집니다.",
+            "hi-IN": "पृष्ठभूमि कार्य अब सिर्फ़ इस सेशन के दिखते हैं, और टैब अपने व्यू से जुड़ता है।"
+          },
+          "scene": { "kind": "icon", "icon": "panel" }
+        },
+        {
+          "title": {
+            "en-US": "Cut replies pick up again",
+            "es-ES": "Respuestas cortadas siguen",
+            "fr-FR": "Réponses coupées reprises",
+            "de-DE": "Antworten laufen weiter",
+            "it-IT": "Le risposte riprendono",
+            "pt-BR": "Respostas cortadas seguem",
+            "id-ID": "Balasan terputus berlanjut",
+            "ja-JP": "途切れた返答も続きから",
+            "ko-KR": "끊긴 답변 이어 쓰기",
+            "hi-IN": "कटा जवाब आगे जारी"
+          },
+          "desc": {
+            "en-US": "If the connection drops mid-reply, Nyxs tries again and goes on from where it stopped.",
+            "es-ES": "Si la conexión se corta a mitad de respuesta, Nyxs reintenta y sigue donde se quedó.",
+            "fr-FR": "Si la connexion tombe en pleine réponse, Nyxs réessaie et reprend où il s'est arrêté.",
+            "de-DE": "Bricht die Verbindung mitten in der Antwort ab, macht Nyxs dort weiter.",
+            "it-IT": "Se la connessione cade a metà risposta, Nyxs riprova e continua da dove era rimasto.",
+            "pt-BR": "Se a conexão cair no meio da resposta, o Nyxs tenta de novo e segue de onde parou.",
+            "id-ID": "Jika koneksi putus di tengah balasan, Nyxs mencoba lagi dan melanjutkannya.",
+            "ja-JP": "返答の途中で接続が切れても、Nyxs は再試行して続きから書きます。",
+            "ko-KR": "답변 중 연결이 끊겨도 Nyxs가 다시 시도해 멈춘 곳부터 이어 씁니다.",
+            "hi-IN": "जवाब के बीच कनेक्शन टूटे तो Nyxs फिर कोशिश करके वहीं से आगे लिखता है।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "surprised",
+                "label": {
+                  "en-US": "Connection lost",
+                  "es-ES": "Conexión perdida",
+                  "fr-FR": "Connexion perdue",
+                  "de-DE": "Verbindung weg",
+                  "it-IT": "Connessione giù",
+                  "pt-BR": "Conexão perdida",
+                  "id-ID": "Koneksi putus",
+                  "ja-JP": "接続が切れた",
+                  "ko-KR": "연결 끊김",
+                  "hi-IN": "कनेक्शन टूटा"
+                }
+              },
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Continuing",
+                  "es-ES": "Continuando",
+                  "fr-FR": "Reprise",
+                  "de-DE": "Weiter geht's",
+                  "it-IT": "Riprende",
+                  "pt-BR": "Continuando",
+                  "id-ID": "Melanjutkan",
+                  "ja-JP": "続きから再開",
+                  "ko-KR": "이어서 작성",
+                  "hi-IN": "आगे जारी"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그 밖에",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Smaller changes in this version.",
+            "es-ES": "Cambios más pequeños de esta versión.",
+            "fr-FR": "Les petits changements de cette version.",
+            "de-DE": "Kleinere Änderungen dieser Version.",
+            "it-IT": "Le modifiche minori di questa versione.",
+            "pt-BR": "Mudanças menores desta versão.",
+            "id-ID": "Perubahan kecil di versi ini.",
+            "ja-JP": "このバージョンの細かな変更です。",
+            "ko-KR": "이번 버전의 작은 변경 사항입니다.",
+            "hi-IN": "इस वर्ज़न के छोटे बदलाव।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "The themes use much less CPU while the window is idle.",
+                  "es-ES": "Los temas gastan mucha menos CPU con la ventana en reposo.",
+                  "fr-FR": "Les thèmes consomment bien moins de CPU au repos.",
+                  "de-DE": "Themes brauchen im Leerlauf viel weniger CPU.",
+                  "it-IT": "I temi usano molta meno CPU a finestra inattiva.",
+                  "pt-BR": "Os temas usam bem menos CPU com a janela parada.",
+                  "id-ID": "Tema memakai CPU jauh lebih sedikit saat diam.",
+                  "ja-JP": "待機中のテーマの CPU 使用量が大きく減りました。",
+                  "ko-KR": "창이 쉬는 동안 테마의 CPU 사용이 크게 줄었어요.",
+                  "hi-IN": "खाली विंडो में थीम अब बहुत कम CPU लेती हैं।"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "Tool calls the model wrote as text are asked for again.",
+                  "es-ES": "Las llamadas escritas como texto se piden de nuevo.",
+                  "fr-FR": "Les appels écrits en texte par le modèle sont redemandés.",
+                  "de-DE": "Als Text geschriebene Tool-Aufrufe werden neu angefragt.",
+                  "it-IT": "Le chiamate scritte come testo dal modello vengono richieste.",
+                  "pt-BR": "Chamadas que o modelo escreve como texto são pedidas de novo.",
+                  "id-ID": "Panggilan alat yang ditulis sebagai teks diminta ulang.",
+                  "ja-JP": "テキストで書かれたツール呼び出しを再度依頼します。",
+                  "ko-KR": "텍스트로 쓴 도구 호출을 다시 요청합니다.",
+                  "hi-IN": "टेक्स्ट में लिखी टूल कॉल दोबारा माँगी जाती हैं।"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.12",
     "date": "December 17, 2026",
     "added": [

@@ -1,4 +1,23 @@
 {
+ "0.9.13": {
+  "added": [
+   "Paramètres › Capacités › Voix permet de choisir le micro et les haut-parleurs, partagés par la dictée, les appels vocaux et les extraits de voix, et de fixer la langue de dictée parmi 30 ou de la laisser automatique.",
+   "Avec Ignorer les autorisations activé, les outils de fichiers atteignent n'importe quel dossier de l'ordinateur, comme le terminal le faisait déjà. Les autres modes restent dans le projet et les dossiers ajoutés.",
+   "Tâches en arrière-plan n'affiche que les tâches de la session ouverte et efface celles qui sont terminées."
+  ],
+  "improved": [
+   "Les mots dictés arrivent dans la zone de message environ trois fois plus vite.",
+   "L'onglet au premier plan du panneau latéral rejoint sa vue avec des coins arrondis, la vue Agents disparaît et Plan n'apparaît que si la session a un plan.",
+   "Les thèmes illustrés consomment beaucoup moins de CPU quand la fenêtre est au repos.",
+   "Si la connexion tombe pendant l'écriture d'une réponse, Nyxs réessaie et reprend là où il s'était arrêté au lieu de finir sur une erreur.",
+   "Une commande qui modifie des milliers de fichiers (une archive décompressée, une app décompilée) ne fait plus grossir la session jusqu'au rechargement de la fenêtre ; seuls ses fichiers ne peuvent pas être rembobinés."
+  ],
+  "fixed": [
+   "Un appel d'outil que le modèle écrit en texte dans un autre format (comme <tool_code>) est redemandé au lieu de terminer le tour, et une réponse qui ne fait qu'expliquer ce format reste entière.",
+   "Les boutons d'exécution et de copie restent sur le bord droit d'un bloc de commande quand une ligne est trop longue pour le chat.",
+   "Les sous-menus du menu du compte se ferment aussitôt que le pointeur les quitte."
+  ]
+ },
  "0.9.12": {
   "added": [
    "Cinq thèmes illustrés propres à Nyxs dans Paramètres › Apparence : Luna Carmesí, Tinta y Arce, Eclipse de Plata, Santuario de Oro et Cerezos de Medianoche, chacun avec ses couleurs et des particules qui restent hors du chat. Cerezos de Medianoche est activé par défaut.",

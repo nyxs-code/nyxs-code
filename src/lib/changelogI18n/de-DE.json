@@ -1,4 +1,23 @@
 {
+ "0.9.13": {
+  "added": [
+   "Unter Einstellungen › Funktionen › Stimme lassen sich Mikrofon und Lautsprecher wählen, die Diktat, Sprachanrufe und Stimmproben teilen, und die Diktiersprache auf eine von 30 festlegen oder automatisch lassen.",
+   "Mit Berechtigungen überspringen erreichen die Dateitools jeden Ordner des Computers, wie es das Terminal schon tat. Die anderen Modi bleiben im Projekt und in den hinzugefügten Ordnern.",
+   "Hintergrundaufgaben zeigt nur die Aufgaben der geöffneten Sitzung und räumt die erledigten auf."
+  ],
+  "improved": [
+   "Diktierte Wörter kommen etwa dreimal so schnell im Nachrichtenfeld an.",
+   "Der vordere Tab des Seitenpanels geht mit gebogenen Ecken in seine Ansicht über, die Ansicht Agenten entfällt, und Plan erscheint nur, wenn die Sitzung einen Plan hat.",
+   "Die illustrierten Themes brauchen viel weniger CPU, solange das Fenster ruht.",
+   "Bricht die Verbindung ab, während eine Antwort geschrieben wird, versucht Nyxs es erneut und macht dort weiter, wo es aufgehört hat, statt mit einem Fehler zu enden.",
+   "Ein Befehl, der Tausende Dateien ändert (ein entpacktes Archiv, eine dekompilierte App), lässt die Sitzung nicht mehr wachsen, bis das Fenster neu lädt; nur lassen sich seine Dateien nicht zurückspulen."
+  ],
+  "fixed": [
+   "Ein Tool-Aufruf, den das Modell als Text in einem anderen Format schreibt (etwa <tool_code>), wird erneut angefragt, statt den Zug zu beenden, und eine Antwort, die dieses Format nur erklärt, bleibt vollständig.",
+   "Die Schaltflächen zum Ausführen und Kopieren bleiben am rechten Rand eines Befehlsblocks, wenn eine Zeile zu lang für den Chat ist.",
+   "Die Untermenüs des Kontomenüs schließen sofort, wenn der Zeiger sie verlässt."
+  ]
+ },
  "0.9.12": {
   "added": [
    "Fünf illustrierte Themes von Nyxs selbst unter Einstellungen › Darstellung: Luna Carmesí, Tinta y Arce, Eclipse de Plata, Santuario de Oro und Cerezos de Medianoche, jedes mit eigenen Farben und Partikeln, die den Chat freilassen. Cerezos de Medianoche ist standardmäßig aktiv.",

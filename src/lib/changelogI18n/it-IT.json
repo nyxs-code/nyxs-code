@@ -1,4 +1,23 @@
 {
+ "0.9.13": {
+  "added": [
+   "Impostazioni › Funzionalità › Voce permette di scegliere il microfono e gli altoparlanti, condivisi da dettatura, chiamate vocali e campioni delle voci, e di fissare la lingua della dettatura su una di 30 o lasciarla automatica.",
+   "Con Salta permessi attivo, gli strumenti dei file raggiungono qualsiasi cartella del computer, come già faceva il terminale. Le altre modalità restano nel progetto e nelle cartelle aggiunte.",
+   "Attività in background mostra solo le attività della sessione aperta e cancella quelle concluse."
+  ],
+  "improved": [
+   "Le parole dettate arrivano nel riquadro del messaggio circa tre volte più in fretta.",
+   "La scheda in primo piano del pannello laterale si unisce alla sua vista con angoli curvi, la vista Agenti sparisce e Piano compare solo quando la sessione ha un piano.",
+   "I temi illustrati usano molta meno CPU mentre la finestra è inattiva.",
+   "Se la connessione cade mentre si scrive una risposta, Nyxs riprova e continua da dove si era fermato invece di finire con un errore.",
+   "Un comando che modifica migliaia di file (un archivio estratto, un'app decompilata) non fa più crescere la sessione fino al ricaricamento della finestra; solo i suoi file non si possono riavvolgere."
+  ],
+  "fixed": [
+   "Una chiamata a strumento che il modello scrive come testo in un altro formato (come <tool_code>) viene richiesta di nuovo invece di chiudere il turno, e una risposta che spiega solo quel formato resta intera.",
+   "I pulsanti per eseguire e copiare restano sul bordo destro di un blocco di comando quando una riga è troppo lunga per la chat.",
+   "I sottomenu del menu dell'account si chiudono subito quando il puntatore li lascia."
+  ]
+ },
  "0.9.12": {
   "added": [
    "Cinque temi illustrati tutti di Nyxs in Impostazioni › Aspetto: Luna Carmesí, Tinta y Arce, Eclipse de Plata, Santuario de Oro e Cerezos de Medianoche, ognuno con i suoi colori e particelle che restano fuori dalla chat. Cerezos de Medianoche è attivo di default.",

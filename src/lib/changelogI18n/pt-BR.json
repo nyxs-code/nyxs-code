@@ -1,4 +1,23 @@
 {
+ "0.9.13": {
+  "added": [
+   "Configurações › Recursos › Voz permite escolher o microfone e os alto-falantes, compartilhados pelo ditado, pelas chamadas de voz e pelas amostras de vozes, e fixar o idioma do ditado em um de 30 ou deixá-lo automático.",
+   "Com Ignorar permissões ativado, as ferramentas de arquivos alcançam qualquer pasta do computador, como o terminal já fazia. Os outros modos ficam no projeto e nas pastas adicionadas.",
+   "Tarefas em segundo plano mostra só as tarefas da sessão aberta e limpa as concluídas."
+  ],
+  "improved": [
+   "As palavras ditadas chegam à caixa de mensagem cerca de três vezes mais rápido.",
+   "A aba da frente do painel lateral se une à sua vista com cantos curvos, a vista Agentes sai, e Plano só aparece quando a sessão tem um plano.",
+   "Os temas ilustrados usam bem menos CPU enquanto a janela está parada.",
+   "Se a conexão cair enquanto uma resposta está sendo escrita, o Nyxs tenta de novo e segue de onde parou em vez de terminar com um erro.",
+   "Um comando que muda milhares de arquivos (um arquivo compactado extraído, um app descompilado) não faz mais a sessão crescer até a janela recarregar; só os arquivos dele não podem ser rebobinados."
+  ],
+  "fixed": [
+   "Uma chamada de ferramenta que o modelo escreve como texto em outro formato (como <tool_code>) é pedida de novo em vez de encerrar o turno, e uma resposta que só explica esse formato fica inteira.",
+   "Os botões de executar e copiar ficam na borda direita de um bloco de comando quando uma linha é longa demais para o chat.",
+   "Os submenus do menu da conta fecham na hora quando o ponteiro sai deles."
+  ]
+ },
  "0.9.12": {
   "added": [
    "Cinco temas ilustrados do próprio Nyxs em Configurações › Aparência: Luna Carmesí, Tinta y Arce, Eclipse de Plata, Santuario de Oro e Cerezos de Medianoche, cada um com suas cores e partículas que ficam fora do chat. Cerezos de Medianoche vem ativado por padrão.",
