@@ -382,7 +382,6 @@ const t: Translations = {
     hideMinimized: "Nascondi {name} ridotto",
     files: "File",
     backgroundTasks: "Attività in background",
-    agentsView: "Agenti",
     plan: "Piano",
     running: "In esecuzione",
     stopped: "Fermato",
@@ -2448,13 +2447,6 @@ const t: Translations = {
     update: "Aggiorna",
     updateTo: "Aggiorna a v{version}",
     uninstall: "Disinstalla",
-  },
-  taskRegistry: {
-    stop: "Ferma",
-    stopTask: "Ferma attività",
-    noBackgroundTasks: "Nessuna attività in background",
-    tasks: "Attività",
-    active: "attive",
   },
   workflowProgress: {
     noWorkflow: "Nessun Workflow in corso",

@@ -19,6 +19,8 @@ import {
   subscribeClaudeCodeTasks,
   type ClaudeCodeTask,
 } from "@/lib/claudeCodeTasks";
+import { isTerminal, useTaskRegistry, type BackgroundTask } from "@/lib/taskRegistry";
+import { getTaskRegistry } from "@/lib/taskRegistrySingleton";
 import { type BackgroundFocus, focusMatches, useBackgroundFocus } from "./bgFocus";
 import { finishedOpenFor, rememberFinishedOpen } from "./bgPrefs";
 import { type BgShell, formatTaskDuration, inWorkspace, shellTitle, killShell, useBgShells, shellStatus } from "./bgShells";
@@ -66,6 +68,27 @@ function claudeRow(task: ClaudeCodeTask, t: Translations["views"]): TaskRow {
 /** Claude Code's sub-agents, as opposed to its background commands. */
 function isAgentTask(task: ClaudeCodeTask): boolean {
   return /agent|^task$/i.test(task.tool);
+}
+
+/** A sub-agent Nyxs' own agent left running in the background (TaskCreate, or one the user's
+ *  "Send now" let go on): its steps aren't kept, so it shows a spinner, then its report. */
+function registryRow(task: BackgroundTask, t: Translations["views"]): TaskRow {
+  const running = !isTerminal(task.status);
+  return {
+    key: `reg-${task.id}`,
+    id: task.id,
+    title: task.label,
+    command: "",
+    running,
+    problem: task.status === "failed" ? t.failed : task.status === "stopped" ? t.stopped : null,
+    startedAt: task.startedAt ?? task.createdAt,
+    endedAt: task.endedAt ?? null,
+    output: task.output || task.error || "",
+    outputFile: null,
+    onStop: running ? () => void getTaskRegistry().stop(task.id) : null,
+    stopLabel: t.stop,
+    activity: running ? [] : null,
+  };
 }
 
 function shellRow(shell: BgShell, t: Translations["views"]): TaskRow {
@@ -174,12 +197,12 @@ function TaskRowItem({ row, now, focus }: { row: TaskRow; now: number; focus: Ba
         <div className="px-2.5 pt-1 pb-2.5 flex flex-col gap-2">
           {row.activity ? (
             <AgentActivityLog activity={row.activity} running={row.running} />
-          ) : (
+          ) : row.command ? (
             <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-accent">
               <span className="text-text-400">$ </span>
               {row.command}
             </pre>
-          )}
+          ) : null}
           {(!row.activity || (output?.trim() && !row.running)) && (
             <pre className="max-h-64 overflow-auto custom-scrollbar rounded-md bg-bg-200 px-3 py-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-text-300">
               {output === null ? "…" : output.trimEnd() || (row.running ? "…" : t.noOutput)}
@@ -279,9 +302,13 @@ export function BackgroundTasksView({
   const { list, setShells } = useBgShells(workspace);
   const allClaudeTasks = useSyncExternalStore(subscribeClaudeCodeTasks, getClaudeCodeTasks);
   const claudeTasks = allClaudeTasks.filter((c) => inWorkspace(c, workspace));
-  const rows = [...claudeTasks.map((c) => claudeRow(c, t)), ...list.map((s) => shellRow(s, t))].sort(
-    (a, b) => b.startedAt - a.startedAt,
-  );
+  const registry = getTaskRegistry();
+  const agentTasks = useTaskRegistry(registry).tasks.filter((task) => task.chatId === sessionId);
+  const rows = [
+    ...claudeTasks.map((c) => claudeRow(c, t)),
+    ...agentTasks.map((a) => registryRow(a, t)),
+    ...list.map((s) => shellRow(s, t)),
+  ].sort((a, b) => b.startedAt - a.startedAt);
   const running = rows.filter((r) => r.running);
   const finished = rows.filter((r) => !r.running);
   const now = useTicker(running.length > 0);
@@ -294,6 +321,7 @@ export function BackgroundTasksView({
   const clearFinished = () => {
     if (workflowFinished) resetWorkflow(sessionId);
     clearFinishedClaudeCodeTasks(claudeTasks.map((c) => c.id));
+    registry.clear(agentTasks.map((a) => a.id));
     invoke<BgShell[]>("agent_bg_clear", { ids: list.map((s) => s.id) })
       .then((remaining) => setShells(Object.fromEntries(remaining.map((s) => [s.id, s]))))
       .catch(() => {});

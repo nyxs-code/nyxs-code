@@ -7,7 +7,6 @@ import { loadReloadState, saveReloadState } from "@/lib/reloadState";
 import type { PickedElement } from "@/components/ui/claude-style-chat-input";
 import { useTranslations } from "@/lib/i18n";
 import { DiffPanel, type DiffFocus } from "@/components/DiffPanel";
-import { getTaskRegistry } from "@/lib/taskRegistrySingleton";
 import { PlanView } from "./views/PlanView";
 import { ViewErrorBoundary, ViewFailure } from "./ViewErrorBoundary";
 import { roomWorkspaceOf, setCurrentRoom } from "@/lib/room/roomSeen";
@@ -29,11 +28,10 @@ const PreviewView = lazyRetry(() => import("./views/PreviewView").then((m) => ({
 const VideoView = lazyRetry(() => import("./video/VideoView").then((m) => ({ default: memo(m.VideoView) })));
 const FilesView = lazyRetry(() => import("./views/FilesView").then((m) => ({ default: m.FilesView })));
 const BackgroundTasksView = lazyRetry(() => import("./views/BackgroundTasksView").then((m) => ({ default: m.BackgroundTasksView })));
-const TaskRegistryPanel = lazyRetry(() => import("@/components/TaskRegistryPanel").then((m) => ({ default: m.TaskRegistryPanel })));
 const RoomView = lazyRetry(() => import("@/components/room/RoomView").then((m) => ({ default: m.RoomView })));
 const VisualCanvas = lazyRetry(() => import("./views/VisualCanvas").then((m) => ({ default: m.VisualCanvas })));
 
-export type ViewId = "preview" | "terminal" | "files" | "background" | "diff" | "plan" | "fleet" | "visual" | "video" | "sidechat" | "room";
+export type ViewId = "preview" | "terminal" | "files" | "background" | "diff" | "plan" | "visual" | "video" | "sidechat" | "room";
 
 // Narrow enough to give the panel most of the window, wide enough to keep the composer usable.
 const MIN_CHAT = 380;
@@ -113,6 +111,8 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
   }, [open, chatId]);
 
   const front = asked && views.includes(asked) ? asked : views.at(-1) ?? null;
+  /** The Plan view is offered only with a plan to show; a tab already open stays. */
+  const hasPlan = plan.trim().length > 0;
   /** The view on screen. */
   const shown = open ? front : null;
 
@@ -340,8 +340,6 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
         return <Suspense fallback={null}><BackgroundTasksView sessionId={chatId} workspace={workspace} /></Suspense>;
       case "diff":
         return <DiffPanel workspace={workspace} focus={diffFocus} />;
-      case "fleet":
-        return <Suspense fallback={null}><TaskRegistryPanel registry={getTaskRegistry()} /></Suspense>;
       case "plan":
         return <PlanView plan={plan} />;
       case "sidechat":
@@ -383,6 +381,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
         onClose={closeTabs}
         onReorder={(ids) => setOrders({ ...orders, [orderKey]: ids })}
         started={started}
+        hasPlan={hasPlan}
         onOpenView={openView}
         onPrepareView={onPrepareView}
         actionsRef={setActionsSlot}
@@ -392,7 +391,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
       />
       <PanelActionsSlot.Provider value={actionsSlot}>
         <div className="relative flex-1 min-h-0">
-          {open && !front && <PanelLauncher started={started} onOpen={openView} onPrepare={onPrepareView} />}
+          {open && !front && <PanelLauncher started={started} hasPlan={hasPlan} onOpen={openView} onPrepare={onPrepareView} />}
           {terminalWorkspaces.map((ws) => {
             const on = showTerminal && ws === wsKey;
             return (

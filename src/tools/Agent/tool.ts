@@ -56,7 +56,7 @@ export function addAgentTools(tools: ToolSet, ctx: ToolContext): void {
       // The user sent a message ("Send now"): this call returns so the main agent can read it, and
       // the sub-agent goes on as a background task whose report wakes the chat when it ends.
       const id = `task_${crypto.randomUUID().slice(0, 8)}`;
-      registry.create(id, description, own);
+      registry.create(id, description, own, chatId);
       registry.start(id);
       trackDetached(chatId, id, own);
       emitDetachedAgent({ kind: "started", chatId, id, title: description });
@@ -88,7 +88,7 @@ When to use:
     execute: async ({ description, prompt, subagent_type }) => {
       const id = `task_${crypto.randomUUID().slice(0, 8)}`;
       const controller = new AbortController();
-      registry.create(id, description, controller);
+      registry.create(id, description, controller, ctx.sessionKey);
       registry.start(id);
       void runSubagent({
         description,

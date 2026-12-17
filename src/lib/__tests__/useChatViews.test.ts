@@ -20,6 +20,16 @@ describe("useChatViews", () => {
     expect(restored.c.slot).toBe("views-3");
   });
 
+  it("drops the removed Agents view from a panel saved with it", () => {
+    const saved = { open: true, views: ["fleet", "files"], front: "fleet", previewFile: "", slot: "views-1", previewStarted: false, usedAt: 1, workspace: null };
+    const alone = { ...saved, views: ["fleet"], slot: "views-2" };
+    sessionStorage.setItem("nyxs.reload.views", JSON.stringify({ a: saved, b: alone }));
+    const restored = restoreChatViews();
+    expect(restored.a.views).toEqual(["files"]);
+    expect(restored.b.views).toEqual([]);
+    expect(restored.b.open).toBe(false);
+  });
+
   it("lists the live browsers in one order whichever chat is in front", () => {
     const { result, rerender } = renderHook(({ id }) => useChatViews(id, null, () => null), { initialProps: { id: "x" as string | null } });
     act(() => result.current.patchViews((cur) => withView(cur, "preview")));

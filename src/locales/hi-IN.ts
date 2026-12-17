@@ -382,7 +382,6 @@ const t: Translations = {
     hideMinimized: "छोटा किया गया {name} छिपाएँ",
     files: "फ़ाइलें",
     backgroundTasks: "पृष्ठभूमि कार्य",
-    agentsView: "एजेंट",
     plan: "योजना",
     running: "चल रहा है",
     stopped: "रुका हुआ",
@@ -2448,13 +2447,6 @@ const t: Translations = {
     update: "अपडेट करें",
     updateTo: "v{version} में अपडेट करें",
     uninstall: "अनइंस्टॉल करें",
-  },
-  taskRegistry: {
-    stop: "रोकें",
-    stopTask: "कार्य रोकें",
-    noBackgroundTasks: "कोई पृष्ठभूमि कार्य नहीं",
-    tasks: "कार्य",
-    active: "सक्रिय",
   },
   workflowProgress: {
     noWorkflow: "कोई Workflow प्रगति में नहीं",

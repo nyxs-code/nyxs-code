@@ -382,7 +382,6 @@ const t: Translations = {
     hideMinimized: "Hide minimized {name}",
     files: "Files",
     backgroundTasks: "Background tasks",
-    agentsView: "Agents",
     plan: "Plan",
     running: "Running",
     stopped: "Stopped",
@@ -2448,13 +2447,6 @@ const t: Translations = {
     update: "Update",
     updateTo: "Update to v{version}",
     uninstall: "Uninstall",
-  },
-  taskRegistry: {
-    stop: "Stop",
-    stopTask: "Stop task",
-    noBackgroundTasks: "No background tasks",
-    tasks: "Tasks",
-    active: "active",
   },
   workflowProgress: {
     noWorkflow: "No workflow in progress",

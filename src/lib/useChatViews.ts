@@ -169,6 +169,9 @@ const freshChatViews = (taken: Record<string, ChatViews>): ChatViews => ({
   workspace: null,
 });
 
+/** Views a saved panel may still name that the app no longer has. */
+const GONE_VIEWS: ReadonlySet<string> = new Set(["music", "fleet"]);
+
 /** The panels each chat had open before the app's page reloaded, so the browser, terminal and
  *  other views come back as they were (their native pages and shells kept running). */
 export function restoreChatViews(): Record<string, ChatViews> {
@@ -179,9 +182,9 @@ export function restoreChatViews(): Record<string, ChatViews> {
     if (!Array.isArray(v.views)) v.views = [(v as { view?: ViewId }).view ?? "preview"];
     // Saved while a chat that never opened its panel had the browser in it.
     if (!v.open && v.front === undefined && !v.previewStarted) v.views = v.views.filter((id) => id !== "preview");
-    // A view that no longer exists would come back as an empty pane, and the side chat's
-    // conversation lives in memory: after a reload it would come back empty.
-    v.views = v.views.filter((id) => (id as string) !== "music" && id !== "sidechat");
+    // A view that no longer exists (music, the Agents view) would come back as an empty pane, and
+    // the side chat's conversation lives in memory: after a reload it would come back empty.
+    v.views = v.views.filter((id) => !GONE_VIEWS.has(id as string) && id !== "sidechat");
     if (!v.views.length) v.open = false;
     // Saved while two chats shared a slot: the second gets a browser of its own.
     if (seen.has(v.slot)) v.slot = nextSlot(saved);

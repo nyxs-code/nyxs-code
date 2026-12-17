@@ -382,7 +382,6 @@ const t: Translations = {
     hideMinimized: "最小化した {name} を隠す",
     files: "ファイル",
     backgroundTasks: "バックグラウンドタスク",
-    agentsView: "エージェント",
     plan: "計画",
     running: "実行中",
     stopped: "停止済み",
@@ -2448,13 +2447,6 @@ const t: Translations = {
     update: "更新",
     updateTo: "v{version} に更新",
     uninstall: "アンインストール",
-  },
-  taskRegistry: {
-    stop: "停止",
-    stopTask: "タスクを停止",
-    noBackgroundTasks: "バックグラウンドタスクはありません",
-    tasks: "タスク",
-    active: "実行中",
   },
   workflowProgress: {
     noWorkflow: "進行中の Workflow はありません",

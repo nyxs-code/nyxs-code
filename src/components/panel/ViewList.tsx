@@ -7,12 +7,14 @@ import { VIEW_ICONS, viewGroups, viewLabel, type ViewItem } from "./viewItems";
 
 interface ViewListProps {
   started: boolean;
+  /** The session has a plan: the Plan view is offered. */
+  hasPlan?: boolean;
   onOpen: (view: ViewId) => void;
   /** The pointer or focus is on a view: a slow one can start loading before the click. */
   onPrepare?: (view: ViewId) => void;
 }
 
-function ViewRow({ item, menu, onOpen, onPrepare }: { item: ViewItem; menu?: boolean } & Omit<ViewListProps, "started">) {
+function ViewRow({ item, menu, onOpen, onPrepare }: { item: ViewItem; menu?: boolean } & Omit<ViewListProps, "started" | "hasPlan">) {
   const t = useTranslations();
   const keys = useBindings();
   const unseen = useRoomUnseen() && item.id === "room";
@@ -40,21 +42,21 @@ function ViewRow({ item, menu, onOpen, onPrepare }: { item: ViewItem; menu?: boo
 }
 
 /** The panel with nothing open: every view, to open one. */
-export function PanelLauncher({ started, ...rest }: ViewListProps) {
+export function PanelLauncher({ started, hasPlan, ...rest }: ViewListProps) {
   return (
     <div className="flex h-full overflow-y-auto custom-scrollbar px-4 py-6">
       <div className="m-auto flex w-full max-w-[280px] flex-col gap-1">
-        {viewGroups(started).flat().map((item) => <ViewRow key={item.id} item={item} {...rest} />)}
+        {viewGroups(started, hasPlan).flat().map((item) => <ViewRow key={item.id} item={item} {...rest} />)}
       </div>
     </div>
   );
 }
 
 /** The same views as the items of the "+" menu. */
-export function ViewMenuItems({ started, ...rest }: ViewListProps) {
+export function ViewMenuItems({ started, hasPlan, ...rest }: ViewListProps) {
   return (
     <>
-      {viewGroups(started).map((group, i) => (
+      {viewGroups(started, hasPlan).map((group, i) => (
         <div key={group[0].id}>
           {i > 0 && <div className="mx-2 my-1 h-px bg-bg-300" />}
           {group.map((item) => <ViewRow key={item.id} item={item} menu {...rest} />)}

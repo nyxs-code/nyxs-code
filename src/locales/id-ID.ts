@@ -382,7 +382,6 @@ const t: Translations = {
     hideMinimized: "Sembunyikan {name} yang diperkecil",
     files: "Berkas",
     backgroundTasks: "Tugas latar belakang",
-    agentsView: "Agen",
     plan: "Rencana",
     running: "Berjalan",
     stopped: "Dihentikan",
@@ -2448,13 +2447,6 @@ const t: Translations = {
     update: "Perbarui",
     updateTo: "Perbarui ke v{version}",
     uninstall: "Copot",
-  },
-  taskRegistry: {
-    stop: "Hentikan",
-    stopTask: "Hentikan tugas",
-    noBackgroundTasks: "Tidak ada tugas latar belakang",
-    tasks: "Tugas",
-    active: "aktif",
   },
   workflowProgress: {
     noWorkflow: "Tidak ada Workflow yang berjalan",

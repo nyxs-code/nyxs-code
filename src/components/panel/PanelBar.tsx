@@ -70,6 +70,8 @@ interface PanelBarProps {
   onClose: (ids: string[]) => void;
   onReorder: (ids: string[]) => void;
   started: boolean;
+  /** The session has a plan: the "+" menu offers the Plan view. */
+  hasPlan?: boolean;
   onOpenView: (view: ViewId) => void;
   onPrepareView?: (view: ViewId) => void;
   /** The element the view in front draws its buttons into. */
@@ -81,7 +83,7 @@ interface PanelBarProps {
 
 /** The side panel's bar: a tab for everything open in it, "+" to open more, the buttons of the
  *  view in front, and the panel's own (minimize, expand). The title bar, right above, hides it. */
-export function PanelBar({ tabs, activeId, onActivate, onClose, onReorder, started, onOpenView, onPrepareView, actionsRef, onMinimize, maximized, onToggleMaximize }: PanelBarProps) {
+export function PanelBar({ tabs, activeId, onActivate, onClose, onReorder, started, hasPlan, onOpenView, onPrepareView, actionsRef, onMinimize, maximized, onToggleMaximize }: PanelBarProps) {
   const t = useTranslations().views;
   const listRef = useRef<HTMLDivElement>(null);
   /** The "+" menu is open, and on which side of the button it fits in the window. */
@@ -141,12 +143,16 @@ export function PanelBar({ tabs, activeId, onActivate, onClose, onReorder, start
     : [];
 
   return (
-    <div className="relative z-30 flex h-11 shrink-0 items-center gap-1 border-b border-bg-300 px-2">
+    // Tabs as Edge draws them: a strip in the window frame's color, the tab in front in the view's
+    // own color and joined to it (index.css's .panel-tab-on curves its bottom corners into it),
+    // the others flat on the strip with a line between two of them.
+    <div className="relative z-30 flex h-10 shrink-0 items-end gap-1 bg-bg-frame px-2">
       {tabs.length > 0 && (
-        // Padded so the tab in front's shadow isn't cut by the scroller.
-        <div ref={listRef} role="tablist" aria-label={t.panelTabs} className="relative -mx-1 flex min-w-0 items-center gap-[3px] overflow-x-auto no-scrollbar px-1 py-1">
-          {order.flatMap((id) => tabs.find((tab) => tab.id === id) ?? []).map((tab) => {
+        // Padded so the tab in front's curves aren't cut by the scroller.
+        <div ref={listRef} role="tablist" aria-label={t.panelTabs} className="relative -mx-2 flex min-w-0 items-end gap-[3px] self-stretch overflow-x-auto no-scrollbar px-2">
+          {order.flatMap((id) => tabs.find((tab) => tab.id === id) ?? []).map((tab, i, shown) => {
             const on = tab.id === activeId;
+            const prevOn = i > 0 && shown[i - 1].id === activeId;
             return (
               <div
                 key={tab.id}
@@ -160,29 +166,30 @@ export function PanelBar({ tabs, activeId, onActivate, onClose, onReorder, start
                 onContextMenu={(e) => { e.preventDefault(); setTabMenu({ id: tab.id, x: e.clientX, y: e.clientY }); }}
                 onKeyDown={onTabKey(tab.id)}
                 className={cn(
-                  "group relative flex h-8 min-w-[4.5rem] max-w-[12.5rem] shrink cursor-default select-none items-center gap-1.5 rounded-[6px] border pl-2.5 pr-1 text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
-                  on ? "border-bg-300 bg-bg-100 text-text-100 shadow-sm dark:bg-bg-300/60" : "border-transparent text-text-300 hover:bg-bg-300/50",
-                  dragging === tab.id && "z-10 shadow-md dark:bg-bg-300",
+                  "group relative flex h-[34px] min-w-[4.5rem] max-w-[12.5rem] shrink cursor-default select-none items-center gap-1.5 rounded-t-[8px] pl-3 pr-1 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                  // Under the pointer, a tab on the strip takes the shape of the one in front, fainter.
+                  on ? "panel-tab-on z-[1] bg-bg-100 text-text-100" : "text-text-300 hover:bg-bg-100/60 hover:text-text-100",
+                  dragging === tab.id && "z-10 shadow-md",
                 )}
               >
+                {/* The line between two tabs on the strip, as Edge's; none beside the one in front. */}
+                {i > 0 && !on && !prevOn && (
+                  <span aria-hidden className="panel-tab-sep pointer-events-none absolute -left-[2px] top-1/2 h-4 w-px -translate-y-1/2 bg-bg-300 group-hover:opacity-0" />
+                )}
                 <TabIcon tab={tab} />
-                {/* The close button has its room after the name, in every tab. Only when they don't
-                    fit does that room go to the name, which then fades under the button. */}
-                <span className={cn("flex min-w-0 flex-1", !on && "group-hover:[mask-image:linear-gradient(to_right,#000_calc(100%-30px),transparent_calc(100%-22px))]")}>
+                {/* The close button has its room after the name, in every tab. */}
+                <span className="flex min-w-0 flex-1">
                   <span className="min-w-0 truncate">{tab.label}</span>
-                  <span aria-hidden className={cn("ml-auto w-[26px]", on ? "shrink-0" : "shrink-[999]")} />
+                  <span aria-hidden className="ml-auto w-[26px] shrink-0" />
                 </span>
                 <button
                   type="button"
                   tabIndex={-1}
                   onClick={(e) => { e.stopPropagation(); onClose([tab.id]); }}
                   aria-label={t.closeTab}
-                  className={cn(
-                    "absolute right-1 flex h-[22px] w-[22px] items-center justify-center rounded-[4px] text-text-100 hover:bg-bg-300/70",
-                    !on && "opacity-0 group-hover:opacity-100",
-                  )}
+                  className="absolute right-1 flex h-[22px] w-[22px] items-center justify-center rounded-[4px] hover:bg-bg-300/70 hover:text-text-100"
                 >
-                  <CloseGlyph className="h-4 w-4" />
+                  <CloseGlyph className="h-3.5 w-3.5" />
                 </button>
               </div>
             );
@@ -190,7 +197,7 @@ export function PanelBar({ tabs, activeId, onActivate, onClose, onReorder, start
         </div>
       )}
 
-      <div ref={addRef} className="relative shrink-0">
+      <div ref={addRef} className="relative mb-[4px] shrink-0">
         <button
           type="button"
           onClick={(e) => {
@@ -207,17 +214,17 @@ export function PanelBar({ tabs, activeId, onActivate, onClose, onReorder, start
         </button>
         {adding && (
           <div data-mod-menu role="menu" aria-label={t.newTab} data-webview-hole onKeyDown={moveInMenu} style={{ width: MENU_WIDTH }} className={cn("absolute top-full z-50 mt-1", adding === "left" ? "left-0" : "right-0", MENU)}>
-            <ViewMenuItems started={started} onPrepare={onPrepareView} onOpen={(v) => { setAdding(null); onOpenView(v); }} />
+            <ViewMenuItems started={started} hasPlan={hasPlan} onPrepare={onPrepareView} onOpen={(v) => { setAdding(null); onOpenView(v); }} />
           </div>
         )}
       </div>
 
       <div className="min-w-0 flex-1" />
 
-      <div ref={actionsRef} className="peer flex shrink-0 items-center gap-0.5 empty:hidden" />
-      <span className="mx-1 h-4 w-px shrink-0 bg-bg-300 peer-empty:hidden" />
+      <div ref={actionsRef} className="peer flex shrink-0 items-center gap-0.5 self-center empty:hidden" />
+      <span className="mx-1 h-4 w-px shrink-0 self-center bg-bg-300 peer-empty:hidden" />
       {onMinimize && (
-        <button type="button" onClick={onMinimize} aria-label={t.minimizePanel} data-tooltip={t.minimizePanel} className={PANEL_BUTTON}>
+        <button type="button" onClick={onMinimize} aria-label={t.minimizePanel} data-tooltip={t.minimizePanel} className={cn(PANEL_BUTTON, "self-center")}>
           <MinimizeGlyph className="h-4 w-4" />
         </button>
       )}
@@ -226,7 +233,7 @@ export function PanelBar({ tabs, activeId, onActivate, onClose, onReorder, start
         onClick={onToggleMaximize}
         aria-label={maximized ? t.showChat : t.diffExpandPanel}
         data-tooltip={maximized ? t.showChat : t.diffExpandPanel}
-        className={PANEL_BUTTON}
+        className={cn(PANEL_BUTTON, "self-center")}
       >
         {maximized ? <CollapseGlyph className="h-4 w-4" /> : <ExpandGlyph className="h-4 w-4" />}
       </button>

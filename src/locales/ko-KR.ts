@@ -382,7 +382,6 @@ const t: Translations = {
     hideMinimized: "최소화한 {name} 숨기기",
     files: "파일",
     backgroundTasks: "백그라운드 작업",
-    agentsView: "에이전트",
     plan: "계획",
     running: "실행 중",
     stopped: "중지됨",
@@ -2448,13 +2447,6 @@ const t: Translations = {
     update: "업데이트",
     updateTo: "v{version}(으)로 업데이트",
     uninstall: "제거",
-  },
-  taskRegistry: {
-    stop: "중지",
-    stopTask: "작업 중지",
-    noBackgroundTasks: "백그라운드 작업 없음",
-    tasks: "작업",
-    active: "활성",
   },
   workflowProgress: {
     noWorkflow: "진행 중인 Workflow 없음",

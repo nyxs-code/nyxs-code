@@ -12,6 +12,8 @@ export interface BackgroundTask {
   createdAt: number;
   startedAt?: number;
   endedAt?: number;
+  /** The session that started it, whose Background tasks view lists it. */
+  chatId?: string;
 }
 
 export interface TaskRegistryState {
@@ -30,7 +32,7 @@ export function isTerminal(status: TaskStatus): boolean {
 
 export function createTask(
   state: TaskRegistryState,
-  task: { id: string; label: string; now: number },
+  task: { id: string; label: string; now: number; chatId?: string },
 ): TaskRegistryState {
   if (state.tasks.some((t) => t.id === task.id)) return state;
   const node: BackgroundTask = {
@@ -40,8 +42,15 @@ export function createTask(
     output: "",
     tokens: 0,
     createdAt: task.now,
+    ...(task.chatId ? { chatId: task.chatId } : {}),
   };
   return { tasks: [...state.tasks, node] };
+}
+
+/** Drops the finished tasks among `ids`; running ones stay. */
+export function clearTasks(state: TaskRegistryState, ids: ReadonlySet<string>): TaskRegistryState {
+  const tasks = state.tasks.filter((t) => !(ids.has(t.id) && isTerminal(t.status)));
+  return tasks.length === state.tasks.length ? state : { tasks };
 }
 
 function patch(state: TaskRegistryState, id: string, fn: (t: BackgroundTask) => BackgroundTask): TaskRegistryState {
@@ -116,12 +125,14 @@ export interface TaskRegistry {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => TaskRegistryState;
   hydrate: (tasks: BackgroundTask[]) => void;
-  create: (id: string, label: string, controller?: AbortController) => void;
+  create: (id: string, label: string, controller?: AbortController, chatId?: string) => void;
   start: (id: string) => void;
   appendOutput: (id: string, chunk: string) => void;
   addTokens: (id: string, n: number) => void;
   finish: (id: string, status: "done" | "failed", error?: string) => void;
   stop: (id: string) => boolean;
+  /** Drops the finished tasks among `ids`. */
+  clear: (ids: string[]) => void;
   list: () => BackgroundTask[];
   get: (id: string) => BackgroundTask | undefined;
   reset: () => void;
@@ -145,9 +156,9 @@ export function createTaskRegistry(now: () => number = Date.now): TaskRegistry {
     },
     getSnapshot: () => state,
     hydrate: (tasks) => set(restoreRegistry(tasks)),
-    create(id, label, controller) {
+    create(id, label, controller, chatId) {
       if (controller) controllers.set(id, controller);
-      set(createTask(state, { id, label, now: now() }));
+      set(createTask(state, { id, label, now: now(), chatId }));
     },
     start: (id) => set(startTask(state, id, now())),
     appendOutput: (id, chunk) => set(appendOutput(state, id, chunk)),
@@ -164,6 +175,7 @@ export function createTaskRegistry(now: () => number = Date.now): TaskRegistry {
       set(stopTask(state, id, now()));
       return true;
     },
+    clear: (ids) => set(clearTasks(state, new Set(ids))),
     list: () => state.tasks,
     get: (id) => getTask(state, id),
     reset() {

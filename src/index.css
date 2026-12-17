@@ -746,6 +746,32 @@ input::-ms-clear {
   mask-repeat: no-repeat;
 }
 
+/* The side panel's tab in front, as Edge's: joined to the view under it, with its bottom corners
+   curving out into the strip. Each curve is a square of the view's color (bg-100) with a quarter
+   circle of the strip cut out of it. */
+.panel-tab-on::before,
+.panel-tab-on::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+.panel-tab-on::before {
+  left: -8px;
+  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--bg-100) 8px);
+}
+.panel-tab-on::after {
+  right: -8px;
+  background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--bg-100) 8px);
+}
+/* A tab under the pointer has no line on either side: its own hides with it (group-hover), and
+   the next tab's here. */
+[role="tab"]:hover + [role="tab"] > .panel-tab-sep {
+  opacity: 0;
+}
+
 /* The main area's top-left corner is round against the frame. The root under it is the page's
    color, so this square paints the frame's color outside the curve (the curve is the card's outer
    edge: 10px from the corner of its border box). With a theme's glass the frame is see-through and

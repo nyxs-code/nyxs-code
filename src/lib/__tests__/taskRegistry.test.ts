@@ -16,6 +16,21 @@ import {
   restoreRegistry,
 } from "@/lib/taskRegistry";
 
+describe("sessions and clearing", () => {
+  it("keeps the session that started a task, and clears only finished ones", () => {
+    const r = createTaskRegistry(() => 5);
+    r.create("a", "audit", undefined, "chat-1");
+    r.create("b", "scan", undefined, "chat-2");
+    r.start("a");
+    r.start("b");
+    r.finish("a", "done");
+    expect(r.get("a")!.chatId).toBe("chat-1");
+    expect(r.get("b")!.chatId).toBe("chat-2");
+    r.clear(["a", "b"]);
+    expect(r.list().map((t) => t.id)).toEqual(["b"]);
+  });
+});
+
 describe("pure mutations", () => {
   it("creates a task in pending state and ignores duplicate ids", () => {
     let s = emptyTaskRegistry();

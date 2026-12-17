@@ -396,7 +396,6 @@ export interface Translations {
     hideMinimized: string;
     files: string;
     backgroundTasks: string;
-    agentsView: string;
     plan: string;
     running: string;
     stopped: string;
@@ -2426,13 +2425,6 @@ export interface Translations {
     update: string;
     updateTo: string;
     uninstall: string;
-  };
-  taskRegistry: {
-    stop: string;
-    stopTask: string;
-    noBackgroundTasks: string;
-    tasks: string;
-    active: string;
   };
   workflowProgress: {
     noWorkflow: string;
