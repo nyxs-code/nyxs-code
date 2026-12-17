@@ -242,7 +242,9 @@ export function RunnableCommand({
         <pre className={`py-0.5 font-mono leading-relaxed ${CODE_TEXT}`} style={{ minWidth: `${widthCh}ch` }}>
           <code className="whitespace-pre">{row.text ? <ShellCode code={row.text} /> : " "}</code>
         </pre>
-        <div className="flex items-center gap-0.5">
+        {/* Pinned to the box's right edge in the box's color: a line too long for the chat scrolls
+            under Run and Copy instead of running through them. */}
+        <div className="sticky right-0 -ml-3 flex items-center gap-0.5 bg-bg-100 pl-3 pr-1.5">
           {row.command && closed && (
             running ? (
               <button type="button" onClick={() => stop(runs[i].termId)} aria-label={tx.stopCommand} data-tooltip={tx.stopCommand} className={ICON_BUTTON}>
@@ -278,8 +280,10 @@ export function RunnableCommand({
           <Fragment key={box.start}>
             {/* With output under it the box spans the panel's width, so Run, Copy and "Open in
                 terminal" line up on the right edge. */}
-            <div className={cn("my-1 max-w-full overflow-x-auto custom-scrollbar rounded-[6px] bg-bg-100 py-1.5 pl-3.5 pr-1.5", run ? "w-full" : "w-fit")}>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
+            <div className={cn("my-1 max-w-full overflow-x-auto custom-scrollbar rounded-[6px] bg-bg-100 py-1.5 pl-3.5", run ? "w-full" : "w-fit")}>
+              {/* As wide as its longest line, so that line scrolls whole instead of spilling into the
+                  buttons' column. */}
+              <div className="grid w-max min-w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
                 {box.rows.map((row, k) => renderRow(row, box.start + k))}
               </div>
             </div>
