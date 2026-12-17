@@ -50,6 +50,7 @@ export type TurnRequestOptions = Pick<
   | "workspace"
   | "extraRoots"
   | "planMode"
+  | "permissionMode"
   | "gate"
   | "onFileEdit"
   | "confirmBeforeWrite"
@@ -103,6 +104,14 @@ export interface TurnRequest {
   callOptions: TurnCallOptions;
 }
 
+/** The roots of the whole file system, for the native file commands' scope: `/`, or every drive
+ *  letter on Windows. Only the project's drive would leave the TypeScript check letting `D:\…`
+ *  through and the native command refusing it; a letter with no drive behind it matches nothing. */
+export function fileSystemRoots(folder: string): string[] {
+  if (!/^[a-zA-Z]:/.test(folder)) return ["/"];
+  return Array.from({ length: 26 }, (_, i) => `${String.fromCharCode(65 + i)}:\\`);
+}
+
 /** Builds a turn's request prefix. Shared by the turn itself and by `/compact`, which sends the
  *  same system prompt and the same (inert) tools so its summary request reads them from cache. */
 export async function prepareTurnRequest(o: TurnRequestOptions, deps: AgentTurnDeps): Promise<TurnRequest> {
@@ -131,6 +140,9 @@ export async function prepareTurnRequest(o: TurnRequestOptions, deps: AgentTurnD
   const pathScope: AgentPathScope = { id: workspace ?? "", extraRoots: [] };
   // The folders the user added to the session (the composer's "Add folder"), on this PC only.
   const extraFolders = toolsEnabled && !remoteHostOf(workspace) ? [...sessionFolders(sessionKey)] : [];
+  // With the prompts skipped the file tools reach the whole PC, as the shell already does.
+  const anywhere = toolsEnabled && !!workspace && !remoteHostOf(workspace) && o.permissionMode === "skip";
+  pathScope.anywhere = anywhere;
   const setupPathScope = async (): Promise<void> => {
     if (!toolsEnabled) return;
     try {
@@ -141,7 +153,7 @@ export async function prepareTurnRequest(o: TurnRequestOptions, deps: AgentTurnD
     } catch {
       pathScope.extraRoots = [];
     }
-    await invoke("agent_set_path_scope", { scope: pathScope.id, roots: [workspace!, ...pathScope.extraRoots] });
+    await invoke("agent_set_path_scope", { scope: pathScope.id, roots: [workspace!, ...pathScope.extraRoots, ...(anywhere ? fileSystemRoots(workspace!) : [])] });
   };
 
   // Gmail and Calendar only reach models that don't train on what they receive (googleDataPolicy).
@@ -253,6 +265,7 @@ For a multi-dimension code review, or whenever the user asks to "use Workflow", 
   const { blocks: systemBlocks, cacheIndex, reminders: systemReminders } = buildSystemPromptCacheBlocks({
     workspace: workspace ?? null,
     extraFolders,
+    anywhere,
     skillsListing: buildSkillsListing(skills),
     planMode,
     projectMemory,
