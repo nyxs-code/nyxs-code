@@ -24,8 +24,8 @@ Guarda el fondo en WebP y una miniatura JPG del mismo arte junto al tema. Los no
 Ejemplo para añadir **Lago Boreal** a la familia de nocturnos. Sustituye estos nombres y valores por los de la escena real.
 
 1. En `src/themes/nocturnos/themes.ts`, toma `cherryTheme` como base. Usa `nightTheme("lago-boreal", "Lago Boreal", "nord", colors)`. Elige tres superficies de profundidad creciente, texto principal, secundario y atenuado, y un acento tomado del dibujo que destaque sobre las superficies.
-2. En `NightBackdrop.tsx`, exporta `BorealBackdrop` siguiendo `CherryBackdrop`, con las clases `night-scene night-boreal` y un solo `NightParticles` dentro.
-3. En `night.css`, configura la variante. Ajusta el zoom mirando el panel estrecho. Reutiliza un movimiento si encaja o define uno con nombre propio.
+2. En `NightParticles.tsx`, añade `"boreal"` a `NightKind` y exporta `BorealParticles` como `CherryParticles`. En `NightBackdrop.tsx`, exporta `BorealBackdrop` siguiendo `CherryBackdrop`, con las clases `night-scene night-boreal` y un solo `<NightParticles kind="boreal" />` dentro.
+3. En `night.css`, configura la variante. Ajusta el zoom mirando el panel estrecho. Reutiliza un movimiento si encaja; uno nuevo, o una forma propia de partícula, va en `nocturnos/particles.css` con `:host([data-kind="boreal"])`, no en `night.css` (ver §3).
 
 ```css
 #root:has(.night-boreal) {
@@ -42,7 +42,7 @@ Ejemplo para añadir **Lago Boreal** a la familia de nocturnos. Sustituye estos 
 {
   id: "lago-boreal", label: "Lago Boreal", thumb: borealThumb, theme: borealTheme,
   Backdrop: lazy(() => import("./nocturnos/NightBackdrop").then((m) => ({ default: m.BorealBackdrop }))),
-  Particles: NightParticles,
+  Particles: BorealParticles,
 },
 ```
 
@@ -54,7 +54,8 @@ Ejemplo para añadir **Lago Boreal** a la familia de nocturnos. Sustituye estos 
 
 - **Aísla la escena.** Usa una clase única, `aria-hidden`, `pointer-events: none` y el fondo fijo a `z-index: -10`. Limita los cambios de interfaz a `#root:has(.clase-de-la-escena)`. Usa `var(--bg-0)`, `var(--text-100)`, `var(--accent)` y `color-mix()` para que las ediciones de color sigan funcionando.
 - **Adapta cada panel.** Respeta la barra superior y `--sidebar-width`. En el chat, `src/components/ChatPane.tsx` aporta `--chat-column` y `src/index.css` calcula `--veil-side`. Sigue `night.css` para encuadrar la imagen en `.mod-chat-veil::before` y sombrear la lectura en `::after`. Mantén las proporciones y funde los huecos con el fondo. Conserva el ancho del chat.
-- **Anima solo los márgenes.** Si registras `Particles`, el chat ya las monta dentro del velo. Oculta la copia del fondo cuando exista `.mod-chat-veil`. Recorta cada lado a `var(--veil-side, 50%)`. Usa posiciones y fases estables como en `NightParticles.tsx`, con animaciones CSS de transformación y opacidad. Evita filtros animados a pantalla completa. Respeta la reducción de movimiento de Nyxs y prevé un fondo sólido para contraste alto o transparencia reducida.
+- **Anima solo los márgenes.** Si registras `Particles`, el chat ya las monta dentro del velo. Oculta la copia del fondo cuando exista `.mod-chat-veil`. Recorta cada lado a `var(--veil-side, 50%)`. Usa posiciones y fases estables como en `NightParticles.tsx`, con animaciones CSS de transformación y opacidad. Evita filtros animados a pantalla completa.
+- **Partículas en su propio shadow root.** Píntalas con `ShadowParticles` (`src/themes/ShadowParticles.tsx`), con sus reglas y `@keyframes` en un CSS propio importado con `?inline` (`particles.css`, `leaves.css`, `embers.css`). El CSS del tema solo coloca y oculta la caja exterior; lo que dependa del contexto entra como variable heredada (`--veil-side`, `--ink-bank-mask`) o como `data-kind` en el anfitrión. Cada vez que la página dibuja algo (Bandi, una respuesta escribiéndose) el navegador recalcula el estilo de cada partícula animada; contra todo el CSS de la app eso costaba un tercio de núcleo con la ventana quieta, y dentro de su shadow root un 40 % menos, con los mismos píxeles (medido el 2026-12-17). Respeta la reducción de movimiento de Nyxs y prevé un fondo sólido para contraste alto o transparencia reducida.
 - **Cuida la selección.** En Recientes, Idioma y Ayuda usa el fondo tintado, sin raya izquierda. Evita aplicar bordes o sombras laterales a `.sidebar-frame button.bg-bg-200`, que también alcanza filas de menú.
 
 ## 4. Comprueba el resultado

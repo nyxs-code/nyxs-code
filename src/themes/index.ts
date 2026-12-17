@@ -7,7 +7,7 @@ import { InkLeaves } from "./tinta-y-arce/InkLeaves";
 import lunaThumb from "./luna-carmesi/thumb.jpg";
 import inkThumb from "./tinta-y-arce/thumb.jpg";
 import { cherryTheme, eclipseTheme, shrineTheme } from "./nocturnos/themes";
-import { NightParticles } from "./nocturnos/NightParticles";
+import { CherryParticles, EclipseParticles, ShrineParticles } from "./nocturnos/NightParticles";
 import eclipseThumb from "./nocturnos/eclipse.jpg";
 import shrineThumb from "./nocturnos/santuario.jpg";
 import cherryThumb from "./nocturnos/cerezos.jpg";
@@ -30,17 +30,17 @@ export const CUSTOM_THEMES: readonly CustomTheme[] = [
   {
     id: "eclipse-de-plata", label: "Eclipse de Plata", thumb: eclipseThumb, theme: eclipseTheme,
     Backdrop: lazy(() => import("./nocturnos/NightBackdrop").then((m) => ({ default: m.EclipseBackdrop }))),
-    Particles: NightParticles,
+    Particles: EclipseParticles,
   },
   {
     id: "santuario-de-oro", label: "Santuario de Oro", thumb: shrineThumb, theme: shrineTheme,
     Backdrop: lazy(() => import("./nocturnos/NightBackdrop").then((m) => ({ default: m.ShrineBackdrop }))),
-    Particles: NightParticles,
+    Particles: ShrineParticles,
   },
   {
     id: "cerezos-de-medianoche", label: "Cerezos de Medianoche", thumb: cherryThumb, theme: cherryTheme,
     Backdrop: lazy(() => import("./nocturnos/NightBackdrop").then((m) => ({ default: m.CherryBackdrop }))),
-    Particles: NightParticles,
+    Particles: CherryParticles,
   },
 ];
 

@@ -103,6 +103,7 @@
 
 /* Only one layer moves. In a conversation, clip each bank to its actual margin. */
 #root:has(.mod-chat-veil) .ink-landscape > .ink-leaves { display: none; }
+/* The leaves themselves are drawn in its shadow root, by leaves.css (InkLeaves.tsx). */
 .ink-leaves {
   position: relative;
   z-index: 1;
@@ -111,33 +112,9 @@
   justify-content: space-between;
   pointer-events: none;
 }
-.ink-leaves > div {
-  position: relative;
-  width: var(--veil-side, 50%);
-}
-.ink-leaves > div:last-child { transform: scaleX(-1); }
-.mod-chat-veil .ink-leaves > div {
-  overflow: hidden;
-  mask-image: linear-gradient(to right, black 70%, transparent);
-}
-.ink-leaves i {
-  position: absolute;
-  aspect-ratio: 1;
-  background: #cb1d19;
-  clip-path: polygon(50% 0, 60% 33%, 82% 15%, 75% 46%, 100% 40%, 82% 63%, 88% 70%,
-    54% 76%, 52% 100%, 48% 100%, 46% 76%, 12% 70%, 18% 63%, 0 40%, 25% 46%, 18% 15%, 40% 33%);
-  opacity: 0;
-  animation: ink-fall linear infinite;
-}
-.ink-leaves i:nth-child(3n) { background: #ff5034; }
-.ink-leaves i:nth-child(3n + 1) { background: #9f0f19; }
-@keyframes ink-fall {
-  0% { transform: translate(0, 0) rotate(var(--tilt)); }
-  18% { opacity: .85; }
-  28% { transform: translate(var(--drift), 8cqh) rotate(calc(var(--tilt) + 120deg)) rotateY(70deg); }
-  56% { transform: translate(calc(var(--drift) * .3), 16cqh) rotate(calc(var(--tilt) + 205deg)) rotateY(155deg); }
-  72% { opacity: .7; }
-  100% { transform: translate(calc(var(--drift) * 1.4), 29cqh) rotate(calc(var(--tilt) + 330deg)) rotateY(250deg); }
+.mod-chat-veil .ink-leaves {
+  --ink-bank-overflow: hidden;
+  --ink-bank-mask: linear-gradient(to right, black 70%, transparent);
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

@@ -1,4 +1,6 @@
 import { memo, type CSSProperties } from "react";
+import { ShadowParticles } from "../ShadowParticles";
+import css from "./leaves.css?inline";
 
 // Stable phases keep the leaves in flight when the transcript updates.
 const sides = Array.from({ length: 2 }, (_, side) =>
@@ -18,12 +20,12 @@ const sides = Array.from({ length: 2 }, (_, side) =>
 
 export const InkLeaves = memo(function InkLeaves() {
   return (
-    <div className="ink-leaves" aria-hidden>
+    <ShadowParticles className="ink-leaves" css={css}>
       {sides.map((leaves, side) => (
-        <div key={side}>
+        <div key={side} className="bank">
           {leaves.map((style, i) => <i key={i} style={style} />)}
         </div>
       ))}
-    </div>
+    </ShadowParticles>
   );
 });

@@ -1,0 +1,17 @@
+/* The embers' own rules, inside LunaBackdrop's shadow root (ShadowParticles.tsx). */
+i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffc5a3;
+  box-shadow: 0 0 3px 1px #ff3325, 0 0 9px 2px #fb141f;
+  opacity: 0;
+  animation: luna-rise 7s linear infinite;
+}
+@keyframes luna-rise {
+  0% { opacity: 0; transform: translate(0, 0) scale(.3); }
+  28% { opacity: .88; }
+  63% { opacity: .36; }
+  100% { opacity: 0; transform: translate(65px, -168px) scale(.85); }
+}

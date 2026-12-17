@@ -1,3 +1,5 @@
+import { ShadowParticles } from "../ShadowParticles";
+import css from "./embers.css?inline";
 import "./luna.css";
 
 const embers = Array.from({ length: 42 }, (_, i) => ({
@@ -9,8 +11,8 @@ const embers = Array.from({ length: 42 }, (_, i) => ({
 
 export default function LunaBackdrop() {
   return (
-    <div aria-hidden className="luna-sky pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <ShadowParticles className="luna-sky pointer-events-none fixed inset-0 -z-10 overflow-hidden" css={css}>
       {embers.map((style, i) => <i key={i} style={style} />)}
-    </div>
+    </ShadowParticles>
   );
 }

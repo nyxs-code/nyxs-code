@@ -1,4 +1,6 @@
 import { memo, type CSSProperties } from "react";
+import { ShadowParticles } from "../ShadowParticles";
+import css from "./particles.css?inline";
 
 // Stable positions and phases keep the particles moving through streamed updates.
 const banks = [0, 1].map((side) =>
@@ -15,12 +17,19 @@ const banks = [0, 1].map((side) =>
   }),
 );
 
-export const NightParticles = memo(function NightParticles() {
+export type NightKind = "eclipse" | "shrine" | "cherry";
+
+/** The night themes' sparks, stars, gold dust or petals; `kind` picks their shape. */
+export const NightParticles = memo(function NightParticles({ kind }: { kind: NightKind }) {
   return (
-    <div className="night-particles" aria-hidden>
+    <ShadowParticles className="night-particles" kind={kind} css={css}>
       {banks.map((bank, side) => (
-        <div key={side}>{bank.map((style, index) => <i key={index} style={style} />)}</div>
+        <div key={side} className="bank">{bank.map((style, index) => <i key={index} style={style} />)}</div>
       ))}
-    </div>
+    </ShadowParticles>
   );
 });
+
+export const EclipseParticles = () => <NightParticles kind="eclipse" />;
+export const ShrineParticles = () => <NightParticles kind="shrine" />;
+export const CherryParticles = () => <NightParticles kind="cherry" />;

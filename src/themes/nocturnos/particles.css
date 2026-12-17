@@ -1,0 +1,63 @@
+/* The particles' own rules, inside NightParticles' shadow root (ShadowParticles.tsx). The host,
+   `.night-particles` in night.css, gives `data-kind` and the theme's --night-spark and --night-motion. */
+.bank {
+  position: relative;
+  width: var(--veil-side, 50%);
+  overflow: hidden;
+}
+i {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--night-spark);
+  background: currentColor;
+  box-shadow: 0 0 5px currentColor, 0 0 10px currentColor;
+  opacity: 0;
+  animation: var(--night-motion) linear infinite;
+}
+:host([data-kind="eclipse"]) i:nth-child(4n)::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  background: #fff;
+  clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%);
+}
+:host([data-kind="shrine"]) i:nth-child(3n) {
+  border-radius: 0;
+  aspect-ratio: 0.65;
+}
+:host([data-kind="cherry"]) i {
+  background: none;
+  box-shadow: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -55% -95%;
+    background: linear-gradient(145deg, #ffe5de, currentColor 50%, #a74765);
+    clip-path: polygon(0 48%, 21% 16%, 52% 0, 81% 8%, 100% 26%, 83% 45%,
+      99% 57%, 88% 78%, 65% 98%, 38% 94%, 16% 75%);
+  }
+  &:nth-child(3n) { color: #df708d; }
+  &:nth-child(4n) { color: #fce0e1; }
+}
+@keyframes cherry-fall {
+  0% { transform: translate(0, -10cqh) rotate(-50deg) rotateX(50deg); }
+  18% { opacity: .9; }
+  32% { transform: translate(var(--drift), 1cqh) rotate(45deg) rotateX(145deg); }
+  62% { transform: translate(calc(var(--drift) * -.5), 11cqh) rotate(135deg) rotateX(240deg); }
+  78% { opacity: .72; }
+  100% { transform: translate(var(--drift), 24cqh) rotate(255deg) rotateX(390deg); }
+}
+@keyframes silver-drift {
+  0% { transform: translate(0, 0) scale(.35); }
+  22% { opacity: .95; }
+  46% { opacity: .3; }
+  64% { opacity: .86; }
+  100% { transform: translate(-48px, 6cqh) scale(.85); }
+}
+@keyframes gold-dust {
+  0% { transform: translate(0, 5cqh) rotate(0) scale(.45); }
+  22% { opacity: .98; }
+  55% { opacity: .65; transform: translate(var(--drift), -6cqh) rotate(125deg); }
+  100% { transform: translate(10px, -17cqh) rotate(280deg) scale(.5); }
+}
