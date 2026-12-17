@@ -142,7 +142,11 @@ landing's version and news line, and any docs or pictures the release changed. I
 "sacar la release": never ask whether to do it, and never stop before it's live.
 
 - **Prepare it while CI and the Release workflow run** (the changelog entry is already in
-  `changelog.ts`): translate, build, check and commit in `C:\nyxs-backend`.
+  `changelog.ts`): translate, build, check and commit in `C:\nyxs-backend`. Since 2026-12-17
+  nyxs.dev is built by Astro from `landing-astro/` (it reads the sources in `landing/`): also run
+  `npm run snapshot-app -- <this repo>` there and commit `landing-astro/app/`, or the server's
+  build won't have the new version's changelog entry. Check with `npm run build && npm run parity`
+  in `landing-astro/` (the backend repo's `DEPLOY.md` has the details).
 - **Push it as soon as the release is published** (`gh release view vX.Y.Z -R nyxs-code/nyxs-code`
   lists the assets): not earlier, because the hero links to the new version's changelog page and
   the download buttons read the latest release; not later, and never left for the user to ask.
