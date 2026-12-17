@@ -10,7 +10,7 @@ vi.mock("@/lib/settingsRuntime", async (orig) => ({
 const { buildSystemPromptBlocks, clearSystemPromptCache } = await import("@/lib/systemPrompt");
 const { handleArtifactsMcp } = await import("@/lib/artifacts/artifactsMcp");
 const { guideText } = await import("@/lib/cliGuide");
-const { voiceSettings, voiceLanguageFor, VOICE_SPEEDS } = await import("@/lib/capabilitySettings");
+const { voiceSettings, voiceLanguageFor, VOICE_SPEEDS, dictationLanguage, orderLanguages } = await import("@/lib/capabilitySettings");
 const pick = (r: ReturnType<typeof voiceSettings>) => ({ language: r.language, voice: r.voice.id, speed: r.speed });
 
 beforeEach(() => {
@@ -58,6 +58,23 @@ describe("Settings › Capabilities › Voice", () => {
     fake.settings = { voice: { language: "fr", style: "buttery", speed: "warp" } };
     expect(pick(voiceSettings("es-ES"))).toEqual({ language: "fr", voice: "fr-douce", speed: "normal" });
     expect(voiceSettings("es-ES").voice.preview).toMatch(/^https:\/\/assets\.claude\.ai\/voice\/selection\/fr-douce-v\d+\.mp3$/);
+  });
+
+  it("dictates in the app's language, free to follow another, until a language is chosen", () => {
+    expect(dictationLanguage("es-ES")).toEqual({ language: "es", pinned: false });
+    fake.settings = { voice: { dictationLanguage: "auto" } };
+    expect(dictationLanguage("pt-BR")).toEqual({ language: "pt", pinned: false });
+    fake.settings = { voice: { dictationLanguage: "es-419" } };
+    expect(dictationLanguage("en-US")).toEqual({ language: "es-419", pinned: true });
+    // A code dictation doesn't offer counts as automatic.
+    fake.settings = { voice: { dictationLanguage: "xx" } };
+    expect(dictationLanguage("en-US")).toEqual({ language: "en", pinned: false });
+  });
+
+  it("lists the app's language first, then English, then the rest by name", () => {
+    const names: Record<string, string> = { de: "Alemán", ko: "Coreano", "zh-CN": "Chino", en: "Inglés", "en-GB": "Inglés (Reino Unido)", es: "Español", "es-419": "Español (Latinoamérica)" };
+    const codes = ["en", "en-GB", "zh-CN", "de", "ko", "es", "es-419"];
+    expect(orderLanguages(codes, "es-ES", (c) => names[c])).toEqual(["es", "es-419", "en", "en-GB", "de", "zh-CN", "ko"]);
   });
 
   it("matches a language by its code, then by its base language, else English", () => {

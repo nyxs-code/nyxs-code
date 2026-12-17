@@ -1214,6 +1214,10 @@ export interface Translations {
       inlineVisuals: string;
       inlineVisualsDesc: string;
       voice: string;
+      microphone: string;
+      speakers: string;
+      dictationLanguage: string;
+      dictationAuto: string;
       spokenLanguage: string;
       style: string;
       speed: string;

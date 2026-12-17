@@ -1,4 +1,5 @@
 import { PcmFramer } from "@/lib/transcribeStream";
+import { routeToSpeakers } from "@/lib/audioDevices";
 
 /** The rate both voice services work at: the microphone goes up at it, Claude's voice comes
  *  down at it, 16-bit mono. */
@@ -132,6 +133,7 @@ export class VoicePlayer {
       this.analyser.fftSize = 512;
       this.out.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
+      void routeToSpeakers(this.ctx);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
     return this.ctx;

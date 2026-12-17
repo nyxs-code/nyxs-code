@@ -1,5 +1,6 @@
 import { getLanguage } from "@/lib/i18n";
 import { VOICE_SPEEDS, voiceSettings } from "@/lib/capabilitySettings";
+import { chosenAudioDevice, chosenDeviceId } from "@/lib/audioDevices";
 import { sessionBridge } from "@/lib/sessionBridge";
 import { VoiceMic, VoicePlayer, VOICE_RATE } from "./audio";
 import { sayableUpTo, speakable } from "./speech";
@@ -95,7 +96,7 @@ class Call {
       use_case: "dictation",
     });
     if (!this.live) return this.end();
-    await this.mic.start((frame) => this.listen?.sendAudio(frame));
+    await this.mic.start((frame) => this.listen?.sendAudio(frame), await chosenDeviceId("audioinput"));
     if (!this.live) return this.end();
     holdTurnDone((chatId, alert) => {
       if (!this.live || chatId !== this.chatId) return false;
@@ -505,7 +506,13 @@ async function startLive(chatId: string): Promise<boolean> {
   // Claude's voice tells the person when a request is done: no "finished" alert on top of it.
   holdTurnDone((id) => call === mine && (id === mine.chatId || workSessions.has(id)));
   try {
-    await mine.start({ voice: voice.voice.id, language: voice.language, speed: VOICE_SPEEDS[voice.speed] });
+    await mine.start({
+      voice: voice.voice.id,
+      language: voice.language,
+      speed: VOICE_SPEEDS[voice.speed],
+      microphone: chosenAudioDevice("audioinput"),
+      speakers: chosenAudioDevice("audiooutput"),
+    });
   } catch {
     if (call === mine) {
       mine.end();

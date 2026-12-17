@@ -13,14 +13,19 @@ const MOUND_HEIGHT = 24;
 const PITCH = 4.8;
 const ROWS = 6;
 /** A word's dots take this long to reach it; it then turns sharp over RESOLVE. */
-const FLIGHT = 0.62;
-const RESOLVE = 0.5;
+const FLIGHT = 0.24;
+const RESOLVE = 0.2;
 /** Words that arrive together leave the mound one after another, this far apart. */
-const WORD_STAGGER = 0.08;
+const WORD_STAGGER = 0.025;
+/** A word's dots leave the mound within this long of each other, and each flies for
+ *  FLIGHT_MIN to FLIGHT_MIN + FLIGHT_SPREAD: all of them land by FLIGHT. */
+const DOT_JITTER = 0.06;
+const FLIGHT_MIN = 0.12;
+const FLIGHT_SPREAD = 0.06;
 /** The mound sinks to this share of its height while the words are being transcribed. */
 const TRANSCRIBING_ENV = 0.24;
 /** The text copy stays a little after dictation ends, until its last words turn sharp. */
-const WORDS_LINGER_MS = 1300;
+const WORDS_LINGER_MS = 500;
 
 interface Particle {
   born: number;
@@ -371,8 +376,8 @@ export function useDictationDots(voiceState: VoiceState, getLevel: () => number,
         const x1 = tx + Math.random() * ww;
         const y1 = ty + (Math.random() - 0.5) * wh * 0.7;
         e.particles.push({
-          born: e.born[i] + Math.random() * 0.3,
-          dur: 0.42 + Math.random() * 0.22,
+          born: e.born[i] + Math.random() * DOT_JITTER,
+          dur: FLIGHT_MIN + Math.random() * FLIGHT_SPREAD,
           x0: sx,
           y0: sy,
           cx: (sx + x1) / 2 + (Math.random() - 0.3) * 40,

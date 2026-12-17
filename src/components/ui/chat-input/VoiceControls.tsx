@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useTranslations } from "@/lib/i18n";
 import { useCloseOnBlur } from "@/lib/useCloseOnBlur";
+import { deviceOptions } from "@/lib/audioDevices";
 import { Icons } from "./icons";
 import type { VoiceInput } from "./useVoiceInput";
 
@@ -36,19 +37,19 @@ export const MicButton: React.FC<{ voice: VoiceInput }> = ({ voice }) => {
             {micMenuOpen && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setMicMenuOpen(false)} onContextMenu={(e) => { e.preventDefault(); setMicMenuOpen(false); }} />
-                    <div data-mod-menu data-webview-hole className="absolute bottom-full right-0 mb-2 z-50 w-64 bg-bg-200 border border-bg-300 rounded-[8px] shadow-2xl p-1.5" role="menu" aria-label={t.voiceSelectMic}>
+                    <div data-mod-menu data-webview-hole className="absolute bottom-full right-0 mb-2 z-50 w-80 bg-bg-200 border border-bg-300 rounded-[8px] shadow-2xl p-1.5" role="menu" aria-label={t.voiceSelectMic}>
                         <div className="px-2 pt-1 pb-1.5 text-[11px] font-medium text-text-400">{t.voiceSelectMic}</div>
-                        {[{ deviceId: "", label: t.voiceDefaultMic }, ...mics.filter((m) => m.deviceId && m.deviceId !== "default")].map((m, i) => (
+                        {deviceOptions(mics, t.voiceDefaultMic, t.voiceMicFallback).map((m) => (
                             <button
-                                key={m.deviceId || "default"}
+                                key={m.id}
                                 type="button"
                                 role="menuitemradio"
-                                aria-checked={micId === m.deviceId}
-                                onClick={() => chooseMic(m.deviceId)}
+                                aria-checked={micId === m.id}
+                                onClick={() => chooseMic(m.id)}
                                 className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-[13px] text-left text-text-100 hover:bg-bg-300 transition-colors"
                             >
-                                <span className="truncate">{m.label || `${t.voiceMicFallback} ${i}`}</span>
-                                {micId === m.deviceId && <Icons.Check className="w-4 h-4 shrink-0 text-accent" />}
+                                <span className="truncate">{m.label}</span>
+                                {micId === m.id && <Icons.Check className="w-4 h-4 shrink-0 text-accent" />}
                             </button>
                         ))}
                     </div>

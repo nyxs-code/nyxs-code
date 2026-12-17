@@ -19,13 +19,55 @@ export const inlineVisualsEnabled = (ws: string | null | undefined): boolean => 
 
 export type VoiceSpeed = "slow" | "normal" | "fast";
 
-/** Settings › Capabilities › Voice (the voice call), kept in settings.json under `voice`. */
+/** A microphone or speakers as chosen: its id in the app's page and its name, which finds it in
+ *  another site's page (each site gets its own ids) or after its id changed. */
+export interface AudioDeviceChoice {
+  id: string;
+  label: string;
+}
+
+/** Settings › Capabilities › Voice, kept in settings.json under `voice`. The devices are the same
+ *  for dictation and the voice call. */
 export interface VoiceSettings {
   /** The spoken language's code ("es", "en-GB"); unset, the one matching the app's language. */
   language?: string;
   /** The voice's id ("buttery", "es-suave"); each spoken language has its own voices. */
   style?: string;
   speed?: VoiceSpeed;
+  /** Unset: the system's default. */
+  microphone?: AudioDeviceChoice;
+  /** Unset: the system's default. */
+  speakers?: AudioDeviceChoice;
+  /** "auto" (unset) or one of DICTATION_LANGUAGES. */
+  dictationLanguage?: string;
+}
+
+/** The languages dictation can be held to; "auto" lets it tell the language itself. */
+export const DICTATION_LANGUAGES = [
+  "es", "es-419", "en", "en-IN", "en-GB", "de", "de-AT", "am", "yue", "zh-CN", "ko", "da", "fr", "fr-CA", "he", "hi",
+  "id", "it", "ja", "nl", "no", "pl", "pt", "pt-BR", "pt-PT", "ru", "sw", "sv", "tr", "uk",
+] as const;
+
+/** The language dictation listens in: the one chosen, held to it (`pinned`), or with "auto" the
+ *  app's, which the dictation may leave when it hears another one. */
+export function resolveDictationLanguage(v: VoiceSettings, appLanguage: string): { language: string; pinned: boolean } {
+  const chosen = typeof v.dictationLanguage === "string" ? DICTATION_LANGUAGES.find((c) => c === v.dictationLanguage) : undefined;
+  return chosen ? { language: chosen, pinned: true } : { language: base(appLanguage), pinned: false };
+}
+
+/** {@link resolveDictationLanguage} with the user's settings. */
+export function dictationLanguage(appLanguage: string): { language: string; pinned: boolean } {
+  return resolveDictationLanguage(((getMergedSnapshot() as { voice?: VoiceSettings }).voice ?? {}) as VoiceSettings, appLanguage);
+}
+
+/** Language codes in the order the menus list them: the app's language first, then English,
+ *  then the rest by name. */
+export function orderLanguages(codes: readonly string[], appLanguage: string, name: (code: string) => string): string[] {
+  const rank = (code: string) => (base(code) === base(appLanguage) ? 0 : base(code) === "en" ? 1 : 2);
+  return codes
+    .map((code, i) => ({ code, i, rank: rank(code), name: name(code) }))
+    .sort((a, b) => a.rank - b.rank || (a.rank < 2 ? a.i - b.i : a.name.localeCompare(b.name, appLanguage)))
+    .map((x) => x.code);
 }
 
 /** The read-aloud service's speed for each choice. */

@@ -1,25 +1,6 @@
 import type { PickedElement } from "@/lib/pickedElement";
 import type { AttachedFile, PastedSnippet } from "./types";
 
-const MIC_STORAGE_KEY = "nyxs.voice.micDeviceId";
-
-export function loadMicId(): string {
-    try {
-        return localStorage.getItem(MIC_STORAGE_KEY) ?? "";
-    } catch {
-        return "";
-    }
-}
-
-export function saveMicId(id: string): void {
-    try {
-        if (id) localStorage.setItem(MIC_STORAGE_KEY, id);
-        else localStorage.removeItem(MIC_STORAGE_KEY);
-    } catch {
-        return;
-    }
-}
-
 /** What was typed in a session and not sent yet. The composer is one component shared by every
  *  session, so without this a half-written message followed you into the next one. */
 export interface InputDraft {

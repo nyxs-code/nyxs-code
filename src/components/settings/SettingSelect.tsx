@@ -161,15 +161,16 @@ export function SettingSelect<T extends string>({
           pane
             ? filled
               ? `flex w-full items-center justify-between gap-1.5 h-7 pl-2 pr-1.5 rounded-[8px] text-[14px] whitespace-nowrap text-text-100 transition-colors ${open ? "bg-text-100/10" : "bg-text-100/[0.06] hover:bg-text-100/10"}`
-              : `inline-flex items-center gap-1.5 h-[27px] pl-2 pr-1 rounded-[8px] text-[14px] whitespace-nowrap transition-colors ${current ? "text-text-100" : "text-text-300"} ${open ? "bg-text-100/[0.05]" : "hover:bg-text-100/[0.05]"}`
+              : `inline-flex max-w-[26rem] items-center gap-1.5 h-[27px] pl-2 pr-1 rounded-[8px] text-[14px] whitespace-nowrap transition-colors ${current ? "text-text-100" : "text-text-300"} ${open ? "bg-text-100/[0.05]" : "hover:bg-text-100/[0.05]"}`
             : `inline-flex items-center gap-1.5 ${compact ? "h-6 pl-2 pr-1.5" : "h-8 px-3"} rounded-md text-[13px] text-text-100 transition-colors whitespace-nowrap ${
                 pill ? (open ? "bg-bg-300" : "bg-bg-200 hover:bg-bg-300") : open ? "bg-bg-200" : "hover:bg-bg-200"
               }`
         }
       >
-        <span style={current?.font ? { fontFamily: current.font } : undefined}>{current?.label ?? placeholder}</span>
+        {/* A long name (a microphone's) is cut, not let past the row. */}
+        <span className="min-w-0 truncate" style={current?.font ? { fontFamily: current.font } : undefined}>{current?.label ?? placeholder}</span>
         {pane ? (
-          <CaretDown className="size-4 text-text-300" />
+          <CaretDown className="size-4 shrink-0 text-text-300" />
         ) : (
           <ChevronDown className={`w-3.5 h-3.5 text-text-400 transition-transform ${open ? "rotate-180" : ""}`} />
         )}
@@ -182,7 +183,7 @@ export function SettingSelect<T extends string>({
           role="menu"
           // Over dialogs (z-50/60), hidden for the moment it is measured.
           style={place ?? { top: 0, left: 0, visibility: "hidden" }}
-          className={`fixed z-[70] p-1.5 rounded-[8px] border border-bg-300 bg-bg-100 shadow-2xl max-h-72 overflow-y-auto custom-scrollbar ${wide ? "w-80" : "w-max min-w-[11rem] max-w-[20rem]"}`}
+          className={`fixed z-[70] p-1.5 rounded-[8px] border border-bg-300 bg-bg-100 shadow-2xl max-h-72 overflow-y-auto custom-scrollbar ${wide ? "w-80" : "w-max min-w-[11rem] max-w-[26rem]"}`}
         >
           {options.map((o) => {
             const active = o.id === value;

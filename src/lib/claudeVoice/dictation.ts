@@ -1,4 +1,5 @@
 import { getLanguage } from "@/lib/i18n";
+import { dictationLanguage } from "@/lib/capabilitySettings";
 import { TranscribeError } from "@/lib/transcribe";
 import { VoiceMic, VOICE_RATE } from "./audio";
 import { VoiceSocket } from "./socket";
@@ -68,12 +69,16 @@ export class ClaudeDictation {
       onClose: () => this.onAfterClose?.(true),
     });
     this.socket = socket;
+    // Settings › Capabilities › Voice › Dictation language: one chosen holds the service to it;
+    // "auto" starts from the app's language and lets it follow another one it hears.
+    const { language, pinned } = dictationLanguage(getLanguage());
     const opened = socket
       .open("listen", {
         encoding: "linear16",
         sample_rate: String(VOICE_RATE),
         channels: "1",
-        language: getLanguage().split("-")[0],
+        language,
+        ...(pinned ? { language_pinned: "true" } : {}),
         endpointing_ms: "300",
         utterance_end_ms: "1000",
         use_conversation_engine: "true",

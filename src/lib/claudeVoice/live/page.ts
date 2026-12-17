@@ -5,9 +5,9 @@
 // the microphone, echo cancelling and playback. Tools the app declares are run by the app: the
 // engine hands their calls out through `poll` and posts their results back.
 
-import { ENGINE_GLOBAL, type LiveEngine, type LiveErrorCode, type LiveEvent, type LivePhase, type LiveStart } from "./protocol";
+import { ENGINE_GLOBAL, type LiveDevice, type LiveEngine, type LiveErrorCode, type LiveEvent, type LivePhase, type LiveStart } from "./protocol";
 
-const VERSION = "6";
+const VERSION = "7";
 const KEEP_ALIVE_MS = 4000;
 /** close_stream, then this long for the service to let go, as claude.ai waits. */
 const GOODBYE_MS = 500;
@@ -281,6 +281,37 @@ async function offer(): Promise<void> {
   }
 }
 
+/** This page's id for a device the app chose: ids differ from one site to another, so it is found
+ *  by its name; the default and communications entries have the same id everywhere. Undefined for
+ *  the system's default, or when it isn't found (names show only once the mic is allowed). */
+async function deviceHere(kind: MediaDeviceKind, want: LiveDevice | null | undefined): Promise<string | undefined> {
+  if (!want || want.id === "default") return undefined;
+  if (want.id === "communications") return want.id;
+  if (!want.label) return undefined;
+  const all = await navigator.mediaDevices.enumerateDevices().catch(() => [] as MediaDeviceInfo[]);
+  return all.find((d) => d.kind === kind && d.label === want.label)?.deviceId;
+}
+
+/** The microphone chosen in the app's Settings, else the system's default. */
+async function openMic(want: LiveDevice | null | undefined): Promise<MediaStream> {
+  const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const exact = (id: string) => navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: id } } });
+  const id = await deviceHere("audioinput", want);
+  if (id) {
+    const got = await exact(id).catch(() => null);
+    if (got) return got;
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio });
+  if (id || !want || want.id === "default") return stream;
+  // The names weren't known before the mic was allowed: now they are.
+  const found = await deviceHere("audioinput", want);
+  if (!found || stream.getAudioTracks()[0]?.getSettings().deviceId === found) return stream;
+  const other = await exact(found).catch(() => null);
+  if (!other) return stream;
+  stream.getTracks().forEach((t) => t.stop());
+  return other;
+}
+
 async function start(opts: LiveStart): Promise<void> {
   setPhase("connecting");
   const picked = await pickOrg().catch(() => "failed" as const);
@@ -288,10 +319,12 @@ async function start(opts: LiveStart): Promise<void> {
   if (picked === "signed_out" || picked === "failed" || picked === "unavailable" || picked === "no_mic" || picked === "rate_limited") return end("error", picked);
   org = picked;
   try {
-    mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    mic = await openMic(opts.microphone);
   } catch {
     return end("error", "no_mic");
   }
+  if (ended) return cleanUp();
+  const speakers = await deviceHere("audiooutput", opts.speakers);
   if (ended) return cleanUp();
   conv = crypto.randomUUID();
   const made = await fetch(`/api/organizations/${org}/chat_conversations`, {
@@ -318,7 +351,10 @@ async function start(opts: LiveStart): Promise<void> {
     audio.autoplay = true;
     audio.srcObject = stream;
     document.body?.appendChild(audio);
-    void audio.play().catch(() => undefined);
+    const el = audio;
+    const play = () => void el.play().catch(() => undefined);
+    if (speakers && typeof el.setSinkId === "function") void el.setSinkId(speakers).then(play, play);
+    else play();
     replyLevel = analyser(stream);
   };
   pc.onconnectionstatechange = () => {

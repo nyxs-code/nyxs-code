@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { routeToSpeakers } from "@/lib/audioDevices";
 
 /** Plays a voice's recorded sample to choose it, one at a time. */
 let audio: HTMLAudioElement | null = null;
@@ -21,12 +22,15 @@ export function playVoicePreview(id: string, url: string): void {
     }
   };
   set(id);
-  void a.play().catch(() => {
-    if (audio === a) {
-      audio = null;
-      set(null);
-    }
-  });
+  // On the speakers of Settings, as the call's voice will sound.
+  void routeToSpeakers(a)
+    .then(() => (audio === a ? a.play() : undefined))
+    .catch(() => {
+      if (audio === a) {
+        audio = null;
+        set(null);
+      }
+    });
 }
 
 export function stopVoicePreview(): void {

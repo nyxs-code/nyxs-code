@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { type ToolAccessMode } from "@/lib/configSchema";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { useSettings } from "@/lib/useSettings";
-import { VOICE_CATALOG, resolveVoice, type CapabilitySettings, type VoiceOption, type VoiceSettings, type VoiceSpeed } from "@/lib/capabilitySettings";
+import { DICTATION_LANGUAGES, VOICE_CATALOG, orderLanguages, resolveVoice, type CapabilitySettings, type VoiceOption, type VoiceSettings, type VoiceSpeed } from "@/lib/capabilitySettings";
+import { canChooseSpeakers, deviceOptions, useAudioDevices } from "@/lib/audioDevices";
 import { playVoicePreview, stopVoicePreview, usePlayingVoice } from "@/lib/voicePreview";
 import { AudioLines } from "@/components/artifacts/design/claudeIcons";
 import { MusicSettingsSection } from "./MusicSettingsSection";
@@ -41,6 +42,7 @@ export function CapabilitiesSection() {
   const t = useTranslations().settings;
   const cp = t.capabilitiesPane;
   const cs = useTranslations().codeSettings;
+  const chatT = useTranslations().chatInput;
   const { settings, update } = useSettings();
   type Patch = Parameters<typeof update>[0];
   const caps = ((settings as { capabilities?: CapabilitySettings }).capabilities ?? {}) as CapabilitySettings;
@@ -58,11 +60,13 @@ export function CapabilitiesSection() {
   }, []);
   const music = useSettingAnchor("music");
 
-  // Each language named in the app's own language ("español", "inglés (Reino Unido)").
-  const languages = useMemo(() => {
+  // Each language named in the app's own language ("Español", "Inglés (Reino Unido)"), the app's
+  // language first, then English, then the rest by name.
+  const { languages, dictationLanguages } = useMemo(() => {
+    const app = getLanguage();
     let names: Intl.DisplayNames | null = null;
     try {
-      names = new Intl.DisplayNames([getLanguage()], { type: "language" });
+      names = new Intl.DisplayNames([app], { type: "language", languageDisplay: "standard" });
     } catch {
       names = null;
     }
@@ -70,8 +74,12 @@ export function CapabilitiesSection() {
       const n = names?.of(code) ?? code;
       return n.charAt(0).toLocaleUpperCase() + n.slice(1);
     };
-    return VOICE_CATALOG.map(({ code }) => ({ id: code, label: label(code) }));
+    const list = (codes: readonly string[]) => orderLanguages(codes, app, label).map((code) => ({ id: code, label: label(code) }));
+    return { languages: list(VOICE_CATALOG.map((l) => l.code)), dictationLanguages: list(DICTATION_LANGUAGES) };
   }, []);
+  const mics = useAudioDevices("audioinput");
+  const speakers = useAudioDevices("audiooutput");
+  const chosenDictation = DICTATION_LANGUAGES.find((c) => c === voice.dictationLanguage) ?? "auto";
 
   return (
     <div>
@@ -89,6 +97,34 @@ export function CapabilitiesSection() {
       <div ref={voiceAnchor} className="mb-8">
         <PaneGroup title={cp.voice}>
           <VoiceCallAccessRow />
+          {/* One microphone and one pair of speakers for dictation and the voice call. */}
+          <PaneRow label={cp.microphone}>
+            <SettingSelect<string>
+              pane
+              ariaLabel={cp.microphone}
+              value={mics.value}
+              options={deviceOptions(mics.devices, chatT.voiceDefaultMic, chatT.voiceMicFallback)}
+              // The names show once the microphone is allowed: asked for when the menu opens.
+              onOpenChange={(open) => {
+                if (open) void mics.refresh(true);
+              }}
+              onChange={mics.choose}
+            />
+          </PaneRow>
+          {canChooseSpeakers() && speakers.devices.length > 0 && (
+            <PaneRow label={cp.speakers}>
+              <SettingSelect<string>
+                pane
+                ariaLabel={cp.speakers}
+                value={speakers.value}
+                options={deviceOptions(speakers.devices, chatT.voiceDefaultMic, cp.speakers)}
+                onOpenChange={(open) => {
+                  if (open) void speakers.refresh(true);
+                }}
+                onChange={speakers.choose}
+              />
+            </PaneRow>
+          )}
           <PaneRow label={cp.spokenLanguage}>
             <SettingSelect<string>
               pane
@@ -99,6 +135,15 @@ export function CapabilitiesSection() {
                 stopVoicePreview();
                 setVoice({ language });
               }}
+            />
+          </PaneRow>
+          <PaneRow label={cp.dictationLanguage}>
+            <SettingSelect<string>
+              pane
+              ariaLabel={cp.dictationLanguage}
+              value={chosenDictation}
+              options={[{ id: "auto", label: cp.dictationAuto }, ...dictationLanguages]}
+              onChange={(dictationLanguage) => setVoice({ dictationLanguage })}
             />
           </PaneRow>
           <PaneRow label={cp.style}>

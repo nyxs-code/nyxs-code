@@ -29,6 +29,15 @@ export interface LiveStart {
   tools: LiveTool[];
   /** A note for the assistant once the call is ready (who it is talking to, what its tools do). */
   intro: string;
+  /** The microphone and speakers of Settings, as the app's page knows them (null: the system's
+   *  default). This page has other ids for them, so it finds them by name. */
+  microphone?: LiveDevice | null;
+  speakers?: LiveDevice | null;
+}
+
+export interface LiveDevice {
+  id: string;
+  label: string;
 }
 
 /** Why a call couldn't go on: "signed_out" (no claude.ai login in the browser), "no_mic",

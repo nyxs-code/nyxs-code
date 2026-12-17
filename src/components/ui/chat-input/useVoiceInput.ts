@@ -1,12 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { VoiceRecorder, TranscribeError, transcribeBlob, MAX_SECONDS, listMicrophones, ensureMicPermission, type MicDevice, type TranscribeErrorReason } from "@/lib/transcribe";
+import { VoiceRecorder, TranscribeError, transcribeBlob, MAX_SECONDS, type TranscribeErrorReason } from "@/lib/transcribe";
 import { StreamingDictation, StreamUnavailable } from "@/lib/transcribeStream";
 import { ClaudeDictation, ClaudeDictationUnavailable } from "@/lib/claudeVoice/dictation";
 import { currentWorkspace } from "@/lib/filePaths";
 import { loadMergedMcpServers } from "@/lib/mcp";
 import { getActiveModels } from "@/lib/models";
 import { loadSettings } from "@/lib/settings";
-import { loadMicId, saveMicId } from "./storage";
+import { chosenDeviceId, useAudioDevices } from "@/lib/audioDevices";
+import { dictationLanguage } from "@/lib/capabilitySettings";
+import { getLanguage } from "@/lib/i18n";
 
 const HOLD_TO_RECORD_MS = 350;
 /** After live dictation turned out unavailable, the recorded clip is used this long without
@@ -39,9 +41,10 @@ interface Dictation {
 }
 
 function recordedClip(recorder: VoiceRecorder): Dictation {
+    const { language, pinned } = dictationLanguage(getLanguage());
     return {
         level: () => recorder.level(),
-        stop: async () => transcribeBlob(await recorder.stop()),
+        stop: async () => transcribeBlob(await recorder.stop(), pinned ? language.split("-")[0] : "multi"),
         cancel: () => recorder.cancel(),
     };
 }
@@ -66,8 +69,10 @@ function dictationKeyterms(): string[] {
     return [...names].filter((n) => n.length <= 50).slice(0, 50);
 }
 /** Opens Claude's dictation (on a Claude plan's model), else Nyxs' live dictation, else the
- *  recorder when the backend has none. Throws without a mic. */
-async function openDictation(micId: string, onLiveText?: (text: string) => void, claude = false): Promise<Dictation> {
+ *  recorder when the backend has none, on the microphone of Settings › Capabilities › Voice.
+ *  Throws without a mic. */
+async function openDictation(onLiveText?: (text: string) => void, claude = false): Promise<Dictation> {
+    const micId = (await chosenDeviceId("audioinput")) ?? "";
     if (claude) {
         const dictation = new ClaudeDictation((text) => onLiveText?.(text));
         try {
@@ -104,8 +109,8 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
     const pressRef = useRef<{ at: number; stopOnRelease: boolean } | null>(null);
     const releaseRequestedRef = useRef(false);
     const [micMenuOpen, setMicMenuOpen] = useState(false);
-    const [mics, setMics] = useState<MicDevice[]>([]);
-    const [micId, setMicId] = useState<string>(() => loadMicId());
+    // The same microphone as Settings › Capabilities › Voice and the voice call.
+    const { devices: mics, value: micId, refresh: refreshMics, choose } = useAudioDevices("audioinput");
     // The chat box's latest handler: transcribing takes a while, and what the user typed meanwhile
     // is in the newer one, not in the one of the render where dictation stopped.
     const onTranscriptRef = useRef(onTranscript);
@@ -128,7 +133,7 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
         // Listening shows at once: the microphone records while live dictation connects.
         setVoiceState("recording");
         // Promise handlers, not try/finally: the React Compiler can't compile those yet.
-        const recorder = await openDictation(micId, (text) => onLiveTextRef.current?.(text), claudeRef.current)
+        const recorder = await openDictation((text) => onLiveTextRef.current?.(text), claudeRef.current)
             .catch((e: unknown) => {
                 setVoiceState("idle");
                 onErrorRef.current?.(reasonOf(e));
@@ -233,13 +238,11 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
         e.preventDefault();
         if (micMenuOpen) { setMicMenuOpen(false); return; }
         setMicMenuOpen(true);
-        await ensureMicPermission();
-        setMics(await listMicrophones().catch(() => []));
+        await refreshMics(true);
     };
 
     const chooseMic = (id: string) => {
-        setMicId(id);
-        saveMicId(id);
+        choose(id);
         setMicMenuOpen(false);
     };
 
