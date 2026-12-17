@@ -85,8 +85,7 @@ export function AccountMenu({
         {languageOpen && (
           <div
             data-mod-menu
-            onMouseEnter={showLanguage}
-            onMouseLeave={submenu.hide}
+            data-submenu
             className="absolute left-full bottom-0 ml-1 w-56 max-h-[70vh] overflow-y-auto custom-scrollbar bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-[70] p-1.5"
           >
             {LANGUAGES.map((l) => (

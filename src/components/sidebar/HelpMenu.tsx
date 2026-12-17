@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { ClaudeIcon } from "@/components/ui/ClaudeIcon";
 import { useHoverSubmenu } from "@/components/sidebar/useHoverSubmenu";
 import { useTranslations } from "@/lib/i18n";
@@ -43,7 +43,7 @@ export function HelpMenu({
   language: string;
   open: boolean;
   onShow: () => void;
-  onHide: () => void;
+  onHide: (e: MouseEvent<HTMLElement>) => void;
   close: () => void;
   onOpenHelp?: () => void;
   onOpenShortcuts?: () => void;
@@ -76,7 +76,7 @@ export function HelpMenu({
         <ClaudeIcon name="CaretRight" className="w-3.5 h-3.5 text-text-400" />
       </button>
       {open && (
-        <div data-mod-menu role="menu" onMouseEnter={onShow} onMouseLeave={onHide} className={cn(PANEL, "w-60")}>
+        <div data-mod-menu data-submenu role="menu" className={cn(PANEL, "w-60")}>
           {onOpenHelp && <Row label={t.getHelp} onSelect={() => run(onOpenHelp)} />}
           {onOpenShortcuts && <Row label={t.linkShortcuts} hint={shortcutsKeys} onSelect={() => run(onOpenShortcuts)} />}
           <Row label={t.viewChangelog} onSelect={() => run(onOpenChangelog)} />
@@ -100,7 +100,7 @@ export function HelpMenu({
               <ClaudeIcon name="CaretRight" className="w-3.5 h-3.5 text-text-400" />
             </button>
             {legalOpen && (
-              <div data-mod-menu role="menu" onMouseEnter={showLegal} onMouseLeave={legal.hide} className={cn(PANEL, "w-56")}>
+              <div data-mod-menu data-submenu role="menu" className={cn(PANEL, "w-56")}>
                 <Row label={t.linkPrivacy} external onSelect={() => go(siteUrl("privacy", language))} />
                 <Row label={t.linkTerms} external onSelect={() => go(siteUrl("terms", language))} />
               </div>

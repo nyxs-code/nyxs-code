@@ -96,4 +96,48 @@ describe("the account menu's submenus", () => {
     expect(screen.queryByRole("button", { name: "Español (España)" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: t.viewChangelog })).toBeTruthy();
   });
+
+  function renderMenu() {
+    render(
+      <AccountMenu
+        email="me@example.com"
+        language="en-US"
+        onSelectLanguage={vi.fn()}
+        close={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenUsage={vi.fn()}
+        onOpenChangelog={vi.fn()}
+        onSendFeedback={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    );
+    const row = screen.getByRole("button", { name: t.language }).parentElement!;
+    fireEvent.mouseEnter(row);
+    // The language panel sits to the right of the row: x 300..524, y 0..400.
+    const panel = row.querySelector<HTMLElement>("[data-submenu]")!;
+    panel.getBoundingClientRect = () => ({ left: 300, right: 524, top: 0, bottom: 400, width: 224, height: 400, x: 300, y: 0, toJSON: () => ({}) });
+    return row;
+  }
+
+  it("closes Language at once when the pointer leaves its row for Usage", () => {
+    const row = renderMenu();
+    fireEvent.mouseMove(window, { clientX: 150, clientY: 300 });
+    fireEvent.mouseLeave(row, { clientX: 150, clientY: 290 });
+    expect(screen.queryByRole("button", { name: "Español (España)" })).toBeNull();
+  });
+
+  it("keeps Language open while the pointer heads into its panel", () => {
+    vi.useFakeTimers();
+    try {
+      const row = renderMenu();
+      fireEvent.mouseMove(window, { clientX: 250, clientY: 300 });
+      fireEvent.mouseLeave(row, { clientX: 260, clientY: 290 });
+      expect(screen.getByRole("button", { name: "Español (España)" })).toBeTruthy();
+      fireEvent.mouseEnter(row);
+      vi.advanceTimersByTime(500);
+      expect(screen.getByRole("button", { name: "Español (España)" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
