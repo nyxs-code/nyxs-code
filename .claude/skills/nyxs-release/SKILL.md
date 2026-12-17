@@ -147,8 +147,9 @@ landing's version and news line, and any docs or pictures the release changed. I
   `npm run snapshot-app -- <this repo>` there and commit `landing-astro/app/`, or the server's
   build won't have the new version's changelog entry. The old generators in `landing/`
   (`build-changelog.mjs`, `build-landing.mjs`, `build-sitemap.mjs`, `docs/_src/build.mjs`) are no
-  longer needed: Astro builds every page from the sources. Check with `npm run build` in
-  `landing-astro/` (the backend repo's `DEPLOY.md` has the details).
+  longer needed: Astro builds every page from the sources. Run `npm run build` in
+  `landing-astro/` and commit `landing-astro/sitemap-lastmod.json` when it changed (the sitemap's
+  dates; the server's build only reads it). The backend repo's `DEPLOY.md` has the details.
 - **Push it as soon as the release is published** (`gh release view vX.Y.Z -R nyxs-code/nyxs-code`
   lists the assets): not earlier, because the hero links to the new version's changelog page and
   the download buttons read the latest release; not later, and never left for the user to ask.
