@@ -67,6 +67,18 @@ export function useVoiceCall(): CallState {
   );
 }
 
+/** Whether there is a call in `chatId`, also one that just failed and says why. Changes only with that,
+ *  not with the voice's level. */
+export function useCallIn(chatId: string): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state.chatId === chatId && state.phase !== "idle",
+  );
+}
+
 /** Where the call's changes to the chat go, and how it reads the chat's messages as they are
  *  now (the reply being written included): App provides both. */
 export type VoiceSink = (chatId: string, events: VoiceEvent[]) => void;

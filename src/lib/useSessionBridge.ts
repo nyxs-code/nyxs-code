@@ -17,6 +17,9 @@ import type { AskAnswer, AskQuestion } from "@/tools/AskUserQuestion/types";
 import { sessionTookMessages } from "@/lib/sessionMessageGuard";
 import { markRead, markReplied, noteDelivery } from "@/lib/sessionDelivery";
 import { routeToCloud } from "@/lib/projects/cloudRoute";
+import type { FolderSession, startFolderSession } from "@/lib/cloud/cloudFolder";
+import { isAway } from "@/lib/cloud/away";
+import { isCloudPath } from "@/lib/remote";
 import { roomKey } from "@/lib/room/roomStore";
 import { VOICE_EFFORT } from "@/lib/claudeVoice/speech";
 
@@ -37,6 +40,8 @@ interface Deps {
   effort: () => EffortLevel;
   buildChatHistory: (chatId: string) => Promise<ChatHistory>;
   liveChatsRef: RefObject<Chat[]>;
+  /** Starts one in a folder of the cloud computer, where it works. */
+  startCloudSession: (ask: FolderSession, workspace: string) => ReturnType<typeof startFolderSession>;
   /** Asks the user in a chat (the questions card); null when they didn't answer. */
   askUser: (chatId: string, questions: AskQuestion[]) => Promise<AskAnswer[] | null>;
 }
@@ -233,6 +238,8 @@ export function useSessionBridge(deps: Deps): void {
         if (!chat) return "missing";
         // An archived session doesn't take messages.
         if (summary(id)?.archived) return "missing";
+        // Going on in the cloud, or on its way there: written here, it would be left behind.
+        if (await isAway(id, chat.cloudLink)) return "missing";
         const from = fromId ? titleOf(fromId) : "";
         const card = fromId ? { id: fromId, title: from } : undefined;
         const reportTo = opts.reportBack && fromId && !opts.quiet ? fromId : undefined;
@@ -284,6 +291,15 @@ export function useSessionBridge(deps: Deps): void {
         if (!modelId) return "unsupported";
         const level = effort?.trim() ? resolveEffort(effort) : parent?.effort ?? d().effort();
         if (!level) return { unknownEffort: [...EFFORT_LEVELS] };
+        const modelName = getModel(modelId, d().settings)?.name ?? modelId;
+        const from = fromId ? titleOf(fromId) : "";
+        const attributed = fromId && !firstMessage ? attributedMessage(`Message from the session "${from}" (${fromId}), which created this one:`, message) : message;
+        if (isCloudPath(workspace)) {
+          // A voice call's conversation or a project's thread needs the session here.
+          if (empty || prepare) return "cloud-folder";
+          const made = await d().startCloudSession({ title, message: attributed, model: modelId, effort: level, permissionMode: parent?.permissionMode }, workspace);
+          return "refused" in made ? made : { id: made.id, model: modelName, effort: level, cloud: true };
+        }
         const taken = [...(d().liveChatsRef.current ?? []).map((c) => c.id), ...d().sessions.map((s) => s.id)];
         const id = newSessionId(taken);
         const chat: Chat = {
@@ -303,19 +319,18 @@ export function useSessionBridge(deps: Deps): void {
         await saveSession(workspace, chat, Date.now()).catch(() => undefined);
         d().refreshSessions();
 
-        if (empty) return { id, model: getModel(modelId, d().settings)?.name ?? modelId, effort: level };
-        const from = fromId ? titleOf(fromId) : "";
+        if (empty) return { id, model: modelName, effort: level };
         const first = firstMessage
           ? { ...userMessage(message), ...firstMessage }
           : fromId
-            ? userMessage(attributedMessage(`Message from the session "${from}" (${fromId}), which created this one:`, message), { id: fromId, title: from })
+            ? userMessage(attributed, { id: fromId, title: from })
             : userMessage(message);
         void (async () => {
           // Through the line, so a message sent to the new session during its first turn waits.
           await enqueue(id, () => runTurn(id, modelId, [first]));
           if (reportBack && fromId) await sendReport(fromId, id, first.id, "created");
         })().catch(() => undefined);
-        return { id, model: getModel(modelId, d().settings)?.name ?? modelId, effort: level };
+        return { id, model: modelName, effort: level };
       },
 
       rename: async (id, title) => {

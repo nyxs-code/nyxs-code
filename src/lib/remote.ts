@@ -1,15 +1,25 @@
 import { useSyncExternalStore } from "react";
-import { invoke } from "@/lib/ipc";
+import { invoke, invokeFirst } from "@/lib/ipc";
 import { accountKey } from "@/lib/accountScope";
+import { getLanguage, getTranslations } from "@/lib/i18n";
 
 /** A project on another computer is named `ssh://<host>/<path>`: `<host>` is what `ssh` takes
  *  (an alias from ~/.ssh/config, `user@server`, `user@server:2222`) and `<path>` the absolute
  *  path there with forward slashes (`ssh://casa/C:/code/app` for a Windows machine). The
  *  backend (src-tauri/src/remote) runs every file, search and command call for such a path on
- *  that machine. */
-export const REMOTE_SCHEME = "ssh://";
+ *  that machine. The account's cloud computer has no host to write, as there is only one: its
+ *  places are `cloud://<path>` (`cloud://home/nyxs/projects/app`), and everywhere a machine goes
+ *  by its host it is `CLOUD_HOST`. */
+const SSH_SCHEME = "ssh://";
+const CLOUD_SCHEME = "cloud://";
 
-export const isRemotePath = (p: string | null | undefined): boolean => !!p && p.startsWith(REMOTE_SCHEME);
+/** The host of the account's cloud computer (`CLOUD_HOST` in src-tauri/src/remote/uri.rs). No
+ *  `ssh://` path can name it. */
+export const CLOUD_HOST = "nyxs+cloud";
+
+export const isCloudPath = (p: string | null | undefined): boolean => !!p && p.startsWith(CLOUD_SCHEME);
+
+export const isRemotePath = (p: string | null | undefined): boolean => !!p && (p.startsWith(SSH_SCHEME) || isCloudPath(p));
 
 export interface RemoteLocation {
   host: string;
@@ -33,17 +43,19 @@ function normalizePosix(path: string): string {
 }
 
 export function parseRemote(p: string): RemoteLocation | null {
+  if (isCloudPath(p)) return { host: CLOUD_HOST, path: normalizePosix(`/${p.slice(CLOUD_SCHEME.length)}`) };
   if (!isRemotePath(p)) return null;
-  const rest = p.slice(REMOTE_SCHEME.length).replace(/\\/g, "/");
+  const rest = p.slice(SSH_SCHEME.length).replace(/\\/g, "/");
   const slash = rest.indexOf("/");
   const host = slash < 0 ? rest : rest.slice(0, slash);
-  if (!host) return null;
+  if (!host || host === CLOUD_HOST) return null;
   return { host, path: normalizePosix(slash < 0 ? "/" : rest.slice(slash)) };
 }
 
 export function remoteUri(host: string, path: string): string {
   const p = normalizePosix(path);
-  return `${REMOTE_SCHEME}${host}${p.startsWith("/") ? p : `/${p}`}`;
+  if (host === CLOUD_HOST) return `${CLOUD_SCHEME}${p.replace(/^\//, "")}`;
+  return `${SSH_SCHEME}${host}${p.startsWith("/") ? p : `/${p}`}`;
 }
 
 export const remoteHostOf = (p: string | null | undefined): string | null =>
@@ -61,7 +73,7 @@ export function isInsideRemote(child: string, parent: string): boolean {
 }
 
 /** Resolves a path the agent gave for a remote project: relative to the project, absolute on
- *  that machine (`/etc/x`, `C:/x`) or already `ssh://`. Refuses anything outside the allowed
+ *  that machine (`/etc/x`, `C:/x`) or already `ssh://` or `cloud://`. Refuses anything outside the allowed
  *  roots, like the local `resolvePath`. */
 export function resolveRemotePath(p: string, workspace: string, extraRoots: string[] = []): string {
   const ws = parseRemote(workspace);
@@ -76,7 +88,7 @@ export function resolveRemotePath(p: string, workspace: string, extraRoots: stri
   const allowed = isInsideRemote(resolved, workspace) || extraRoots.some((r) => isRemotePath(r) && isInsideRemote(resolved, r));
   if (!allowed) {
     throw new Error(
-      `Access denied: "${p}" is outside the project folder (${workspace}) on ${ws.host}. ` +
+      `Access denied: "${p}" is outside the project folder (${workspace}) on ${ws.host === CLOUD_HOST ? "the Nyxs Cloud" : ws.host}. ` +
         `You can only read or write inside the current project.`,
     );
   }
@@ -95,10 +107,18 @@ export interface RemoteHostInfo {
   user: string;
 }
 
-export type RemoteState = "idle" | "connecting" | "installing" | "connected" | "disconnected" | "error";
+/** `waking`, `restoring` (its disk comes back from the archive, which can take minutes) and
+ *  `asleep` are the cloud computer's. */
+export type RemoteState = "idle" | "connecting" | "installing" | "connected" | "disconnected" | "error" | "waking" | "restoring" | "asleep";
 
 export interface RemoteStatus {
   state: RemoteState;
+  /** Why the cloud computer isn't awake yet, in the server's word (`box_full`: no room for it now). */
+  detail?: string;
+  /** How much of its disk is back while it is restoring, 0 to 100. */
+  progress?: number;
+  /** What kind of `error` it was (`wakeFailed`, `diskMissing`, `unreachable`…). */
+  kind?: string;
   message?: string;
   info?: RemoteHostInfo;
 }
@@ -169,6 +189,7 @@ export const saveCommandHost = (name: string, command: string) => invoke<string>
 export const useSavedMachines = () => useSyncExternalStore(subscribe, savedMachines);
 
 export function machineLabel(host: string): string {
+  if (host === CLOUD_HOST) return getTranslations(getLanguage()).cloudSessions.name;
   return savedMachines().find((m) => m.host === host)?.name || host;
 }
 
@@ -208,16 +229,41 @@ async function listenStatus(): Promise<void> {
   if (listening || typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   listening = true;
   const { listen } = await import("@tauri-apps/api/event");
-  await listen<{ host: string; state: RemoteState; message?: string; info?: RemoteHostInfo }>("remote-status", (e) => {
+  await listen<RemoteStatus & { host: string }>("remote-status", (e) => {
     const { host, ...rest } = e.payload;
     setStatus(host, rest);
   });
+  // The page may have loaded with the cloud computer connected already, or asleep.
+  const last = await invoke<(RemoteStatus & { host: string }) | null>("remote_cloud_status").catch(() => null);
+  if (!last || machineStatus(CLOUD_HOST).state !== "idle") return;
+  const { host, ...rest } = last;
+  setStatus(host, rest);
 }
-void listenStatus();
+// Without the events, a machine's state is only what `connectMachine` learns.
+void listenStatus().catch(() => {
+  listening = false;
+});
 
 const inflight = new Map<string, Promise<RemoteHostInfo>>();
 
-/** Opens the connection (installing Nyxs' helper there the first time). Reuses a live one. */
+/** What the user does in a burst (typing in a terminal) says so once. */
+const ACTION_EVERY_MS = 5_000;
+let lastAction = -Infinity;
+
+/** The user did something in the folder or file `path`: sent a message, opened or saved a file,
+ *  typed in a terminal. It is what wakes the cloud computer and keeps it awake, so it's called
+ *  from where the user acts and never from a poll, a watcher or a refresh: those run while the
+ *  window is just open. Call it before the command the action runs. Elsewhere it does nothing. */
+export function noteUserAction(path: string | null | undefined): void {
+  if (!isCloudPath(path)) return;
+  const now = performance.now();
+  if (now - lastAction < ACTION_EVERY_MS) return;
+  lastAction = now;
+  invokeFirst("remote_user_acted", { path });
+}
+
+/** Opens the connection (installing Nyxs' helper there the first time). Reuses a live one. For
+ *  when the user picks the machine: it wakes the cloud computer. */
 export function connectMachine(host: string): Promise<RemoteHostInfo> {
   const running = inflight.get(host);
   if (running) return running;
@@ -228,7 +274,8 @@ export function connectMachine(host: string): Promise<RemoteHostInfo> {
       return info;
     })
     .catch((e: unknown) => {
-      setStatus(host, { state: "error", message: e instanceof Error ? e.message : String(e) });
+      // The cloud computer's own event said why already.
+      if (host !== CLOUD_HOST || machineStatus(host).state === "connecting") setStatus(host, { state: "error", message: e instanceof Error ? e.message : String(e) });
       throw e;
     })
     .finally(() => inflight.delete(host));

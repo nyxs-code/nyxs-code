@@ -9,12 +9,14 @@ import { PREVIEW_ORIGIN, previewSite } from "@/lib/previewWebview";
 import { useTranslations } from "@/lib/i18n";
 import { VIEWPORT_SIZES, cookieProfile, useBrowserPrefs } from "@/lib/browserPrefs";
 import { AnnotationBar } from "../AnnotationBar";
-import { pageLabel, type PageSnapshot, type PreviewProps } from "./helpers";
+import { isProjectTarget, pageLabel, type PageSnapshot, type PreviewProps } from "./helpers";
+import { CloudPanel } from "@/components/cloud/CloudPanel";
 import { useDefaultBrowserName } from "./useDefaultBrowserName";
 import { useBrowserMenu } from "./useBrowserMenu";
 import { usePageAddress } from "./usePageAddress";
 import { useDevServers } from "./useDevServers";
 import { usePageIcon } from "./usePageIcon";
+import { usePageActivity } from "./usePageActivity";
 import { usePageShortcuts } from "./usePageShortcuts";
 import { useWebviewVisibility, useNativeWebview } from "./useNativeWebview";
 import { usePreviewController } from "./usePreviewController";
@@ -149,6 +151,7 @@ export function PreviewPage({
 
   usePageIcon({ tabId, src, extUrl, active, iframeRef, onIcon });
   usePageShortcuts(tabId, iframeRef);
+  usePageActivity(workspace, tabId, active, extUrl, iframeRef);
 
   // Bookmarks: the star saves the page shown (its title and icon, as the website reports them),
   // and the bar under the address opens a saved one in this tab.
@@ -235,6 +238,8 @@ export function PreviewPage({
   const pickable = proxied || (!!extUrl && !extError);
   const pickError = !pickable;
   const hasPage = !!src || !!extUrl;
+  // A site of the Internet has nothing to do with the project's computer.
+  const ofProject = !extUrl || isProjectTarget(extUrl, workspace);
 
   const { annTool, chooseTool, pickArmed, togglePicker, annShape, setAnnShape, annColor, setAnnColor, annWidth, setAnnWidth, annState, annotRun, addAnnotatedShot } =
     usePickAndAnnotate({
@@ -374,7 +379,8 @@ export function PreviewPage({
           {t.inspectFailed}
         </div>
       )}
-      <div className={cn("relative flex-1 min-h-0 flex", vpSize &&"items-center justify-center overflow-hidden bg-bg-200 p-3")}>
+      <CloudPanel path={ofProject ? workspace : null} empty={!hasPage} className="flex-1 h-auto">
+      <div className={cn("relative h-full min-h-0 flex", vpSize &&"items-center justify-center overflow-hidden bg-bg-200 p-3")}>
       <div
         ref={contentRef}
         className={cn("bg-white", vpSize ? "shadow-sm ring-1 ring-bg-300" : "flex-1")}
@@ -456,6 +462,7 @@ export function PreviewPage({
         </div>
       )}
       </div>
+      </CloudPanel>
       {/* Under the page, which shrinks for it (the native page follows its box). */}
       {logsOpen && logsSource && <DevServerLogs key={logsSource.shellId} shellId={logsSource.shellId} title={logsSource.title} onClose={() => setLogsOpen(false)} />}
     </div>

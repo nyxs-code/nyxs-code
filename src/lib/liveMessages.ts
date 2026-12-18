@@ -87,6 +87,20 @@ export function clearLiveMessages(): void {
   for (const key of keys) notify(key);
 }
 
+/** The replies being written in sessions of the cloud (src/lib/cloud/). They aren't in the chats'
+ *  state, so nothing here folds them in or forgets them: their own pane does. */
+const elsewhere = new Map<string, ChatMessage>();
+
+export function setCloudLiveMessage(chatId: string, message: ChatMessage): void {
+  const key = keyOf(chatId, message.id);
+  elsewhere.set(key, message);
+  notify(key);
+}
+
+export function clearCloudLiveMessages(chatId: string): void {
+  for (const key of [...elsewhere.keys()]) if (chatOfKey(key) === chatId) elsewhere.delete(key);
+}
+
 /** `message` as it is now: its live copy while it streams. A transcript row re-renders on each
  *  of its ticks without the app above it. */
 export function useLiveMessage(chatId: string | undefined, message: ChatMessage): ChatMessage {
@@ -104,7 +118,7 @@ export function useLiveMessage(chatId: string | undefined, message: ChatMessage)
     },
     [key],
   );
-  const current = useSyncExternalStore(subscribe, () => (key ? live.get(key) : undefined));
+  const current = useSyncExternalStore(subscribe, () => (key ? (live.get(key) ?? elsewhere.get(key)) : undefined));
   // Finished in the state: a live copy left over from before is never shown over it.
   return current && message.streaming ? current : message;
 }

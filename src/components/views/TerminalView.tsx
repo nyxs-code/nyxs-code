@@ -7,11 +7,14 @@ import { APPEARANCE_EVENT, getAppearance } from "@/lib/appearance";
 import { isNewTerminalShortcut, isTerminalShortcut } from "@/lib/terminalShortcut";
 import { terminalTabsKey, usePublishPanelTabs } from "@/lib/panelTabs";
 import { loadReloadState, saveReloadState } from "@/lib/reloadState";
+import { isCloudPath, noteUserAction } from "@/lib/remote";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { CloudPanel } from "@/components/cloud/CloudPanel";
+import { cloudIsAway, useCloudPanel } from "@/lib/cloud/cloudPanel";
 import { subscribeTerminalAdoptions, takeTerminalAdoptions } from "@/lib/terminalRun";
-import { openTerminal, terminalChannel } from "./terminalSession";
+import { openTerminal, terminalChannel, typedInput } from "./terminalSession";
 import { loadWebglRenderer } from "./terminalWebgl";
 
 // ANSI colors tuned for a light background (VS Code Light+), so yellow/white output stays readable.
@@ -61,6 +64,14 @@ function terminalTheme(): { theme: ITheme; minimumContrastRatio: number } {
 const paneKey = (workspace: string | null, tabId: number) => `terminal:${workspace ?? ""}:${tabId}`;
 
 function TerminalPane({ workspace, tabId, active }: { workspace: string | null; tabId: number; active: boolean }) {
+  // It has printed something, so what it shows stays in sight while the cloud computer is away.
+  const [printed, setPrinted] = useState(false);
+  const away = useCloudPanel(workspace) !== null;
+  const reopenRef = useRef<(() => void) | null>(null);
+  // The shell ended with the computer: back there, it opens by itself.
+  useEffect(() => {
+    if (!away) reopenRef.current?.();
+  }, [away]);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
 
@@ -70,6 +81,8 @@ function TerminalPane({ workspace, tabId, active }: { workspace: string | null; 
 
     let disposed = false;
     let termId = "";
+    /** Typed while the shell opens, which takes as long as the cloud computer needs to wake. */
+    let early = "";
     const reloadKey = paneKey(workspace, tabId);
     const unlisteners: Array<() => void> = [];
 
@@ -102,8 +115,14 @@ function TerminalPane({ workspace, tabId, active }: { workspace: string | null; 
     // typing them into the shell.
     term.attachCustomKeyEventHandler((e) => !isTerminalShortcut(e) && !isNewTerminalShortcut(e));
 
+    // Not `onData`: the terminal also answers the programs' own questions through it.
+    term.onKey(() => noteUserAction(workspace));
+    const type = typedInput((data) => invoke("term_write", { id: termId, data }));
     term.onData((data) => {
-      if (termId) void invoke("term_write", { id: termId, data });
+      if (termId) return type(data);
+      early += data;
+      // It couldn't be opened, or ended when the cloud computer went to sleep: a key opens it.
+      reopenRef.current?.();
     });
 
     let lastRows = 0;
@@ -144,12 +163,43 @@ function TerminalPane({ workspace, tabId, active }: { workspace: string | null; 
         const channel = () =>
           terminalChannel(
             (bytes) => {
-              if (!disposed) term.write(bytes);
+              if (disposed) return;
+              term.write(bytes);
+              setPrinted(true);
             },
             (code) => {
-              if (!disposed) term.write(`\r\n\x1b[90m[process exited${code != null ? ` (${code})` : ""}]\x1b[0m\r\n`);
+              if (disposed) return;
+              // It went with the cloud computer: the line over the terminal says so.
+              if (code === null && isCloudPath(workspace)) {
+                termId = "";
+                reopenRef.current = openShell;
+                term.write("\r\n");
+                return;
+              }
+              term.write(`\r\n\x1b[90m[process exited${code != null ? ` (${code})` : ""}]\x1b[0m\r\n`);
             },
           );
+        const openShell = async () => {
+          reopenRef.current = null;
+          const opened = await openTerminal(
+            invoke,
+            { cwd: workspace ?? null, rows: term.rows, cols: term.cols, onOutput: channel() },
+            isDisposed,
+          ).catch(async (err: unknown) => {
+            early = "";
+            if (isCloudPath(workspace)) reopenRef.current = openShell;
+            if (!(await cloudIsAway(workspace)) && !disposed) {
+              term.write(`\x1b[31m${String(err)}\x1b[0m\r\n`);
+              setPrinted(true);
+            }
+            return null;
+          });
+          if (!opened) return;
+          termId = opened;
+          saveReloadState(reloadKey, termId);
+          if (early) type(early);
+          early = "";
+        };
         try {
           lastRows = term.rows;
           lastCols = term.cols;
@@ -167,17 +217,14 @@ function TerminalPane({ workspace, tabId, active }: { workspace: string | null; 
           }
           if (saved && attached) {
             termId = saved;
+            saveReloadState(reloadKey, termId);
             void invoke("term_resize", { id: termId, rows: term.rows, cols: term.cols });
           } else {
-            const opened = await openTerminal(
-              invoke,
-              { cwd: workspace ?? null, rows: term.rows, cols: term.cols, onOutput: channel() },
-              isDisposed,
-            );
-            if (!opened) return;
-            termId = opened;
+            // Opened by the user, not brought back by a reload: a terminal there wakes the
+            // cloud computer.
+            if (!saved && navigator.userActivation?.isActive) noteUserAction(workspace);
+            await openShell();
           }
-          saveReloadState(reloadKey, termId);
         } catch (err) {
           term.write(`\x1b[31m${String(err)}\x1b[0m\r\n`);
         }
@@ -191,6 +238,7 @@ function TerminalPane({ workspace, tabId, active }: { workspace: string | null; 
     // closing the terminal for real (its tab, or another folder) ends it.
     return () => {
       disposed = true;
+      reopenRef.current = null;
       ro.disconnect();
       unlisteners.forEach((u) => u());
       if (termId) {
@@ -209,9 +257,11 @@ function TerminalPane({ workspace, tabId, active }: { workspace: string | null; 
   return (
     // The padding sits on the wrapper, not on the host: FitAddon measures the host's height with
     // its padding included, so padding there made it fit one row too many and cut off the prompt.
-    <div className="flex flex-col h-full px-2 pt-2 pb-3 bg-bg-100 dark:bg-[#1a1a18]">
-      <div ref={hostRef} className="flex-1 min-h-0 overflow-hidden" />
-    </div>
+    <CloudPanel path={workspace} empty={!printed}>
+      <div className="flex flex-col h-full px-2 pt-2 pb-3 bg-bg-100 dark:bg-[#1a1a18]">
+        <div ref={hostRef} className="flex-1 min-h-0 overflow-hidden" />
+      </div>
+    </CloudPanel>
   );
 }
 

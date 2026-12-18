@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, Laptop, Loader2, Plus, Server, X } from "lucide-react";
+import { Check, Cloud, Laptop, Loader2, Plus, Server, X } from "lucide-react";
+import { openSignIn } from "@/lib/auth";
+import { setCloudChosen, type CloudPlace } from "@/lib/cloud/cloudPlace";
 import { useTranslations } from "@/lib/i18n";
 import { isRemotePath, machineLabel, remoteHostOf, removeMachine, useMachineStatus, useSavedMachines } from "@/lib/remote";
 import { RemoteMachineDialog } from "./RemoteMachineDialog";
@@ -13,8 +15,27 @@ function StatusMark({ host }: { host: string }) {
     return null;
 }
 
-/** Where a new session works: this computer or a machine reached over SSH. Picking a machine
- *  opens its folder picker; the folder chosen there becomes the workspace (`ssh://host/path`). */
+/** The cloud's row, in sight also when it can't be picked, with the reason under it. */
+function CloudRow({ place, className, onPick }: { place: CloudPlace; className: string; onPick: () => void }) {
+    const t = useTranslations().cloudSessions;
+    const { reason, chosen } = place;
+    const off = reason === "noRemote" || reason === "noFolder";
+    return (
+        <button type="button" aria-disabled={off || undefined} onClick={() => !off && onPick()} className={`${className} pr-2 ${off ? "cursor-default hover:!bg-transparent" : ""}`}>
+            {/* On the line of the name, also with the reason below it. */}
+            <Cloud className={`w-3.5 h-3.5 shrink-0 ${reason ? "self-start mt-[3px]" : ""} ${off ? "text-text-500" : chosen ? "text-accent" : "text-text-400"}`} />
+            <span className="flex-1 min-w-0">
+                <span className={`block text-[13px] leading-5 ${off ? "text-text-500" : "text-text-100"}`}>{t.name}</span>
+                {reason && <span className="block pb-0.5 text-[11.5px] leading-4 text-text-400">{t[reason]}</span>}
+            </span>
+            {chosen && <Check className="w-4 h-4 text-accent shrink-0" />}
+        </button>
+    );
+}
+
+/** Where a new session works: this computer, the account's one in the cloud or a machine reached
+ *  over SSH. Picking a machine opens its folder picker; the folder chosen there becomes the
+ *  workspace (`ssh://host/path`). The cloud keeps this computer's folder: it starts from its remote. */
 export const MachineSelector: React.FC<{
     workspace?: string | null;
     recentWorkspaces: string[];
@@ -23,8 +44,11 @@ export const MachineSelector: React.FC<{
     /** Opens the remote folder picker for a machine, starting in `start` (owned by the composer
      *  so the folder chip can open it too). */
     onPickRemote: (host: string, start?: string | null) => void;
-}> = ({ workspace, recentWorkspaces, onSelect, onPickLocal, onPickRemote }) => {
+    /** The cloud, for an account that has it. */
+    cloud?: CloudPlace;
+}> = ({ workspace, recentWorkspaces, onSelect, onPickLocal, onPickRemote, cloud }) => {
     const t = useTranslations().remote;
+    const tc = useTranslations().cloudSessions;
     const [open, setOpen] = useState(false);
     const [adding, setAdding] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
@@ -39,15 +63,31 @@ export const MachineSelector: React.FC<{
         return () => document.removeEventListener("mousedown", handle);
     }, []);
 
-    const pickLocal = () => {
-        setOpen(false);
+    const inCloud = !!cloud?.chosen;
+    const goLocal = () => {
         if (!host) return;
         const last = recentWorkspaces.find((p) => !isRemotePath(p));
         if (last) onSelect?.(last);
         else onPickLocal?.();
     };
+    const pickLocal = () => {
+        setOpen(false);
+        if (cloud?.offered) setCloudChosen(false);
+        goLocal();
+    };
+    const pickCloud = () => {
+        setOpen(false);
+        if (cloud?.reason === "signIn") {
+            openSignIn();
+            return;
+        }
+        if (cloud?.only) return;
+        setCloudChosen(true);
+        goLocal();
+    };
     const pickMachine = (h: string) => {
         setOpen(false);
+        if (cloud?.offered) setCloudChosen(false);
         if (h === host) return;
         onPickRemote(h, recentWorkspaces.find((p) => remoteHostOf(p) === h) ?? null);
     };
@@ -60,18 +100,19 @@ export const MachineSelector: React.FC<{
                 onClick={() => setOpen((o) => !o)}
                 className={`inline-flex items-center gap-1.5 max-w-[180px] h-6 px-1.5 rounded-[5px] text-[12px] transition-colors ${open ? "bg-bg-200 text-text-100" : "text-text-300 hover:text-text-100 hover:bg-bg-200"}`}
             >
-                {host ? <Server className="w-3.5 h-3.5 shrink-0" /> : <Laptop className="w-3.5 h-3.5 shrink-0" />}
-                <span data-fold="machine" className="truncate">{host ? machineLabel(host) : t.thisPc}</span>
+                {inCloud ? <Cloud className="w-3.5 h-3.5 shrink-0" /> : host ? <Server className="w-3.5 h-3.5 shrink-0" /> : <Laptop className="w-3.5 h-3.5 shrink-0" />}
+                <span data-fold="machine" className="truncate">{inCloud ? tc.name : host ? machineLabel(host) : t.thisPc}</span>
                 {host && <StatusMark host={host} />}
             </button>
             {open && (
                 <div data-mod-menu data-composer-menu role="menu" className="absolute bottom-full left-0 mb-2 w-64 bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-50 p-1">
                     <div className="px-2 pt-0.5 pb-1 text-[12px] text-text-400">{t.where}</div>
                     <button type="button" onClick={pickLocal} className={`${row} pr-2`}>
-                        <Laptop className={`w-3.5 h-3.5 shrink-0 ${host ? "text-text-400" : "text-accent"}`} />
+                        <Laptop className={`w-3.5 h-3.5 shrink-0 ${host || inCloud ? "text-text-400" : "text-accent"}`} />
                         <span className="flex-1 text-[13px] leading-5 text-text-100">{t.thisPc}</span>
-                        {!host && <Check className="w-4 h-4 text-accent shrink-0" />}
+                        {!host && !inCloud && <Check className="w-4 h-4 text-accent shrink-0" />}
                     </button>
+                    {cloud?.offered && <CloudRow place={cloud} className={row} onPick={pickCloud} />}
                     {machines.length > 0 && (
                         <>
                             <div className="my-1 h-px bg-bg-300 dark:bg-[#30302E]" />

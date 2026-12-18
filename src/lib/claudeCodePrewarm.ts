@@ -1,6 +1,7 @@
 import type { Chat } from "@/lib/chatStore";
 import type { EffortLevel } from "@/lib/effort";
 import { getModel } from "@/lib/models";
+import { isCloudPath } from "@/lib/remote";
 import { loadSettings } from "@/lib/settings";
 import type { ChatTurn } from "@/lib/turnInput";
 
@@ -23,7 +24,7 @@ export function onComposerTyping(listener: TypingListener): () => void {
  *  settings it would take (see prewarmNewClaudeCodeSession); nothing for other models. */
 export async function prewarmNewChat(opts: { modelId: string; effort: EffortLevel; planMode: boolean; workspace: string | null }): Promise<void> {
   const model = getModel(opts.modelId, loadSettings());
-  if (model?.provider !== "claude-code" || !opts.workspace) return;
+  if (model?.provider !== "claude-code" || !opts.workspace || isCloudPath(opts.workspace)) return;
   const { prewarmNewClaudeCodeSession } = await import("@/lib/claudeCode");
   prewarmNewClaudeCodeSession({ model, workspace: opts.workspace, planMode: opts.planMode, effort: opts.effort });
 }
@@ -35,7 +36,7 @@ export async function prewarmChat(
   opts: { modelId: string; effort: EffortLevel; planMode: boolean; workspace: string | null },
 ): Promise<void> {
   const model = getModel(opts.modelId, loadSettings());
-  if (model?.provider !== "claude-code") return;
+  if (model?.provider !== "claude-code" || isCloudPath(chat.worktree?.path ?? opts.workspace)) return;
   // Only where the resumed session is told: each reply names it in its messages.
   const history: ChatTurn[] = chat.messages
     .filter((m) => m.role === "assistant" && m.responseMessages?.length)

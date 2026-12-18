@@ -2,6 +2,7 @@ import { type Translations } from "@/lib/i18n";
 import { PROVIDERS, PROVIDER_ORDER } from "@/lib/models";
 import { desktopOs } from "@/lib/desktopOs";
 import { NAV, SECTION_LABEL_KEY, fold, type SectionId } from "./settingsNav";
+import { cloudSyncState } from "@/lib/cloud/keySync";
 
 /** One row (or group heading) of a Settings page that the search box can find. */
 export interface SettingsSearchEntry {
@@ -15,7 +16,14 @@ export interface SettingsSearchEntry {
   /** The row lit up instead when this one isn't on screen (a theme's colours show only for the
    *  mode in use: the Theme row beside them is). */
   near?: (t: Translations) => string;
+  /** Whether the row is there at all, for one that not every account has. */
+  when?: () => boolean;
 }
+
+/** The cloud computer's rows, only for the accounts that have it. */
+const withCloud = (entry: SettingsSearchEntry): SettingsSearchEntry => ({ ...entry, when: () => cloudSyncState().available === true });
+/** The rows those accounts see in another place. */
+const withoutCloud = (entry: SettingsSearchEntry): SettingsSearchEntry => ({ ...entry, when: () => cloudSyncState().available !== true });
 
 type T = Translations;
 const row = (
@@ -181,9 +189,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   row("code", (t) => t.settings.codePane.keepAwake, (t) => [t.settings.codePane.keepAwakeDesc]),
   row("code", (t) => t.settings.codePane.keepAwakeBattery),
   row("code", (t) => t.codeSettings.cloudTitle),
-  row("code", (t) => t.github.account, undefined, ["github"]),
+  withCloud(row("code", (t) => t.cloud.pcTitle, (t) => [t.cloud.pcRestart, t.cloud.wipe, t.cloud.disk], ["cloud", "linux"])),
+  withoutCloud(row("code", (t) => t.github.account, undefined, ["github"])),
+  withCloud(row("code", (t) => t.cloud.devicesHeading, (t) => [t.cloud.rename, t.cloud.approve])),
   row("code", (t) => t.cloud.providersHeading),
-  row("code", (t) => t.cloud.accountsHeading),
+  withoutCloud(row("code", (t) => t.cloud.accountsHeading)),
+  withCloud(row("code", (t) => t.cloud.agentsHeading, undefined, ["claude code", "setup-token"])),
+  withCloud(row("code", () => "GitHub", (t) => [t.github.account, t.cloud.ownToken])),
   row("code", (t) => t.settings.projectDefaultsPane.title),
   row("code", (t) => t.settings.projectDefaultsPane.coordinatorModel),
   row("code", (t) => t.settings.projectDefaultsPane.threadModel),
@@ -277,7 +289,7 @@ export function searchSettings(query: string, t: Translations, index: SettingsSe
     const byHint: SettingsSearchRow[] = [];
     const seen = new Set<string>([fold(pageName)]);
     for (const entry of index) {
-      if (entry.section !== section) continue;
+      if (entry.section !== section || entry.when?.() === false) continue;
       const label = entry.label(t);
       if (!label || seen.has(fold(label))) continue;
       const m = findFolded(label, q);

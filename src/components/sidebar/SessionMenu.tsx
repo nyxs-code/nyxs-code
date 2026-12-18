@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  CloudUpload,
   Columns2,
   Copy,
   FileText,
@@ -17,6 +18,7 @@ import {
   Mail,
   MailOpen,
   MessageSquarePlus,
+  MonitorDown,
   Pencil,
   Pin,
   PinOff,
@@ -27,8 +29,11 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { openSignIn } from "@/lib/auth";
+import { useCrossOffer } from "@/lib/cloud/useCrossOffer";
 import { useTranslations } from "@/lib/i18n";
 import type { SessionCopy } from "@/lib/sessionExport";
+import { isCloudPath } from "@/lib/remote";
 import { useMenuTop } from "@/lib/useMenuTop";
 import { cn } from "@/lib/utils";
 import { workspaceName } from "@/lib/workspace";
@@ -53,6 +58,7 @@ export type SessionMenuAction =
   | "archive"
   | "delete"
   | "newSection"
+  | { cross: "cloud" | "here" }
   | { copy: SessionCopy }
   | { moveTo: string }
   | { section: string | null };
@@ -72,6 +78,10 @@ export interface SessionMenuTarget {
   pinned: boolean;
   unread: boolean;
   sectionId: string | null;
+  /** It works in the cloud: what needs its files or its conversation on this PC isn't offered. */
+  cloud?: boolean;
+  /** A local one that goes on in the cloud: it can only be read here. */
+  gone?: boolean;
 }
 
 type Sub = "copy" | "project" | "section";
@@ -79,6 +89,7 @@ type Sub = "copy" | "project" | "section";
 function Row({
   icon: Icon,
   label,
+  note,
   hint,
   arrow,
   danger,
@@ -90,6 +101,8 @@ function Row({
 }: {
   icon: LucideIcon;
   label: string;
+  /** Under the label: why it can't be picked. */
+  note?: string;
   hint?: string;
   arrow?: boolean;
   danger?: boolean;
@@ -120,7 +133,10 @@ function Row({
       )}
     >
       <Icon className={cn("w-4 h-4 shrink-0", disabled ? "text-text-500" : danger ? "text-red-400" : "text-text-300")} />
-      <span className="flex-1 min-w-0 truncate">{label}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate">{label}</span>
+        {note && <span className="block text-[11.5px] leading-4 text-text-400">{note}</span>}
+      </span>
       {hint && <span className="shrink-0 text-[11px] text-text-500">{hint}</span>}
       {checked && <Check className="w-3.5 h-3.5 shrink-0 text-accent" />}
       {arrow && <ChevronRight className="w-3.5 h-3.5 shrink-0 text-text-400" />}
@@ -146,6 +162,7 @@ export function SessionMenu({
   canSplit,
   canRewind,
   canSelect = true,
+  canCross = false,
   projects,
   sections,
   onAction,
@@ -160,6 +177,8 @@ export function SessionMenu({
   canRewind: boolean;
   /** Picking several sessions, which only a list of them can do. */
   canSelect?: boolean;
+  /** Going on with it in the cloud, or bringing it from there. */
+  canCross?: boolean;
   /** The project folders a session can move to. */
   projects: string[];
   sections: { id: string; name: string }[];
@@ -167,6 +186,9 @@ export function SessionMenu({
   onClose: () => void;
 }) {
   const tm = useTranslations().sidebarMenu;
+  const tCloud = useTranslations().cloudSessions;
+  const offer = useCrossOffer(target);
+  const cross = canCross ? offer : null;
   const sideChatKeys = useShortcutLabel("sideChat");
   const ref = useRef<HTMLDivElement>(null);
   const top = useMenuTop(ref, y, above);
@@ -192,8 +214,8 @@ export function SessionMenu({
   // Rows without a submenu close the one open, as a menu does.
   const plain = () => setSub(null);
 
-  const { saved, hasMessages } = target;
-  const otherProjects = projects.filter((p) => p !== target.workspace);
+  const { saved, hasMessages, cloud } = target;
+  const otherProjects = projects.filter((p) => p !== target.workspace && !isCloudPath(p));
   const canMove = saved && !target.worktree && !target.working;
 
   const submenu = (which: Sub, body: ReactNode) =>
@@ -209,6 +231,21 @@ export function SessionMenu({
       </div>
     );
 
+  const crossRow = cross && (
+    <Row
+      icon={cross.to === "cloud" ? CloudUpload : MonitorDown}
+      label={cross.to === "cloud" ? tCloud.toCloud : tCloud.bringHere}
+      note={cross.reason}
+      disabled={cross.disabled}
+      onHover={plain}
+      onClick={() => {
+        if (!cross.signIn) return pick({ cross: cross.to });
+        openSignIn();
+        onClose();
+      }}
+    />
+  );
+
   return (
     <>
       <div className="fixed inset-0 z-[69]" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
@@ -220,42 +257,56 @@ export function SessionMenu({
         className={cn("fixed z-[70] w-60", PANEL)}
         style={{ left: x, top: top ?? y }}
       >
-        {canSplit && <Row icon={Columns2} label={tm.openInSplit} onHover={plain} onClick={() => pick("split")} />}
-        <Row icon={MessageSquarePlus} label={tm.newSideChat} hint={sideChatKeys} disabled={!hasMessages || !saved} onHover={plain} onClick={() => pick("sideChat")} />
-        <Row icon={GitFork} label={tm.fork} disabled={!saved || !hasMessages} onHover={plain} onClick={() => pick("fork")} />
-        <Row icon={Clock} label={tm.addScheduledTask} disabled={!target.workspace} onHover={plain} onClick={() => pick("schedule")} />
-        <Row icon={Wand2} label={tm.turnIntoSkill} disabled={!saved || !hasMessages || !target.workspace} onHover={plain} onClick={() => pick("skill")} />
-        <Sep />
+        {canSplit && !cloud && <Row icon={Columns2} label={tm.openInSplit} onHover={plain} onClick={() => pick("split")} />}
+        {!cloud && (
+          <>
+            <Row icon={MessageSquarePlus} label={tm.newSideChat} hint={sideChatKeys} disabled={!hasMessages || !saved} onHover={plain} onClick={() => pick("sideChat")} />
+            <Row icon={GitFork} label={tm.fork} disabled={!saved || !hasMessages} onHover={plain} onClick={() => pick("fork")} />
+            {crossRow}
+            <Row icon={Clock} label={tm.addScheduledTask} disabled={!target.workspace || target.gone} onHover={plain} onClick={() => pick("schedule")} />
+            <Row icon={Wand2} label={tm.turnIntoSkill} disabled={!saved || !hasMessages || !target.workspace || target.gone} onHover={plain} onClick={() => pick("skill")} />
+            <Sep />
+          </>
+        )}
+        {cloud && crossRow && (
+          <>
+            {crossRow}
+            <Sep />
+          </>
+        )}
         <div className="relative" onMouseLeave={leaveSub}>
           <Row icon={Copy} label={tm.copy} arrow open={sub?.which === "copy"} onHover={(row) => openSub("copy", row)} onClick={() => setSub(null)} />
           {submenu(
             "copy",
             <>
-              <Row icon={Bot} label={tm.copyForModel} disabled={!hasMessages} onClick={() => pick({ copy: "handoff" })} />
-              <Row icon={FileText} label={tm.copyMarkdown} disabled={!hasMessages} onClick={() => pick({ copy: "markdown" })} />
+              {!cloud && <Row icon={Bot} label={tm.copyForModel} disabled={!hasMessages} onClick={() => pick({ copy: "handoff" })} />}
+              {/* From the cloud, only the conversation on screen is here whole. */}
+              <Row icon={FileText} label={tm.copyMarkdown} disabled={!hasMessages || (cloud && !target.isActive)} onClick={() => pick({ copy: "markdown" })} />
               <Row icon={Hash} label={tm.copySessionId} disabled={!saved} onClick={() => pick({ copy: "id" })} />
-              <Row icon={FolderOpen} label={tm.copyWorkingDir} disabled={!target.workspace} onClick={() => pick({ copy: "dir" })} />
+              {!cloud && <Row icon={FolderOpen} label={tm.copyWorkingDir} disabled={!target.workspace} onClick={() => pick({ copy: "dir" })} />}
             </>,
           )}
         </div>
-        <div className="relative" onMouseLeave={leaveSub}>
-          <Row
-            icon={FolderInput}
-            label={tm.moveToProject}
-            arrow={canMove}
-            disabled={!canMove}
-            open={sub?.which === "project"}
-            onHover={(row) => (canMove ? openSub("project", row) : plain())}
-          />
-          {submenu(
-            "project",
-            otherProjects.length ? (
-              otherProjects.map((p) => <Row key={p} icon={FolderOpen} label={workspaceName(p)} onClick={() => pick({ moveTo: p })} />)
-            ) : (
-              <Row icon={FolderOpen} label={tm.noOtherProjects} disabled />
-            ),
-          )}
-        </div>
+        {!cloud && (
+          <div className="relative" onMouseLeave={leaveSub}>
+            <Row
+              icon={FolderInput}
+              label={tm.moveToProject}
+              arrow={canMove}
+              disabled={!canMove}
+              open={sub?.which === "project"}
+              onHover={(row) => (canMove ? openSub("project", row) : plain())}
+            />
+            {submenu(
+              "project",
+              otherProjects.length ? (
+                otherProjects.map((p) => <Row key={p} icon={FolderOpen} label={workspaceName(p)} onClick={() => pick({ moveTo: p })} />)
+              ) : (
+                <Row icon={FolderOpen} label={tm.noOtherProjects} disabled />
+              ),
+            )}
+          </div>
+        )}
         <div className="relative" onMouseLeave={leaveSub}>
           <Row
             icon={Layers}
@@ -280,7 +331,7 @@ export function SessionMenu({
         <Sep />
         {canSelect && <Row icon={ListChecks} label={tm.select} disabled={!saved} onHover={plain} onClick={() => pick("select")} />}
         <Row icon={Pencil} label={tm.rename} onHover={plain} onClick={() => pick("rename")} />
-        {canRewind && <Row icon={Undo2} label={tm.revertFiles} disabled={!saved} onHover={plain} onClick={() => pick("rewind")} />}
+        {canRewind && !cloud && <Row icon={Undo2} label={tm.revertFiles} disabled={!saved} onHover={plain} onClick={() => pick("rewind")} />}
         <Row icon={target.pinned ? PinOff : Pin} label={target.pinned ? tm.unpin : tm.pin} disabled={!saved} onHover={plain} onClick={() => pick(target.pinned ? "unpin" : "pin")} />
         <Row
           icon={target.unread ? MailOpen : Mail}

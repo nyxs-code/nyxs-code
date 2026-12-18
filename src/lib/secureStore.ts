@@ -16,6 +16,19 @@ export async function getSecret(account: string): Promise<string | null> {
   }
 }
 
+/** `getSecret`, but a keychain that fails throws instead of looking like a missing secret: for what
+ *  would write over it. */
+export async function readSecret(account: string): Promise<string | null> {
+  if (!isTauri) return localStorage.getItem(DEV_PREFIX + account);
+  return (await invoke<string | null>("nyxs_secret_get", { account })) ?? null;
+}
+
+/** `deleteSecret`, but it throws when the secret is still there. */
+export async function removeSecret(account: string): Promise<void> {
+  if (!isTauri) localStorage.removeItem(DEV_PREFIX + account);
+  else await invoke("nyxs_secret_delete", { account });
+}
+
 /** Several secrets in one request, in the order asked (null for each one missing or unreadable).
  *  At start-up the provider keys are some 30 reads: one request instead of one each. */
 export async function getSecrets(accounts: string[]): Promise<(string | null)[]> {

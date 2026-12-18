@@ -5,6 +5,7 @@ import { terminalChannel } from "@/components/views/terminalSession";
 import { ansiRuns, type AnsiColor } from "@/lib/ansi";
 import { tokenizeShell } from "@/lib/highlight";
 import { useTranslations } from "@/lib/i18n";
+import { noteUserAction } from "@/lib/remote";
 import { showInTerminal, terminalRunOutput } from "@/lib/terminalRun";
 import { cn } from "@/lib/utils";
 import { defaultToolPromptEnv, subscribeShellInfo } from "@/tools/env";
@@ -181,6 +182,7 @@ export function RunnableCommand({
       else update(row, shellId, (r) => ({ ...r, raw: (r.raw + chunk).slice(-OUTPUT_KEEP) }));
     });
     const open = async () => {
+      noteUserAction(workspace);
       const opened = await invoke<string>("term_open", { cwd: workspace, ...PTY_SIZE, onOutput });
       shell.id = opened;
       shellsRef.current.add(opened);

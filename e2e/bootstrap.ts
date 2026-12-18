@@ -20,6 +20,14 @@ mockIPC((cmd, args) => backend.handle(cmd, (args ?? {}) as Record<string, unknow
   shouldMockEvents: true,
 });
 
+// The mocks leave out a command's options: a copy of a cloud session is sent as bytes, with its name
+// in a header.
+type Invoke = (cmd: string, args?: unknown, options?: { headers?: Record<string, string> }) => Promise<unknown>;
+const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } }).__TAURI_INTERNALS__;
+const invoke = internals.invoke;
+internals.invoke = (cmd, args, options) =>
+  invoke(cmd, cmd === "cloud_copies_write" ? { name: options?.headers?.["x-copy-name"], text: new TextDecoder().decode(args as Uint8Array) } : args, options);
+
 // Local files shown in the built-in browser go through Tauri's asset protocol, which the mocks
 // leave out. Same form as Tauri's on Windows; nothing answers it, so the page stays blank.
 (window as unknown as { __TAURI_INTERNALS__: Record<string, unknown> }).__TAURI_INTERNALS__.convertFileSrc = (

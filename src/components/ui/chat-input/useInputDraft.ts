@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import type { PickedElement } from "@/lib/pickedElement";
 import { noteComposerTyping } from "@/lib/claudeCodePrewarm";
 import type { AttachedFile, PastedSnippet } from "./types";
-import { loadDraft, saveDraft, type InputDraft } from "./storage";
+import { loadDraft, onDraftReturned, saveDraft, type InputDraft } from "./storage";
 
 /** The unsent message, files, pasted snippets and picked elements of the session `draftKey` names. */
 export function useInputDraft(draftKey: string) {
@@ -16,14 +16,23 @@ export function useInputDraft(draftKey: string) {
     const draftRef = useRef<InputDraft>({ message, files, pastedContent, elements: attachedElements });
     const draftKeyRef = useRef(draftKey);
     useEffect(() => {
-        if (draftKeyRef.current === draftKey) return;
-        saveDraft(draftKeyRef.current, draftRef.current);
-        draftKeyRef.current = draftKey;
-        const next = loadDraft(draftKey);
-        setMessage(next?.message ?? "");
-        setFiles(next?.files ?? []);
-        setPastedContent(next?.pastedContent ?? []);
-        setAttachedElements(next?.elements ?? []);
+        const show = () => {
+            const next = loadDraft(draftKey);
+            setMessage(next?.message ?? "");
+            setFiles(next?.files ?? []);
+            setPastedContent(next?.pastedContent ?? []);
+            setAttachedElements(next?.elements ?? []);
+        };
+        // A message that couldn't be sent comes back to it.
+        const off = onDraftReturned((key) => {
+            if (key === draftKey) show();
+        });
+        if (draftKeyRef.current !== draftKey) {
+            saveDraft(draftKeyRef.current, draftRef.current);
+            draftKeyRef.current = draftKey;
+            show();
+        }
+        return off;
     }, [draftKey]);
     useEffect(() => () => saveDraft(draftKeyRef.current, draftRef.current), []);
     // Saved as it changes, so a reload without switching keeps the text too.

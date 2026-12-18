@@ -38,6 +38,9 @@ export function isRecentsFilterActive(f: RecentsFilter): boolean {
   );
 }
 
+/** The group of the sessions without a folder or a repository. */
+const NO_FOLDER = "__none__";
+
 const DAY = 24 * 60 * 60 * 1000;
 function activityWindowMs(a: RecentsActivity): number {
   return a === "1d" ? DAY : a === "3d" ? 3 * DAY : a === "7d" ? 7 * DAY : a === "30d" ? 30 * DAY : Infinity;
@@ -79,7 +82,7 @@ function groupOf(
   if (by === "project") {
     return s.workspace
       ? { key: s.workspace, label: workspaceName(s.workspace), order: 0 }
-      : { key: "__none__", label: labels.noFolder, order: 1 };
+      : { key: NO_FOLDER, label: labels.noFolder, order: 1 };
   }
   if (by === "date") {
     const age = now - s.modifiedAt;
@@ -201,17 +204,17 @@ function buildGroups(
 
   if (filter.groupBy === "project") {
     const groups = new Map<string, RecentsGroup & { last: number }>();
-    const add = (ws: string | undefined) => {
-      const key = ws ?? "__none__";
+    const add = (ws: string | undefined, elsewhere?: { key: string; name: string }) => {
+      const key = ws ?? elsewhere?.key ?? NO_FOLDER;
       let g = groups.get(key);
       if (!g) {
-        g = { key, label: ws ? workspaceName(ws) : labels.noFolder, items: [], workspace: ws, last: 0 };
+        g = { key, label: ws ? workspaceName(ws) : (elsewhere?.name ?? labels.noFolder), items: [], workspace: ws, last: 0 };
         groups.set(key, g);
       }
       return g;
     };
     for (const s of sorted) {
-      const g = add(s.workspace);
+      const g = add(s.workspace, s.cloud?.project);
       g.items.push(s);
       g.last = Math.max(g.last, s.modifiedAt);
     }
@@ -219,7 +222,7 @@ function buildGroups(
     // Most recently used project first; folders without sessions at the end, by name.
     return done(
       [...groups.values()]
-        .sort((a, b) => Number(!a.workspace) - Number(!b.workspace) || b.last - a.last || (a.label ?? "").localeCompare(b.label ?? ""))
+        .sort((a, b) => Number(a.key === NO_FOLDER) - Number(b.key === NO_FOLDER) || b.last - a.last || (a.label ?? "").localeCompare(b.label ?? ""))
         .map(({ last: _last, ...g }) => g),
     );
   }

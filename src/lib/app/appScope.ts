@@ -173,7 +173,7 @@ export interface AppScope {
   closeWorkspace: (path: string) => void;
   newChat: () => void;
   deleteChat: (id: string) => void;
-  startChatWithPrompt: (title: string, prompt: string, opts?: { model?: string; permissionMode?: PermissionMode; scheduled?: boolean }) => void;
+  startChatWithPrompt: (title: string, prompt: string, opts?: { model?: string; permissionMode?: PermissionMode; scheduled?: boolean; workspace?: string }) => void;
   latest: { openFromNotification: (id: string) => void };
   runRoutine: (task: ScheduledTask) => Promise<void>;
   renameChat: (id: string, title: string) => void;

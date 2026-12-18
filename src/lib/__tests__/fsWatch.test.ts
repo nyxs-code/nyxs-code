@@ -58,6 +58,34 @@ describe("fsWatch", () => {
     expect(invoke).toHaveBeenLastCalledWith("fs_watch_stop", { path: "D:\\app" });
   });
 
+  it("a machine that answers again is watched at once, and its folder read again", async () => {
+    invoke.mockImplementation(async () => { throw new Error("asleep"); });
+    const onFiles = vi.fn();
+    const onSource = vi.fn();
+    const onGit = vi.fn();
+    const ws = "cloud://home/nyxs/app";
+    const offs = [subscribeFsChange(ws, onFiles), subscribeSourceChange(ws, onSource), subscribeGitChange(ws, onGit)];
+    await settle();
+    expect(onFiles).not.toHaveBeenCalled();
+    const started = () => invoke.mock.calls.filter(([cmd]) => cmd === "fs_watch_start").length;
+    const before = started();
+    invoke.mockImplementation(async () => undefined);
+    const status = (host: string, state: string) => handlers.get("remote-status")?.({ payload: { host, state } });
+    status("nyxs+cloud", "waking");
+    status("another", "connected");
+    await settle();
+    expect(started()).toBe(before);
+    status("nyxs+cloud", "connected");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(started()).toBe(before + 1);
+    for (const told of [onFiles, onSource, onGit]) {
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(told).toHaveBeenCalledWith({ paths: null });
+    }
+    offs.forEach((off) => off());
+    await settle();
+  });
+
   it("keeps the project on screen watched while a chat in the background watches another", async () => {
     const onScreen = vi.fn();
     const background = vi.fn();

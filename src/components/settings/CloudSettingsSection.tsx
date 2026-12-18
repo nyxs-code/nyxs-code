@@ -4,11 +4,18 @@ import { useTranslations } from "@/lib/i18n";
 import { AUTH_CHANGED_EVENT, getAuthSnapshot } from "@/lib/auth";
 import { PROVIDERS, type ProviderId } from "@/lib/models";
 import type { Settings } from "@/lib/settings";
-import { deleteCloudSecret, listCloudSecrets, putCloudSecrets } from "@/lib/cloud/cloudApi";
+import { CloudError, deleteCloudSecret, listCloudSecrets, putCloudSecrets } from "@/lib/cloud/cloudApi";
 import { CLI_CLOUD_KEYS, GITHUB_CLOUD_KEY, cloudSupport, providerCloudKey } from "@/lib/cloud/cloudCredentials";
 import { PaneGroup, PaneRow, SettingsToggle, paneButtonClass, paneFieldClass } from "./settingsControls";
+import { cloudSyncState, syncNow } from "@/lib/cloud/keySync";
+import { useCloudSyncState } from "@/lib/cloud/useCloudSync";
 import { disconnectGithub, useGithubStatus } from "@/lib/githubAuth";
 import { ConnectGithubRow } from "@/components/projects/GithubConnect";
+import { MachineGroup } from "./cloud/MachineGroup";
+import { DevicesGroup } from "./cloud/DevicesGroup";
+import { KeysGroup } from "./cloud/KeysGroup";
+import { AgentsGroup, GithubGroup } from "./cloud/AccountGroups";
+import { cloudErrorText } from "./cloud/cloudText";
 
 const buttonClass = paneButtonClass;
 
@@ -16,8 +23,8 @@ function Row({ title, desc, children }: { title: string; desc: string; children:
   return <PaneRow label={title} desc={desc}>{children}</PaneRow>;
 }
 
-/** The GitHub account connected from a new project ("Connect GitHub"): who it is and Disconnect,
- *  or the same Connect row. Kept on this computer only; the cloud's token is the one below. */
+/** For an account without the cloud computer: the GitHub account connected on this computer, or the
+ *  Connect row. The cloud's token is the one below. */
 function GithubAccountSection() {
   const g = useTranslations().github;
   const status = useGithubStatus();
@@ -98,19 +105,39 @@ function TokenRow({ title, desc, stored, onSave, onRemove }: {
   );
 }
 
+/** How often the account's computers and keys are looked at with the page open: approving this one
+ *  from another computer shows here in a moment. */
+const LOOK_MS = 15_000;
+
 /**
- * Settings › Nube: which of the user's credentials the Nyxs cloud may use for their cloud
- * threads. Provider keys come from this computer's keychain, one switch each; the Claude Code
- * token and the GitHub token are pasted. What the cloud has is read back from it (names only).
+ * Settings › Nube: the account's cloud computer, its other computers and which of the user's
+ * credentials each may use: provider keys, Claude Code's sign-in and GitHub's. What the cloud has is
+ * read back from it (names only).
+ *
+ * While the account doesn't have the cloud computer, the page is the one for cloud threads: one
+ * switch per provider.
  */
-export function CloudSettingsSection({ settings }: { settings: Settings }) {
+export function CloudSettingsSection({ settings, onOpenAccount }: { settings: Settings; onOpenAccount: () => void }) {
   const t = useTranslations();
   const c = t.cloud;
+  const nameOf = (id: ProviderId) => (id === "custom" ? t.settings.customProviderName : PROVIDERS[id].name);
   const [signedIn, setSignedIn] = useState(() => getAuthSnapshot() !== null);
   const [stored, setStored] = useState<Set<string> | null>(null);
   const [error, setError] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [test, setTest] = useState<"idle" | "testing" | "ok">("idle");
+  const sync = useCloudSyncState();
+  const hasComputer = signedIn && sync.available === true;
+
+  useEffect(() => {
+    if (!signedIn) return;
+    void syncNow();
+    const timer = window.setInterval(() => {
+      // Nothing to look at where there's no cloud: the sync finds out on its own when there is.
+      if (!document.hidden && cloudSyncState().available) void syncNow();
+    }, LOOK_MS);
+    return () => window.clearInterval(timer);
+  }, [signedIn]);
 
   useEffect(() => {
     const onAuth = () => setSignedIn(getAuthSnapshot() !== null);
@@ -161,7 +188,8 @@ export function CloudSettingsSection({ settings }: { settings: Settings }) {
 
   const runTest = async () => {
     setTest("testing");
-    setTest((await refresh()) ? "ok" : "idle");
+    const [ok] = await Promise.all([refresh(), hasComputer ? syncNow() : undefined]);
+    setTest(ok ? "ok" : "idle");
   };
 
   // Providers with a key on this computer; agent CLIs sign in their own way (below), and the Nyxs model
@@ -170,18 +198,29 @@ export function CloudSettingsSection({ settings }: { settings: Settings }) {
     (id) => id !== "nyxs" && !(id in CLI_CLOUD_KEYS) && settings[id]?.apiKey?.trim(),
   );
 
+  // Too many computers is said in this one's own row.
+  const syncError = hasComputer && sync.error && !(sync.error instanceof CloudError && sync.error.code === "too_many_devices") ? cloudErrorText(c, sync.error) : "";
+
   return (
     <div>
       <PaneGroup title={t.codeSettings.cloudTitle}>
-        <p className="py-3 text-[14px] leading-5 text-text-300">{c.intro}</p>
+        <p className="py-3 text-[14px] leading-5 text-text-300">{hasComputer ? c.introSessions : c.intro}</p>
       </PaneGroup>
 
-      <GithubAccountSection />
+      {hasComputer ? <MachineGroup /> : <GithubAccountSection />}
 
       {!signedIn ? (
         <p className="text-[14px] leading-5 text-text-300">{c.signedOut}</p>
       ) : (
         <>
+          {hasComputer ? (
+            <>
+              <DevicesGroup sync={sync} onOpenAccount={onOpenAccount} />
+              <KeysGroup settings={settings} sync={sync} />
+              <AgentsGroup sync={sync} />
+              <GithubGroup sync={sync} />
+            </>
+          ) : (
           <PaneGroup title={c.providersHeading}>
             <p className="py-3 text-[14px] leading-5 text-text-300">{c.providersIntro}</p>
             {withKey.length === 0 ? (
@@ -194,18 +233,18 @@ export function CloudSettingsSection({ settings }: { settings: Settings }) {
                   const on = stored?.has(key) ?? false;
                   if (!support.ok) {
                     return (
-                      <Row key={id} title={PROVIDERS[id].name} desc={support.reason === "local" ? c.localOnly : c.cliOnly}>
-                        <SettingsToggle checked={false} onChange={() => undefined} label={PROVIDERS[id].name} disabled />
+                      <Row key={id} title={nameOf(id)} desc={support.reason === "local" ? c.localOnly : c.cliOnly}>
+                        <SettingsToggle checked={false} onChange={() => undefined} label={nameOf(id)} disabled />
                       </Row>
                     );
                   }
                   return (
-                    <Row key={id} title={PROVIDERS[id].name} desc={on ? c.synced : c.notSynced}>
+                    <Row key={id} title={nameOf(id)} desc={on ? c.synced : c.notSynced}>
                       {busyKey === key ? (
                         <Loader2 className="w-4 h-4 animate-spin text-text-400" />
                       ) : (
                         <SettingsToggle
-                          label={PROVIDERS[id].name}
+                          label={nameOf(id)}
                           checked={on}
                           onChange={(v) => void change(key, v ? settings[id].apiKey.trim() : null)}
                         />
@@ -216,8 +255,10 @@ export function CloudSettingsSection({ settings }: { settings: Settings }) {
               </>
             )}
           </PaneGroup>
+          )}
 
-          <PaneGroup title={c.accountsHeading}>
+          {!hasComputer && (
+            <PaneGroup title={c.accountsHeading}>
               <TokenRow
                 title={PROVIDERS["claude-code"].name}
                 desc={c.claudeDesc}
@@ -232,15 +273,16 @@ export function CloudSettingsSection({ settings }: { settings: Settings }) {
                 onSave={(v) => change(GITHUB_CLOUD_KEY, v)}
                 onRemove={() => change(GITHUB_CLOUD_KEY, null)}
               />
-          </PaneGroup>
+            </PaneGroup>
+          )}
 
           <section className="flex items-center gap-3">
             <button type="button" className={buttonClass} disabled={test === "testing"} onClick={() => void runTest()}>
               {test === "testing" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {test === "testing" ? c.testing : c.test}
             </button>
-            {error ? (
-              <p className="text-[12px] text-red-400 min-w-0">{error}</p>
+            {error || syncError ? (
+              <p className="text-[12px] text-red-400 min-w-0">{error || syncError}</p>
             ) : (
               test === "ok" && stored && (
                 <p className="inline-flex items-center gap-1.5 text-[12px] text-text-300">

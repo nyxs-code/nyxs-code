@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useRef, useEffect } from "react";
+import React, { useCallback, useState, useRef, useEffect, useLayoutEffect } from "react";
 import { TOGGLE_DICTATION_EVENT } from "@/lib/keyBindings";
 import type { SlashCommand } from "@/lib/slashCommand";
 import type { FileMatch } from "@/lib/fileMention";
@@ -37,7 +37,10 @@ import { useComposerHistory } from "./chat-input/useComposerHistory";
 import { useSettings } from "@/lib/useSettings";
 import { useVoiceInput, type VoiceSend } from "./chat-input/useVoiceInput";
 import type { TranscribeErrorReason } from "@/lib/transcribe";
+import type { CloudPlace } from "@/lib/cloud/cloudPlace";
+import { isCloudPath } from "@/lib/remote";
 import { livePreview } from "@/lib/attachmentPreviews";
+import { LiveDraft, joinDraft } from "@/lib/liveDraft";
 import { isComposingKey } from "@/lib/imeKeys";
 import { useAutoHeight } from "@/lib/useAutoHeight";
 
@@ -109,6 +112,8 @@ interface ClaudeChatInputProps {
     history?: readonly string[];
     /** The chat a voice call with claude.ai would talk in; set only on a Claude plan's chats. */
     voiceChatId?: string;
+    /** Whether a new session can work in the cloud, and whether it will. */
+    cloud?: CloudPlace;
 }
 
 export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
@@ -154,6 +159,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     sideChat = false,
     history,
     voiceChatId,
+    cloud,
 }) => {
     const translations = useTranslations();
     const t = translations.chatInput;
@@ -252,13 +258,12 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const streamingRef = useRef(isStreaming);
     useEffect(() => { streamingRef.current = isStreaming; }, [isStreaming]);
 
-    // Live dictation writes into the draft as the words come: `base` is the draft before them,
-    // `shown` what the box held after the last update. If the user types over it (the box no
-    // longer holds `shown`), dictation stops touching the box.
-    const liveRef = useRef<{ base: string; shown: string; off: boolean } | null>(null);
+    // Live dictation writes into the draft as the words come, around what the user edits.
+    const liveRef = useRef<LiveDraft | null>(null);
     const messageRef = useRef(message);
-    useEffect(() => { messageRef.current = message; }, [message]);
-    const joinDraft = (base: string, text: string) => (text ? base + (base && !/\s$/.test(base) ? " " : "") + text : base);
+    // In the commit itself: a later effect would put an older text back over words that arrived
+    // in between, and they would look like an edit of the user's.
+    useLayoutEffect(() => { messageRef.current = message; }, [message]);
 
     // Why the last dictation failed, so the box says it instead of pretending nothing happened.
     const [voiceError, setVoiceError] = useState<TranscribeErrorReason | null>(null);
@@ -275,13 +280,13 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
 
     const handleLiveText = (text: string) => {
         const current = messageRef.current;
-        const live = liveRef.current ?? (liveRef.current = { base: current, shown: current, off: false });
-        if (live.off) return;
-        if (current !== live.shown) { live.off = true; return; }
-        const next = joinDraft(live.base, text);
-        live.shown = next;
+        const live = liveRef.current ?? (liveRef.current = new LiveDraft(current));
+        const next = live.update(text, current);
+        if (next === current) return;
         messageRef.current = next;
-        pendingCursorRef.current = next.length;
+        // The caret follows the words, unless the user is fixing something further back.
+        const caret = pendingCursorRef.current ?? textareaRef.current?.selectionStart ?? current.length;
+        pendingCursorRef.current = caret < current.length ? caret : next.length;
         setMessage(next);
     };
 
@@ -290,19 +295,18 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         setVoiceError(null);
         const live = liveRef.current;
         liveRef.current = null;
-        // The final transcript replaces the live words; text the user typed over them stays as is.
-        if (live?.off) text = "";
-        const base = live && !live.off ? live.base : messageRef.current;
+        // The final transcript replaces the live words; what the user edited stays as is.
+        const draft = live ? live.update(text, messageRef.current) : joinDraft(messageRef.current, text);
         if (!send) {
             if (!live) { appendTranscript(text); return; }
-            const next = joinDraft(base, text);
-            messageRef.current = next;
-            pendingCursorRef.current = next.length;
-            setMessage(next);
+            if (draft !== messageRef.current) {
+                messageRef.current = draft;
+                pendingCursorRef.current = draft.length;
+                setMessage(draft);
+            }
             textareaRef.current?.focus();
             return;
         }
-        const draft = joinDraft(base, text);
         if (!draft.trim() && files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0) return;
         const payload = { message: draft, files, pastedContent, model: selectedModel, isThinkingEnabled, elements: attachedElements.length ? attachedElements : undefined };
         if (!streamingRef.current) sendNow(payload);
@@ -414,6 +418,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         }
     };
 
+    const inCloud = lockWorkspace ? isCloudPath(workspace) : !!cloud?.chosen;
     const rowRef = useRef<HTMLDivElement>(null);
     useFoldingLabels(rowRef);
 
@@ -455,7 +460,8 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                         {!sideChat && (
                             <PlusMenu
                                 sessionKey={draftKey}
-                                workspace={workspace}
+                                // Folders of this PC can't go to the cloud.
+                                workspace={inCloud ? null : workspace}
                                 onPickFiles={pickFiles}
                                 onRecordSkill={() => sendNow({ message: "/demo", files: [], pastedContent: [], model: selectedModel, isThinkingEnabled })}
                                 onSlashCommands={openSlashCommands}
@@ -550,10 +556,11 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                             onSelect={onSelectWorkspace}
                             onClose={onCloseWorkspace}
                             onPick={onPickWorkspace}
+                            cloud={cloud}
                         />
                     )}
-                    {!sideChat && <SessionFolderChips sessionKey={draftKey} />}
-                    {!sideChat && <PermissionSelector mode={permissionMode} onChange={(m) => onPermissionModeChange?.(m)} allowBypass={allowPermissionBypass} />}
+                    {!sideChat && !inCloud && <SessionFolderChips sessionKey={draftKey} />}
+                    {!sideChat && <PermissionSelector mode={permissionMode} onChange={(m) => onPermissionModeChange?.(m)} allowBypass={allowPermissionBypass} cloud={inCloud} />}
                 </div>
                 <div className="flex min-w-0 items-center gap-1 [[data-wrap]>&]:ml-auto">
                     <ModelSelector

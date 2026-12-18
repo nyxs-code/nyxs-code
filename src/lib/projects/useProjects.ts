@@ -27,6 +27,7 @@ import { limitContinueAt, startLimitContinue } from "./limitContinue";
 import { totalsOfMessages } from "./projectUsage";
 import { coordinatorStartModel, threadDefaultEffort, threadDefaultModel, threadModelCandidates } from "./projectModelDefaults";
 import { getActiveModels } from "@/lib/models";
+import { isCloudPath } from "@/lib/remote";
 import type { Project, ProjectRole, ProjectSessionFields, ThreadSettings, ThreadStatus, ThreadWhere } from "./types";
 
 /** What the projects need from App, filled in an effect (App's handlers aren't passed during
@@ -284,6 +285,9 @@ export function useProjects(deps: Deps) {
               : "This project has no folder on this computer and no repository. Ask the user to link a local folder or add a repository in the project's settings.",
           };
         }
+        if (isCloudPath(folder)) {
+          return { error: "This project's folder is in the Nyxs cloud, so its threads can't run on this computer. Ask the user to link a folder of this computer in the project's settings, or a repository to run them with \"where\": \"cloud\"." };
+        }
         const parentMessageId = [...(live(coordinatorId)?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.id;
         let branch: string | undefined;
         const create = (wanted: string | undefined) =>
@@ -330,6 +334,8 @@ export function useProjects(deps: Deps) {
         }
         if (out === "no-project") return { error: "The project has no folder on this computer." };
         if (out === "unsupported") return { error: "This model can't run a thread from here (no key, or an agent that runs its own terminal). Ask the user which model to use." };
+        if (out === "cloud-folder") return { error: "The project's folder is in the Nyxs cloud." };
+        if ("refused" in out) return { error: out.refused };
         if ("unknownModel" in out) return { error: `No model matches "${model}". Call it again with one of these (name or id):\n${out.unknownModel.slice(0, 40).join("\n")}` };
         if ("unknownEffort" in out) return { error: `"${effort}" isn't an effort level (${out.unknownEffort.join(", ")}).` };
         relist();

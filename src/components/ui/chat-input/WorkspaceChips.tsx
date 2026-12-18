@@ -1,6 +1,8 @@
 import React, { useState } from "react";
-import { Server } from "lucide-react";
-import { machineLabel, remoteHostOf } from "@/lib/remote";
+import { Cloud, Server } from "lucide-react";
+import type { CloudPlace } from "@/lib/cloud/cloudPlace";
+import { useTranslations } from "@/lib/i18n";
+import { CLOUD_HOST, machineLabel, remoteHostOf } from "@/lib/remote";
 import { MachineSelector } from "./MachineSelector";
 import { RemoteFolderDialog } from "./RemoteFolderDialog";
 import { WorkspaceSelector } from "./WorkspaceSelector";
@@ -15,7 +17,8 @@ export const WorkspaceChips: React.FC<{
     onSelect?: (path: string) => void;
     onClose?: (path: string) => void;
     onPick?: () => void;
-}> = ({ workspace, recentWorkspaces, onSelect, onClose, onPick }) => {
+    cloud?: CloudPlace;
+}> = ({ workspace, recentWorkspaces, onSelect, onClose, onPick, cloud }) => {
     const [picker, setPicker] = useState<{ host: string; start: string | null } | null>(null);
     const host = remoteHostOf(workspace);
     const sameMachine = recentWorkspaces.filter((p) => remoteHostOf(p) === host);
@@ -27,6 +30,7 @@ export const WorkspaceChips: React.FC<{
                 onSelect={onSelect}
                 onPickLocal={onPick}
                 onPickRemote={(h, start) => setPicker({ host: h, start: start ?? null })}
+                cloud={cloud}
             />
             <WorkspaceSelector
                 workspace={workspace}
@@ -35,7 +39,8 @@ export const WorkspaceChips: React.FC<{
                 onClose={onClose}
                 onPick={host ? () => setPicker({ host, start: workspace ?? null }) : onPick}
             />
-            {!host && <WorktreeToggle workspace={workspace} />}
+            {/* In the cloud each session always works in a branch of its own. */}
+            {!host && !cloud?.chosen && <WorktreeToggle workspace={workspace} />}
             {picker && (
                 <RemoteFolderDialog
                     host={picker.host}
@@ -51,12 +56,14 @@ export const WorkspaceChips: React.FC<{
 /** Once a session has started its folder is fixed; a remote one still says which machine it
  *  works on, since that isn't this computer. */
 export const LockedMachineChip: React.FC<{ workspace?: string | null }> = ({ workspace }) => {
+    const t = useTranslations().cloudSessions;
     const host = remoteHostOf(workspace);
     if (!host) return null;
+    const Icon = host === CLOUD_HOST ? Cloud : Server;
     return (
         <span data-fold-box className="inline-flex items-center gap-1.5 h-6 px-1.5 max-w-[180px] text-[12px] text-text-300 shrink-0">
-            <Server className="w-3.5 h-3.5 shrink-0" />
-            <span data-fold="machine" className="truncate">{machineLabel(host)}</span>
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span data-fold="machine" className="truncate">{host === CLOUD_HOST ? t.name : machineLabel(host)}</span>
         </span>
     );
 };

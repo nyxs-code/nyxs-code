@@ -15,11 +15,14 @@ import { subscribeFsChange, subscribeSourceChange } from "@/lib/fsWatch";
 import { changedDirs, pathKey, type TreeRefresh } from "./filesRefresh";
 import { OPEN_FILE_EVENT, startFileMentionDrag, takePendingFile } from "@/lib/filePaths";
 import type { FileMatch } from "@/lib/fileMention";
+import { cloudIsAway, useCloudPanel } from "@/lib/cloud/cloudPanel";
+import { isRemotePath, noteUserAction } from "@/lib/remote";
 import { setViewCloseGuard } from "@/lib/viewCloseGuard";
 import type { LeaveGuard } from "./FileEditor";
 import { FileIcon } from "./FileIcon";
 import { FilePreview } from "./FilePreview";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
+import { CloudPanel } from "../cloud/CloudPanel";
 import { EditInVideoMenu } from "../video/EditInVideoMenu";
 import { requestEditVideoFile, VIDEO_FILE_RE } from "../video/editVideoFile";
 
@@ -47,7 +50,7 @@ function joinPath(parent: string, name: string): string {
 }
 
 function isAbsolute(p: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("/") || p.startsWith("\\\\") || p.startsWith("ssh://");
+  return /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("/") || p.startsWith("\\\\") || isRemotePath(p);
 }
 
 function relativeTo(workspace: string, full: string): string {
@@ -86,12 +89,14 @@ function FileTreeNode({ fullPath, rel, name, isDir, depth, refresh, selected, on
           : next,
       );
     } catch {
-      setChildren([]);
+      // On another machine it may just not be there now: what was listed stays.
+      setChildren((prev) => (isRemotePath(fullPath) ? prev : []));
     }
   }, [fullPath]);
 
   const click = async () => {
     if (!isDir) { onOpen({ path: fullPath, rel }); return; }
+    noteUserAction(fullPath);
     const next = !open;
     setOpen(next);
     if (next && children === null) await load();
@@ -149,11 +154,15 @@ export function FilesView({ workspace }: { workspace: string | null }) {
   const tVideo = useTranslations().videoPanel;
   const [query, setQuery] = useState("");
   const [roots, setRoots] = useState<FsEntry[]>([]);
+  /** The folder `roots` is of: until it's read, an empty list doesn't mean an empty folder. */
+  const [listed, setListed] = useState<string | null>(null);
   const [matches, setMatches] = useState<string[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const [opened, setOpenFile] = useState<OpenFile | null>(null);
   const [showTree, setShowTree] = useState(true);
+  // With the cloud computer asleep the panel says so once, over what it has.
+  const away = useCloudPanel(workspace) !== null;
 
   // Any change used to list the root and every open folder again and read the open file again,
   // also for a build writing to `target/`: now only the folders a change touched, and the file
@@ -180,6 +189,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
     return () => setViewCloseGuard("files", null);
   }, []);
   const openOther = (f: OpenFile) => {
+    noteUserAction(f.path);
     if (f.path !== opened?.path) leave(() => setOpenFile(f));
   };
   const saveAndLeave = async () => {
@@ -225,9 +235,12 @@ export function FilesView({ workspace }: { workspace: string | null }) {
             ? prev
             : next,
         );
+        setListed(workspace);
         setError("");
       })
-      .catch((e) => { if (alive) setError(localizedError(e)); });
+      .catch(async (e) => {
+        if (!(await cloudIsAway(workspace)) && alive) setError(localizedError(e));
+      });
     return () => { alive = false; };
   }, [workspace, rootRefreshKey]);
 
@@ -288,7 +301,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
           if (alive) setMatches(found.map((m) => m.path));
         }
       } catch (e) {
-        if (alive) { setMatches([]); setError(localizedError(e)); }
+        if (!(await cloudIsAway(workspace)) && alive) { setMatches([]); setError(localizedError(e)); }
       } finally {
         if (alive) setSearching(false);
       }
@@ -328,7 +341,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto custom-scrollbar px-1.5 pb-1.5">
-        {error && <p className="text-[12px] text-red-400 px-2 py-1">{error}</p>}
+        {error && !away && <p className="text-[12px] text-red-400 px-2 py-1">{error}</p>}
         {filtering ? (
           searching ? (
             <p className="flex items-center gap-2 text-[12px] text-text-500 px-2 py-1"><Loader2 className="w-3.5 h-3.5 animate-spin" /></p>
@@ -349,7 +362,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
               );
             })
           ) : (
-            <p className="text-[12px] text-text-500 px-2 py-1">{t.noMatches}</p>
+            !away && <p className="text-[12px] text-text-500 px-2 py-1">{t.noMatches}</p>
           )
         ) : (
           <>
@@ -366,7 +379,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
                 onOpen={openOther}
               />
             ))}
-            {roots.length === 0 && !error && <p className="text-[12px] text-text-500 px-2 py-1">{t.empty}</p>}
+            {roots.length === 0 && listed === workspace && !error && !away && <p className="text-[12px] text-text-500 px-2 py-1">{t.empty}</p>}
           </>
         )}
       </div>
@@ -375,6 +388,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
 
   // The tree keeps the same position in both layouts so expanded folders survive opening a file.
   return (
+    <CloudPanel path={workspace} empty={roots.length === 0 && !openFile}>
     <div className="flex flex-col h-full">
       {openFile && <div className="flex items-center gap-1.5 px-2 pb-1.5 border-b border-bg-300">
         <button
@@ -441,5 +455,6 @@ export function FilesView({ workspace }: { workspace: string | null }) {
         />
       )}
     </div>
+    </CloudPanel>
   );
 }

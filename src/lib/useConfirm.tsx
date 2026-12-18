@@ -29,8 +29,19 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
     setPending(null);
   };
 
+  /** The second way to go ahead answers "no" to this one, and closes it. */
+  const choose = (run: () => void) => () => {
+    run();
+    close(false);
+  };
+
   const element = pending ? (
-    <ConfirmDialog {...pending} onConfirm={() => close(true)} onCancel={() => close(false)} />
+    <ConfirmDialog
+      {...pending}
+      alternative={pending.alternative && { ...pending.alternative, onClick: choose(pending.alternative.onClick) }}
+      onConfirm={() => close(true)}
+      onCancel={() => close(false)}
+    />
   ) : null;
 
   return [confirm, element];

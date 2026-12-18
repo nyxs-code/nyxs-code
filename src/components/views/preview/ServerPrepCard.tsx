@@ -1,7 +1,7 @@
 import { Check, Loader2, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n";
-import { remoteHostOf } from "@/lib/remote";
+import { machineLabel, remoteHostOf } from "@/lib/remote";
 import type { PrepStep, ServerPrep } from "@/lib/remoteServerPrep";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +16,7 @@ export function ServerPrepCard({ prep, workspace, onAnswer }: { prep: ServerPrep
       <div role="group" className="mt-2 flex flex-col gap-2 rounded-[8px] border border-bg-300 bg-bg-200/50 p-2.5 text-left">
         <p className="flex items-center gap-2 text-[13px] font-medium text-text-100">
           <Package className="h-3.5 w-3.5 shrink-0 text-text-400" />
-          {t.prepTitle.replace("{host}", remoteHostOf(workspace) ?? "")}
+          {t.prepTitle.replace("{host}", machineLabel(remoteHostOf(workspace) ?? ""))}
         </p>
         <div className="flex flex-col gap-1 text-[13px] text-text-200">
           {prep.steps.includes("node") && (

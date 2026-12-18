@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n";
 import { accountKey } from "@/lib/accountScope";
 import { cn } from "@/lib/utils";
-import { connectGithub, listGithubRepos, searchGithubRepos, useGithubStatus, type GithubRepo } from "@/lib/githubAuth";
+import { listGithubRepos, searchGithubRepos, useGithubStatus, type GithubRepo } from "@/lib/githubAuth";
+import { useGithubConnect } from "./useGithubConnect";
 
 const DISMISS_KEY = "nyxs.github.connectDismissed";
 
@@ -16,18 +17,8 @@ export function ConnectGithubRow({ always = false }: { always?: boolean }) {
   const t = useTranslations().github;
   const status = useGithubStatus();
   const [dismissed, setDismissed] = useState(() => !always && localStorage.getItem(accountKey(DISMISS_KEY)) === "1");
-  const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState("");
+  const { waiting, error, connect } = useGithubConnect();
   if (dismissed || status.state !== "disconnected") return null;
-
-  const connect = async () => {
-    setError("");
-    setWaiting(true);
-    // A second press starts over: the sign-in still open is called off, as on the Connectors page.
-    const failed = await connectGithub(t.notConfigured).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
-    setWaiting(false);
-    if (failed) setError(failed);
-  };
 
   return (
     <div className="border-t border-bg-300 bg-bg-200/50 px-3 py-2.5">

@@ -54,14 +54,22 @@ export interface SendOptions {
 }
 
 export type CreateOutcome =
-  | { id: string; model: string; effort: string }
+  /** `cloud`: it works there, and its reply doesn't come back by itself. */
+  | { id: string; model: string; effort: string; cloud?: boolean }
   | "unsupported"
   | "no-project"
+  /** The folder is in the cloud, and this kind of session only works on this computer. */
+  | "cloud-folder"
+  /** The cloud didn't take it, and why. */
+  | { refused: string }
   /** No model fits the name asked for: these are the ones it can run on. */
   | { unknownModel: string[] }
   | { unknownEffort: string[] };
 
 export interface SessionBridge {
+  /** There is no app around it, nor other sessions to reach: a session in the cloud. Its agent isn't
+   *  offered what would only fail. */
+  alone?: boolean;
   /** Starts a new session nested under `fromId` (in its project, with its model unless told
    *  otherwise) and sends it its first message. */
   create(fromId: string | undefined, request: CreateSessionRequest): Promise<CreateOutcome>;
@@ -90,6 +98,7 @@ export const setSessionBridge = (b: SessionBridge | null) => {
   bridge = b;
 };
 export const sessionBridge = () => bridge;
+export const sessionIsAlone = (): boolean => bridge?.alone === true;
 
 /** How a message from another session shows in the one it's sent to: who sent it, then the
  *  text quoted. */

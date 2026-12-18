@@ -174,6 +174,20 @@ export async function connectCatalogEntry(
   }
 }
 
+/** Adds a catalog connector that `signIn` signs in without the browser, or signs in the one there is.
+ *  Answers its id. */
+export async function addSignedIn(entry: ConnectorCatalogEntry, signIn: (id: string) => Promise<void>): Promise<string> {
+  const id = getState().servers.find((x) => x.url === entry.url)?.id ?? crypto.randomUUID();
+  await signIn(id);
+  const { servers } = state;
+  persist(
+    servers.some((x) => x.id === id)
+      ? servers.map((x) => (x.id === id ? { ...x, oauth: true, enabled: true } : x))
+      : [...servers, { id, name: entry.name, url: entry.url, oauth: true, enabled: true }],
+  );
+  return id;
+}
+
 /** The user's connectors and what can be done with them, shared by every view of them. */
 export function useConnectors() {
   const s = useSyncExternalStore(subscribe, getState);

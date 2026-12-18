@@ -48,10 +48,22 @@ const LOGIN_HINT = "Inicia sesión con «codex login».";
 /** As long as the bridge waits for the page's answer (an hour). */
 const TOOL_TIMEOUT_SEC = 3600;
 
+let inCloud = false;
+let cloudNote = "";
+/** Codex inside an account's cloud computer (src/host). It has no sign-in there: its own servers as
+ *  a provider that takes the key from its environment (`OPENAI_API_KEY`), so the key is never on
+ *  disk. And no sandbox of its own, which a container doesn't let it make: the container is one.
+ *  `note`: what its agent is told of the computer. */
+export function codexRunsInCloud(on = true, note = ""): void {
+  inCloud = on;
+  cloudNote = on ? note : "";
+}
+const CLOUD_ARGS = ["model_provider=\"nyxs\"", "model_providers.nyxs.name=\"OpenAI\"", "model_providers.nyxs.env_key=\"OPENAI_API_KEY\"", "model_providers.nyxs.wire_api=\"responses\""].flatMap((c) => ["-c", c]);
+
 /** Opens the app-server and does its handshake: `initialize`, then the `initialized` notification. */
 async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) => (line: string) => void, args: string[] = []): Promise<{ rpc: Rpc; proc: CliProcess }> {
   const rpc = new Rpc(LABEL, { bare: true });
-  const proc = await startCliProcess("codex", ["app-server", ...args], cwd, onLine(rpc));
+  const proc = await startCliProcess("codex", ["app-server", ...(inCloud ? CLOUD_ARGS : []), ...args], cwd, onLine(rpc));
   rpc.proc = proc;
   void proc.exited.then((code) => {
     const tail = proc.stderrTail.slice(-5).join("\n").trim();
@@ -67,6 +79,8 @@ async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) 
  *  `unchecked`: the user has deny rules and Codex can't run the hook that holds it to them. It then
  *  asks before each command in skip mode, where nothing is sandboxed, and Nyxs answers by itself. */
 function policyFor(t: AgentCliTurn, unchecked = false): { approvalPolicy: string; sandbox: string } {
+  // Planning, it asks before each command, and Nyxs lets through the ones that only read.
+  if (inCloud) return { approvalPolicy: unchecked || t.planMode ? "untrusted" : "never", sandbox: "danger-full-access" };
   if (t.planMode || t.permissionMode === "plan") return { approvalPolicy: "on-request", sandbox: "read-only" };
   if (t.permissionMode === "skip") return { approvalPolicy: unchecked ? "untrusted" : "never", sandbox: "danger-full-access" };
   if (t.permissionMode === "ask") return { approvalPolicy: "untrusted", sandbox: "workspace-write" };
@@ -184,7 +198,7 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
   const profile = t.ephemeral ? "" : await currentUserProfilePrompt();
   const profilePrint = guideFingerprint(profile);
   const notes = t.ephemeral ? "" : await cliNotesPrompt(t.workspace, t.chatKey, notesToolsFor(t.workspace, t.chatKey));
-  const instructions = [profile, notes].filter(Boolean).join("\n\n");
+  const instructions = [t.ephemeral ? "" : cloudNote, profile, notes].filter(Boolean).join("\n\n");
   if (guideChanged(resume, profilePrint)) resume = { since: prior };
   let threadProfile = resume.guide;
   let prompted = false;

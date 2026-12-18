@@ -3,6 +3,9 @@
 Status: in progress (started 2026-11-26). Owner: the coordinating session. This file is the
 contract the three work streams build against; change it here first, then in code.
 
+Phases 2 and 3 (one container per turn) are being replaced by one cloud computer per account:
+`docs/nube-spec.md` (2026-12-17). Until that lands, they describe what runs today.
+
 ## What the user gets
 
 - **Projects** (sidebar entry "Proyectos · Beta"). A project is one continuous conversation with
@@ -14,7 +17,7 @@ contract the three work streams build against; change it here first, then in cod
   *Te esperan* (needs input) · *Trabajando* · *Para revisar* · *Resueltos* (+ *Fallidos*).
   Opening a thread shows it as a normal chat the user can read, write to, approve and stop.
 - **Where a thread runs**: on **this computer** (a worktree of the project's folder) or in the
-  **Nyxs cloud** (an isolated container on tnp-ai). Cloud threads keep working with the laptop
+  **Nyxs cloud** (an isolated container on the server). Cloud threads keep working with the laptop
   closed and report back when the app opens again. Every provider and model the user has
   configured works in both places.
 - **Reporting back**: a thread posts to the project conversation when it finishes, fails or needs
@@ -74,13 +77,13 @@ CLI agents through the `nyxs-sessions` MCP server):
   creation dialog: name, folder(s)/repo URL, instructions, default model and where.
 - Follow the repo's UI skills (corner radius, dialogs, dropdowns, tooltips) and i18n (10 locales).
 
-## Phase 2 — The Nyxs cloud (tnp-ai)
+## Phase 2 — The Nyxs cloud
 
 ### Pieces
 
 1. **Cloud API** in `C:\nyxs-backend\server` (Express, existing `requireAuth` with the Nyxs
    account token, Postgres `nyxsdev`): tables `cloud_threads`, `cloud_events`, `cloud_secrets`.
-2. **Runner** (`C:\nyxs-backend\cloud-runner`, a Node service deployed on tnp-ai, not public):
+2. **Runner** (`C:\nyxs-backend\cloud-runner`, a Node service not public):
    claims queued turns, runs each in a sandboxed container, streams events into the API's DB.
 3. **Worker image** `nyxs-cloud-worker`: Linux build of Nyxs run headless (`nyxs --headless`)
    under Xvfb, plus git, gh, node and the agent CLIs (claude, codex, gemini…) so CLI providers
@@ -115,7 +118,7 @@ CLI agents through the `nyxs-sessions` MCP server):
   stopped`. A turn over the account's running limit isn't refused: it waits in the queue.
 - Beta gate: env `CLOUD_ALLOWED_EMAILS` (other accounts get 403 `not_allowed`; empty opens it).
 
-### Sandbox rules (tnp-ai is shared with the firm's Kelly — never restart Docker there)
+### Sandbox rules (the machine is shared with other services: never restart Docker there)
 
 - One container per running turn, from `nyxs-cloud-worker:<version>`; the thread's workspace is
   a named volume `nyxs-cloud-<threadId>` kept between turns (deleted with the thread or after
@@ -123,7 +126,7 @@ CLI agents through the `nyxs-sessions` MCP server):
 - `--network nyxs-cloud` (`172.30.0.0/24`, no traffic between workers), with iptables rules
   dropping traffic from that subnet to `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16,
   100.64.0.0/10, 169.254.0.0/16`, the host and IPv6, so containers reach the internet but nothing
-  of the office LAN, Kelly, MinIO or Postgres. The rules live in the `raw` table (Tailscale's
+  of the private network, the other services, MinIO or Postgres. The rules live in the `raw` table (Tailscale's
   `ts-forward` accepts before `DOCKER-USER`, which never sees traffic to the host), with copies
   in `DOCKER-USER` and `INPUT`; a systemd unit applies them at boot and a timer every 5 minutes
   (`cloud-runner/infra/`).

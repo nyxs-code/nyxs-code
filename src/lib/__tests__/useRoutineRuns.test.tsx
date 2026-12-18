@@ -95,6 +95,15 @@ describe("useRoutineRuns", () => {
     expect(app.started).toEqual(["now in E:/here", "later in E:/here"]);
   });
 
+  it("doesn't open the folder of a task that runs in the cloud", async () => {
+    const opens = vi.fn(() => true);
+    const app = mount(opens);
+    app.run(task("a", "cloud://home/nyxs/projects/app"));
+    await pass(1000);
+    expect(app.started).toEqual(["a in E:/here"]);
+    expect(opens).not.toHaveBeenCalled();
+  });
+
   it("leaves out a paused project's tasks", async () => {
     paused.folder = "E:/paused";
     const app = mount();

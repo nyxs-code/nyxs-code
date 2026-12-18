@@ -6,6 +6,7 @@ import { indentLines, indentUnit, toLines } from "@/lib/fileEditing";
 import { autoSaveFiles } from "@/lib/featureSettings";
 import { subscribeSettings } from "@/lib/settingsRuntime";
 import { fileActivity } from "@/lib/fileActivity";
+import { noteUserAction } from "@/lib/remote";
 import { CODE_TEXT } from "@/lib/appearance";
 
 const LINE = `leading-[1.54] font-mono ${CODE_TEXT}`;
@@ -84,6 +85,8 @@ export function FileEditor({ path, diskText, diskMtime, readOnly, onLeaveGuard }
   const save = (force = false): Promise<boolean> => {
     if (readOnly) return Promise.resolve(false);
     const content = text;
+    // Also the auto save: it only runs after the user typed.
+    noteUserAction(path);
     setStatus({ kind: "saving" });
     const write = async () => {
       await invoke("agent_write_file", { path, content, expectedMtime: force ? null : mtimeRef.current });

@@ -5,6 +5,7 @@ import { streamChat, type CacheStats } from "@/lib/ai";
 import { getActiveModels, getModel, runsInCli, type ModelInfo } from "@/lib/models";
 import { checkPermission, loadFileRules, describePermission } from "@/lib/permissions";
 import { commandLetThrough, permitCommand } from "@/lib/commandPermits";
+import { isCloudPath } from "@/lib/remote";
 import { loadSelectedModel, loadSettings } from "@/lib/settings";
 import { getMergedSettings, setSettingsWorkspace } from "@/lib/settingsRuntime";
 import { runCloudTurn, type CloudJob } from "./cloudWorker";
@@ -29,6 +30,8 @@ export interface HeadlessArgs {
   workDir?: string | null;
   /** `GITHUB_TOKEN` is set for the cloud turn. */
   githubToken?: boolean;
+  /** `--host`: the cloud sessions of an account (src/host); nothing else here applies. */
+  host?: boolean;
 }
 
 /** What `--save-session` writes: the run as an eval can check it. `events` are the same objects
@@ -100,6 +103,11 @@ export function headlessCanUse(model: ModelInfo): boolean {
 }
 
 export async function runHeadless(args: HeadlessArgs, deps: HeadlessDeps = { chat: streamChat, now: Date.now }): Promise<void> {
+  if (args.host) {
+    const { runHost } = await import("./host");
+    await runHost();
+    return;
+  }
   if (args.job || args.jobError) {
     await runCloudTurn(args);
     return;
@@ -113,6 +121,14 @@ export async function runHeadless(args: HeadlessArgs, deps: HeadlessDeps = { cha
   };
   const say = (line: string) => (json ? Promise.resolve(undefined) : write(`${line}\n`, true));
   const exit = (code: number) => invoke("nyxs_headless_exit", { code });
+
+  if (isCloudPath(args.cwd)) {
+    const message = `${args.cwd} is in the Nyxs cloud, and a run from this computer can't work there. Start a session in that folder from the app.`;
+    await event({ type: "error", message });
+    await say(`nyxs: ${message}`);
+    await exit(2);
+    return;
+  }
 
   const settings = loadSettings();
   const available = getActiveModels(settings).filter(headlessCanUse);

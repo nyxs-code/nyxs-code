@@ -67,6 +67,17 @@ describe("the Sessions page", () => {
     expect(p.onDelete).toHaveBeenCalledWith("a");
   });
 
+  it("doesn't offer to copy one whose conversation is in the cloud", () => {
+    const onFork = vi.fn();
+    const cloud = session("c", "In the cloud", 1, { cloud: {} as SessionSummary["cloud"] });
+    render(<SessionsPage {...({ sessions: [cloud], archived: [], onFork } as unknown as SessionsPageProps)} />);
+    fireEvent.click(screen.getByRole("button", { name: t.options }));
+    expect(screen.getByRole("menuitem", { name: new RegExp(t.rename) })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: new RegExp(t.fork) })).toBeNull();
+    fireEvent.keyDown(document, { key: "f" });
+    expect(onFork).not.toHaveBeenCalled();
+  });
+
   it("unarchives from the Archived tab", () => {
     const p = setup();
     fireEvent.click(screen.getByRole("tab", { name: t.archived }));

@@ -1,19 +1,26 @@
 import { useEffect, type ReactNode } from "react";
+import { CloudStartNotices } from "@/components/cloud/CloudStartNotices";
+import { useCloudPlace } from "@/lib/cloud/cloudPlace";
 import { ArtifactStartGreeting } from "@/components/artifacts/ArtifactStartGreeting";
 import { ArtifactSurface } from "@/components/artifacts/ArtifactSurface";
+import { newSessionDraft } from "@/components/ui/chat-input/storage";
 import { ClaudeChatInput } from "@/components/ui/claude-style-chat-input";
 import { cn } from "@/lib/utils";
 import { GlyphBackground } from "@/components/ui/backgrounds-glyph";
-import { NEW_VOICE_CHAT } from "@/lib/claudeVoice/call";
+import { NEW_VOICE_CHAT, useCallIn } from "@/lib/claudeVoice/call";
 import { onComposerTyping, prewarmNewChat } from "@/lib/claudeCodePrewarm";
 import { pendingEnvironment } from "@/lib/environments";
 import { sessionWorktreeOn } from "@/lib/sessionWorktree";
 import type { AppScope } from "@/lib/app/appScope";
 
 /** A new session with no messages yet: drifting glyphs behind the empty screen. */
-export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSession, tApp, chatWidth, chatInputProps, tChat, draftTopBar, usesClaudeCode }: Pick<AppScope, "artifactStart" | "workspace" | "lastHere" | "resumeSession" | "tApp" | "chatWidth" | "chatInputProps" | "tChat" | "draftTopBar" | "usesClaudeCode">) {
-  const draftKey = `new:${workspace ?? ""}`;
+export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSession, tApp, chatWidth, chatInputProps, tChat, draftTopBar, usesClaudeCode, settings, setSettings, openCloudSettings, addGithubToken }: Pick<AppScope, "settings" | "setSettings" | "artifactStart" | "workspace" | "lastHere" | "resumeSession" | "tApp" | "chatWidth" | "chatInputProps" | "tChat" | "draftTopBar" | "usesClaudeCode"> & { openCloudSettings: () => void; addGithubToken: () => void }) {
+  const draftKey = newSessionDraft(workspace);
   const { selectedModel, effort, permissionMode } = chatInputProps;
+  const cloud = useCloudPlace(workspace);
+  const inCloud = cloud.chosen;
+  // Calls don't work in the cloud. One that goes on from before can still be hung up.
+  const calling = useCallIn(NEW_VOICE_CHAT);
   // The first character typed starts the Claude Code process the first turn will take, so the
   // CLI's start-up and its MCP servers (two seconds or more) don't wait for Enter. Not with the
   // Worktree switch or a saved environment: that turn runs in another folder or with other
@@ -21,10 +28,10 @@ export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSes
   useEffect(
     () =>
       onComposerTyping((key) => {
-        if (key !== draftKey || !usesClaudeCode || sessionWorktreeOn() || pendingEnvironment()) return;
+        if (key !== draftKey || !usesClaudeCode || inCloud || sessionWorktreeOn() || pendingEnvironment()) return;
         void prewarmNewChat({ modelId: selectedModel, effort, planMode: permissionMode === "plan", workspace });
       }),
-    [draftKey, usesClaudeCode, selectedModel, effort, permissionMode, workspace],
+    [draftKey, usesClaudeCode, inCloud, selectedModel, effort, permissionMode, workspace],
   );
   return (
     <NewChatGround artifact={artifactStart}>
@@ -47,15 +54,20 @@ export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSes
       </div>
       <div className="relative px-4 pb-2 pt-2 shrink-0">
         <div className={cn("relative mx-auto", chatWidth)}>
-          <ClaudeChatInput
-            {...chatInputProps}
-            placeholder={tChat.codingRequestPlaceholder}
-            lockWorkspace={false}
-            mascot="intro"
-            topBar={draftTopBar}
-            draftKey={draftKey}
-            voiceChatId={usesClaudeCode && workspace ? NEW_VOICE_CHAT : undefined}
-          />
+          <CloudStartNotices workspace={workspace} place={cloud} model={selectedModel} settings={settings} setSettings={setSettings} onOpenCloudSettings={openCloudSettings} onAddGithubToken={addGithubToken}>
+            {(covered) => (
+              <ClaudeChatInput
+                {...chatInputProps}
+                cloud={cloud}
+                placeholder={tChat.codingRequestPlaceholder}
+                lockWorkspace={false}
+                mascot={covered ? undefined : "intro"}
+                topBar={draftTopBar}
+                draftKey={draftKey}
+                voiceChatId={usesClaudeCode && workspace && (!inCloud || calling) ? NEW_VOICE_CHAT : undefined}
+              />
+            )}
+          </CloudStartNotices>
         </div>
       </div>
     </NewChatGround>

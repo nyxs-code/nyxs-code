@@ -40,6 +40,14 @@ const MAX_WATCHED = 4;
 /** The watched projects, the most recently used last, with what stops each watch. */
 const watched = new Map<string, () => void>();
 
+/** What every agent is told before the project's own instructions, whichever runs the turn: where it
+ *  is, when that isn't the user's computer. */
+let placeNote = "";
+export const setPlaceNote = (note: string) => {
+  placeNote = note;
+};
+const withPlaceNote = (memory: string) => [placeNote, memory].filter(Boolean).join("\n\n");
+
 function forget(workspace: string): void {
   gitContextCache.delete(workspace);
   preflightCache.delete(workspace);
@@ -147,7 +155,7 @@ export async function cachedPreflight(workspace: string): Promise<PreflightBundl
     skills,
     plugins,
     agents,
-    memory: memoryBundle.text,
+    memory: withPlaceNote(memoryBundle.text),
     claudeMemory,
     memoryFiles: memoryBundle.files,
   };
@@ -160,7 +168,7 @@ export async function cachedNyxsMemory(workspace: string): Promise<string> {
   watchWorkspaceInvalidation(workspace);
   const hit = nyxsMemoryCache.get(workspace);
   if (hit && Date.now() - hit.at < PREFLIGHT_TTL_MS) return hit.value;
-  const value = await loadProjectMemory(workspace, { nyxsOnly: true });
+  const value = withPlaceNote(await loadProjectMemory(workspace, { nyxsOnly: true }));
   nyxsMemoryCache.set(workspace, { value, at: Date.now() });
   return value;
 }

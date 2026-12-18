@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ComponentProps, type RefObject } from "react";
+import { Fragment, useMemo, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { ChapterIndex } from "@/components/ChapterIndex";
 import { CoordinatorWelcome } from "@/components/projects/CoordinatorWelcome";
 import { ChatHighlights } from "@/components/ChatHighlights";
@@ -69,6 +69,9 @@ interface ChatTranscriptProps {
   /** The mascot stands on the composer and rises over the end of the chat: leave it room, so
    *  the last message and its buttons don't end up behind it. */
   mascotRoom?: boolean;
+  /** A session in the cloud: what goes under its messages instead of this PC's queue. Its
+   *  conversation is there, so it can't be taken back, edited or forked from here. */
+  cloudTail?: ReactNode;
 }
 
 /** The open chat's conversation: its messages, the queued ones, the minimap, highlights and
@@ -106,7 +109,9 @@ export function ChatTranscript({
   onReplyToSelection,
   onHighlightsChange,
   mascotRoom = false,
+  cloudTail,
 }: ChatTranscriptProps) {
+  const inCloud = cloudTail !== undefined;
   const tApp = useTranslations().app;
   const dynamic = useAppearance().dynamicConversations;
   const messages = chat.messages;
@@ -163,20 +168,20 @@ export function ChatTranscript({
                       leadNotices={m.role === "assistant" && shown[i - 1]?.notice?.kind === "background" ? shown[i - 1]?.notice?.items : undefined}
                       absorbed={m.notice?.kind === "background" && shown[i + 1]?.role === "assistant"}
                       onOpenView={onOpenView}
-                      canRevert={!busy && restorableMsgIds.has(m.id)}
+                      canRevert={!busy && !inCloud && restorableMsgIds.has(m.id)}
                       onRevert={onRevert}
                       awaitingPermission={awaitingPermission && !!m.streaming}
                       awaitingAnswer={awaitingAnswer && !!m.streaming}
                       compacting={m.streaming ? compacting : undefined}
                       retrying={m.streaming ? retrying : undefined}
-                      canRetry={!busy && m.role === "assistant" && i === shown.length - 1 && canResendBefore(shown, i)}
-                      canEdit={!busy && m.role === "user" && !m.images?.length && !m.documents?.length && !m.notice}
+                      canRetry={!busy && !inCloud && m.role === "assistant" && i === shown.length - 1 && canResendBefore(shown, i)}
+                      canEdit={!busy && !inCloud && m.role === "user" && !m.images?.length && !m.documents?.length && !m.notice}
                       canContinue={!busy && !!m.cutOff && i === shown.length - 1}
                       onRetry={onRetry}
                       onContinue={onContinue}
                       onEdit={onEdit}
                       onFork={onFork}
-                      canFork={!busy}
+                      canFork={!busy && !inCloud}
                       chatId={chat.id}
                       onReviewChanges={onReviewChanges}
                     />
@@ -188,7 +193,7 @@ export function ChatTranscript({
               {remoteSetup && <RemoteClaudeSetup host={remoteSetup} onCancel={onCancelRemoteSetup} />}
               {/* Under everything, where the conversation is now. */}
               {compacting && <CompactingDivider since={compactingSince} />}
-              <MessageQueue {...queue} />
+              {inCloud ? cloudTail : <MessageQueue {...queue} />}
             </div>
           </CommandRunContext.Provider>
         </div>

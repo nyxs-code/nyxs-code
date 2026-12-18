@@ -32,6 +32,7 @@ function screen(usesClaudeCode = true) {
     tChat: {},
     draftTopBar: <div />,
     usesClaudeCode,
+    settings: {},
   };
   return render(<NewSessionScreen {...(props as unknown as Parameters<typeof NewSessionScreen>[0])} />);
 }

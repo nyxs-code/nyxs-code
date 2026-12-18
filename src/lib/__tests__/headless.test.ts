@@ -91,6 +91,15 @@ describe("headless mode", () => {
     await expect(out.session).toMatchFileSnapshot("./snapshots/headless-session.json");
   });
 
+  it("doesn't run from here in a folder of the cloud computer", async () => {
+    const out = io();
+    const chat = vi.fn();
+    await runHeadless({ prompt: "x", format: "text", cwd: "cloud://home/nyxs/projects/app", model: MODEL_ID }, { chat, now: clock() });
+    expect(chat).not.toHaveBeenCalled();
+    expect(out.exit).toBe(2);
+    expect(out.stderr).toContain("is in the Nyxs cloud");
+  });
+
   it("stops at --max-steps", async () => {
     io();
     const model = new MockLanguageModelV3({

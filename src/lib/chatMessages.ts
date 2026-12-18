@@ -148,8 +148,11 @@ export function withCompactionSplit(
   return { messages: split, mark: { afterId: split.at(-2)?.id ?? nextId, ...mark } };
 }
 
+/** What a reply the user stopped ends with. */
+export const INTERRUPTED_MARK = "_⏹ Interrumpido por el usuario._";
+
 /** The reply after the user stopped it: the tools it was still running show as stopped. */
 export function interruptedReply(m: ChatMessage): ChatMessage {
   const content = m.content ? closeOpenTools(m.content.trimEnd()) : "";
-  return { ...m, content: (content ? content + "\n\n" : "") + "_⏹ Interrumpido por el usuario._", streaming: false };
+  return { ...m, content: (content ? content + "\n\n" : "") + INTERRUPTED_MARK, streaming: false };
 }

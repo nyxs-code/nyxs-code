@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { invoke } from "@/lib/ipc";
+import { cloudIsAway } from "@/lib/cloud/cloudPanel";
 import { tokenize, langFromPath } from "@/lib/highlight";
 import { localizedError, useTranslations } from "@/lib/i18n";
 import { insideWorkspace, isViewOnlyConfig, toLines } from "@/lib/fileEditing";
@@ -73,6 +74,9 @@ export function FilePreview({ path, label, refreshKey, workspace, onLeaveGuard }
           }
         }
       } catch (e) {
+        // The panel says the cloud computer isn't there: what was open stays, and is read again
+        // once it's back.
+        if (await cloudIsAway(path)) return;
         next = { path, kind: "error", message: localizedError(e) };
       }
       // The same text read again keeps the same result, so it isn't highlighted again.

@@ -80,7 +80,7 @@ vi.mock("@tauri-apps/api/core", () => {
 const { retryWaitMs, streamGrokCli } = await import("@/lib/grokCli");
 const { endAcpChat, resetAcpProcesses, sweepAcpRuns, forgetAcpForReload } = await import("@/lib/acpProcesses");
 const { streamCursorCli } = await import("@/lib/cursorCli");
-const { streamCodexCli } = await import("@/lib/codexCli");
+const { codexRunsInCloud, streamCodexCli } = await import("@/lib/codexCli");
 const { streamDeepseekCli } = await import("@/lib/deepseekCli");
 const { streamAntigravityCli } = await import("@/lib/antigravityCli");
 const { resetSessionHeadsForTest } = await import("@/lib/claudeCodeHeads");
@@ -884,6 +884,22 @@ describe("Codex CLI through its app-server", () => {
       }
     };
   };
+
+  it("in a cloud computer it takes the key from its environment, and the container is its sandbox", async () => {
+    codexRunsInCloud(true, 'You are "there".\nNot here.');
+    try {
+      for (const planMode of [false, true]) {
+        fake.starts.length = fake.sent.length = 0;
+        appServer({ onTurn: () => note("turn/completed", { turn: { id: "tu1", status: "completed", items: [] } }) });
+        await streamCodexCli({ model: codexModel, history: [userTurn("hi")], workspace: "/home/nyxs/app", planMode, permissionMode: planMode ? "plan" : "auto", effort: "high", onChunk: () => {}, onMessages: () => {} });
+        expect(fake.starts[0].args).toEqual(expect.arrayContaining(['model_provider="nyxs"', 'model_providers.nyxs.env_key="OPENAI_API_KEY"']));
+        // Planning, each command is asked about: nothing else would stop one that writes.
+        expect(fake.sent.find((m) => m.method === "thread/start")?.params).toMatchObject({ approvalPolicy: planMode ? "untrusted" : "never", sandbox: "danger-full-access", developerInstructions: expect.stringMatching(/^You are "there"\.\nNot here\./) });
+      }
+    } finally {
+      codexRunsInCloud(false);
+    }
+  });
 
   it("streams the reply, asks the chat's permission rules before a command, and keeps the thread", async () => {
     const gate = vi.fn(async () => true);

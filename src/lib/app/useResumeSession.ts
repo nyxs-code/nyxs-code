@@ -1,4 +1,6 @@
 import { useCallback } from "react";
+import { isCloudSession } from "@/lib/cloud/cloudAccount";
+import { noteUserAction } from "@/lib/remote";
 import { loadWorkspace } from "@/lib/workspace";
 import type { AppScope } from "./appScope";
 
@@ -8,8 +10,13 @@ export function useResumeSession({ setSection, ensureWorkspaceActive, liveChatsR
   const resumeSession = useCallback(
     async (sessionId: string, sessionWorkspace?: string | null) => {
       setSection("code");
+      if (isCloudSession(sessionId)) {
+        setActiveId(sessionId);
+        return;
+      }
 
       const target = sessionWorkspace ?? loadWorkspace();
+      noteUserAction(target);
       if (target && target !== loadWorkspace()) {
         if (!(await ensureWorkspaceActive(target))) return;
       }

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MoreGlyph } from "@/components/panel/icons";
 import { useSessionMenu, type SessionMenuProps } from "@/components/sidebar/useSessionMenu";
@@ -7,8 +7,8 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /** The open session's name in the title bar, over the start of the chat, with the menu its row has
- *  in the sidebar (which may be closed). A click on the name edits it in place. */
-export function SessionTitle({ id, title, ...menuProps }: SessionMenuProps & { id: string; title: string }) {
+ *  in the sidebar (which may be closed), and `after` behind them. A click on the name edits it in place. */
+export function SessionTitle({ id, title, after, ...menuProps }: SessionMenuProps & { id: string; title: string; after?: ReactNode }) {
   const tm = useTranslations().sidebarMenu;
   const [draft, setDraft] = useState<string | null>(null);
   const cancelled = useRef(false);
@@ -23,7 +23,7 @@ export function SessionTitle({ id, title, ...menuProps }: SessionMenuProps & { i
   const name = title || tm.untitled;
 
   return (
-    <div data-tauri-drag-region className="flex min-w-0 max-w-[min(480px,32vw)] items-center gap-0.5 self-stretch pl-[17px] max-[639px]:hidden">
+    <div data-tauri-drag-region className={cn("flex min-w-0 items-center gap-0.5 self-stretch pl-[17px] max-[639px]:hidden", after ? "max-w-[min(680px,48vw)]" : "max-w-[min(480px,32vw)]")}>
       {draft === null ? (
         <button
           type="button"
@@ -68,6 +68,7 @@ export function SessionTitle({ id, title, ...menuProps }: SessionMenuProps & { i
       >
         <MoreGlyph className="h-5 w-5" />
       </button>
+      {after}
       {createPortal(sessionMenu, document.body)}
     </div>
   );

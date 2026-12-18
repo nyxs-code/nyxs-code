@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { imagePath } from "@/lib/chatImagePath";
 import { currentWorkspace } from "@/lib/filePaths";
 import { invoke } from "@/lib/ipc";
+import { ReplyFiles, ReplyFilesReader } from "@/lib/replyFiles";
 
 /** A web address or inline data the webview can load as is (the CSP's img-src allows them). */
 const DIRECT = /^(https?:|data:image\/|blob:)/i;
@@ -20,20 +21,28 @@ const READ_TRIES = 8;
 
 export type ImageSource = { state: "loading" } | { state: "ready"; url: string } | { state: "failed" };
 
-async function contentOf(path: string): Promise<string> {
-  const known = loaded.get(path);
-  if (known) return known;
+async function fromDisk(path: string): Promise<Blob> {
   const bytes = await invoke<ArrayBuffer>("nyxs_chat_image_bytes", { path });
-  const type = MEDIA_TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "";
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
-  loaded.set(path, url);
+  return new Blob([bytes], { type: MEDIA_TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "" });
+}
+
+async function contentOf(key: string, read: () => Promise<Blob>): Promise<string> {
+  const known = loaded.get(key);
+  if (known) return known;
+  const url = URL.createObjectURL(await read());
+  loaded.set(key, url);
   return url;
 }
 
-/** What the webview can draw for an image of a reply: its address, or a local file's content. */
+/** What the webview can draw for an image of a reply: its address, or the content of a file, of this
+ *  PC or, when the reply was written in another computer, of the server. */
 export function useImageSource(src: string): ImageSource {
   const direct = DIRECT.test(src.trim());
-  const path = direct ? null : imagePath(src, currentWorkspace());
+  const fromServer = useContext(ReplyFilesReader);
+  const kept = useContext(ReplyFiles)?.[src.trim()];
+  const fid = fromServer && kept && "fid" in kept ? kept.fid : null;
+  // Its name here: a path, or the server's id, which no path looks like.
+  const path = direct ? null : fromServer ? fid && `cloud:${fid}` : imagePath(src, currentWorkspace());
   const [read, setRead] = useState<{ path: string; source: ImageSource } | null>(() => (path && loaded.has(path) ? { path, source: { state: "ready", url: loaded.get(path)! } } : null));
   useEffect(() => {
     if (direct || !path) return;
@@ -44,7 +53,7 @@ export function useImageSource(src: string): ImageSource {
     // draws the user a picture of their own machine. A file not written yet when the reply names
     // it (a picture still being saved) is looked for again for a few seconds.
     const readFile = () =>
-      void contentOf(path)
+      void contentOf(path, () => (fromServer && fid ? fromServer(fid) : fromDisk(path)))
         .then((url) => {
           if (alive) setRead({ path, source: { state: "ready", url } });
         })
@@ -58,8 +67,10 @@ export function useImageSource(src: string): ImageSource {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [direct, path]);
+  }, [direct, path, fromServer, fid]);
   if (direct) return { state: "ready", url: src.trim() };
+  // Named by the reply, and its file isn't in the server yet.
+  if (fromServer && !kept) return { state: "loading" };
   if (!path) return { state: "failed" };
   return read?.path === path ? read.source : { state: "loading" };
 }

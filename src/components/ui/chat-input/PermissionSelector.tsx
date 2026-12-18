@@ -30,6 +30,8 @@ const MODE_ICON: Record<PermissionMode, ClaudeIconName> = {
 };
 
 const BYPASS_MODES: PermissionMode[] = ["skip"];
+/** In the cloud the tools don't ask: the computer there is the sandbox. */
+const CLOUD_MODES = PERMISSION_MODES.filter((m) => m.id === "auto" || m.id === "plan");
 
 const MODE_DESC_KEY: Record<PermissionMode, keyof Translations["menu"]> = {
     ask: "descAsk",
@@ -39,7 +41,9 @@ const MODE_DESC_KEY: Record<PermissionMode, keyof Translations["menu"]> = {
     skip: "descSkip",
 };
 
-export const PermissionSelector: React.FC<{ mode: PermissionMode; onChange: (m: PermissionMode) => void; allowBypass?: boolean }> = ({ mode, onChange, allowBypass = false }) => {
+export const PermissionSelector: React.FC<{ mode: PermissionMode; onChange: (m: PermissionMode) => void; allowBypass?: boolean; cloud?: boolean }> = ({ mode: picked, onChange, allowBypass = false, cloud = false }) => {
+    const modes = cloud ? CLOUD_MODES : PERMISSION_MODES;
+    const mode = cloud && picked !== "plan" ? "auto" : picked;
     const t = useTranslations().chatInput;
     const tMenu = useTranslations().menu;
     const [open, setOpen] = useState(false);
@@ -51,15 +55,15 @@ export const PermissionSelector: React.FC<{ mode: PermissionMode; onChange: (m: 
         document.addEventListener("mousedown", handle);
         return () => document.removeEventListener("mousedown", handle);
     }, []);
-    const current = PERMISSION_MODES.find((m) => m.id === mode) ?? PERMISSION_MODES[0];
+    const current = modes.find((m) => m.id === mode) ?? modes[0];
     const show = useCallback(() => setOpen(true), []);
     const close = useCallback(() => setOpen(false), []);
     const pick = useCallback((i: number) => {
-        const m = PERMISSION_MODES[i];
+        const m = modes[i];
         if (!m || (!allowBypass && BYPASS_MODES.includes(m.id))) return;
         onChange(m.id);
         setOpen(false);
-    }, [allowBypass, onChange]);
+    }, [allowBypass, modes, onChange]);
     useOpenComposerMenu("mode", ref, show);
     useMenuKeys(open, pick, close);
     return (
@@ -81,7 +85,7 @@ export const PermissionSelector: React.FC<{ mode: PermissionMode; onChange: (m: 
             {open && (
                 <div data-mod-menu data-composer-menu role="menu" className="absolute bottom-full left-0 mb-2 w-64 bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-50 p-1">
                     <div className="px-2 pt-0.5 pb-1 text-[12px] text-text-400">{t.mode}</div>
-                    {PERMISSION_MODES.map((m, idx) => {
+                    {modes.map((m, idx) => {
                         const locked = !allowBypass && BYPASS_MODES.includes(m.id);
                         return (
                         <button

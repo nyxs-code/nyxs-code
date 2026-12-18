@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TopCard } from "@/components/ui/top-card";
-import { AUTH_CHANGED_EVENT, getSession, getToken, isSessionEnded, signInAgain, type SignInAgain } from "@/lib/auth";
+import { AUTH_CHANGED_EVENT, getSession, getToken, isSessionEnded, SIGN_IN_EVENT, signInAgain, type SignInAgain } from "@/lib/auth";
 import { finishBeforeClose } from "@/lib/beforeClose";
 import { localizedError, useTranslations } from "@/lib/i18n";
 import { reloadApp } from "@/lib/reloadCause";
@@ -71,6 +71,17 @@ function SignInCard() {
       if (mine === attempt.current) setBusy(false);
     }
   };
+  const signInRef = useRef(signIn);
+  useEffect(() => { signInRef.current = signIn; });
+  // Asked for from elsewhere (the cloud in "Where it works").
+  useEffect(() => {
+    const onAsked = () => {
+      setHidden(false);
+      void signInRef.current();
+    };
+    window.addEventListener(SIGN_IN_EVENT, onAsked);
+    return () => window.removeEventListener(SIGN_IN_EVENT, onAsked);
+  }, []);
 
   const cancel = () => {
     attempt.current++;

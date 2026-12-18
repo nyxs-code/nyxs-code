@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { lazyRetry } from "@/lib/lazyRetry";
 import { MountWhenOpened } from "@/components/MountWhenOpened";
+import { NewDeviceDialog } from "@/components/settings/cloud/NewDeviceDialog";
 import type { AppScope } from "@/lib/app/appScope";
 
 // Loaded the first time they show, not at start-up: Settings, the full pages and the dialogs.
@@ -41,6 +42,8 @@ export function AppDialogs({
         initialSection={settingsSection}
       />
       </MountWhenOpened>
+
+      <NewDeviceDialog onOpenAccount={() => navigate(navSnapshot({ settingsOpen: true, settingsSection: "cuenta" }))} />
 
       <MountWhenOpened open={manageModelsOpen}>
       <ManageModelsModal

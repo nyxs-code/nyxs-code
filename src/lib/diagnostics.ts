@@ -1,7 +1,7 @@
 import { desktopOs } from "@/lib/desktopOs";
 import { APP_COMMAND } from "@/lib/commandOrigin";
 import { invoke } from "@/lib/ipc";
-import { isRemotePath } from "@/lib/remote";
+import { isRemotePath, parseRemote } from "@/lib/remote";
 import { folderCodeTrusted, getMergedSettings } from "@/lib/settingsRuntime";
 
 interface RunResult {
@@ -240,7 +240,7 @@ export async function getDiagnosticsRuntime(): Promise<{
 /** Whether `agent_run` runs a workspace's commands in PowerShell: on Windows, and on a remote
  *  Windows machine (`ssh://host/C:/…`); bash everywhere else. */
 function runsPowerShell(workspace: string): boolean {
-  if (isRemotePath(workspace)) return /^ssh:\/\/[^/]+\/[A-Za-z]:\//.test(workspace);
+  if (isRemotePath(workspace)) return /^[A-Za-z]:\//.test(parseRemote(workspace)?.path ?? "");
   return desktopOs() === "windows";
 }
 

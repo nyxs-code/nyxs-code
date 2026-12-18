@@ -70,6 +70,38 @@ browser slows a hidden page's timers down after five), and `NYXS_E2E_NATIVE_SHOT
 the picture of the notice there. `--only` runs the checks whose name has that text. The tray, the OS
 notifications and waking the PC from sleep aren't covered: test runs turn the first two off.
 
+## The cloud computer
+
+`node e2e-native/cloud.ts [--no-build]` (Windows, Docker): the app against the real Nyxs cloud on
+this PC (`cloudStack.ts`: the server, its runner, Postgres, MinIO and the computers' image). Build
+the images first in nyxs-backend: `cloud-runner/pc/build.sh`, then `node cloud-runner/pc/e2e.mjs`.
+It checks that only the user wakes the computer, that it sleeps with the window open and a page
+reloading by itself, that a restart of the server loses no output, and that it comes back whole
+from the archive. About twenty minutes, most of them waiting. It refuses to start next to another
+runner's computers, and the session it signs in with is made up: the keychain isn't touched.
+
+### To try it by hand
+
+`node e2e-native/try-cloud.ts [--two] [--sleep <minutes>] [--build]` (Windows, Docker, the same images):
+the same local cloud with the app on screen, signed in to a made-up account, in Spanish and with a
+public example repository open. `--two` opens two computers of that account side by side, "Trabajo" and
+"Casa". It stays until its windows are closed.
+
+It is made to be used with real accounts (Claude Code, GitHub, a provider's key) and to leave nothing:
+
+- Everything the app writes is in `%TEMP%\nyxs-try-cloud-*`: its data, its secrets (a `secrets.json`,
+  not the keychain), the window's profile and the temporary files. The installed Nyxs, the agents'
+  accounts of this PC and the keys in its environment aren't read. Git can use a GitHub sign-in this PC
+  already has, and never asks for one.
+- What the app starts (a terminal, an agent) ends with its window (`visibleApp.ps1`).
+- A sign-in opens the user's own browser, with the accounts already signed in there: pressing "Connect"
+  can give the test app a real token at once. Don't press it in an automated check.
+- A process of its own cleans at the end: the folder, the containers, the volumes and the networks. It
+  does it too when the run is cut or its console closed. What it couldn't (the PC turned off, Docker
+  closed) is taken away by the next run, or by `--clean`.
+
+The permissions given to Claude and GitHub go on in those accounts until they are taken away there.
+
 ## CI
 
 Not in CI yet: the job would build the whole app (about 15–20 minutes on a runner) and depends on

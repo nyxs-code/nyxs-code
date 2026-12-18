@@ -417,6 +417,34 @@ describe("runAssistantTurn in a project", () => {
     expect(messages()[1].content).toBe("");
   });
 
+  it("starts no turn in a folder of the cloud computer, whichever way it got there, and says so once", async () => {
+    const { env, turn, streaming, messages } = setup();
+    const run = vi.fn();
+    fake.run = run;
+    const folder = "cloud://home/nyxs/projects/app";
+    await runAssistantTurn({ ...turn, workspace: folder }, env);
+    await runAssistantTurn({ ...turn, sessionWorkspace: folder }, env);
+    expect(run).not.toHaveBeenCalled();
+    expect(streaming.has("c1")).toBe(false);
+    expect(env.turnEnded).not.toHaveBeenCalled();
+    expect(messages().map((m) => m.notice?.kind ?? m.role)).toEqual(["user", "cloudFolder"]);
+    expect(messages()[1].content).toBe("");
+  });
+
+  it("starts none in a session that goes on in the cloud, or is on its way there", async () => {
+    const { holdSession } = await import("@/lib/cloud/away");
+    const { env, turn, streaming, messages } = setup();
+    const run = vi.fn();
+    fake.run = run;
+    const release = holdSession("c1");
+    await runAssistantTurn(turn, env);
+    release();
+    env.setChats((prev) => prev.map((c) => ({ ...c, cloudLink: { to: "there" } })));
+    await runAssistantTurn(turn, env);
+    expect(run).not.toHaveBeenCalled();
+    expect([streaming.has("c1"), messages().length]).toEqual([false, 1]);
+  });
+
   it("adds each turn's tokens to the session's totals", async () => {
     const { env, turn, chat } = setup();
     fake.run = async (o) => o.onCacheStats({ inputTokens: 1000, outputTokens: 50, readTokens: 800, creationTokens: 100 });

@@ -11,6 +11,7 @@ import { messageLine } from "@/lib/messageLine";
 import type { ChatMessage } from "@/components/Message";
 import type { ProjectSessionFields } from "@/lib/projects/types";
 import { projectFieldsOf } from "@/lib/projects/sessionFields";
+import { isRemotePath } from "@/lib/remote";
 import { latestTotals, readTotals, type TokenTotals } from "@/lib/projects/projectUsage";
 import { conversationSig, mergeSessionCopies, sharedStart } from "@/lib/sessionMerge";
 import {
@@ -70,6 +71,7 @@ export interface SessionMeta extends ProjectSessionFields {
   wrapUp?: WrapUpStatus;
   /** Its tokens so far (Chat.usageTotals), for a project's Usage without reading the transcript. */
   usageTotals?: TokenTotals;
+  cloudLink?: Chat["cloudLink"];
 }
 
 export interface SessionSummary extends ProjectSessionFields {
@@ -90,6 +92,10 @@ export interface SessionSummary extends ProjectSessionFields {
   parentId?: string;
   wrapUp?: WrapUpStatus;
   usageTotals?: TokenTotals;
+  /** It works in the cloud and isn't on this PC's disk (src/lib/cloud/). `project`: its repository,
+   *  when no folder of this PC has it. `gone`: it goes on in a device. */
+  cloud?: { project?: { key: string; name: string }; gone?: boolean };
+  cloudLink?: Chat["cloudLink"];
 }
 
 /** Sessions deleted while the app runs. A save already on its way when the delete ran (the
@@ -247,6 +253,7 @@ function metaFromChat(chat: Chat, createdAt: number, now: number): SessionMeta {
     effort: chat.effort,
     goal: chat.goal,
     usageTotals: chat.usageTotals,
+    cloudLink: chat.cloudLink,
     ...projectFieldsOf(chat),
     createdAt,
     updatedAt: now,
@@ -315,7 +322,7 @@ async function writeTail(
   known: SyncedTranscript | undefined,
 ): Promise<TranscriptSave | null> {
   const own = ownWrites.get(sessionId);
-  if (!known || !sameStamp(own, known) || own?.sig !== known.sig || workspace.startsWith("ssh://")) return null;
+  if (!known || !sameStamp(own, known) || own?.sig !== known.sig || isRemotePath(workspace)) return null;
   const keep = sharedStart(known.sig, sig);
   if (!keep) return null;
   try {
@@ -381,6 +388,8 @@ export async function saveSession(
       wrapUp: savedWrapUp(chat.id, existing?.wrapUp),
       // The turn's end writes them too (patchSessionMeta): a chat that hadn't seen it yet keeps them.
       usageTotals: latestTotals(chat.usageTotals, readTotals(existing?.usageTotals)),
+      // Never lost: a copy that hadn't seen it would go on with what goes on elsewhere.
+      cloudLink: existing?.cloudLink || chat.cloudLink ? { ...chat.cloudLink, ...existing?.cloudLink } : undefined,
     }));
   });
 }
@@ -481,7 +490,7 @@ export async function patchSessionProjectFields(
 export async function patchSessionMeta(
   workspace: string | null,
   sessionId: string,
-  patch: Partial<Pick<SessionMeta, "title" | "model" | "effort" | "threadSettings" | "usageTotals">>,
+  patch: Partial<Pick<SessionMeta, "title" | "model" | "effort" | "threadSettings" | "usageTotals" | "cloudLink">>,
 ): Promise<void> {
   if (!workspace || deletedSessions.has(sessionId)) return;
   await withMetaLock(workspace, sessionId, async () => {
@@ -677,6 +686,7 @@ async function loadSession(
     effort: m?.effort,
     goal: m?.goal,
     usageTotals: readTotals(m?.usageTotals),
+    ...(m?.cloudLink ? { cloudLink: m.cloudLink } : {}),
     ...projectFieldsOf(m),
   });
 
@@ -774,6 +784,7 @@ function summaryOf(s: RawSummary): SessionSummary {
   let parentId: string | undefined;
   let wrapUp: WrapUpStatus | undefined;
   let usageTotals: TokenTotals | undefined;
+  let cloudLink: Chat["cloudLink"];
   let project: ProjectSessionFields = {};
   if (s.meta) {
     try {
@@ -789,6 +800,7 @@ function summaryOf(s: RawSummary): SessionSummary {
       parentId = m.parentId;
       wrapUp = wrapUpStatusOf(m.wrapUp);
       usageTotals = readTotals(m.usageTotals);
+      cloudLink = m.cloudLink;
       project = projectFieldsOf(m);
     } catch {
       /* keep fallbacks */
@@ -810,6 +822,7 @@ function summaryOf(s: RawSummary): SessionSummary {
     parentId,
     wrapUp,
     ...(usageTotals ? { usageTotals } : {}),
+    ...(cloudLink ? { cloudLink } : {}),
     ...project,
   };
 }

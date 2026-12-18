@@ -1,4 +1,5 @@
 import { hostPlatform } from "../tools/env";
+import { CLOUD_HOST } from "./remote";
 import { languageName } from "./replyLanguage";
 import { VISUAL_PREVIEW_BRIEF, VISUAL_PREVIEW_PROMPT } from "./prompts/visualPreview";
 import { artifactsPrompt } from "./prompts/artifacts";
@@ -7,6 +8,7 @@ import { PR_CREATED_PROMPT } from "./prCreatedTag";
 import { offerToSaveEnabled } from "./memorySettings";
 import { BUILT_IN_MEMORY_TOOLS, notesPolicy } from "./memory/memoryPrompt";
 import { artifactsEnabled, inlineVisualsEnabled } from "./capabilitySettings";
+import { sessionIsAlone } from "./sessionBridge";
 import { unrelatedTaskPolicy, unrelatedTaskPrompt, type UnrelatedTaskPolicy } from "./unrelatedTask";
 
 export interface SystemPromptSection {
@@ -309,8 +311,9 @@ export function getSystemPromptSections(input: SystemPromptInput): SystemPromptS
   sections.push({ id: "identity", content: memo("identity", () => IDENTITY_MAIN) });
   sections.push({ id: "language-rule", content: memo("language-rule", () => LANGUAGE_RULE) });
   sections.push({ id: "session", content: memo("session", () => SESSION_GUIDANCE) });
-  sections.push({ id: "app-sessions", content: memo("app-sessions", () => APP_SESSIONS) });
-  const unrelatedTask = input.unrelatedTask === undefined ? unrelatedTaskPolicy(workspace) : input.unrelatedTask;
+  const alone = sessionIsAlone();
+  if (!alone) sections.push({ id: "app-sessions", content: memo("app-sessions", () => APP_SESSIONS) });
+  const unrelatedTask = alone ? null : input.unrelatedTask === undefined ? unrelatedTaskPolicy(workspace) : input.unrelatedTask;
   if (unrelatedTask) {
     sections.push({
       id: "unrelated-task",
@@ -358,7 +361,9 @@ export function getSystemPromptSections(input: SystemPromptInput): SystemPromptS
         ? `The current working directory (cwd) is: ${workspace}\nRelative paths are resolved against this folder. STAY INSIDE THIS PROJECT FOLDER: only read, search, write or run commands on files within ${workspace}. Do NOT access other projects or locations outside it (no absolute paths elsewhere, no \`cd\` out of it, no \`Get-Content\` / \`type\` of files elsewhere). The only exceptions are the folders Nyxs opens to you and names in this prompt or a tool result (the user's skills, attached files, saved memories). The file tools enforce this and will error on any other path; respect the same boundary in Bash commands. When the user asks for something outside it, don't just refuse: say in one line that your tools only reach the open folder and suggest opening that folder (or a parent of both) as the workspace.`
         : `No working folder has been selected yet. Ask the user to choose a folder (the workspace button in the sidebar) before reading or writing files.`;
       const { os, shell, remoteHost } = hostPlatform(workspace);
-      const remoteLine = remoteHost
+      const remoteLine = remoteHost === CLOUD_HOST
+        ? `\nThis project is on the user's cloud computer, a Linux container of their own. Read, Write, Edit, Glob, Grep and Bash all run there: paths are its paths (a \`cloud://...\` path, whose \`cloud://home/nyxs/app\` is \`/home/nyxs/app\` there, or one absolute there), and commands run in its shell. Only what is under \`/home/nyxs\` lasts: anything installed elsewhere is gone when the computer is updated, and there is no root. Install tools in the home: \`npm i -g\` (its prefix is there), \`pipx\`, \`cargo install\`, or a binary in \`~/.local/bin\`. A dev server you start there opens in the browser through a tunnel to this PC; use the address Nyxs gives back.`
+        : remoteHost
         ? `\nThis project is on another computer, \`${remoteHost}\`, reached over SSH. Read, Write, Edit, Glob, Grep and Bash all run on that machine: paths are its paths (an \`ssh://${remoteHost}/...\` path or one absolute there), and commands run in its shell. A dev server you start there opens in the browser through a tunnel to this PC; use the address Nyxs gives back.`
         : "";
       const foldersLine = workspace && extraFolders.length

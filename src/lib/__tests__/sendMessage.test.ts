@@ -78,6 +78,20 @@ beforeEach(() => {
 });
 
 describe("sendMessage", () => {
+  it("gives back what is written to a session on its way to the cloud, and changes nothing in it", async () => {
+    const { holdSession } = await import("@/lib/cloud/away");
+    const refill = vi.fn();
+    const { env, chats } = setup({ cloud: { refill } as never });
+    const release = holdSession("a");
+    await sendMessage(payload("hola"), undefined, env);
+    release();
+    expect(refill).toHaveBeenCalledWith(payload("hola"), "a");
+    await sendMessage(payload("hola"), undefined, { ...env, chats: [{ ...chats()[0], cloudLink: { to: "gone" } }] });
+    expect(refill).toHaveBeenCalledTimes(2);
+    expect(env.streamTurn).not.toHaveBeenCalled();
+    expect(chats()[0].messages).toEqual([]);
+  });
+
   it("frees the thumbnails of what it sends once the turn starts", async () => {
     const revoke = vi.fn();
     URL.revokeObjectURL = revoke;

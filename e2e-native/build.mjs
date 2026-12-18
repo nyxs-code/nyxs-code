@@ -5,7 +5,7 @@
 //   over target/debug/app.exe.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +22,10 @@ function run(cmd, args, env = {}) {
 
 export function build() {
   run("npx", ["vite", "build", "--outDir", "dist-e2e", "--emptyOutDir"], { VITE_NYXS_API_BASE: `http://127.0.0.1:${SERVER_PORT}` });
+  const page = path.join(ROOT, "dist-e2e", "index.html");
+  const html = readFileSync(page, "utf8");
+  copyFileSync(path.join(ROOT, "e2e-native", "firstStart.js"), path.join(ROOT, "dist-e2e", "first-start.js"));
+  writeFileSync(page, html.replace("<head>", '<head><script src="/first-start.js"></script>'));
   // The main window as the app's, but hidden, not maximized and without taking focus, so a run
   // never covers the user's work: the app moves it off every monitor and only then shows it
   // (`test_data_dir::move_window_off_screen`), since tao ignores an off-screen x/y here. The

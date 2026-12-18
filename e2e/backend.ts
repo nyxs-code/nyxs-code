@@ -57,10 +57,18 @@ export interface E2EState {
   trees: Map<string, Map<string, string>>;
   /** The fake `claude` processes, by run id. */
   claudeRuns: Map<string, ClaudeRun>;
+  /** Terminals that could open (one for a computer that sleeps can't). */
+  shellsOpened?: number;
+  /** Tells the app how its computer in the cloud is (see `setCloudPc`). */
+  cloudPc?: (status: { state: string; detail?: string; progress?: number; kind?: string }) => Promise<void>;
 }
 
 type Args = Record<string, unknown>;
 type Handler = (args: Args, state: E2EState) => unknown;
+
+const KEPT = ["GITHUB_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
+const digestOf = (token: string) => `digest:${token}`;
+const keptAt = ({ key, connector }: Args) => (key === "GITHUB_TOKEN" ? `mcp-oauth:${String(connector)}` : "cloud-key:claude");
 
 const norm = (p: unknown) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
 
@@ -259,7 +267,40 @@ const room: RoomRow[] = [];
 type PendingRow = { id: string; status: string };
 const pendingTasks: PendingRow[] = [];
 
+/** The account's computer in the cloud as the app last heard of it (`remote-status`). It stays in the
+ *  page's storage, so a reload finds it as it was: the connection is Rust's, not the page's. */
+const CLOUD_PC = "e2e:cloudPc";
+type CloudPcStatus = { state: string; detail?: string; progress?: number; kind?: string };
+const cloudPc = (): CloudPcStatus => JSON.parse(localStorage.getItem(CLOUD_PC) ?? '{"state":"connected"}') as CloudPcStatus;
+const cloudWaits: { resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = [];
+
+/** What becomes of the computer, for a test to tell: the app hears it, and the commands for its
+ *  files work or fail from then on. */
+async function setCloudPc(status: CloudPcStatus): Promise<void> {
+  localStorage.setItem(CLOUD_PC, JSON.stringify(status));
+  for (const w of ["connected", "asleep", "error"].includes(status.state) ? cloudWaits.splice(0) : []) {
+    if (status.state === "connected") w.resolve({ os: "linux", shell: "bash", home: "/home/nyxs" });
+    else w.reject("Your cloud computer is asleep.");
+  }
+  const { emit } = await import("@tauri-apps/api/event");
+  await emit("remote-status", { host: "nyxs+cloud", ...status });
+}
+
+/** A command for a file or folder there. */
+const forCloud = (args: Args) => [args.path, args.cwd, args.workspace, args.root].some((p) => String(p ?? "").startsWith("cloud://"));
+
 const handlers: Record<string, Handler> = {
+  remote_cloud_status: () => (localStorage.getItem(CLOUD_PC) ? { host: "nyxs+cloud", ...cloudPc() } : null),
+  remote_connect: () => {
+    void setCloudPc({ state: "connecting" });
+    return new Promise((resolve, reject) => cloudWaits.push({ resolve, reject }));
+  },
+  term_open: ({ onOutput }, s) => {
+    s.shellsOpened = (s.shellsOpened ?? 0) + 1;
+    const prompt = new TextEncoder().encode("\x1b[32mnyxs@nyxs-cloud\x1b[0m:\x1b[34m~/projects/app\x1b[0m$ ");
+    setTimeout(() => (onOutput as { onmessage: (m: unknown) => void }).onmessage(prompt.buffer), 50);
+    return "term_1";
+  },
   // Account, keychain and settings.
   nyxs_secret_get: ({ account }, s) => s.secrets.get(String(account)) ?? null,
   nyxs_secret_get_many: ({ accounts }, s) => (accounts as unknown[]).map((a) => s.secrets.get(String(a)) ?? null),
@@ -290,6 +331,32 @@ const handlers: Record<string, Handler> = {
   // No projects or artifacts saved: the stores read an empty list, not a warning.
   nyxs_project_hubs_list: () => ({ hubs: [], setAside: [] }),
   nyxs_artifacts_list: () => [],
+
+  // The sessions in the cloud: this PC's copies, and the folder's remote (a test leaves what it has
+  // in `e2e:cloudStart`, and why a push fails in `e2e:pushFails`).
+  cloud_copies_list: () => Object.keys(localStorage).filter((k) => k.startsWith("e2e:copy:")).map((k) => k.slice(9)),
+  cloud_copies_read: ({ name }) => localStorage.getItem(`e2e:copy:${String(name)}`) ?? "",
+  cloud_copies_write: ({ name, text }) => localStorage.setItem(`e2e:copy:${String(name)}`, String(text)),
+  cloud_copies_remove: ({ name }) => localStorage.removeItem(`e2e:copy:${String(name)}`),
+  cloud_repo_start: () => JSON.parse(localStorage.getItem("e2e:cloudStart") ?? "null"),
+  cloud_repo_has_branch: () => true,
+  // The files with keys in the commits that aren't pushed.
+  cloud_repo_unsent_secrets: () => JSON.parse(localStorage.getItem("e2e:unsentKeys") ?? "[]"),
+  cloud_repo_carry: async () => {
+    const why = localStorage.getItem("e2e:pushFails");
+    await new Promise((r) => setTimeout(r, why ? 50 : 1200));
+    if (why) throw why;
+  },
+  cloud_repo_uncarry: () => null,
+  // The branch a session comes back in, at the commit its computer said.
+  cloud_repo_bring: ({ branch, sha }) => {
+    localStorage.setItem("e2e:broughtSha", String(sha));
+    return { branch, base: `origin/${String(branch)}` };
+  },
+  cloud_repo_unbring: () => null,
+  cloud_repo_clone: ({ parent }) => `${String(parent)}/app`,
+  session_worktree_create: ({ id }) => `C:/e2e/worktrees/${String(id)}`,
+  "plugin:dialog|open": () => localStorage.getItem("e2e:pickedFolder"),
 
   // Chats and per-project sessions.
   nyxs_load_chat_index: () => JSON.stringify({ version: 2, activeId: null, chats: [] }),
@@ -368,7 +435,10 @@ const handlers: Record<string, Handler> = {
       const text = s.files.get(norm(p));
       return text === undefined ? null : { mtime: 1, size: text.length };
     }),
-  agent_read_text: ({ path }, s) => s.files.get(norm(path)) ?? null,
+  agent_read_text: ({ path, withEncoding }, s) => {
+    const text = s.files.get(norm(path)) ?? null;
+    return withEncoding && text !== null ? { text, encoding: null } : text;
+  },
   // A seeded text file (an ASCII STL, say) as the 3D view's bytes.
   agent_read_model: ({ path }, s) => new TextEncoder().encode(readFile(s, path)).buffer,
   nyxs_read_text: ({ path }, s) => s.files.get(norm(path)) ?? "",
@@ -441,7 +511,9 @@ const handlers: Record<string, Handler> = {
     return before !== s.files.get(norm(path));
   },
   agent_git: ({ args }, s) =>
-    s.repo ? fakeGit(s.repo, (args as string[]) ?? []) : { ...ok, code: 128, stderr: "fatal: not a git repository" },
+    (args as string[]).join(" ") === "rev-parse HEAD" && localStorage.getItem("e2e:broughtSha")
+      ? { ...ok, stdout: localStorage.getItem("e2e:broughtSha")! }
+      : s.repo ? fakeGit(s.repo, (args as string[]) ?? []) : { ...ok, code: 128, stderr: "fatal: not a git repository" },
   agent_git_list: ({ args }, s) => ({ text: s.repo ? fakeGit(s.repo, (args as string[]) ?? []).stdout : "", cut: false }),
   agent_new_lines: (_a, s) => ({ files: s.repo?.newFiles ?? 0, lines: (s.repo?.newFiles ?? 0) * 3, more: false }),
   agent_new_files: ({ paths, texts }) => ({
@@ -504,6 +576,44 @@ const handlers: Record<string, Handler> = {
     return true;
   },
   agent_cli_status: () => ({ installed: false }),
+  // This computer in the account's cloud (cloud_device.rs): what the fake server "seals" is only
+  // encoded (src/lib/cloud/__tests__/fakeAccount.ts).
+  device_name: () => "PC-E2E",
+  cloud_device_key: () => "pub:e2e",
+  cloud_device_renew_key: () => "pub:e2e-2",
+  cloud_device_open: ({ sealed }) => {
+    const { plain } = JSON.parse(decodeURIComponent(escape(atob(String(sealed))))) as { plain: string };
+    if (!plain.startsWith("{")) return plain;
+    const all = JSON.parse(plain) as { items: { key: string; value?: string; digest?: string }[] };
+    for (const i of all.items) if (KEPT.includes(i.key)) Object.assign(i, { digest: digestOf(i.value ?? ""), value: undefined });
+    return JSON.stringify(all);
+  },
+  // The tokens Rust keeps (cloud_keys.rs): GitHub's in its connector, Claude Code's on its own.
+  cloud_key_here: (args, s) => {
+    const token = s.secrets.get(keptAt(args));
+    return { digest: token ? digestOf(token) : null, renews: false };
+  },
+  cloud_key_send: async (args, s) => {
+    const token = s.secrets.get(keptAt(args)) ?? "";
+    const { pass, ...change } = args.change as { pass: string | null };
+    const res = await fetch("https://api.nyxs.dev/api/cloud/secrets", {
+      method: "PUT",
+      headers: pass ? { "X-Nyxs-Device": pass } : {},
+      body: JSON.stringify({ items: [{ key: args.key, value: token, ...change }] }),
+    });
+    return { status: res.status, date: null, body: await res.text(), digest: digestOf(token) };
+  },
+  cloud_key_keep_claude: ({ token }, s) => void s.secrets.set("cloud-key:claude", String(token)),
+  cloud_key_forget_claude: (_a, s) => void s.secrets.delete("cloud-key:claude"),
+  connector_signed_in: ({ id }, s) => s.secrets.has(`mcp-oauth:${String(id)}`),
+  connector_forget: ({ id }, s) => void s.secrets.delete(`mcp-oauth:${String(id)}`),
+  connector_github: () => ({ data: { login: "octocat" }, next: false }),
+  claude_code_setup_token: async (_a, s) => {
+    if (!s.seed.claudeCode) return { outcome: "notInstalled" };
+    await new Promise((r) => setTimeout(r, 2500));
+    s.secrets.set("cloud-key:claude", "sk-ant-oat01-e2e");
+    return { outcome: "connected" };
+  },
   claude_code_runs: () => [],
 };
 
@@ -528,10 +638,12 @@ export function createBackend(seed: Partial<E2ESeed>) {
   function handle(cmd: string, args: Args): unknown {
     state.calls.push({ cmd, args });
     const h = handlers[cmd];
+    if (forCloud(args) && cloudPc().state !== "connected") return Promise.reject("Couldn't check it on the Nyxs Cloud: Your cloud computer is asleep.");
     if (h) return h(args, state);
     if (!cmd.startsWith("plugin:") && !state.unknown.includes(cmd)) state.unknown.push(cmd);
     return null;
   }
 
+  state.cloudPc = setCloudPc;
   return { state, handle };
 }

@@ -2,6 +2,7 @@ import { invoke } from "@/lib/ipc";
 import { getBrowserPrefs } from "@/lib/browserPrefs";
 import { getMergedSnapshot } from "@/lib/settingsRuntime";
 import { reloadPreviewFile } from "@/lib/previewControl";
+import { isRemotePath } from "@/lib/remote";
 import type { ToolDetail } from "@/lib/toolDetail";
 
 /** Pages, pictures, PDFs and videos: the files the built-in browser shows by themselves. */
@@ -11,7 +12,7 @@ export const AUTO_OPEN_FILE = /\.(html?|png|jpe?g|gif|webp|svg|pdf|mp4|webm|mov)
  *  and the CLIs' edits come through as these too). */
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "WritePdf"]);
 
-const isAbsolute = (p: string) => /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith("/") || p.startsWith("\\\\") || /^ssh:\/\//i.test(p);
+const isAbsolute = (p: string) => /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith("/") || p.startsWith("\\\\") || isRemotePath(p);
 
 /** The file a finished write tool left that the browser should open, absolute; null otherwise. */
 export function autoOpenTarget(detail: ToolDetail, workspace: string | null): string | null {

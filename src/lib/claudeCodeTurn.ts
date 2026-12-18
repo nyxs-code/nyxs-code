@@ -30,6 +30,7 @@ import { USER_TRUST_PROMPT } from "./prompts/userTrust";
 import { hostPlatform } from "../tools/env";
 import { PR_CREATED_PROMPT } from "./prCreatedTag";
 import { cachedNyxsMemory } from "./preflight";
+import { sessionIsAlone } from "./sessionBridge";
 import { effortFor } from "./claudeCodeModels";
 import { claudeCodeCompactWindow, COMPACT_WINDOW_FIELD } from "./claudeCodeCompactWindow";
 import { ultracodeAvailableFor, ultracodeOn } from "./ultracode";
@@ -568,7 +569,7 @@ async function startOrTake(t: ClaudeCodeTurn, resumeId: string | undefined, resu
   const appendSystemPrompt = ephemeral
     ? null
     : appendPromptFor(
-        [LANGUAGE_RULE, USER_TRUST_PROMPT, ...(inlineVisualsEnabled(workspace) ? [VISUAL_PREVIEW_PROMPT] : []), ...(userProfile ? [userProfile] : []), ...(sessions ? [CLAUDE_SESSIONS_PROMPT, projectRoleOf(t.chatKey) ? "" : unrelatedTaskPrompt(unrelatedTaskPolicy(workspace), { createSession: `mcp__${SESSIONS_MCP_SERVER}__create_session`, proposeTask: `mcp__${SESSIONS_MCP_SERVER}__propose_task` }), artifactsEnabled(workspace) ? artifactsPrompt(`mcp__${ARTIFACTS_MCP_SERVER}__${CREATE_ARTIFACT_MCP_TOOL}`) : "", projectPromptFor(t.chatKey, mcpNamer(`mcp__${SESSIONS_MCP_SERVER}__`))].filter(Boolean) : []), ...(video ? [CLI_VIDEO_PROMPT] : []), ...(nyxsConnectors.length ? [connectorsPrompt(nyxsConnectors)] : []), ...(withheldGoogle.length ? [withheldGoogleNote(withheldGoogle)] : []), ...(noTools ? [] : [PR_CREATED_PROMPT])].join("\n\n"),
+        [LANGUAGE_RULE, USER_TRUST_PROMPT, ...(inlineVisualsEnabled(workspace) ? [VISUAL_PREVIEW_PROMPT] : []), ...(userProfile ? [userProfile] : []), ...(sessions ? [sessionIsAlone() ? "" : CLAUDE_SESSIONS_PROMPT, sessionIsAlone() || projectRoleOf(t.chatKey) ? "" : unrelatedTaskPrompt(unrelatedTaskPolicy(workspace), { createSession: `mcp__${SESSIONS_MCP_SERVER}__create_session`, proposeTask: `mcp__${SESSIONS_MCP_SERVER}__propose_task` }), artifactsEnabled(workspace) ? artifactsPrompt(`mcp__${ARTIFACTS_MCP_SERVER}__${CREATE_ARTIFACT_MCP_TOOL}`) : "", projectPromptFor(t.chatKey, mcpNamer(`mcp__${SESSIONS_MCP_SERVER}__`))].filter(Boolean) : []), ...(video ? [CLI_VIDEO_PROMPT] : []), ...(nyxsConnectors.length ? [connectorsPrompt(nyxsConnectors)] : []), ...(withheldGoogle.length ? [withheldGoogleNote(withheldGoogle)] : []), ...(noTools ? [] : [PR_CREATED_PROMPT])].join("\n\n"),
         await memoryRead,
         remoteHostOf(workspace) && hostPlatform(workspace).os === "Windows" ? REMOTE_WINDOWS_PROMPT_LIMIT : undefined,
       );

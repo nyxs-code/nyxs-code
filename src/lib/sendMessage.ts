@@ -10,7 +10,7 @@ import type { EffortLevel } from "@/lib/effort";
 import { pendingEnvironment, registerSessionEnvironment, savedEnvironments } from "@/lib/environments";
 import { moveSessionFolders, newSessionKey } from "@/lib/sessionFolders";
 import { getModel, PROVIDERS, type ProviderId } from "@/lib/models";
-import { isRemotePath } from "@/lib/remote";
+import { isRemotePath, noteUserAction } from "@/lib/remote";
 import { plannedSessionWorktree, worktreeSupported } from "@/lib/worktree";
 import { worktreeBaseOf } from "@/lib/worktreeBase";
 import { outgoingMessage } from "@/lib/outgoingMessage";
@@ -25,8 +25,19 @@ import { userSpokeIn } from "@/lib/sessionMessageGuard";
 import { routeToCloud } from "@/lib/projects/cloudRoute";
 import { withOpenArtifactNote } from "@/lib/artifacts/artifactPanel";
 import { VOICE_EFFORT, VOICE_TURN_NOTE } from "@/lib/claudeVoice/speech";
+import { isAway } from "@/lib/cloud/away";
+import { isCloudSession } from "@/lib/cloud/cloudAccount";
+import { refusedInCloud, sendToCloudSession, startInCloud, type CloudSendEnv } from "@/lib/cloud/cloudSend";
 
-export const newChatId = (chats: Chat[]) => generateUniqueWordSlug(new Set(chats.map((c) => c.id)));
+/** Never one of a session in the cloud either: what is done to one of the two would reach the other. */
+export function newChatId(taken: readonly { id: string }[]): string {
+  const ids = new Set(taken.map((c) => c.id));
+  for (;;) {
+    const id = generateUniqueWordSlug(ids);
+    if (!isCloudSession(id)) return id;
+    ids.add(id);
+  }
+}
 
 /** The worktree a session started with the composer's Worktree switch works in. A model Nyxs
  *  runs itself on a local folder only gets its place now and makes it on its first write
@@ -90,6 +101,8 @@ export interface SendEnv {
   modNotice?: (chatId: string) => string | null;
   /** A new chat was made for this message: a new session's mods go on under its id. */
   chatCreated?: (chatId: string) => void;
+  /** For the sessions in the cloud, which run their turns there. */
+  cloud?: CloudSendEnv;
 }
 
 /** Sends what the chat box (or the app) sends: runs a built-in command, expands a `/` command,
@@ -104,9 +117,25 @@ export async function sendMessage(
 ): Promise<void> {
   const text = payload.message.trim();
   const { workspace, settings } = env;
+  if (isCloudSession(chatId)) {
+    // Never a turn of this PC, whatever comes after.
+    if (!env.cloud || (await sendToCloudSession(payload, displayText, chatId, env.cloud))) return;
+  }
+  const link = chatId ? env.chats.find((c) => c.id === chatId)?.cloudLink : undefined;
+  const away = !!chatId && isAway(chatId, link);
+  if (chatId && (away === true || (await away))) {
+    // Gone on in the cloud: what is written to it goes there. On its way, it waits in its box, which
+    // goes along.
+    if (!env.cloud || !(await sendToCloudSession(payload, displayText, link?.to ?? null, env.cloud))) env.cloud?.refill(payload, chatId);
+    return;
+  }
   if (!displayText) {
     const builtin = parseBuiltinCommand(text);
     if (builtin) {
+      if (!chatId && env.cloud && (await refusedInCloud(builtin.name, workspace, env.cloud))) {
+        env.refillInput(payload);
+        return;
+      }
       await env.runBuiltin(builtin.name, builtin.args, chatId);
       return;
     }
@@ -125,6 +154,7 @@ export async function sendMessage(
       return env.resend({ ...payload, message: expanded, model }, text, chatId);
     }
   }
+  if (!chatId && env.cloud && (await startInCloud(payload, displayText, workspace, env.cloud))) return;
   if (!workspace) {
     const picked = await env.askForWorkspace();
     if (!picked) {
@@ -135,6 +165,7 @@ export async function sendMessage(
     // Opening a folder can change the open chat; the message follows it.
     return env.resend(payload, displayText);
   }
+  noteUserAction((chatId && env.workDirOfChat(chatId)) || workspace);
   // A message the app expanded from a command is past the mods: they saw the command.
   if (!displayText && env.modPrompt) {
     const seen = await env.modPrompt(payload.message, chatId);

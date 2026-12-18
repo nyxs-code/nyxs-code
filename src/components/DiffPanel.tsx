@@ -22,6 +22,8 @@ import { LazyList } from "./diff/LazyList";
 import { holdAtTop } from "./diff/holdAtTop";
 import { LaterBody } from "./diff/LaterBody";
 import { OtherFilesComments, ReviewBar } from "./diff/DiffComments";
+import { CloudPanel } from "./cloud/CloudPanel";
+import { cloudIsAway } from "@/lib/cloud/cloudPanel";
 import { sendDiffReview } from "@/lib/diffComments";
 import { splitPath } from "./diff/tree";
 import { FileTree } from "./diff/FileTree";
@@ -97,8 +99,10 @@ function DiffPanelView({
       if (!silent) setLoading(true);
       // A promise chain, not try/finally: the React Compiler can't compile those yet.
       await readChangesShared(workspace, diffMode, settings.hideWhitespace)
-        .then((read) => {
+        .then(async (read) => {
           if (!read.ok) {
+            // The panel says the cloud computer isn't there, over the changes it had.
+            if (await cloudIsAway(workspace)) return;
             setFailure(read.failure);
             setFiles([]);
             setBranch("");
@@ -112,8 +116,8 @@ function DiffPanelView({
           setWholeTotals(loaded.totals);
           setFiles((prev) => reuseUnchanged(prev, loaded.files));
         })
-        .catch((e: unknown) => {
-          if (!silent) {
+        .catch(async (e: unknown) => {
+          if (!silent && !(await cloudIsAway(workspace))) {
             setFailure(classifyGitFailure(e instanceof Error ? e.message : String(e)));
             setFiles([]);
           }
@@ -230,6 +234,7 @@ function DiffPanelView({
   const iconBtn = "p-1.5 rounded-md text-text-400 hover:text-text-100 hover:bg-bg-200 transition-colors";
 
   return (
+    <CloudPanel path={workspace} empty={files.length === 0}>
     <div
       className="flex flex-col h-full min-h-0"
       onKeyDown={(e) => {
@@ -439,6 +444,7 @@ function DiffPanelView({
         </div>
       )}
     </div>
+    </CloudPanel>
   );
 }
 

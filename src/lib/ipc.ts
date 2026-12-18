@@ -33,10 +33,25 @@ export class BackendError extends Error {
   }
 }
 
+let first: Promise<unknown> | null = null;
+
+/** A command that has to reach Rust before any sent after it. Each command goes in a request of
+ *  its own and the webview sends several at once, so two in a row can arrive the other way round;
+ *  the next `invoke`s wait for this one. For what is over at once, as they all wait. */
+export function invokeFirst(cmd: string, args?: InvokeArgs): void {
+  const sent: Promise<unknown> = tauriInvoke(cmd, args)
+    .catch(() => undefined)
+    .finally(() => {
+      if (first === sent) first = null;
+    });
+  first = sent;
+}
+
 /** `invoke` from Tauri, but a coded backend error rejects as a `BackendError` instead of a
  *  plain object, so code that turns errors into text keeps working. Import `invoke` from here,
  *  never from "@tauri-apps/api/core" (oxlint enforces it). */
 export async function invoke<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+  if (first) await first;
   try {
     return await tauriInvoke<T>(cmd, args, options);
   } catch (e) {

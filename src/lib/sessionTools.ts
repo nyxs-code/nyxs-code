@@ -1,5 +1,5 @@
 import { chatModeOf } from "@/lib/chatModes";
-import { sessionBridge } from "@/lib/sessionBridge";
+import { sessionBridge, sessionIsAlone } from "@/lib/sessionBridge";
 import { noteMessageSent, refuseMessage, refusalText } from "@/lib/sessionMessageGuard";
 import { deliveryMarker, latestDeliveryId } from "@/lib/sessionDelivery";
 import { PROJECT_TOOLS, projectToolsFor } from "@/lib/projects/projectTools";
@@ -199,11 +199,14 @@ export const SESSION_TOOLS: SessionToolDef[] = [
       const outcome = await bridge().create(ctx.chat, { title, message, model, effort, reportBack });
       if (outcome === "no-project") throw new Error("Sessions live in a project folder, and none is open.");
       if (outcome === "unsupported") throw new Error("This session's model can't run a new session from here (not switched on in the model picker, no key, or an agent that runs its own terminal). Ask the user which model to use.");
+      if (outcome === "cloud-folder") throw new Error("This folder is in the Nyxs cloud, and that kind of session only works on this computer.");
+      if ("refused" in outcome) throw new Error(`The session wasn't created in the Nyxs cloud: ${outcome.refused}`);
       if ("unknownModel" in outcome) {
         throw new Error(`No single model matches "${model}" (none does, or several providers have it), so the session wasn't created. Call it again with one of these ids; the ones that fit come first, and the part before ":" is the provider. If more than one fits, ask the user which provider:\n${outcome.unknownModel.slice(0, 40).join("\n")}`);
       }
       if ("unknownEffort" in outcome) throw new Error(`"${effort}" isn't an effort level (${outcome.unknownEffort.join(", ")}), so the session wasn't created.`);
       const runs = `on ${outcome.model}, ${outcome.effort} effort`;
+      if (outcome.cloud) return `Created the session "${title}" (${outcome.id}) in the Nyxs cloud, where this folder is, ${runs}. It goes on there with this computer off; its reply doesn't come back here, the user sees it in Recents.`;
       return reportBack
         ? `Created the session "${title}" (${outcome.id}), ${runs}. Its agent is answering it now and its reply will arrive here as a message. Don't wait for it: carry on with the rest of your work, if any is left; otherwise end your turn with one short line.`
         : `Created the session "${title}" (${outcome.id}), ${runs}; its agent is answering it now. Read it later to see its reply.`;
@@ -263,6 +266,7 @@ export function sessionToolFor(toolName: string): SessionToolDef | undefined {
  *  is a coordinator or a thread, or else the turn's wrap-up (turnWrapUp.ts) and proposing tasks
  *  (proposeTask.ts), then proposing a goal (proposeGoal.ts), the chapters (chapters.ts), and last the project's room (room/roomTools.ts). */
 export function sessionToolsFor(chat: string | undefined | null): SessionToolDef[] {
+  if (sessionIsAlone()) return [...projectToolsFor(chat), ...wrapUpToolsFor(chat), MARK_CHAPTER_TOOL];
   return [...SESSION_TOOLS, ...projectToolsFor(chat), ...wrapUpToolsFor(chat), ...proposeTaskToolsFor(chat), PROPOSE_GOAL_TOOL, MARK_CHAPTER_TOOL, ...ROOM_TOOLS];
 }
 

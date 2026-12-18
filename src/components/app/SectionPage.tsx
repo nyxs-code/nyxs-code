@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { lazyRetry } from "@/lib/lazyRetry";
 import { sectionLabel } from "@/lib/sections";
+import { cloudSessions } from "@/lib/cloud/cloudAccount";
 import * as sessionActions from "@/lib/sessionActions";
+import type { SessionSummary } from "@/lib/sessionStorage";
 import type { AppScope } from "@/lib/app/appScope";
 
 const CustomizePanel = lazyRetry(() => import("@/components/CustomizePanel").then((m) => ({ default: m.CustomizePanel })));
@@ -13,8 +15,12 @@ const ProjectsPage = lazyRetry(() => import("@/components/projects/ProjectsPage"
 /** The full page of a section other than the chats. */
 export function SectionPage({
   section, workspace, startChatWithPrompt, projectsApi, modelOptions, effectiveModel, recentsSessions, recentsArchived, resumeSession,
-  refreshSessions, newChat, navToCode, renameSavedSession, sidebarHandlers, artifactNav, runRoutine, t, tApp,
-}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newChat" | "navToCode" | "renameSavedSession" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "t" | "tApp">) {
+  refreshSessions, newChat, navToCode, sidebarHandlers, artifactNav, runRoutine, t, tApp,
+}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newChat" | "navToCode" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "t" | "tApp">) {
+  const unarchive = async (s: SessionSummary) => {
+    if (s.cloud) cloudSessions().archive(s.id, false);
+    else await sessionActions.unarchiveSession(s, { refreshSessions });
+  };
   return (
     <>
       {section !== "code" && (section === "customize" ? (
@@ -37,12 +43,13 @@ export function SectionPage({
             sessions={recentsSessions}
             archived={recentsArchived}
             onOpen={(s) => { void resumeSession(s.id, s.workspace); }}
-            onOpenArchived={(s) => { void sessionActions.unarchiveSession(s, { refreshSessions }).then(() => resumeSession(s.id, s.workspace)); }}
+            // One that goes on elsewhere is only opened to read it: it stays where it is.
+            onOpenArchived={(s) => { void (s.cloudLink?.to || s.cloud?.gone ? Promise.resolve() : unarchive(s)).then(() => resumeSession(s.id, s.workspace)); }}
             onNewSession={() => { newChat(); navToCode(); }}
-            onRename={(id, title) => { void renameSavedSession(id, title); }}
+            onRename={sidebarHandlers.onRenameSession}
             onFork={sidebarHandlers.onForkSession}
             onArchive={sidebarHandlers.onArchiveSession}
-            onUnarchive={(s) => { void sessionActions.unarchiveSession(s, { refreshSessions }); }}
+            onUnarchive={(s) => { void unarchive(s); }}
             onDelete={(id) => sidebarHandlers.onDeleteSession(id, false)}
           />
         </Suspense>

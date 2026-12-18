@@ -8,6 +8,7 @@ import type { Model } from "@/components/ui/chat-input/types";
 import { PERMISSION_MODES, type PermissionMode } from "@/lib/configSchema";
 import { isValidCron } from "@/lib/scheduledTasks";
 import { DEFAULT_TRIGGER, fromCron, toCron, weekdayNames, type Frequency, type Trigger } from "@/lib/scheduleTriggers";
+import { isCloudPath } from "@/lib/remote";
 import { loadRecentWorkspaces, workspaceName } from "@/lib/workspace";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -192,7 +193,10 @@ export function ScheduledTaskDialog({
   const crons = triggers.map(toCron);
   const valid = name.trim() !== "" && prompt.trim() !== "" && crons.every(isValidCron);
   const modelName = models.find((m) => m.id === (model ?? defaultModel))?.name ?? models[0]?.name ?? "";
-  const modeLabel = mode ? tr.chatInput[MODE_KEY[mode]] : t.modeDefault;
+  // In a folder of the cloud the task runs there, where nothing asks.
+  const modes: readonly PermissionMode[] = isCloudPath(workspace) ? PERMISSION_MODES.filter((m) => m === "auto" || m === "plan") : PERMISSION_MODES;
+  const shownMode = mode && !modes.includes(mode) ? "auto" : mode;
+  const modeLabel = shownMode ? tr.chatInput[MODE_KEY[shownMode]] : t.modeDefault;
 
   const recent = loadRecentWorkspaces();
   const folders = [...new Set([...(workspace ? [workspace] : []), ...recent])];
@@ -213,7 +217,7 @@ export function ScheduledTaskDialog({
         crons,
         workspace,
         model,
-        permissionMode: mode,
+        permissionMode: shownMode,
         template: initial.template,
       });
     } finally {
@@ -272,11 +276,11 @@ export function ScheduledTaskDialog({
                 <>
                   <MenuLabel>{t.mode}</MenuLabel>
                   <MenuItem label={t.modeDefault} checked={!mode} onClick={() => { setMode(undefined); close(); }} />
-                  {PERMISSION_MODES.map((m) => (
+                  {modes.map((m) => (
                     <MenuItem
                       key={m}
                       label={tr.chatInput[MODE_KEY[m]]}
-                      checked={mode === m}
+                      checked={shownMode === m}
                       onClick={() => { setMode(m); close(); }}
                     />
                   ))}

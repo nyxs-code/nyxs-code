@@ -1,4 +1,5 @@
 import { hostPlatform } from "../tools/env";
+import { CLOUD_HOST } from "./remote";
 
 /** How many steps a sub-agent gets unless its definition says otherwise. */
 export const MAX_SUBAGENT_STEPS = 200;
@@ -18,7 +19,9 @@ export const MAX_SUBAGENT_INSTRUCTIONS_CHARS = 20_000;
 
 function envSection(workspace: string, date?: string): string {
   const { os, shell, remoteHost } = hostPlatform(workspace);
-  const where = remoteHost
+  const where = remoteHost === CLOUD_HOST
+    ? " The folder is on the user's cloud computer (Linux, no root): the tools and every command run there, and only what is under `/home/nyxs` lasts."
+    : remoteHost
     ? ` The folder is on another computer, \`${remoteHost}\`, reached over SSH: the tools and every command run there.`
     : "";
   return `# Environment

@@ -1,6 +1,7 @@
 import type { DragEvent as ReactDragEvent } from "react";
 import { invoke } from "@/lib/ipc";
 import { OPEN_IN_BROWSER_EVENT } from "@/lib/openExternal";
+import { noteUserAction } from "@/lib/remote";
 import { loadWorkspace } from "@/lib/workspace";
 
 /** Asks the Files panel to open a file (detail: its absolute path). */
@@ -77,6 +78,7 @@ export const takePendingFile = () => {
 const IN_BROWSER = /\.(html?|pdf|mp4|webm|mov|png|jpe?g|gif|svg|webp)$/i;
 
 export function openPathRef(ref: PathRef, kind: PathKind): void {
+  noteUserAction(ref.abs);
   if (kind === "dir") {
     void invoke("agent_open_path", { path: ref.abs }).catch(() => undefined);
   } else if (IN_BROWSER.test(ref.abs)) {

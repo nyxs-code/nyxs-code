@@ -18,6 +18,9 @@ import { forgetApiTurn, rememberApiTurn } from "@/lib/interruptedTurns";
 import { trackAgentWrites } from "@/lib/agentWrites";
 import { startPrecompaction, takePrecompaction } from "@/lib/precompact";
 import { createAutoOpener } from "@/lib/autoOpenFiles";
+import { withCloudFolderNotice } from "@/lib/cloud/cloudFolderNotice";
+import { isAway } from "@/lib/cloud/away";
+import { isCloudPath } from "@/lib/remote";
 import { contestedShellFiles, fileActivity, noteToolActivity } from "@/lib/fileActivity";
 import {
   fileHistoryMakeSnapshot,
@@ -186,6 +189,14 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
     patchChat((c) => ({ ...c, messages: withPausedNotice(c.messages) }));
     return;
   }
+  // What works in a folder of the cloud computer runs there: a turn of this PC never does.
+  if (isCloudPath(workspace) || isCloudPath(turn.sessionWorkspace)) {
+    patchChat((c) => ({ ...c, messages: withCloudFolderNotice(c.messages) }));
+    return;
+  }
+  // Nor one of a session that goes on in the cloud, or is on its way there: there would be two.
+  const away = isAway(chatId, env.liveChat(chatId)?.cloudLink);
+  if (away === true || (away && (await away))) return;
   // `assistantId` moves on as the reply is split, and React runs a chat's change later than it's
   // asked for: a change that needs the id takes it now, in a constant. One that read it late gave
   // two parts the same id, and a repeated id leaves rows of one chat on screen in the others.

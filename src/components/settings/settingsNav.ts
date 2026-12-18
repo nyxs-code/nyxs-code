@@ -15,11 +15,16 @@ export const NAV: { items: { id: SectionId; badge?: string }[] }[] = [
   { items: [{ id: "escritorio" }] },
 ];
 
+/** Opens Settings on the field of the cloud's GitHub token. */
+export const GITHUB_TOKEN_SETTING = "nube-github";
+
 /** Section ids from before the menu was regrouped, still used by links and saved navigation,
  *  and where their settings live now. */
 export const LEGACY_SECTIONS: Record<string, { section: SectionId; anchor?: string }> = {
   general: { section: "apariencia" },
   nube: { section: "code", anchor: "cloud" },
+  // Not an old one: the cloud's GitHub token, with its field open.
+  [GITHUB_TOKEN_SETTING]: { section: "code", anchor: GITHUB_TOKEN_SETTING },
   musica: { section: "capacidades", anchor: "music" },
   voz: { section: "capacidades", anchor: "voice" },
   acerca: { section: "escritorio" },

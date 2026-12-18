@@ -47,6 +47,16 @@ export interface Chat extends ProjectSessionFields {
   /** Its tokens since it started, added up as each turn ends (runAssistantTurn): a project's
    *  Usage settings read it, and the saved session's meta keeps it. */
   usageTotals?: TokenTotals;
+  /** The session in the cloud it goes on as, or that it comes from. */
+  cloudLink?: CloudLink;
+}
+
+/** A session that changed sides is another one there (src/lib/cloud/crossings.ts). */
+export interface CloudLink {
+  /** The session in the cloud where its work goes on: this one can only be read. */
+  to?: string;
+  /** The session in the cloud that was brought here as this one. */
+  from?: string;
 }
 
 export interface CompactionMark {
@@ -63,6 +73,11 @@ export interface CompactionMark {
 export interface SessionWorktree {
   path: string;
   branch: string;
+  /** Of a folder that was in the cloud computer already: its remote's address, where the branch can
+   *  go to leave it. */
+  remote?: string;
+  /** And how many files without a commit came from that folder. */
+  brought?: number;
 }
 
 export interface PendingWorktree extends SessionWorktree {

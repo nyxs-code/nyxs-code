@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProp
 import { Loader2, X } from "lucide-react";
 import FindBar from "@/components/FindBar";
 import { ChatTranscript } from "@/components/ChatTranscript";
+import { MascotPerch } from "@/components/NyxsMascot";
 import { TurnPrompts } from "@/components/TurnPrompts";
 import { ClaudeChatInput } from "@/components/ui/claude-style-chat-input";
 import type { Chat } from "@/lib/chatStore";
@@ -15,6 +16,9 @@ import { useJsonStable } from "@/lib/stableProps";
 import { SESSION_DRAG_TYPE } from "@/lib/useSplitView";
 import { useTranslations } from "@/lib/i18n";
 import { chatColumnMeasure } from "@/lib/appearance";
+import { LocalAway } from "@/components/cloud/CrossingNotice";
+import { useLocalAway } from "@/lib/cloud/away";
+import { isCloudPath } from "@/lib/remote";
 import { cn } from "@/lib/utils";
 import { claudeCodeSessionOf } from "@/lib/claudeCodeUsage";
 import { claudeCodeCompactWindow } from "@/lib/claudeCodeCompactWindow";
@@ -61,6 +65,10 @@ interface ChatPaneProps {
   /** The open chat's composer props; the other pane swaps in its own model and state. */
   input: ComponentProps<typeof ClaudeChatInput>;
   topBar: ReactNode;
+  /** Over the message box, with its width. */
+  notice?: ReactNode;
+  /** Instead of the message box: a session that can only be read. */
+  readOnly?: ReactNode;
 }
 
 const NO_IDS = new Set<string>();
@@ -91,7 +99,7 @@ function unfocusedInput(input: ComponentProps<typeof ClaudeChatInput>, chat: Cha
  *  keeps its own scroll place. */
 export function ChatPane({
   chat, split, focused, streaming, side, compacting, compactingSince, pending, question, onFocus, onStop, onClose, onHighlightsChange,
-  findOpen, onCloseFind, transcript, prompts, input, topBar,
+  findOpen, onCloseFind, transcript, prompts, input, topBar, notice, readOnly,
 }: ChatPaneProps) {
   const t = useTranslations().app;
   const Particles = useShownCustomTheme()?.Particles;
@@ -104,6 +112,9 @@ export function ChatPane({
     compacting,
     voice: voiceCall.chatId === chat.id && voiceCall.phase !== "idle" && voiceCall.phase !== "error",
   });
+  const inCloud = isCloudPath(chat.workspace);
+  const away = useLocalAway(chat.id, chat.cloudLink);
+  const onlyRead = readOnly ?? (away ? <LocalAway id={chat.id} link={chat.cloudLink} /> : undefined);
   const planReady = prompts.planReady && chat.messages.some((m) => m.role === "assistant" && m.content.includes("⟦PLAN⟧"));
   // A card asks the user over the composer: the mascot stands on it, not over its buttons.
   const asking = focused && (planReady || pending.length > 0 || !!question);
@@ -125,7 +136,7 @@ export function ChatPane({
   const prewarmRef = useRef<() => void>(() => {});
   useEffect(() => {
     prewarmRef.current = () => {
-      if (streaming || compacting) return;
+      if (streaming || compacting || inCloud || away) return;
       void prewarmChat(chat, {
         modelId: paneInput.selectedModel,
         effort: paneInput.effort ?? "medium",
@@ -180,6 +191,8 @@ export function ChatPane({
       )}
       <ChatTranscript
         {...transcript}
+        // Nothing in it can be sent again, edited or gone back to: it goes on elsewhere.
+        {...(away ? { cloudTail: null } : {})}
         // File restore and the queue follow the open chat.
         restorableMsgIds={focused ? transcript.restorableMsgIds : NO_IDS}
         queue={focused ? transcript.queue : { ...transcript.queue, items: NO_QUEUE, delivering: NO_QUEUE, paused: false }}
@@ -211,15 +224,24 @@ export function ChatPane({
         />
       )}
       <div className="px-4 pb-2 pt-2">
-        <ClaudeChatInput
-          {...paneInput}
-          topBar={topBar}
-          draftKey={chat.id}
-          lockWorkspace={chat.messages.length > 0}
-          mascot={asking ? undefined : mascot}
-          history={sentHistory}
-          voiceChatId={input.models.find((m) => m.id === paneInput.selectedModel)?.provider === "claude-code" ? chat.id : undefined}
-        />
+        {(notice || onlyRead) && (
+          <div className={cn(transcript.widthClass, "relative mx-auto")}>
+            {notice && mascot && !asking && <MascotPerch mood={mascot} />}
+            {notice}
+            {onlyRead}
+          </div>
+        )}
+        {!onlyRead && (
+          <ClaudeChatInput
+            {...paneInput}
+            topBar={topBar}
+            draftKey={chat.id}
+            lockWorkspace={chat.messages.length > 0 || inCloud}
+            mascot={asking || notice ? undefined : mascot}
+            history={sentHistory}
+            voiceChatId={!inCloud && input.models.find((m) => m.id === paneInput.selectedModel)?.provider === "claude-code" ? chat.id : undefined}
+          />
+        )}
       </div>
     </section>
   );

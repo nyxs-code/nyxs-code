@@ -1,5 +1,6 @@
 import { invoke } from "@/lib/ipc";
 import { listen } from "@tauri-apps/api/event";
+import { isRemotePath, remoteHostOf } from "@/lib/remote";
 
 /** What is known of a change: the absolute paths that changed since the last call, or `null` when
  *  unknown (too many for the event to list, a remote folder, a `git-change`). */
@@ -30,6 +31,8 @@ const roots = new Map<string, Root>();
 /** The folders the backend is watching now, by `keyOf`, with the path it was started with. */
 const applied = new Map<string, string>();
 const retries = new Map<string, ReturnType<typeof setTimeout>>();
+/** The folders whose watcher didn't start yet, by `keyOf`. */
+const failed = new Set<string>();
 const listening = new Set<NativeEvent>();
 const dispatchTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** The paths of the events a pending dispatch gathers, by its timer key; `null` once one didn't say. */
@@ -118,8 +121,28 @@ export function changeMayTouch(change: FsChange | undefined, test: (path: string
   return !paths || paths.some((p) => test(p.replace(/\\/g, "/")));
 }
 
+/** A machine that answers again (it woke up, the network is back): its folders don't wait. */
+function retryMachine(host: string): void {
+  for (const [key, timer] of [...retries]) {
+    if (remoteHostOf(key) !== host) continue;
+    clearTimeout(timer);
+    retries.delete(key);
+    reconcile(key);
+  }
+}
+
+let onMachines = false;
+function listenMachines(): void {
+  if (onMachines) return;
+  onMachines = true;
+  void listen<{ host: string; state: string }>("remote-status", (e) => {
+    if (e.payload.state === "connected") retryMachine(e.payload.host);
+  });
+}
+
 function retryLater(key: string): void {
   if (retries.has(key)) return;
+  if (isRemotePath(key)) listenMachines();
   retries.set(
     key,
     setTimeout(() => {
@@ -140,8 +163,14 @@ function reconcile(key: string): void {
         () => true,
         () => false,
       );
-      if (started) applied.set(key, wanted.path);
-      else retryLater(key);
+      if (started) {
+        applied.set(key, wanted.path);
+        // What it couldn't watch until now may have changed, or never been read.
+        if (failed.delete(key)) for (const event of ["fs-change", "source-change", "git-change"] as const) dispatchSoon(event, key, null);
+      } else {
+        failed.add(key);
+        retryLater(key);
+      }
     } else if (!wanted && watching !== undefined) {
       applied.delete(key);
       await invoke("fs_watch_stop", { path: watching }).catch(() => {});

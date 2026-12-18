@@ -5,6 +5,7 @@ import { createSessionWorktree, worktreeSupported } from "@/lib/worktree";
 import { worktreeBaseOf } from "@/lib/worktreeBase";
 import { allowWorkspaceAccess } from "@/lib/workspace";
 import { localizedError } from "@/lib/i18n";
+import { isCloudPath } from "@/lib/remote";
 import { saveSession } from "@/lib/sessionStorage";
 import { newChatId } from "@/lib/sendMessage";
 import type { AppScope } from "./appScope";
@@ -35,7 +36,7 @@ export async function worktreeForNewSession(ws: string | null, id: string, env: 
 /** /resume: a Claude Code CLI session continues here as a saved chat of the project. */
 export function continueCliSession(session: CliSessionSummary, messages: CliMessage[], env: Pick<AppScope, "workspace" | "chats" | "effectiveModel" | "modeRef" | "hydratedRef" | "setChats" | "setActiveId" | "setSection" | "refreshSessions">) {
   const { workspace, chats, effectiveModel, modeRef, hydratedRef, setChats, setActiveId, setSection, refreshSessions } = env;
-  if (!workspace) return;
+  if (!workspace || isCloudPath(workspace)) return;
   const chat = chatFromCliSession({
     chatId: newChatId(chats),
     workspace,

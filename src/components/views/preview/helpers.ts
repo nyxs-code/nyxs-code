@@ -1,6 +1,7 @@
 import { invoke } from "@/lib/ipc";
 import { APP_COMMAND } from "@/lib/commandOrigin";
 import type { PickedElement } from "@/lib/pickedElement";
+import { isRemotePath } from "@/lib/remote";
 import { classifyAddress } from "./addressInput";
 
 /** Toggles the element picker of the active tab. */
@@ -55,9 +56,9 @@ export function isProjectTarget(target: string, workspace?: string | null): bool
   }
   const path = address.path.replace(/\\/g, "/");
   if (path.startsWith("nyxspreview://")) return true;
-  // A remote project's files are `ssh://host/...`; any other scheme is no file of a project.
-  if (/^[a-z]+:\/\//i.test(path) && !path.startsWith("ssh://")) return false;
-  const absolute = /^[a-zA-Z]:\//.test(path) || path.startsWith("/") || path.startsWith("ssh://");
+  // A remote project's files have a scheme of their own; any other is no file of a project.
+  if (/^[a-z]+:\/\//i.test(path) && !isRemotePath(path)) return false;
+  const absolute = /^[a-zA-Z]:\//.test(path) || path.startsWith("/") || isRemotePath(path);
   const root = workspace?.replace(/\\/g, "/").replace(/\/+$/, "");
   if (!absolute || !root) return true;
   const fold = (p: string) => (/^[a-zA-Z]:\//.test(root) ? p.toLowerCase() : p);

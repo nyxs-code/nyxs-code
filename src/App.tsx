@@ -74,6 +74,21 @@ import { lastSessionOf } from "@/lib/lastSession";
 import { useLspFoldersInUse } from "@/lib/useLspFoldersInUse";
 import { useWorkspace } from "@/lib/useWorkspace";
 import { useProviderModels } from "@/lib/useProviderModels";
+import { useCloudSync } from "@/lib/cloud/useCloudSync";
+import { useCloudApp } from "@/lib/cloud/useCloudApp";
+import { useCloudHandlers } from "@/lib/cloud/useCloudHandlers";
+import { useCloudMoves } from "@/lib/cloud/useCloudMoves";
+import { cloudSessions, isCloudSession } from "@/lib/cloud/cloudAccount";
+import { openFolderSession, startFolderSession } from "@/lib/cloud/cloudFolder";
+import { isCloudPath } from "@/lib/remote";
+import { cloudPicksOf } from "@/lib/cloud/cloudPane";
+import { failureText, keysQuestion } from "@/lib/cloud/cloudTexts";
+import { offerGithubToken } from "@/lib/cloud/cloudMoves";
+import { GITHUB_TOKEN_SETTING } from "@/components/settings/settingsNav";
+import { newSessionDraft, returnToDraft } from "@/components/ui/chat-input/storage";
+import type { CloudSendEnv } from "@/lib/cloud/cloudSend";
+import { CloudChatPane } from "@/components/cloud/CloudChatPane";
+import { CloudPresence } from "@/components/cloud/CloudPresence";
 import { useRagAutoIndex } from "@/lib/useRagAutoIndex";
 import { usePermissionPrompts } from "@/lib/usePermissionPrompts";
 import { chatHistory } from "@/lib/chatHistory";
@@ -204,12 +219,17 @@ export default function App() {
     dismissProjectOnboarding,
   } = useWorkspace(() => setActiveId(null));
 
+  // The sessions in the cloud aren't in `chats`: what saves, resumes or runs a local one never sees
+  // them. The open one is `cloudChat`, to look at.
+  const cloud = useCloudApp(activeId, recentWorkspaces, () => setActiveId(null));
+  const cloudChat = cloud.chat;
+
   const fillInputRef = useRef<((value: string | SendPayload) => void) | null>(null);
 
   const attachElementRef = useRef<((el: PickedElement) => void) | null>(null);
   const attachFilesRef = useRef<((files: File[]) => void) | null>(null);
   const { currentViews, viewsOpen, openViews, previewSlots, patchViews, front, showPreviewOf, openView, claimDraftViews, dropChatViews } =
-    useChatViews(activeId, chatViewsWorkspace(chats, activeId, workspace), (id) => chatViewsWorkspace(chats, id, workspace), busyIds);
+    useChatViews(activeId, chatViewsWorkspace(cloudChat ? [cloudChat] : chats, activeId, workspace), (id) => chatViewsWorkspace(cloudChat?.id === id ? [cloudChat] : chats, id, workspace), busyIds);
 
   const { pendingRewind, revertTo, confirmRewind, cancelRewind } = useRewind({
     activeId, chats, setChats, workspace, fhRef, fhUpdater, fillInputRef,
@@ -274,10 +294,11 @@ export default function App() {
     ? selectedModel
     : modelOptions[0]?.id ?? "";
 
-  const activeChat = chats.find((c) => c.id === activeId) ?? null;
+  const localChat = chats.find((c) => c.id === activeId) ?? null;
+  const activeChat = cloudChat ?? localChat;
   /** Where the open session works: its own worktree when it has one, else the project. */
-  const workDir = activeChat?.worktree?.path ?? workspace;
-  useSessionWorktrees({ activeChat, workspace, archivedSessions, setChats });
+  const workDir = activeChat?.worktree?.path ?? cloudChat?.workspace ?? workspace;
+  useSessionWorktrees({ activeChat: localChat, workspace, archivedSessions, setChats });
   usePublishFolderSessions(chats, sessions, busyIds, workspace);
   useLspFoldersInUse(workspace, chats, activeId, streamingIds);
   // Which saved environment each session's turns take their variables from.
@@ -308,6 +329,7 @@ export default function App() {
     });
 
   useProviderModels(settings, setSettings);
+  useCloudSync(settings, setSettings);
 
   const reindexRag = useRagAutoIndex(workspace, streamingIds.size === 0);
 
@@ -377,7 +399,7 @@ export default function App() {
   // closed: back in the session its pages and terminals are as they were.
   const panelShown = viewsOpen && !computerControlled && section === "code";
 
-  const { sideDocked, sideFloating } = useSideChatDock({ activeId, patchViews, openViews, currentViews, activeChat });
+  const { sideDocked, sideFloating } = useSideChatDock({ activeId, patchViews, openViews, currentViews, activeChat: localChat });
 
   const selectWorkspace = useCallback(async (path: string) => {
     if (path === workspace) return;
@@ -390,7 +412,7 @@ export default function App() {
   }, [closeRecentWorkspace, refreshSessions]);
 
   useEffect(() => {
-    if (activeId) void ensureHydrated(activeId);
+    if (activeId && !isCloudSession(activeId)) void ensureHydrated(activeId);
   }, [activeId, ensureHydrated]);
 
   const sessionIds = useMemo(() => new Set(sessions.map((s) => s.id)), [sessions]);
@@ -400,6 +422,7 @@ export default function App() {
     .filter((c) => (c.workspace ?? null) === (workspace ?? null) && !sessionIds.has(c.id))
     .map((c) => ({ id: c.id, title: c.title })));
 
+  const cloudSendEnvRef = useRef<(() => CloudSendEnv) | null>(null);
   const newChat = () => {
     clearSystemPromptCache();
     setActiveId(null);
@@ -412,12 +435,19 @@ export default function App() {
     title: string,
     prompt: string,
     // A scheduled task can pick its own model and permission mode.
-    opts: { model?: string; permissionMode?: PermissionMode; scheduled?: boolean } = {},
+    opts: { model?: string; permissionMode?: PermissionMode; scheduled?: boolean; workspace?: string } = {},
   ) => {
+    const model = opts.model && modelOptions.some((m) => m.id === opts.model) ? opts.model : effectiveModel;
+    const folder = opts.workspace ?? workspace;
+    if (isCloudPath(folder)) {
+      setSection("code");
+      const ask = { title, message: prompt, model, permissionMode: opts.permissionMode ?? modeRef.current, effort: effortRef.current };
+      void openFolderSession(ask, folder!, cloudSendEnvRef.current!(), opts.scheduled ? markScheduledChat : undefined);
+      return;
+    }
     const id = newChatId(chats);
     // Its alerts go by Settings › Notifications › Scheduled tasks.
     if (opts.scheduled) markScheduledChat(id);
-    const model = opts.model && modelOptions.some((m) => m.id === opts.model) ? opts.model : effectiveModel;
     const chat: Chat = { id, title, workspace, messages: [], model, permissionMode: opts.permissionMode ?? modeRef.current };
     hydratedRef.current.add(id);
     setChats((prev) => [chat, ...prev]);
@@ -428,12 +458,12 @@ export default function App() {
       () => handleSendRef.current?.({ message: prompt, files: [], pastedContent: [], model, isThinkingEnabled: false }, undefined, id),
       0,
     );
-  }, [chats, workspace, effectiveModel, modelOptions, hydratedRef, modeRef, setChats, setActiveId]);
+  }, [chats, workspace, effectiveModel, modelOptions, hydratedRef, modeRef, effortRef, setChats, setActiveId]);
 
   const importCliSession = (session: CliSessionSummary, messages: CliMessage[]) => continueCliSession(session, messages, { workspace, chats, effectiveModel, modeRef, hydratedRef, setChats, setActiveId, setSection, refreshSessions });
 
   const startRoutine = (task: ScheduledTask) =>
-    startChatWithPrompt(task.name || "Routine", task.prompt, { model: task.model, permissionMode: task.permissionMode, scheduled: true });
+    startChatWithPrompt(task.name || "Routine", task.prompt, { model: task.model, permissionMode: task.permissionMode, scheduled: true, ...(isCloudPath(task.workspace) && { workspace: task.workspace }) });
 
   // A clicked notification opens its session, Settings closed (see agent/notify.rs).
   const openFromNotification = (id: string) => {
@@ -528,7 +558,7 @@ export default function App() {
 
   const { queue, queuedAsMessages } = useQueuedMessages({ activeId, busyIds, turnDoneRef, handleSendRef, abortTurn, commandsRef, modKey });
 
-  useReviewSync(activeId, workspace);
+  useReviewSync(cloudChat ? null : activeId, workspace);
 
   const { diffFocus, openReview, sendGitCommand } = useVisualPrompts({ openView, effectiveModel, busy, queue, handleSendRef, activeId, patchViews });
 
@@ -619,6 +649,7 @@ export default function App() {
     buildChatHistory,
     liveChatsRef,
     askUser,
+    startCloudSession: (ask, folder) => startFolderSession(ask, folder, cloudSendEnvRef.current!()),
   });
 
   const latestWake = useStableHandlers({
@@ -626,6 +657,28 @@ export default function App() {
     wakeClaudeCode: (sessionId: string, opts: { chatKey?: string; resumed: boolean }) => wakeClaudeCodeChat(sessionId, opts, wakeEnv()),
   });
 
+  const addGithubToken = () => navigate(navSnapshot({ settingsOpen: true, settingsSection: GITHUB_TOKEN_SETTING }));
+  const cloudSendEnv = (): CloudSendEnv => {
+    const picks = cloudChat ? cloudPicksOf(cloudChat.id) : {};
+    return {
+      settings,
+      effectiveModel,
+      permissionMode: picks.mode ?? (cloudChat ? (cloudChat.permissionMode ?? "auto") : modeRef.current),
+      effort: picks.effort ?? cloudChat?.effort ?? effortRef.current,
+      fileCommands: commandsRef.current,
+      newId: () => newChatId([...liveChatsRef.current, ...sessions, ...archivedSessions]),
+      open: setActiveId,
+      close: (id) => setActiveId((cur) => (cur === id ? null : cur)),
+      allowKeys: (files, url) => confirm({ ...keysQuestion(files, url, t.cloudSessions), cancelLabel: t.modals.cancel }),
+      refill: (payload, chatId) => returnToDraft(chatId ?? newSessionDraft(workspace), payload),
+      failed: (why) => {
+        const { title, message, detail } = failureText(why, t.cloudSessions);
+        if (why.kind === "refused" && why.code === "github_private") void offerGithubToken({ title, message }, { confirm, t, addGithubToken });
+        else void confirm({ title, message: message || undefined, detail, confirmLabel: t.app.ok });
+      },
+    };
+  };
+  useEffect(() => { cloudSendEnvRef.current = cloudSendEnv; });
   // What sending a message reads and changes in the app; built when it's sent.
   const sendEnv = (): SendEnv => ({
     activeId,
@@ -667,6 +720,7 @@ export default function App() {
     },
     refreshSessions,
     streamTurn: streamAssistantTurn,
+    cloud: cloudSendEnv(),
   });
   /** `chatId`: where the message goes (default: the open chat). */
   const handleSend = (payload: SendPayload, displayText?: string, chatId?: string | null): Promise<void> =>
@@ -682,6 +736,10 @@ export default function App() {
 
   const stop = () => {
     if (!activeId) return;
+    if (cloudChat) {
+      void cloudSessions().stop(activeId).catch(() => undefined);
+      return;
+    }
     abortTurn(activeId);
     stopDetachedAgents(activeId);
     queue.pause(activeId);
@@ -702,16 +760,16 @@ export default function App() {
 
   // Notifications skip the session on screen and are titled with the session's name.
   useEffect(() => {
-    setNotifyContext(activeId, (id) => sessions.find((s) => s.id === id)?.title ?? summaries.find((c) => c.id === id)?.title);
+    setNotifyContext(activeId, (id) => sessions.find((s) => s.id === id)?.title ?? summaries.find((c) => c.id === id)?.title ?? cloud.recents.find((s) => s.id === id)?.title);
   });
 
   const shortcutsRef = useShortcutActions({
-    busy, stop, newChat, navigate, navSnapshot, settingsOpen, setShortcutsOpen, setFindOpen, setSessionSearchOpen, setSidebarOpen, togglePanelOf,
+    busy: busy || cloud.working, stop, newChat, navigate, navSnapshot, settingsOpen, setShortcutsOpen, setFindOpen, setSessionSearchOpen, setSidebarOpen, togglePanelOf,
     toggleViewOf, patchViews, currentViews, workDir, goBack, goForward, activeId, orderedSessions, resumeSession, sessions,
   });
 
   const steer = (payload: SendPayload, displayText?: string) => {
-    if (!busy || !activeId) {
+    if (!busy || !activeId || cloudChat) {
       void handleSend(payload, displayText);
       return;
     }
@@ -755,7 +813,9 @@ export default function App() {
     void resumeSession(id, ws);
   }
 
-  const paneChats = projectPair
+  const paneChats = cloudChat
+    ? []
+    : projectPair
     ? [projectPair.coordinator, projectPair.thread]
     : split
       ? [split.left, split.right].flatMap((id) => chats.filter((c) => c.id === id))
@@ -822,18 +882,47 @@ export default function App() {
     },
     openPage: () => navigate(navSnapshot({ section: "artifacts", settingsOpen: false, settingsSection: undefined })),
   });
-  const sidebarHandlers = useSidebarHandlers({
+  const localSidebarHandlers = useSidebarHandlers({
     setSessionSearchOpen, navigate, navSnapshot, newChat, setActiveId, navToCode, deleteChat, renameChat, renameSavedSession, resumeSession,
     sessions, sessionActionsEnv, chats, workspace, setSection, turnDoneRef, t, handleSendRef, effectiveModel, uncommittedFilesOf, setHelpOpen,
     setShortcutsOpen, refreshSessions, ensureWorkspaceActive, forgetWorkspace,
   });
+  const sidebarHandlers = useCloudHandlers(localSidebarHandlers, {
+    activeId,
+    open: (id) => {
+      setActiveId(id);
+      navToCode();
+    },
+    close: () => setActiveId(null),
+  });
+  const crossSession = useCloudMoves({
+    ready: chatsReady,
+    sessions,
+    archived: archivedSessions,
+    chats,
+    setChats,
+    read: () => ({
+      actions: sessionActionsEnv(),
+      send: cloudSendEnv(),
+      turnEnded: (id) => turnDoneRef.current.get(id),
+      takeQueued: (id) => queue.takeAll(id).map((item) => item.payload),
+      open: (id, ws) => void resumeSession(id, ws ?? [...sessions, ...archivedSessions].find((s) => s.id === id)?.workspace),
+      folderOf: cloud.folderOf,
+      openFolder: ensureWorkspaceActive,
+      addGithubToken,
+    }),
+  });
+  /** What the open session of the cloud is here, once brought. */
+  const broughtHere = cloudChat && [...sessions, ...archivedSessions].find((s) => s.cloudLink?.from === cloudChat.id);
   const awaitingPermissionIds = useStableSet(pending.map((p) => p.chatId));
   const awaitingQuestionIds = useStableSet(pendingQuestion ? [pendingQuestion.chatId] : []);
   useAttentionBadge(streamingIds, awaitingPermissionIds, awaitingQuestionIds);
   useReportContext(settingsOpen ? "settings" : section, section === "code" ? openViews : NO_VIEWS, streamingIds.size);
   // A project's sessions are reached from its page, not from Recents.
-  const recentsSessions = useMemo(() => orderedSessions.filter((s) => !s.projectId), [orderedSessions]);
-  const recentsArchived = useMemo(() => archivedSessions.filter((s) => !s.projectId), [archivedSessions]);
+  const recentsSessions = useMemo(() => [...orderedSessions.filter((s) => !s.projectId), ...cloud.recents], [orderedSessions, cloud.recents]);
+  const recentsArchived = useMemo(() => [...archivedSessions.filter((s) => !s.projectId), ...cloud.archived], [archivedSessions, cloud.archived]);
+  const workingIds = useStableSet([...streamingIds, ...cloud.workingIds]);
+  const askingIds = useStableSet([...awaitingQuestionIds, ...cloud.askingIds]);
   // A project's own data folder (its coordinator's, when it has no folder) isn't one of the user's.
   const sidebarProjects = useJsonStable([...new Set([workspace, ...recentWorkspaces].filter((w): w is string => !!w && !isProjectHubDir(w)))]);
   const viewsHandlers = useStableHandlers<ViewsPanelHandlers>({
@@ -867,7 +956,7 @@ export default function App() {
         showChanges={(activeChat?.messages.length ?? 0) > 0}
         menu={titleBarMenu}
         // A project's header and the panes of a split view say their own.
-        title={section === "code" && activeChat && !activeChat.projectId && !split ? (
+        title={section === "code" && activeChat && !activeChat.projectId && (cloudChat || !split) ? (
           <SessionTitle
             key={activeChat.id}
             {...sidebarHandlers}
@@ -875,11 +964,13 @@ export default function App() {
             title={sessions.find((s) => s.id === activeChat.id)?.title ?? activeChat.title}
             chats={summaries}
             activeChatId={activeId}
-            streamingChatIds={streamingIds}
+            streamingChatIds={workingIds}
             sessions={recentsSessions}
             archivedSessions={recentsArchived}
             projects={sidebarProjects}
             currentWorkspace={workspace}
+            after={cloudChat && <CloudPresence id={cloudChat.id} />}
+            onCrossSession={crossSession}
           />
         ) : undefined}
         canGoBack={canGoBack}
@@ -904,9 +995,9 @@ export default function App() {
         {...sidebarHandlers}
         chats={summaries}
         activeChatId={activeId}
-        streamingChatIds={streamingIds}
+        streamingChatIds={workingIds}
         awaitingPermissionChatIds={awaitingPermissionIds}
-        awaitingQuestionChatIds={awaitingQuestionIds}
+        awaitingQuestionChatIds={askingIds}
         section={section}
         sessions={recentsSessions}
         archivedSessions={recentsArchived}
@@ -914,7 +1005,8 @@ export default function App() {
         onOpenProject={projectsApi.openProject}
         activeProjectId={activeChat?.projectId}
         projectActions={projectRowActions}
-        onOpenToSide={splitViewOn && activeChat ? h.openSessionToSide : undefined}
+        onCrossSession={crossSession}
+        onOpenToSide={splitViewOn && localChat ? h.openSessionToSide : undefined}
         sessionsLoaded={sessionsLoaded}
         projects={sidebarProjects}
         currentWorkspace={workspace}
@@ -932,10 +1024,24 @@ export default function App() {
         <SectionPage
           section={section} workspace={workspace} startChatWithPrompt={startChatWithPrompt} projectsApi={projectsApi} modelOptions={modelOptions}
           effectiveModel={effectiveModel} recentsSessions={recentsSessions} recentsArchived={recentsArchived} resumeSession={resumeSession}
-          refreshSessions={refreshSessions} newChat={newChat} navToCode={navToCode} renameSavedSession={renameSavedSession} sidebarHandlers={sidebarHandlers}
+          refreshSessions={refreshSessions} newChat={newChat} navToCode={navToCode} sidebarHandlers={sidebarHandlers}
           artifactNav={artifactNav} runRoutine={runRoutine} t={t} tApp={tApp}
         />
-        {section === "code" && (activeChat ? (
+        {section === "code" && (cloudChat ? (
+          <CloudChatPane
+            key={cloudChat.id}
+            id={cloudChat.id}
+            send={h.send}
+            transcript={paneTranscript}
+            prompts={panePrompts}
+            input={paneInput}
+            findOpen={findOpen}
+            onCloseFind={h.closeFind}
+            topBar={undefined}
+            settings={settings}
+            openHere={broughtHere ? () => void resumeSession(broughtHere.id, broughtHere.workspace) : undefined}
+          />
+        ) : activeChat ? (
           <SessionDropZone enabled={splitViewOn} onOpenSession={openSessionToSide}>
             <ProjectFrame
               chat={projectPair ? projectPair.coordinator : activeChat}
@@ -969,7 +1075,8 @@ export default function App() {
           // A new session with no messages yet: drifting glyphs behind the empty screen.
           <NewSessionScreen
             artifactStart={artifactStart} workspace={workspace} lastHere={lastHere} resumeSession={resumeSession} tApp={tApp} chatWidth={chatWidth}
-            chatInputProps={chatInputProps} tChat={tChat} draftTopBar={draftTopBar} usesClaudeCode={usesClaudeCode}
+            chatInputProps={chatInputProps} tChat={tChat} draftTopBar={draftTopBar} usesClaudeCode={usesClaudeCode} settings={settings} setSettings={setSettings}
+            openCloudSettings={() => navigate(navSnapshot({ settingsOpen: true, settingsSection: "nube" }))} addGithubToken={addGithubToken}
           />
         ))}
       </main>

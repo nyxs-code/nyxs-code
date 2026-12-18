@@ -31,3 +31,25 @@ export async function openTerminal(
   void invoke("term_close", { id });
   return null;
 }
+
+/** What is typed in a terminal, to `send` in the order it was typed: one write at a time, with
+ *  what comes meanwhile in the next. Each key sent on its own could overtake the one before, as
+ *  the webview sends several commands at once: "echo" typed fast arrived as "ecoh". */
+export function typedInput(send: (data: string) => Promise<unknown>): (data: string) => void {
+  let waiting = "";
+  let sending = false;
+  const next = () => {
+    if (!waiting) {
+      sending = false;
+      return;
+    }
+    sending = true;
+    const data = waiting;
+    waiting = "";
+    void send(data).then(next, next);
+  };
+  return (data) => {
+    waiting += data;
+    if (!sending) next();
+  };
+}

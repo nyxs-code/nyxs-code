@@ -10,6 +10,7 @@ function voiceErrorText(code: string, t: T): string {
   if (code === "not_signed_in") return t.voiceErrorSignIn;
   if (code === "rejected") return t.voiceErrorUnavailable;
   if (code === "no_mic") return t.voiceErrorNoMic;
+  if (code === "cloud_folder") return t.voiceErrorCloudFolder;
   return t.voiceErrorGeneric;
 }
 

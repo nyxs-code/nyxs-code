@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useCloseOnBlur } from "@/lib/useCloseOnBlur";
 import { createPortal } from "react-dom";
-import { Plus, Search, Clock, Plug, Copy, ChevronDown, Check, Ellipsis, GitPullRequest, GitPullRequestDraft, GitPullRequestClosed, GitMerge, Folder, FolderOpen, Layers, Pin, Pencil, Trash2, X } from "lucide-react";
+import { Cloud, Plus, Search, Clock, Plug, Copy, ChevronDown, Check, Ellipsis, GitPullRequest, GitPullRequestDraft, GitPullRequestClosed, GitMerge, Folder, FolderOpen, Layers, Pin, Pencil, Trash2, X } from "lucide-react";
 import { AccountMenu } from "@/components/sidebar/AccountMenu";
 import { NavRows } from "@/components/sidebar/NavRows";
 import { ProjectsList, type ProjectRowActions } from "@/components/sidebar/ProjectsList";
@@ -345,6 +345,7 @@ function SidebarView(props: SidebarProps) {
 
   const t = useTranslations().sidebar;
   const tm = useTranslations().sidebarMenu;
+  const tCloud = useTranslations().cloudSessions;
   const stateWords: Record<SessionState, { label: string; tip: string }> = {
     blocked: { label: t.stateBlocked, tip: t.stateBlockedTip },
     review: { label: t.stateReview, tip: t.stateReviewTip },
@@ -860,6 +861,12 @@ function SidebarView(props: SidebarProps) {
                       {shortAge(session.modifiedAt, now)}
                     </span>
                   )}
+                  {session.cloud && (
+                    <Cloud
+                      aria-label={tCloud.name}
+                      className={cn("h-[13px] w-[13px] shrink-0 transition-opacity", isActive ? "text-text-400" : "text-text-500", menuOpen ? "opacity-0" : "group-hover:opacity-0")}
+                    />
+                  )}
                 </button>
 
                 {!selected && (
@@ -1079,7 +1086,7 @@ function SidebarView(props: SidebarProps) {
       {pendingBulkDelete && (
         <ConfirmDialog
           title={tm.deleteSelectedTitle.replace("{count}", String(pendingBulkDelete.length))}
-          message={tm.deleteSelectedDesc}
+          message={tm.deleteSelectedDesc + (pendingBulkDelete.some((id) => [...sessions, ...archivedSessions].find((s) => s.id === id)?.cloud) ? ` ${tCloud.deleteSomeNote}` : "")}
           cancelLabel={t.deleteSessionCancel}
           confirmLabel={t.deleteSessionConfirm}
           danger

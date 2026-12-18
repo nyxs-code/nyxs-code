@@ -325,6 +325,11 @@ describe("from a session's menu", () => {
     expect(fake.calls).toEqual([]);
   });
 
+  it("doesn't move one to a folder of the cloud computer", async () => {
+    expect(await actions.moveSession("a", "cloud://home/nyxs/projects/app", setup().env)).toBeNull();
+    expect(fake.calls).toEqual([]);
+  });
+
   it("copies the session as Markdown, its id and where it works", async () => {
     const { env } = setup();
     const md = await actions.sessionCopyText("a", "markdown", env);

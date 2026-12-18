@@ -18,6 +18,9 @@ or in the component that uses it.
 | `src/lib/useMessageQueue.ts` | The queue of messages sent while a reply is running. |
 | `src/lib/useSessionList.ts` | Saved and archived sessions for the sidebar, recent order, PR auto-archive, cleanup of old sessions. |
 | `src/lib/useProviderModels.ts` | Saving settings and refreshing the model lists of Claude Code, the agent CLIs and API providers. |
+| `src/lib/cloud/useCloudSync.ts` | Keeping the shared provider keys up to date with the account's other computers (`keySync.ts`). A key arrives by changing the app's settings, never by writing the keychain: the next save would put the old one back. |
+| `src/lib/cloud/useCloudApp.ts`, `useCloudHandlers.ts` | The sessions in the cloud: the open one, their rows in Recents and what their menu does. They are never in `chats`: what saves, resumes or runs a local session can't see them (`isCloudSession`). |
+| `src/lib/cloud/useCloudMoves.ts` | A session that goes on in the cloud or comes back (`cloudMoves.ts`, with its engine in `crossings.ts`). A local one that went, or is on its way, has no turns here: `isAway` (`away.ts`) is asked in `sendMessage` and `runAssistantTurn`. |
 | `src/lib/useRagAutoIndex.ts` | Re-indexing the folder for semantic search, never during a reply. |
 | `src/lib/usePermissionPrompts.ts` | Permission rules, `gate`, pending approvals and agent questions, their notifications. |
 | `src/lib/compactChat.ts` | `/compact` (not a hook: an async function with tests). |

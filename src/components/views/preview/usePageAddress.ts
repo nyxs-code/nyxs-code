@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@/lib/ipc";
-import { isRemotePath, tunnelUrl } from "@/lib/remote";
+import { isRemotePath, noteUserAction, tunnelUrl } from "@/lib/remote";
 import {
   currentPreviewNav,
   goPreviewHistory,
@@ -143,7 +143,10 @@ export function usePageAddress({
       const editsAtStart = edits.current;
       const focusesAtStart = focuses.current;
       if (isManual) setManual(true);
-      if (isManual && !fromHistory) onUserLoad?.(tabId);
+      if (isManual && !fromHistory) {
+        onUserLoad?.(tabId);
+        noteUserAction(workspace);
+      }
       setMenuOpen(false);
       if (!v) { setInput(""); setSrc(""); setExtUrl(""); return "empty"; }
 
@@ -180,7 +183,7 @@ export function usePageAddress({
 
       setExtUrl("");
       if (!workspace) return "empty";
-      const abs = /^[a-zA-Z]:[\\/]/.test(v) || v.startsWith("/") || /^ssh:\/\//i.test(v) ? v : joinPath(workspace, v);
+      const abs = /^[a-zA-Z]:[\\/]/.test(v) || v.startsWith("/") || isRemotePath(v) ? v : joinPath(workspace, v);
       // A remote file of any kind goes through the preview site: the asset protocol only reads
       // this PC's files.
       if (/\.html?$/i.test(abs) || isRemotePath(workspace)) {

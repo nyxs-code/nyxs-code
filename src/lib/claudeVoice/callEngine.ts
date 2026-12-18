@@ -317,6 +317,8 @@ async function handOver(
     return { sessionId: session, messageId: id, queued: outcome === "queued" };
   }
   const made = await bridge.create(parent, { title, message: request, reportBack: false, firstMessage: { id, voiceRequest: true } });
+  if (made === "cloud-folder") return { error: "The open folder is in the Nyxs cloud, and calls can't hand work to it. Ask the person to open a folder of this computer." };
+  if (typeof made === "object" && "refused" in made) return { error: `The Nyxs cloud didn't take it: ${made.refused}` };
   if (typeof made === "string" || !("id" in made)) return { error: "Claude Code couldn't start a session for it." };
   return { sessionId: made.id, messageId: id, queued: false };
 }
@@ -352,6 +354,8 @@ async function startLive(chatId: string): Promise<boolean> {
     if (mine.chatId !== NEW_VOICE_CHAT) return Promise.resolve();
     making ??= (async () => {
       const made = await sessionBridge()?.create(undefined, { title: title.slice(0, 60), message: "", reportBack: false, empty: true });
+      // The user opened a folder of the cloud computer after calling: there is nowhere to write it.
+      if (made === "cloud-folder" && call === mine) return fail("cloud_folder");
       if (!made || typeof made === "string" || !("id" in made) || call !== mine) return;
       mine.chatId = made.id;
       set({ chatId: made.id });

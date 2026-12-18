@@ -6,6 +6,7 @@ import { ARTIFACTS_MCP_SERVER, CREATE_ARTIFACT_MCP_TOOL } from "./artifacts/name
 import { artifactsPrompt } from "./prompts/artifacts";
 import { CHAT_MCP_SERVER, ASK_TOOL, PLAN_TOOL } from "./chatMcp";
 import { cachedNyxsMemory } from "./preflight";
+import { sessionIsAlone } from "./sessionBridge";
 import { VISUAL_PREVIEW_PROMPT } from "./prompts/visualPreview";
 import { artifactsEnabled, inlineVisualsEnabled } from "./capabilitySettings";
 import { LANGUAGE_RULE } from "./prompts/languageRule";
@@ -77,7 +78,7 @@ export function guideText(cli: GuidedCli, o: Omit<GuideOptions, "workspace">): s
   const parts = [LANGUAGE_RULE, ...(o.inlineVisuals === false ? [] : [VISUAL_PREVIEW_PROMPT])];
   if (o.userProfile) parts.push(o.userProfile);
   if (o.browser) parts.push(browserNote(cli));
-  if (o.sessions) parts.push(sessionsNote(cli), unrelatedTaskPrompt(o.unrelatedTask ?? "ask", { createSession: toolRef(cli, SESSIONS_MCP_SERVER, "create_session"), proposeTask: toolRef(cli, SESSIONS_MCP_SERVER, "propose_task") }), ...(o.artifacts === false ? [] : [artifactsPrompt(toolRef(cli, ARTIFACTS_MCP_SERVER, CREATE_ARTIFACT_MCP_TOOL))]));
+  if (o.sessions) parts.push(...(sessionIsAlone() ? [] : [sessionsNote(cli), unrelatedTaskPrompt(o.unrelatedTask ?? "ask", { createSession: toolRef(cli, SESSIONS_MCP_SERVER, "create_session"), proposeTask: toolRef(cli, SESSIONS_MCP_SERVER, "propose_task") })]), ...(o.artifacts === false ? [] : [artifactsPrompt(toolRef(cli, ARTIFACTS_MCP_SERVER, CREATE_ARTIFACT_MCP_TOOL))]));
   if (o.video) parts.push(videoNote(cli));
   if (o.chatTools) parts.push(chatNote(cli));
   parts.push(PR_CREATED_PROMPT);

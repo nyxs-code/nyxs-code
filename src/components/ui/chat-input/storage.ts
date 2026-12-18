@@ -1,5 +1,6 @@
+import { livePreview } from "@/lib/attachmentPreviews";
 import type { PickedElement } from "@/lib/pickedElement";
-import type { AttachedFile, PastedSnippet } from "./types";
+import type { AttachedFile, PastedSnippet, SendPayload } from "./types";
 
 /** What was typed in a session and not sent yet. The composer is one component shared by every
  *  session, so without this a half-written message followed you into the next one. */
@@ -9,6 +10,9 @@ export interface InputDraft {
     pastedContent: PastedSnippet[];
     elements: PickedElement[];
 }
+
+/** The draft of the new-session box of a folder. */
+export const newSessionDraft = (workspace: string | null | undefined) => `new:${workspace ?? ""}`;
 
 const DRAFTS_STORAGE_KEY = "nyxs.inputDrafts";
 const drafts = new Map<string, InputDraft>();
@@ -50,6 +54,27 @@ export function loadDraft(key: string): InputDraft | null {
     if (kept) return kept;
     const text = storedDraftTexts()[key];
     return typeof text === "string" && text ? { message: text, files: [], pastedContent: [], elements: [] } : null;
+}
+
+const returned = new Set<(key: string) => void>();
+/** Calls `cb` when something came back to a draft, whose box may be on screen. */
+export function onDraftReturned(cb: (key: string) => void): () => void {
+    returned.add(cb);
+    return () => void returned.delete(cb);
+}
+
+/** Gives a message back to the box it was written in, on screen or not, before what the user wrote
+ *  there meanwhile. */
+export function returnToDraft(key: string, payload: SendPayload): void {
+    const now = loadDraft(key);
+    saveDraft(key, {
+        message: [payload.message, now?.message ?? ""].filter((m) => m.trim()).join("\n\n"),
+        // A thumbnail freed once the message seemed to be on its way is drawn again.
+        files: [...payload.files.map(livePreview), ...(now?.files ?? [])],
+        pastedContent: [...payload.pastedContent, ...(now?.pastedContent ?? [])],
+        elements: [...(payload.elements ?? []), ...(now?.elements ?? [])],
+    });
+    for (const cb of [...returned]) cb(key);
 }
 
 export function saveDraft(key: string, draft: InputDraft): void {

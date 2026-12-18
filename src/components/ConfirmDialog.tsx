@@ -5,6 +5,8 @@ import { Dialog, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 interface ConfirmDialogProps {
   title: string;
   message?: string;
+  /** What a tool said, under the message: for whoever wants to know more. */
+  detail?: string;
   confirmLabel: string;
   /** Leave it out for a notice that only needs acknowledging. */
   cancelLabel?: string;
@@ -23,6 +25,7 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({
   title,
   message,
+  detail,
   confirmLabel,
   cancelLabel,
   danger = false,
@@ -53,6 +56,7 @@ export function ConfirmDialog({
             {message}
           </p>
         )}
+        {detail && <p className="custom-scrollbar mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-4 text-text-400 [overflow-wrap:anywhere]">{detail}</p>}
       </div>
       <DialogFooter>
         {cancelLabel && (

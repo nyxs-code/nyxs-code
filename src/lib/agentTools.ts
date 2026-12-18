@@ -29,7 +29,7 @@ import { addMemoryTools } from "@/tools/Memory/tool";
 import { notesToolsFor } from "@/lib/memory/memoryPrompt";
 import { artifactsEnabled } from "@/lib/capabilitySettings";
 import { createShowPaneTool, SHOW_PANE_TOOL_NAME } from "@/tools/ShowPane/tool";
-import { sessionBridge } from "@/lib/sessionBridge";
+import { sessionBridge, sessionIsAlone } from "@/lib/sessionBridge";
 import { addSkillTools } from "@/tools/Skill/tool";
 import { createTodoWriteTool } from "@/tools/TodoWrite/tool";
 import { addVideoTools } from "@/tools/Video/tool";
@@ -144,7 +144,7 @@ export function buildTools(toolOptions: BuildToolsOptions): ToolSet {
   if (ctx.sessionKey && notesToolsFor(workspace, ctx.sessionKey)) addMemoryTools(tools, ctx);
 
   // The chat's own panel, so only for a session the app shows (not a sub-agent or a headless run).
-  if (ctx.sessionKey && sessionBridge()) tools[SHOW_PANE_TOOL_NAME] = createShowPaneTool(ctx);
+  if (ctx.sessionKey && sessionBridge() && !sessionIsAlone()) tools[SHOW_PANE_TOOL_NAME] = createShowPaneTool(ctx);
 
   if (planMode) blockInPlanMode(tools);
   if (!confirmBeforeWrite && tools.RequestPermission) skipRequestPermission(tools);

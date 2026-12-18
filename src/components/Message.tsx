@@ -10,6 +10,8 @@ import {
   ListTodo,
 } from "lucide-react";
 import { m, AnimatePresence } from "motion/react";
+import { useDeviceName } from "@/lib/cloud/deviceName";
+import type { CloudFile } from "@/lib/cloud/sessionEvents";
 import { cn } from "@/lib/utils";
 import { Circle, CircleDot, CheckCircle2 } from "lucide-react";
 import { GoalNoticeLine } from "@/components/goal/GoalNoticeLine";
@@ -38,6 +40,7 @@ import { LinksCard } from "./message/rich/LinksCard";
 import { MathBlock } from "./message/rich/MathText";
 import { MermaidCard } from "./message/rich/MermaidCard";
 import { SourcesButton, SourcesPanel } from "./message/ReplySources";
+import { ReplyFiles } from "@/lib/replyFiles";
 import { ReplySourcesContext } from "./message/replySourcesContext";
 import { citesAsLinks, replySources, takeSources } from "@/lib/rich/sources";
 import { StepsCard } from "./message/rich/StepsCard";
@@ -143,9 +146,10 @@ export interface ChatMessage {
    *  the app cut the previous reply short and the agent carries on ("resume"), or the plan's
    *  usage limit reset and the session continues as the user asked ("limit", limitAutoResume.ts).
    *  Also lines for the user alone: the project is paused ("paused", projectPause.ts), or a thread
-   *  waits for the usage limit to reset ("limitWait", projects/limitContinue.ts). */
+   *  waits for the usage limit to reset ("limitWait", projects/limitContinue.ts), or the folder is in
+   *  the cloud, where this conversation isn't ("cloudFolder", cloud/cloudFolderNotice.ts). */
   notice?: {
-    kind: "background" | "resume" | "goal" | "limit" | "paused" | "limitWait" | "call";
+    kind: "background" | "resume" | "goal" | "limit" | "paused" | "limitWait" | "cloudFolder" | "call";
     items: { id?: string; title: string; status: string; code: number | null; lines?: number; agent?: boolean }[];
     /** kind "call": a line of a voice call's conversation with Claude's voice, for the user
      *  alone (the session's model never gets it): what the person said, or what the voice said.
@@ -179,9 +183,23 @@ export interface ChatMessage {
    *  conversation: drawn as the thread's card with the text under it. */
   threadReport?: { status: ThreadStatus; text: string };
 
+  /** In a cloud session, the computer the user wrote it from. */
+  device?: string;
+
+  /** In a cloud session, the images the reply shows, by the path it names them with: their files are
+   *  in the server. One that isn't here yet is still on its way. */
+  cloudFiles?: Record<string, CloudFile>;
+
   /** Sent to a project's cloud thread from this app and not yet seen in its events: the event's
    *  `user` copy clears it instead of showing the message twice (cloudThreads.ts). */
   cloudPending?: boolean;
+}
+
+/** Under a message of a cloud session, the computer it was written from when it isn't this one. */
+function FromDevice({ device }: { device: string }) {
+  const t = useTranslations().cloudSessions;
+  if (device === useDeviceName()) return null;
+  return <div className="mt-1 text-[11.5px] text-text-400">{t.from.replace("{device}", device)}</div>;
 }
 
 function MessageImages({ images }: { images: ImageAttachment[] }) {
@@ -875,6 +893,7 @@ function MessageBody({
   const bgKeys = useShortcutLabel("moveToBackground");
 
   return (
+    <ReplyFiles value={message.cloudFiles}>
     <ReplySourcesContext value={citing}>
     <div data-message-id={message.id} className={cn("group flex px-4 py-3.5", isUser ? "justify-end" : "justify-start")}>
       <div
@@ -971,6 +990,7 @@ function MessageBody({
             )}
           </div>
         )}
+        {isUser && message.device && <FromDevice device={message.device} />}
         {!isUser && !streaming && message.outputLimit && <OutputLimitNotice hit={message.outputLimit} />}
         {!isUser && !streaming && message.cutOff && (
           <CutOffNotice bySleep={message.cutOff.reason === "sleep"} onContinue={canContinue && chatId && onContinue ? () => onContinue(chatId) : undefined} />
@@ -1046,6 +1066,7 @@ function MessageBody({
       </div>
     </div>
     </ReplySourcesContext>
+    </ReplyFiles>
   );
 }
 
@@ -1060,6 +1081,7 @@ function NoticeLine({ notice }: { notice: NonNullable<ChatMessage["notice"]> }) 
   const t = useTranslations().chatUi;
   const tl = useTranslations().limitResume;
   const ts = useTranslations().projects.settingsDialog;
+  const tc = useTranslations().cloudSessions;
   if (notice.kind === "goal" && notice.goal) return <GoalNoticeLine notice={notice.goal} />;
   // A voice line is added before its words are said: nothing to show until then.
   if (notice.kind === "call") {
@@ -1068,8 +1090,9 @@ function NoticeLine({ notice }: { notice: NonNullable<ChatMessage["notice"]> }) 
     if (!line?.text.trim() || (line.who !== "person" && line.who !== "voice")) return null;
     return <CallLine who={line.who} text={line.text} />;
   }
-  if (notice.kind === "paused" || notice.kind === "limitWait") {
-    const text = notice.kind === "paused" ? ts.pausedNotice : ts.limitWait.replace("{when}", noticeWhen(notice.until ?? 0));
+  if (notice.kind === "paused" || notice.kind === "limitWait" || notice.kind === "cloudFolder") {
+    const text =
+      notice.kind === "paused" ? ts.pausedNotice : notice.kind === "cloudFolder" ? tc.localChat : ts.limitWait.replace("{when}", noticeWhen(notice.until ?? 0));
     return (
       <div className="flex justify-center px-4 py-2">
         <span className="max-w-[90%] rounded-[6px] border border-bg-300 bg-bg-100 px-3 py-1 text-center text-[12px] leading-relaxed text-text-400">{text}</span>

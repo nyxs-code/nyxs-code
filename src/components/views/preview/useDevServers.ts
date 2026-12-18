@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { localizedError, useTranslations } from "@/lib/i18n";
+import { useCloudPanel } from "@/lib/cloud/cloudPanel";
 import { useConfirm } from "@/lib/useConfirm";
 import { invoke } from "@/lib/ipc";
 import { readPreviewConfig, writePreviewConfig, type PreviewConfig } from "@/lib/previewConfig";
 import { LAUNCH_FILE, launchCwd, readLaunchConfig, scriptPinsPort, withPort, type LaunchEntry } from "@/lib/launchConfig";
 import { changeMayTouch, subscribeFsChange } from "@/lib/fsWatch";
 import { previewSlotOf } from "@/lib/previewControl";
-import { remoteHostOf } from "@/lib/remote";
+import { machineLabel, remoteHostOf } from "@/lib/remote";
 import { missingProgram, MissingProgramError } from "@/lib/remoteServerPrep";
 import { shellOwner } from "@/lib/shellOwners";
 import { finishFill } from "@/lib/serverFill";
@@ -25,7 +26,7 @@ function failureOf(name: string, err: unknown, workspace: string | null): Launch
   const message = localizedError(err);
   const host = remoteHostOf(workspace);
   const program = err instanceof MissingProgramError ? err.program : missingProgram(message);
-  return { name, message, ...(host && program ? { missing: { program, host } } : {}) };
+  return { name, message, ...(host && program ? { missing: { program, host: machineLabel(host) } } : {}) };
 }
 
 /** Whether something already answers at `url`: nothing to prepare or start then. */
@@ -59,6 +60,7 @@ export function useDevServers({
   targetRef: RefObject<{ origin?: string; root?: string } | null>;
   loadTarget: LoadTarget;
 }) {
+  const away = useCloudPanel(workspace) !== null;
   // Only this project's shells: a server running in another project must not open here.
   const { list } = useBgShells(workspace, { withOutput: false });
   // Servers listed in .claude/launch.json (the file Claude Code uses).
@@ -325,7 +327,7 @@ export function useDevServers({
   useEffect(() => {
     // While a server boots its shell already counts as running; opening it before it listens
     // would leave the browser on a "can't connect" page.
-    if (manual || requestedFile || launching || starting) return;
+    if (away || manual || requestedFile || launching || starting) return;
     void Promise.resolve().then(() => {
       if (serverCmd) return loadTarget(serverCmdUrl, false);
       setSrc((cur) => (/localhost/i.test(cur) ? "" : cur));
@@ -333,12 +335,14 @@ export function useDevServers({
         try { return isLocalHost(new URL(cur).hostname) ? "" : cur; } catch { return cur; }
       });
     });
-  }, [serverCmd, serverCmdUrl, manual, requestedFile, launching, starting, loadTarget, setSrc, setExtUrl]);
+  }, [away, serverCmd, serverCmdUrl, manual, requestedFile, launching, starting, loadTarget, setSrc, setExtUrl]);
 
   // A page whose server stops is closed, so the tab goes back to the list of servers.
   const runningUrls = ownShells.filter((s) => s.status === "running" && isServer(s.command)).map((s) => serverUrl(s.command)).join("\n");
   const prevRunningUrls = useRef(runningUrls);
   useEffect(() => {
+    // They stopped with the cloud computer: their pages stay in sight until it's back.
+    if (away) return;
     const before = prevRunningUrls.current.split("\n").filter(Boolean);
     prevRunningUrls.current = runningUrls;
     const now = runningUrls.split("\n").filter(Boolean);
@@ -348,7 +352,7 @@ export function useDevServers({
     setSrc("");
     setExtUrl("");
     setInput("");
-  }, [runningUrls, input, targetRef, setSrc, setExtUrl, setInput]);
+  }, [away, runningUrls, input, targetRef, setSrc, setExtUrl, setInput]);
 
   return {
     launch,

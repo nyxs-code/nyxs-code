@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
 import { CONNECTOR_CATALOG, type ConnectorCatalogEntry, type McpServer } from "@/lib/mcp";
-import { connectCatalogEntry, connectorServers, lastConnectorError, removeConnector, subscribeConnectors } from "@/components/customize/useConnectors";
+import { forgetConnector } from "@/lib/connectorSecrets";
+import { addSignedIn, connectCatalogEntry, connectorServers, lastConnectorError, removeConnector, subscribeConnectors } from "@/components/customize/useConnectors";
 
 // The user's GitHub account, so the agent can use their repositories:
 // it is the GitHub connector (Customize › Connectors), signed in with Nyxs' own OAuth app. One
@@ -50,10 +51,27 @@ export async function connectGithub(missingClientMessage: string): Promise<strin
 
 export function disconnectGithub(): void {
   const server = githubServer();
-  if (server) {
-    logins.delete(server.id);
-    removeConnector(server.id);
-  }
+  if (server) forgetGithub(server.id);
+}
+
+/** Whether the user has the GitHub connector and turned it off. */
+export const githubTurnedOff = (): boolean => connectorServers().some((s) => s.url === GITHUB_CONNECTOR.url && s.enabled === false);
+
+/** Connects GitHub with the sign-in of another of the account's computers, which `signIn` puts in the
+ *  keychain. Answers the connector's id. */
+export async function adoptGithub(signIn: (connector: string) => Promise<void>): Promise<string> {
+  const id = await addSignedIn(GITHUB_CONNECTOR, signIn);
+  // It may be another account's.
+  logins.delete(id);
+  return id;
+}
+
+/** Signs out a GitHub connector and removes it. One of an account that isn't in use only loses its
+ *  sign-in: its list isn't loaded. */
+export function forgetGithub(connector: string): void {
+  logins.delete(connector);
+  if (connectorServers().some((s) => s.id === connector)) removeConnector(connector);
+  else void forgetConnector(connector);
 }
 
 /** Reads GitHub's API with the connector's token, which stays in Rust: it only takes the paths

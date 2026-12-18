@@ -64,6 +64,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, [startedIn]);
 
+  // Signed out because this computer was removed from an account: the keys it shared with it go.
+  const out = state.status === "out";
+  useEffect(() => {
+    if (out) void import("@/lib/cloud/keySync").then((m) => m.checkRemoved()).catch(() => undefined);
+  }, [out]);
+
   if (state.status === "checking") return null;
   if (state.status === "out") {
     return <LoginScreen onSignedIn={() => reloadApp("signed in")} />;

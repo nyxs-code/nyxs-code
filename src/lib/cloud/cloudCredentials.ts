@@ -23,7 +23,23 @@ export type CloudSupport =
   | { ok: true; key: string }
   | { ok: false; reason: "local" | "cli" };
 
-const LOCAL_HOST = /^(https?:\/\/)?(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i;
+const LOCAL_IPV4 = /^(127|10|0|192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./;
+const LOCAL_IPV6 = /^\[(::1?\]|f[cd]|fe[89ab])/i;
+const LOCAL_NAME = /(^|\.)(localhost|local|lan|home|internal|intranet|home\.arpa)$/i;
+
+/** Whether an address is of this computer or its network, where the cloud doesn't reach. */
+export function isLocalAddress(address: string): boolean {
+  let host: string;
+  try {
+    host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `http://${address}`).hostname;
+  } catch {
+    return false;
+  }
+  if (host.startsWith("[")) return LOCAL_IPV6.test(host);
+  if (/^[\d.]+$/.test(host)) return LOCAL_IPV4.test(host);
+  // A name with no dot only means something in the network it's used in.
+  return LOCAL_NAME.test(host) || !host.includes(".");
+}
 
 /** Whether a provider can work in the cloud, and the credential it needs there. A provider on
  *  this computer or its network (Ollama, LM Studio, a local base URL) can't: the cloud container
@@ -31,10 +47,35 @@ const LOCAL_HOST = /^(https?:\/\/)?(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\
 export function cloudSupport(id: ProviderId, settings?: Settings): CloudSupport {
   const info = PROVIDERS[id];
   const baseUrl = settings?.[id]?.baseUrl ?? info.defaultBaseUrl ?? "";
-  if (id === "nyxs" || info.local || (baseUrl && LOCAL_HOST.test(baseUrl))) return { ok: false, reason: "local" };
+  if (id === "nyxs" || info.local || (baseUrl && isLocalAddress(baseUrl))) return { ok: false, reason: "local" };
   if (id in CLI_CLOUD_KEYS) return { ok: true, key: CLI_CLOUD_KEYS[id as keyof typeof CLI_CLOUD_KEYS] };
   if (info.kind === "agent-cli" || info.kind === "claude-code") return { ok: false, reason: "cli" };
   return { ok: true, key: providerCloudKey(id) };
+}
+
+const sameAddress = (a: string, b: string) => a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
+
+/** Whether a provider's key means the same on the account's other computers. Not the custom
+ *  provider's, nor the key of one whose address was changed here: it belongs to a server the others
+ *  don't know, and they would send it to the wrong one. */
+export function canShareKey(id: ProviderId, settings: Settings): boolean {
+  const info = PROVIDERS[id];
+  if (id === "custom" || id in CLI_CLOUD_KEYS || !cloudSupport(id, settings).ok) return false;
+  // Their own clients always go to the provider, whatever address is written here (modelClient.ts).
+  if (info.kind === "openai" || info.kind === "google") return true;
+  const address = settings[id]?.baseUrl?.trim();
+  return !address || (!!info.defaultBaseUrl && sameAddress(address, info.defaultBaseUrl));
+}
+
+let providersByKey: Map<string, ProviderId> | null = null;
+
+/** The provider whose API key goes by this name in the cloud. */
+export function providerOfCloudKey(key: string): ProviderId | undefined {
+  // Made when first asked: settings.ts brings this module in while models.ts may still be loading.
+  providersByKey ??= new Map(
+    (Object.keys(PROVIDERS) as ProviderId[]).filter((id) => cloudSupport(id).ok && !(id in CLI_CLOUD_KEYS)).map((id) => [providerCloudKey(id), id]),
+  );
+  return providersByKey.get(key);
 }
 
 /** The provider API keys on this computer that can go to the cloud, for the providers the user

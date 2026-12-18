@@ -43,34 +43,66 @@ export interface NewCloudThread {
 export class CloudError extends Error {
   readonly status: number;
   readonly code?: string;
-  constructor(message: string, status: number, code?: string) {
+  /** The figure of the limit that was reached. */
+  readonly limit?: number;
+  /** The whole answer, for the codes that say something more. */
+  readonly data?: Record<string, unknown>;
+  constructor(message: string, status: number, code?: string, data?: Record<string, unknown>) {
     super(message);
     this.name = "CloudError";
     this.status = status;
     this.code = code;
+    this.data = data;
+    if (typeof data?.limit === "number") this.limit = data.limit;
   }
 }
 
-async function call<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+/** How far ahead of this computer's clock the server's is, in ms, from its last answer. */
+let skew = 0;
+
+/** A moment of this computer's clock, in the server's. Its answers only say the second, so a
+ *  difference of a few counts as none. */
+export const inServerTime = (ms: number): number => ms + (Math.abs(skew) > 5_000 ? skew : 0);
+
+/** Reads an answer of the cloud's, also one that came through Rust: what it carries, or the error it
+ *  says. */
+export function answerOf<T>(status: number, text: string, date: string | null | undefined): T {
+  const served = Date.parse(date ?? "");
+  if (served) skew = served - Date.now();
+  if (status === 401) void checkSession();
+  const ok = status >= 200 && status < 300;
+  let data: unknown = null;
+  try {
+    data = text ? (JSON.parse(text) as unknown) : null;
+  } catch (e) {
+    // A server without this part of the API, or a proxy's error page: the status says it all.
+    if (ok) throw e;
+  }
+  if (!ok) {
+    const err = (data && typeof data === "object" ? data : {}) as Record<string, unknown> & { error?: string; message?: string };
+    throw new CloudError(err.message || err.error || `The cloud answered ${status}.`, status, err.error, err);
+  }
+  return data as T;
+}
+
+/** One request to `/api/cloud`, signed with the account's session. */
+export async function call<T>(
+  path: string,
+  init: { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> } = {},
+): Promise<T> {
   const token = await getToken();
   if (!token) throw new CloudError("Sign in to Nyxs to use the cloud.", 401, "not_signed_in");
   const res = await http(`${AUTH_BASE}/api/cloud${path}`, {
     method: init.method ?? "GET",
     headers: {
+      ...init.headers,
       Authorization: `Bearer ${token}`,
       ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     signal: init.signal,
   });
-  if (res.status === 401) void checkSession();
-  const text = await res.text();
-  const data = text ? (JSON.parse(text) as unknown) : null;
-  if (!res.ok) {
-    const err = (data ?? {}) as { error?: string; message?: string };
-    throw new CloudError(err.message || err.error || `The cloud answered ${res.status}.`, res.status, err.error);
-  }
-  return data as T;
+  return answerOf<T>(res.status, await res.text(), res.headers?.get("date"));
 }
 
 /** Stores the user's credentials on the server, encrypted, for their cloud threads. */

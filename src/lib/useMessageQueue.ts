@@ -271,6 +271,17 @@ export function useMessageQueue<P extends { message: string }>({
     mutate((m) => clearQueue(m, activeId));
   }, [activeId, mutate]);
 
+  /** Takes what waits in a chat's queue out of it, for its session goes on elsewhere. */
+  const takeAll = useCallback(
+    (chatId: string): QueuedMessage<P>[] => {
+      const items = queuesRef.current[chatId]?.items ?? [];
+      for (const item of items) prepared.current.delete(item.id);
+      if (items.length) mutate((m) => clearQueue(m, chatId));
+      return items;
+    },
+    [mutate],
+  );
+
   const current = activeId ? queues[activeId] : undefined;
   // One empty list for every chat without items, so an empty queue keeps its identity.
   const inFlight = (activeId && delivering[activeId]) || NOTHING;
@@ -291,6 +302,7 @@ export function useMessageQueue<P extends { message: string }>({
     pause,
     resume,
     clear,
+    takeAll,
     inboxFor,
     drainDelivering,
   };

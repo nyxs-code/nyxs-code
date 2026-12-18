@@ -42,6 +42,8 @@ export interface SessionMenuProps {
   onScheduleSession?: (id: string) => void;
   /** Asks the session's agent to write a skill from what it did there. */
   onSkillFromSession?: (id: string) => void;
+  /** Goes on with a session of this PC in the cloud, or brings one from there. */
+  onCrossSession?: (id: string, to: "cloud" | "here") => void;
   onCopySession?: (id: string, what: SessionCopy) => void;
   onMoveSession?: (id: string, workspace: string) => void;
   /** Files the session changed that aren't committed, named in the delete confirmation. */
@@ -54,10 +56,12 @@ export interface SessionMenuProps {
 export function useSessionMenu({
   chats, activeChatId, streamingChatIds, sessions = [], archivedSessions = [], projects = [], currentWorkspace, onDeleteChat, onRenameChat,
   onDeleteSession, onRenameSession, onRewindSession, onArchiveSession, onOpenToSide, onNewSideChat, onForkSession, onScheduleSession,
-  onSkillFromSession, onCopySession, onMoveSession, uncommittedFilesOf, onRename, onSelect,
+  onSkillFromSession, onCrossSession, onCopySession, onMoveSession, uncommittedFilesOf, onRename, onSelect,
 }: SessionMenuProps & { onRename: (id: string) => void; onSelect?: (id: string) => void }) {
   const t = useTranslations().sidebar;
   const tm = useTranslations().sidebarMenu;
+  const tCloud = useTranslations().cloudSessions;
+  const isCloud = (id: string) => !![...sessions, ...archivedSessions].find((s) => s.id === id)?.cloud;
   const marks = useSessionMarks();
   // `y` is just under the ⋮ button and `above` just over it, where the menu goes when it doesn't
   // fit below (the last sessions of the list).
@@ -89,6 +93,8 @@ export function useSessionMenu({
       pinned: marks.pinned.includes(id),
       unread: marks.unread.includes(id),
       sectionId: marks.sections.find((s) => s.ids.includes(id))?.id ?? null,
+      cloud: !!session?.cloud,
+      gone: !!session?.cloudLink?.to,
     };
   };
 
@@ -105,6 +111,7 @@ export function useSessionMenu({
   const runMenuAction = (id: string, a: SessionMenuAction) => {
     if (typeof a === "object") {
       if ("copy" in a) onCopySession?.(id, a.copy);
+      else if ("cross" in a) onCrossSession?.(id, a.cross);
       else if ("moveTo" in a) onMoveSession?.(id, a.moveTo);
       else moveToSection([id], a.section);
       return;
@@ -140,6 +147,7 @@ export function useSessionMenu({
           canSplit={!!onOpenToSide && chatMenu.id !== activeChatId}
           canRewind={!!onRewindSession}
           canSelect={!!onSelect}
+          canCross={!!onCrossSession}
           projects={projects}
           sections={marks.sections}
           onAction={(a) => runMenuAction(chatMenu.id, a)}
@@ -187,7 +195,7 @@ export function useSessionMenu({
               ? (pendingDelete.nested === 1 ? t.deleteNestedDescOne : t.deleteNestedDesc)
                   .replace("{title}", pendingDelete.title)
                   .replace("{count}", String(pendingDelete.nested))
-              : (pendingDelete.isSession ? t.deleteSessionDesc : t.deleteUnsavedDesc).replace("{title}", pendingDelete.title)) +
+              : (isCloud(pendingDelete.id) ? tCloud.deleteDesc : pendingDelete.isSession ? t.deleteSessionDesc : t.deleteUnsavedDesc).replace("{title}", pendingDelete.title)) +
             (pendingDelete.dirty?.length
               ? " " + tGuard.deleteNote.replace("{count}", String(pendingDelete.dirty.length)).replace("{files}", shortFileList(pendingDelete.dirty))
               : "")

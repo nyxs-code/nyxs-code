@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const { openTerminal, terminalChannel } = await import("@/components/views/terminalSession");
+const { openTerminal, terminalChannel, typedInput } = await import("@/components/views/terminalSession");
 
 describe("a terminal being opened", () => {
   it("passes the output's bytes and then the exit code", () => {
@@ -35,5 +35,38 @@ describe("a terminal being opened", () => {
     closed = true;
     expect(await openTerminal(invoke, { cwd: null, rows: 24, cols: 80 }, () => closed)).toBeNull();
     expect(invoke).toHaveBeenLastCalledWith("term_close", { id: "t9" });
+  });
+});
+
+describe("what is typed", () => {
+  it("goes one write at a time, in order, whatever each takes and even if one fails", async () => {
+    const sent: string[] = [];
+    let answer: ((ok: boolean) => void) | null = null;
+    const type = typedInput((data) => {
+      if (answer) throw new Error("two writes at once");
+      sent.push(data);
+      return new Promise((resolve, reject) => {
+        answer = (ok) => {
+          answer = null;
+          if (ok) resolve(null);
+          else reject(new Error("gone"));
+        };
+      });
+    });
+    const answered = async (ok: boolean) => {
+      answer?.(ok);
+      await new Promise((r) => setTimeout(r));
+    };
+    for (const key of "echo") type(key);
+    expect(sent).toEqual(["e"]);
+    await answered(true);
+    expect(sent).toEqual(["e", "cho"]);
+    type(" h");
+    type("i");
+    await answered(false);
+    expect(sent).toEqual(["e", "cho", " hi"]);
+    await answered(true);
+    type("\r");
+    expect(sent).toEqual(["e", "cho", " hi", "\r"]);
   });
 });

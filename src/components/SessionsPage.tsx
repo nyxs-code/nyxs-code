@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, Plus, Search } from "lucide-react";
+import { Cloud, Ellipsis, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { relativeTime, useMinuteClock } from "@/lib/time";
@@ -36,6 +36,7 @@ export interface SessionsPageProps {
  */
 export function SessionsPage(props: SessionsPageProps) {
   const t = useTranslations().sessionsPage;
+  const tCloud = useTranslations().cloudSessions;
   const [tab, setTab] = useState<Tab>("active");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -141,8 +142,9 @@ export function SessionsPage(props: SessionsPageProps) {
                         {s.title || t.untitled}
                       </span>
                       <span className={cn("flex shrink-0 items-center gap-3 text-[12px] text-text-400 transition-opacity", open ? "opacity-0" : "group-hover:opacity-0")}>
-                        {s.workspace && <span className="max-w-[220px] truncate">{workspaceName(s.workspace)}</span>}
+                        {(s.workspace || s.cloud?.project) && <span className="max-w-[220px] truncate">{s.workspace ? workspaceName(s.workspace) : s.cloud?.project?.name}</span>}
                         <span className="tabular-nums">{relativeTime(s.modifiedAt, locale, now)}</span>
+                        {s.cloud && <Cloud aria-label={tCloud.name} className="h-[13px] w-[13px] shrink-0 text-text-500" />}
                       </span>
                     </button>
                   )}
@@ -151,6 +153,7 @@ export function SessionsPage(props: SessionsPageProps) {
                       open={open}
                       archived={tab === "archived"}
                       unread={unread}
+                      inCloud={!!s.cloud}
                       onToggle={() => setMenu(open ? null : s.id)}
                       onClose={() => setMenu(null)}
                       onRun={(a) => run(s, a)}
@@ -166,7 +169,7 @@ export function SessionsPage(props: SessionsPageProps) {
       {deleting && (
         <ConfirmDialog
           title={t.deleteTitle}
-          message={t.deleteMessage.replace("{title}", deleting.title || t.untitled)}
+          message={(deleting.cloud ? tCloud.deleteDesc : t.deleteMessage).replace("{title}", deleting.title || t.untitled)}
           confirmLabel={t.delete}
           cancelLabel={t.cancel}
           danger
@@ -182,6 +185,7 @@ function RowMenu({
   open,
   archived,
   unread,
+  inCloud,
   onToggle,
   onClose,
   onRun,
@@ -189,11 +193,14 @@ function RowMenu({
   open: boolean;
   archived: boolean;
   unread: boolean;
+  /** Its conversation is there, so it can't be copied from here. */
+  inCloud: boolean;
   onToggle: () => void;
   onClose: () => void;
   onRun: (a: Action) => void;
 }) {
   const t = useTranslations().sessionsPage;
+  const canFork = !archived && !inCloud;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -205,7 +212,7 @@ function RowMenu({
       if (e.key === "Escape") return onClose();
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const hit = (Object.keys(KEYS) as Action[]).find((a) => KEYS[a] === e.key.toUpperCase());
-      if (hit) {
+      if (hit && (hit !== "fork" || canFork)) {
         e.preventDefault();
         onRun(hit);
       }
@@ -216,7 +223,7 @@ function RowMenu({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, onRun]);
+  }, [open, canFork, onClose, onRun]);
 
   const item = (a: Action, label: string, danger = false) => (
     <button
@@ -255,7 +262,7 @@ function RowMenu({
         >
           {item("unread", unread ? t.markRead : t.markUnread)}
           {item("rename", t.rename)}
-          {!archived && item("fork", t.fork)}
+          {canFork && item("fork", t.fork)}
           <div className="h-px bg-bg-300 my-1.5 -mx-1.5" />
           {item("archive", archived ? t.unarchive : t.archive)}
           {item("delete", t.delete, true)}

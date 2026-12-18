@@ -7,6 +7,7 @@ import { closeClaudeCodeChat } from "@/lib/claudeCode";
 import { warnUncommittedArchive } from "@/lib/featureSettings";
 import { showDeletedNotice } from "@/lib/deletedNotices";
 import type { FileHistoryState } from "@/lib/fileHistory";
+import { isCloudPath } from "@/lib/remote";
 import { newChatId } from "@/lib/sendMessage";
 import { carryMarks, forgetSessions, marksOf, restoreMarks } from "@/lib/sessionMarks";
 import { sessionHandoff, sessionMarkdown, type SessionCopy } from "@/lib/sessionExport";
@@ -236,7 +237,7 @@ export async function deleteSessionsWithUndo(ids: string[], withNested: boolean,
 }
 
 /** A session's chat with its messages: the one in memory when it's loaded, else read from disk. */
-async function chatOf(id: string, ws: string, env: SessionActionsEnv): Promise<Chat | null> {
+export async function chatOf(id: string, ws: string, env: SessionActionsEnv): Promise<Chat | null> {
   const live = env.liveChats().find((c) => c.id === id);
   if (live && env.hydrated.has(id)) return live;
   return readSession(ws, id);
@@ -264,7 +265,8 @@ export async function forkSession(id: string, env: SessionActionsEnv): Promise<{
  */
 export async function moveSession(id: string, to: string, env: SessionActionsEnv): Promise<{ id: string; workspace: string; wasActive: boolean } | null> {
   const from = workspaceOf(id, env);
-  if (!from || from === to || env.streaming(id)) return null;
+  // A conversation of this PC can't go on in a folder of the cloud computer.
+  if (!from || from === to || isCloudPath(to) || env.streaming(id)) return null;
   const chat = await chatOf(id, from, env);
   if (!chat) return null;
   const newId = newChatId(env.liveChats());

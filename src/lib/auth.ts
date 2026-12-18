@@ -265,6 +265,10 @@ export async function checkSession(): Promise<void> {
 }
 
 export const AUTH_CHANGED_EVENT = "nyxs:auth-changed";
+
+/** The user wants to sign in again, from something that needs it: SessionNotice does it. */
+export const SIGN_IN_EVENT = "nyxs:sign-in";
+export const openSignIn = (): boolean => window.dispatchEvent(new Event(SIGN_IN_EVENT));
 function emitAuthChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }

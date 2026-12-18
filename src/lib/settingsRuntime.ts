@@ -2,6 +2,7 @@ import { invoke } from "@/lib/ipc";
 import { userSettingsFile, projectSettingsFile, projectLocalSettingsFile } from "@/lib/paths";
 import { getProjectConfig, loadGlobalConfig, trustWorkspace, updateProjectConfig, type ProjectConfig } from "@/lib/globalConfig";
 import { blockWrites, isWriteBlocked, readJsonFile, writeJsonFile } from "@/lib/safeJsonFile";
+import { isRemotePath, remoteHostOf, remoteUri } from "@/lib/remote";
 import type { PermissionMode } from "@/components/ui/claude-style-chat-input";
 
 const isTauri =
@@ -725,9 +726,9 @@ async function findProject(ws: string): Promise<string> {
   const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec(dotGit ?? "")?.[1];
   const main = gitdir ? /^(.*?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+[\\/]?$/.exec(gitdir)?.[1] : undefined;
   if (!main) return ws;
-  // On a remote machine the pointer is a path there: keep the ssh://host in front.
-  const host = /^ssh:\/\/[^/]+/.exec(ws)?.[0];
-  const project = host && !main.startsWith("ssh://") ? `${host}${main.startsWith("/") ? "" : "/"}${main}` : main;
+  // On a remote machine the pointer is a path there.
+  const host = remoteHostOf(ws);
+  const project = host && !isRemotePath(main) ? remoteUri(host, main) : main;
   const known = [workspace, ...Object.keys((await loadGlobalConfig().catch(() => null))?.projects ?? {})];
   return known.find((k) => k !== null && sameFolder(k, project)) ?? project;
 }

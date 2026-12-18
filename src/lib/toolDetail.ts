@@ -67,6 +67,8 @@ export interface ToolDetail {
   background?: { shellId: string; limitMs?: number };
   /** AskDecision: the question and its options, and the one the user picked once they did. */
   decision?: Decision & { chosen?: string };
+  /** AskUserQuestion in a cloud session: the computer it was answered from. */
+  answeredFrom?: string;
   /** WrapUp: the turn's recap, question and next-step buttons, drawn as a card under the reply. */
   wrapUp?: WrapUp;
   /** ProposeTask: the task, drawn as a card with "New session" and "Do it here". */

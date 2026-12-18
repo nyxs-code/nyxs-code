@@ -2,6 +2,7 @@ import { PROVIDERS, type ProviderId, type ModelInfo } from "./models";
 import { getSecret, getSecrets, setSecret, deleteSecret, providerSecretAccount } from "./secureStore";
 import { getToken, getCurrentUserId } from "./auth";
 import { accountKey } from "./accountScope";
+import { noteKeyChange } from "./cloud/keyLedger";
 
 export interface ProviderSettings {
   apiKey: string;
@@ -132,6 +133,7 @@ export function saveSettings(settings: Settings): void {
       if (next) keyCache[id] = next;
       else delete keyCache[id];
       void setSecret(scopedAccount(id), next);
+      if (currentUserId) noteKeyChange(currentUserId, id, next);
     }
   }
   writeStoredConfig(config);

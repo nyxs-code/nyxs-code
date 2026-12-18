@@ -1,11 +1,14 @@
-import { memo, useState, useEffect } from "react";
+import { memo, useContext, useState, useEffect } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Wrench, TriangleAlert, ChevronRight, CircleStop, Clock, Copy, Check, ListTodo } from "lucide-react";
+import { useDeviceName } from "@/lib/cloud/deviceName";
 import { cn } from "@/lib/utils";
 import { TextShimmer } from "@/components/ui/text-shimmer";
 import { langFromPath } from "@/lib/highlight";
 import { CODE_TEXT_SM } from "@/lib/appearance";
 import { useTranslations } from "@/lib/i18n";
+import { ReplyFilesReader } from "@/lib/replyFiles";
+import { useImageSource } from "@/lib/useImageSource";
 import type { ToolDetail } from "@/lib/agentTools";
 import { sameToolEnd, type ToolEnd } from "./parse";
 import { DiffView } from "@/components/DiffView";
@@ -37,6 +40,13 @@ type ToolChipProps = {
   info: ToolDetail | undefined;
   awaitingPermission?: boolean;
 };
+
+/** A question of a cloud session answered from another computer. */
+function AnsweredFrom({ device }: { device: string }) {
+  const t = useTranslations().cloudSessions;
+  if (device === useDeviceName()) return null;
+  return <span className="shrink-0 text-[11.5px] text-text-400">· {t.answeredFrom.replace("{device}", device)}</span>;
+}
 
 /** A step's row. Its block draws again on every tick of the step being written, with ends
  *  parsed anew: a row whose step didn't change is skipped. */
@@ -150,6 +160,7 @@ function ToolChipView({
           {shown}
         </code>
       )}
+      {!running && info?.answeredFrom && <AnsweredFrom device={info.answeredFrom} />}
       {links && (
         <span className="shrink-0 text-[11.5px] text-text-400">· {links.length === 1 ? tRich.searchResult : tRich.searchResults.replace("{n}", String(links.length))}</span>
       )}
@@ -238,9 +249,18 @@ function thumbnailSrc(path: string, stamp: number | undefined): string | null {
 /** The frame a VideoStill / VideoRender call produced. Stills reuse their file name per frame,
  *  so `stamp` keeps an old row from showing a newer render of the same frame from cache. */
 function ToolThumbnail({ path, stamp }: { path: string; stamp?: number }) {
+  return useContext(ReplyFilesReader) ? <ServerThumbnail path={path} /> : <Thumbnail src={thumbnailSrc(path, stamp)} />;
+}
+
+function ServerThumbnail({ path }: { path: string }) {
+  const source = useImageSource(path);
+  return <Thumbnail src={source.state === "ready" ? source.url : null} />;
+}
+
+function Thumbnail({ src: from }: { src: string | null }) {
   const t = useTranslations().videoAgent;
   const [broken, setBroken] = useState(false);
-  const src = broken ? null : thumbnailSrc(path, stamp);
+  const src = broken ? null : from;
   if (!src) return null;
   return (
     <img
