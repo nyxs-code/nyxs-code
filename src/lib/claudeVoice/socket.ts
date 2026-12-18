@@ -53,6 +53,11 @@ export class VoiceSocket {
       this.dispose();
       throw new VoiceSocketError(typeof e === "string" ? e : "unreachable");
     }
+    // Closed while it was opening: there was no id to close it with until now.
+    if (this.closed) {
+      void invoke("claude_voice_close", { id: this.id }).catch(() => undefined);
+      return;
+    }
     for (const p of early) if (p.id === this.id) this.receive(p);
   }
 

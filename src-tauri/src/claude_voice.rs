@@ -155,6 +155,7 @@ fn pump(app: AppHandle, id: u64, mut ws: WebSocket<MaybeTlsStream<TcpStream>>, r
             Err(_) => break 1006,
         }
     };
+    log::info!("voice socket {id} closed: {code}");
     with_sockets(|s| s.remove(&id));
     emit(
         &app,

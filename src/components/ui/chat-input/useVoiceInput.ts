@@ -15,6 +15,8 @@ const HOLD_TO_RECORD_MS = 350;
  *  trying again, so each dictation doesn't wait for a stream that isn't there. */
 const STREAM_RETRY_MS = 10 * 60_000;
 let streamUnavailableUntil = 0;
+/** Live dictation goes on through pauses; this only stops one left on by mistake. */
+const MAX_LIVE_SECONDS = 10 * 60;
 
 /** What to do with the draft once the transcript arrives: keep it, send it (queued while the
  *  session works), or steer the running turn with it. */
@@ -35,6 +37,8 @@ interface VoiceInputOptions {
 
 /** A dictation in progress: live (streamed) or a recorded clip transcribed at the end. */
 interface Dictation {
+    /** It stops by itself after this long. */
+    maxSeconds: number;
     level(): number;
     stop(): Promise<string>;
     cancel(): void;
@@ -43,10 +47,15 @@ interface Dictation {
 function recordedClip(recorder: VoiceRecorder): Dictation {
     const { language, pinned } = dictationLanguage(getLanguage());
     return {
+        maxSeconds: MAX_SECONDS,
         level: () => recorder.level(),
         stop: async () => transcribeBlob(await recorder.stop(), pinned ? language.split("-")[0] : "multi"),
         cancel: () => recorder.cancel(),
     };
+}
+
+function liveDictation(live: ClaudeDictation | StreamingDictation): Dictation {
+    return { maxSeconds: MAX_LIVE_SECONDS, level: () => live.level(), stop: () => live.stop(), cancel: () => live.cancel() };
 }
 
 /** Why a dictation failed, for the box to tell the user. */
@@ -70,23 +79,23 @@ function dictationKeyterms(): string[] {
 }
 /** Opens Claude's dictation (on a Claude plan's model), else Nyxs' live dictation, else the
  *  recorder when the backend has none, on the microphone of Settings › Capabilities › Voice.
- *  Throws without a mic. */
-async function openDictation(onLiveText?: (text: string) => void, claude = false): Promise<Dictation> {
+ *  `onLost` is called if a live one breaks for good. Throws without a mic. */
+async function openDictation(onLiveText: (text: string) => void, onLost: () => void, claude = false): Promise<Dictation> {
     const micId = (await chosenDeviceId("audioinput")) ?? "";
     if (claude) {
-        const dictation = new ClaudeDictation((text) => onLiveText?.(text));
+        const dictation = new ClaudeDictation(onLiveText, onLost);
         try {
             await dictation.start(micId || undefined, dictationKeyterms());
-            return dictation;
+            return liveDictation(dictation);
         } catch (e) {
             if (!(e instanceof ClaudeDictationUnavailable)) throw e;
         }
     }
     if (Date.now() >= streamUnavailableUntil) {
-        const live = new StreamingDictation((text) => onLiveText?.(text));
+        const live = new StreamingDictation(onLiveText, onLost);
         try {
             await live.start(micId || undefined, dictationKeyterms());
-            return live;
+            return liveDictation(live);
         } catch (e) {
             if (e instanceof TranscribeError) throw e;
             if (e instanceof StreamUnavailable) streamUnavailableUntil = Date.now() + STREAM_RETRY_MS;
@@ -133,7 +142,7 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
         // Listening shows at once: the microphone records while live dictation connects.
         setVoiceState("recording");
         // Promise handlers, not try/finally: the React Compiler can't compile those yet.
-        const recorder = await openDictation((text) => onLiveTextRef.current?.(text), claudeRef.current)
+        const recorder = await openDictation((text) => onLiveTextRef.current?.(text), () => void stopVoice(false, "failed"), claudeRef.current)
             .catch((e: unknown) => {
                 setVoiceState("idle");
                 onErrorRef.current?.(reasonOf(e));
@@ -150,7 +159,7 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
         }
         recorderRef.current = recorder;
         textareaRef.current?.focus();
-        autoStopRef.current = setTimeout(() => void stopVoice(false), MAX_SECONDS * 1000);
+        autoStopRef.current = setTimeout(() => void stopVoice(false), recorder.maxSeconds * 1000);
         // Released, Enter or a send while it was still connecting.
         const pending = releaseRequestedRef.current ? false : pendingStopRef.current;
         releaseRequestedRef.current = false;
@@ -159,7 +168,8 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
     };
 
     // `send` (Enter while listening) sends the draft plus the transcript once it arrives.
-    const stopVoice = async (send: VoiceSend) => {
+    // `lost` is why it stopped by itself, told once the words heard so far are in the box.
+    const stopVoice = async (send: VoiceSend, lost: TranscribeErrorReason | null = null) => {
         const recorder = recorderRef.current;
         if (!recorder) {
             if (startingVoiceRef.current) pendingStopRef.current = send;
@@ -171,7 +181,7 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
         const heard = await Promise.resolve()
             .then(() => recorder.stop())
             .then(
-                (text) => ({ text, reason: null as TranscribeErrorReason | null }),
+                (text) => ({ text, reason: lost }),
                 (e: unknown) => ({ text: "", reason: reasonOf(e) as TranscribeErrorReason | null }),
             )
             .finally(() => setVoiceState("idle"));

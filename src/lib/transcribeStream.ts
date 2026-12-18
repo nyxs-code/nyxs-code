@@ -1,4 +1,5 @@
 import { AUTH_BASE, getToken } from "./auth";
+import { DictationRedial } from "./dictationRedial";
 import { TranscribeError } from "./transcribe";
 
 /**
@@ -15,6 +16,8 @@ const FRAME_SAMPLES = 1600;
 const READY_TIMEOUT_MS = 4000;
 /** After "stop", how long the last words may take. */
 const DONE_TIMEOUT_MS = 4000;
+/** Stopping while the stream reconnects: how long it may take before its audio is given up. */
+const RECONNECT_WAIT_MS = 4000;
 /** Audio kept while connecting: about 10 s. */
 const MAX_QUEUED_FRAMES = 100;
 
@@ -53,6 +56,14 @@ export class TranscriptAssembler {
     const whole = text.length >= chunked.length ? text : [chunked, text].filter(Boolean).join(" ");
     if (whole) this.utterances.push(whole);
     this.chunks = [];
+  }
+
+  /** Keeps the words heard so far: the stream broke and the next one starts from nothing. */
+  lock(): void {
+    const heard = [...this.chunks, this.interim].filter(Boolean).join(" ");
+    if (heard) this.utterances.push(heard);
+    this.chunks = [];
+    this.interim = "";
   }
 
   get text(): string {
@@ -137,11 +148,17 @@ export class StreamingDictation {
   private ready = false;
   private queue: ArrayBuffer[] = [];
   private finished: (() => void) | null = null;
+  private keyterms: string[] = [];
+  /** Stopped or cancelled: no stream opens any more. */
+  private over = false;
+  private redial: DictationRedial;
   private onText: (text: string) => void;
 
-  /** `onText` gets the whole transcript so far, each time it changes. */
-  constructor(onText: (text: string) => void) {
+  /** `onText` gets the whole transcript so far, each time it changes; `onLost` is called if the
+   *  stream breaks and can't be opened again. */
+  constructor(onText: (text: string) => void, onLost: () => void = () => {}) {
     this.onText = onText;
+    this.redial = new DictationRedial(() => this.reconnect(), onLost);
   }
 
   /** Opens the microphone and the stream; rejects with `StreamUnavailable` when there is no
@@ -151,6 +168,7 @@ export class StreamingDictation {
     // Without a session there is no transcription at all: say so, instead of falling back to a
     // clip that would fail the same way.
     if (!token) throw new TranscribeError("not-signed-in", "not signed in");
+    this.keyterms = keyterms;
     const ready = this.connect(token, keyterms);
     // If the microphone fails first, nobody awaits this one.
     ready.catch(() => {});
@@ -162,6 +180,30 @@ export class StreamingDictation {
       this.cancel();
       throw e;
     }
+  }
+
+  private async reconnect(): Promise<void> {
+    const token = await getToken();
+    if (!token || this.over) throw new StreamUnavailable("not available");
+    try {
+      await this.connect(token, this.keyterms);
+    } catch (e) {
+      this.closeSocket();
+      throw e;
+    }
+  }
+
+  /** The stream ended by itself. While the user still dictates, the words heard stay, the audio
+   *  waits and another stream takes over; once stopping, there is nothing more to wait for. */
+  private dropped(): void {
+    if (this.finished) {
+      this.finished();
+      return;
+    }
+    if (!this.ready) return;
+    this.closeSocket();
+    this.assembler.lock();
+    this.redial.dropped();
   }
 
   private connect(token: string, keyterms: string[]): Promise<void> {
@@ -194,12 +236,12 @@ export class StreamingDictation {
           this.assembler.push(ev);
           this.onText(this.assembler.text);
         } else if (ev.type === "done") {
-          this.finished?.();
+          this.dropped();
         } else if (ev.type === "error") {
           clearTimeout(timer);
           const code = ev.code ?? "error";
           reject(isAuthError(code) ? new TranscribeError("not-signed-in", code) : new StreamUnavailable(code));
-          this.finished?.();
+          this.dropped();
         }
       };
       ws.onerror = () => {
@@ -209,7 +251,7 @@ export class StreamingDictation {
       ws.onclose = () => {
         clearTimeout(timer);
         reject(new StreamUnavailable("closed"));
-        this.finished?.();
+        this.dropped();
       };
     });
   }
@@ -264,6 +306,9 @@ export class StreamingDictation {
   async stop(): Promise<string> {
     this.framer?.flush();
     this.releaseMic();
+    await this.redial.settled(RECONNECT_WAIT_MS);
+    this.over = true;
+    this.redial.cancel();
     const ws = this.ws;
     if (ws?.readyState === WebSocket.OPEN) {
       await new Promise<void>((resolve) => {
@@ -281,6 +326,8 @@ export class StreamingDictation {
 
   /** Drops the dictation without waiting for its text. */
   cancel(): void {
+    this.over = true;
+    this.redial.cancel();
     this.releaseMic();
     this.closeSocket();
   }
@@ -300,6 +347,7 @@ export class StreamingDictation {
   private closeSocket(): void {
     const ws = this.ws;
     this.ws = null;
+    this.ready = false;
     if (!ws) return;
     ws.onmessage = ws.onerror = ws.onclose = null;
     if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
