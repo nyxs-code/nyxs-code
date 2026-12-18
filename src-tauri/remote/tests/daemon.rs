@@ -247,7 +247,12 @@ fn a_terminal_works_like_one_and_outlives_its_connection() {
         }
     };
     type_in(&mut app, "echo $((1+1))-$(tty)-$(stty size)\r");
-    shows(&mut app, "2-/dev/pts/");
+    let tty = if cfg!(target_os = "macos") {
+        "ttys"
+    } else {
+        "pts/"
+    };
+    shows(&mut app, &format!("2-/dev/{tty}"));
     shows(&mut app, "-30 100");
     let letters = "abcdefghijklmnopqrstuvwxyz0123456789".repeat(8);
     type_in(&mut app, &format!("echo \"[\"{letters}\"]\"\r"));
@@ -281,11 +286,12 @@ fn a_terminal_works_like_one_and_outlives_its_connection() {
     shows(&mut app, "aw1ay");
 
     // Closing it ends its jobs too, which have process groups of their own.
-    type_in(&mut app, "sleep 301 & echo j$((0))b=$!.\r");
-    shows(&mut app, "j0b=");
+    // A space after `$!`: a Mac's sh takes `!.` for a command of its history.
+    type_in(&mut app, "sleep 301 & echo j$((0))b=$! e$((0))d\r");
+    shows(&mut app, "e0d");
     let printed = app.printed("term");
     let job = printed.rsplit("j0b=").next().unwrap();
-    let job: i32 = job[..job.find('.').unwrap()].parse().unwrap();
+    let job: i32 = job[..job.find(' ').unwrap()].parse().unwrap();
     let alive = || unsafe { libc::kill(job, 0) } == 0 && !zombie(job);
     assert!(alive());
     app.call("kill", json!({ "proc": "term" }));

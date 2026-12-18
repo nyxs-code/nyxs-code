@@ -1010,7 +1010,8 @@ pub(super) mod tests {
             ..Default::default()
         });
         let c = connected();
-        assert_eq!(server.dials(), [false]);
+        // Not how many: a call from the test before may still be on its way.
+        assert!(!server.dials().contains(&true), "connecting woke it");
         let echo = |text: &str| {
             c.call(
                 "echo",
