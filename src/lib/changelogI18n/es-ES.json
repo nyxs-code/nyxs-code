@@ -1,4 +1,19 @@
 {
+ "0.9.15": {
+  "added": [
+   "El uso del ordenador puede trabajar en una ventana detrás de la tuya: el agente la lee, pulsa sus botones y rellena sus campos mientras conservas el ratón, el teclado y la ventana de delante. En Windows también escribe, pulsa teclas y se desplaza en ella.",
+   "Con el uso del ordenador, el agente puede hacer hasta 20 acciones de una vez, como rellenar un formulario entero, y mira la pantalla una sola vez al final."
+  ],
+  "improved": [
+   "Con varios monitores, el uso del ordenador sigue la ventana en la que trabaja hasta su monitor y continúa en él.",
+   "El marco alrededor de la pantalla durante el uso del ordenador es más fino y suave, y una etiqueta dice qué hace el agente, como hacer clic o escribir.",
+   "Los modelos de Claude reciben capturas del escritorio más grandes.",
+   "Los atajos que actúan sobre el propio ordenador, como bloquearlo o capturar la pantalla, preguntan antes también en el modo Auto, y los que encienden el micrófono no se pulsan nunca."
+  ],
+  "fixed": [
+   "Detener Claude Code u otro agente de línea de comandos también corta la acción en el ordenador que tenía a medias."
+  ]
+ },
  "0.9.14": {
   "improved": [
    "En una máquina remota con Linux o macOS, los comandos en segundo plano y los agentes de programación siguen en marcha si se corta la conexión: Nyxs se reconecta solo y continúa con su salida donde se quedó.",

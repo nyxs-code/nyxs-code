@@ -13,6 +13,212 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.15",
+    "date": "December 18, 2026",
+    "added": [
+      "Computer use can work in a window behind yours: the agent reads it, presses its buttons and fills in its fields while you keep your mouse, your keyboard and the window in front. On Windows it also types, presses keys and scrolls there.",
+      "With computer use, the agent can run up to 20 actions in one go, such as filling in a whole form, and looks at the screen once at the end."
+    ],
+    "improved": [
+      "With several monitors, computer use follows the window it works in to its monitor and goes on there.",
+      "The frame around the screen during computer use is thinner and softer, and a label says what the agent is doing, such as clicking or typing.",
+      "Claude's models get larger screenshots of the desktop.",
+      "Shortcuts that act on the computer itself, such as locking it or capturing the screen, ask first in Auto mode too, and the ones that turn on the microphone are never pressed."
+    ],
+    "fixed": [
+      "Stopping Claude Code or another command-line agent also ends the computer action it was in the middle of."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "It works behind your back",
+            "es-ES": "Trabaja en segundo plano",
+            "fr-FR": "Il travaille en arrière-plan",
+            "de-DE": "Arbeitet im Hintergrund",
+            "it-IT": "Lavora in background",
+            "pt-BR": "Trabalha em segundo plano",
+            "id-ID": "Bekerja di latar belakang",
+            "ja-JP": "後ろのウィンドウで作業",
+            "ko-KR": "뒤에 있는 창에서 작업",
+            "hi-IN": "बैकग्राउंड में काम"
+          },
+          "desc": {
+            "en-US": "The agent uses a window behind yours, and your mouse stays free.",
+            "es-ES": "El agente usa una ventana detrás de la tuya y tu ratón queda libre.",
+            "fr-FR": "L'agent utilise une fenêtre derrière la tienne, ta souris reste libre.",
+            "de-DE": "Der Agent nutzt ein Fenster hinter deinem, deine Maus bleibt frei.",
+            "it-IT": "L'agente usa una finestra dietro la tua e il mouse resta libero.",
+            "pt-BR": "O agente usa uma janela atrás da sua e o seu mouse fica livre.",
+            "id-ID": "Agen memakai jendela di belakang jendela Anda, mouse tetap bebas.",
+            "ja-JP": "エージェントは後ろで作業し、マウスはそのまま使えます。",
+            "ko-KR": "에이전트가 뒤쪽 창을 쓰는 동안 마우스는 자유로워요.",
+            "hi-IN": "एजेंट पीछे की विंडो में काम करता है, माउस आपके पास रहता है।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Reading Invoices",
+                  "es-ES": "Leyendo Facturas",
+                  "fr-FR": "Lit Factures",
+                  "de-DE": "Liest Rechnung",
+                  "it-IT": "Legge Fatture",
+                  "pt-BR": "Lendo Faturas",
+                  "id-ID": "Membaca Faktur",
+                  "ja-JP": "請求書を確認中",
+                  "ko-KR": "청구서 읽는 중",
+                  "hi-IN": "बिल पढ़ रहा है"
+                }
+              },
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Filling it in",
+                  "es-ES": "Rellenando",
+                  "fr-FR": "Remplit",
+                  "de-DE": "Füllt aus",
+                  "it-IT": "Compila",
+                  "pt-BR": "Preenchendo",
+                  "id-ID": "Mengisi",
+                  "ja-JP": "入力中",
+                  "ko-KR": "입력 중",
+                  "hi-IN": "भर रहा है"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Saved",
+                  "es-ES": "Guardado",
+                  "fr-FR": "Enregistré",
+                  "de-DE": "Gespeichert",
+                  "it-IT": "Salvato",
+                  "pt-BR": "Salvo",
+                  "id-ID": "Tersimpan",
+                  "ja-JP": "保存しました",
+                  "ko-KR": "저장됨",
+                  "hi-IN": "सहेजा गया"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Whole forms in one go",
+            "es-ES": "Formularios de una vez",
+            "fr-FR": "Un formulaire d'un coup",
+            "de-DE": "Formulare in einem Zug",
+            "it-IT": "Moduli in un colpo solo",
+            "pt-BR": "Formulários de uma vez",
+            "id-ID": "Formulir sekali jalan",
+            "ja-JP": "フォームを一気に入力",
+            "ko-KR": "양식을 한 번에",
+            "hi-IN": "पूरा फ़ॉर्म एक बार में"
+          },
+          "desc": {
+            "en-US": "Up to 20 clicks and keystrokes in a row, with one look at the end.",
+            "es-ES": "Hasta 20 clics y teclas seguidos, con una sola mirada al final.",
+            "fr-FR": "Jusqu'à 20 clics et touches à la suite, un seul regard à la fin.",
+            "de-DE": "Bis zu 20 Klicks und Tasten am Stück, mit einem Blick am Ende.",
+            "it-IT": "Fino a 20 clic e tasti di fila, con un solo sguardo alla fine.",
+            "pt-BR": "Até 20 cliques e teclas seguidos, com uma só olhada no final.",
+            "id-ID": "Hingga 20 klik dan ketukan beruntun, dengan sekali lihat di akhir.",
+            "ja-JP": "最大20のクリックとキー操作を続けて行い、最後に確認。",
+            "ko-KR": "클릭과 키 입력을 최대 20개까지 잇고 마지막에 확인해요.",
+            "hi-IN": "लगातार 20 तक क्लिक और कुंजियाँ, आख़िर में एक नज़र।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "add",
+                "text": "click Amount"
+              },
+              {
+                "kind": "add",
+                "text": "type 1,250.00"
+              },
+              {
+                "kind": "add",
+                "text": "press Return"
+              },
+              {
+                "kind": "ok",
+                "text": "3 actions, 1 screenshot"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Computer use is calmer to watch, and asks before system shortcuts.",
+            "es-ES": "El uso del ordenador molesta menos y pregunta antes de ciertos atajos.",
+            "fr-FR": "Un usage de l'ordinateur plus discret, qui demande avant certains raccourcis.",
+            "de-DE": "Die Computernutzung ist ruhiger und fragt vor Systemkürzeln.",
+            "it-IT": "Un uso del computer più discreto, che chiede prima di certe scorciatoie.",
+            "pt-BR": "O uso do computador incomoda menos e pergunta antes de certos atalhos.",
+            "id-ID": "Penggunaan komputer lebih tenang dan bertanya sebelum pintasan sistem.",
+            "ja-JP": "コンピューターの操作が控えめになり、確認も増えました。",
+            "ko-KR": "컴퓨터 사용이 더 차분해지고 시스템 단축키는 먼저 물어요.",
+            "hi-IN": "कंप्यूटर उपयोग अब शांत है और सिस्टम शॉर्टकट से पहले पूछता है।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "A softer frame that says what the agent does",
+                  "es-ES": "Un marco más suave que dice qué hace el agente",
+                  "fr-FR": "Un cadre plus doux qui dit ce que fait l'agent",
+                  "de-DE": "Ein sanfterer Rahmen zeigt, was der Agent tut",
+                  "it-IT": "Una cornice più delicata dice cosa fa l'agente",
+                  "pt-BR": "Uma moldura mais suave que diz o que o agente faz",
+                  "id-ID": "Bingkai lebih lembut yang menyebut tindakan agen",
+                  "ja-JP": "枠が控えめになり、操作の内容も表示",
+                  "ko-KR": "에이전트가 하는 일을 알려 주는 은은한 테두리",
+                  "hi-IN": "हल्का फ़्रेम बताता है कि एजेंट क्या कर रहा है"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Locking or capturing the screen asks in Auto too",
+                  "es-ES": "Bloquear o capturar la pantalla pregunta también en Auto",
+                  "fr-FR": "Verrouiller ou capturer l'écran demande aussi en Auto",
+                  "de-DE": "Sperren oder Bildschirmfotos fragen auch in Auto",
+                  "it-IT": "Bloccare o catturare lo schermo chiede anche in Auto",
+                  "pt-BR": "Bloquear ou capturar a tela pergunta também no Auto",
+                  "id-ID": "Mengunci atau memotret layar juga bertanya di Auto",
+                  "ja-JP": "ロックや画面の撮影は自動モードでも確認",
+                  "ko-KR": "잠금이나 화면 캡처는 자동 모드에서도 물어요",
+                  "hi-IN": "लॉक या स्क्रीन कैप्चर ऑटो में भी पूछता है"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.14",
     "date": "December 18, 2026",
     "improved": [

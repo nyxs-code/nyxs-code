@@ -1,4 +1,19 @@
 {
+ "0.9.15": {
+  "added": [
+   "L'utilisation de l'ordinateur peut se faire dans une fenêtre derrière la tienne : l'agent la lit, appuie sur ses boutons et remplit ses champs pendant que tu gardes ta souris, ton clavier et la fenêtre au premier plan. Sous Windows, il y tape aussi du texte, appuie sur des touches et fait défiler.",
+   "Avec l'utilisation de l'ordinateur, l'agent peut enchaîner jusqu'à 20 actions d'un coup, par exemple remplir tout un formulaire, et ne regarde l'écran qu'une fois à la fin."
+  ],
+  "improved": [
+   "Avec plusieurs écrans, l'utilisation de l'ordinateur suit la fenêtre où elle travaille jusqu'à son écran et continue là.",
+   "Le cadre autour de l'écran pendant l'utilisation de l'ordinateur est plus fin et plus doux, et une étiquette dit ce que fait l'agent, comme cliquer ou taper.",
+   "Les modèles de Claude reçoivent des captures du bureau plus grandes.",
+   "Les raccourcis qui agissent sur l'ordinateur lui-même, comme le verrouiller ou capturer l'écran, demandent d'abord en mode Auto aussi, et ceux qui activent le micro ne sont jamais utilisés."
+  ],
+  "fixed": [
+   "Arrêter Claude Code ou un autre agent en ligne de commande met aussi fin à l'action en cours sur l'ordinateur."
+  ]
+ },
  "0.9.14": {
   "improved": [
    "Sur une machine distante Linux ou macOS, les commandes en arrière-plan et les agents de programmation continuent quand la connexion tombe : Nyxs se reconnecte seul et reprend leur sortie là où elle s'était arrêtée.",

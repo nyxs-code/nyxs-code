@@ -1,4 +1,19 @@
 {
+ "0.9.15": {
+  "added": [
+   "O uso do computador pode trabalhar numa janela atrás da sua: o agente a lê, pressiona os botões e preenche os campos enquanto você continua com o mouse, o teclado e a janela da frente. No Windows, ele também digita, pressiona teclas e rola a página ali.",
+   "Com o uso do computador, o agente pode fazer até 20 ações de uma vez, como preencher um formulário inteiro, e olha a tela uma única vez no final."
+  ],
+  "improved": [
+   "Com vários monitores, o uso do computador segue a janela em que trabalha até o monitor dela e continua ali.",
+   "A moldura em volta da tela durante o uso do computador está mais fina e suave, e uma etiqueta diz o que o agente está fazendo, como clicar ou digitar.",
+   "Os modelos do Claude recebem capturas maiores da área de trabalho.",
+   "Atalhos que agem sobre o próprio computador, como bloqueá-lo ou capturar a tela, perguntam antes também no modo Auto, e os que ligam o microfone nunca são pressionados."
+  ],
+  "fixed": [
+   "Parar o Claude Code ou outro agente de linha de comando também encerra a ação no computador que estava em andamento."
+  ]
+ },
  "0.9.14": {
   "improved": [
    "Em uma máquina remota com Linux ou macOS, os comandos em segundo plano e os agentes de programação continuam quando a conexão cai: o Nyxs reconecta sozinho e segue com a saída deles de onde parou.",

@@ -1,4 +1,19 @@
 {
+ "0.9.15": {
+  "added": [
+   "Penggunaan komputer bisa bekerja di jendela di belakang jendela Anda: agen membacanya, menekan tombolnya, dan mengisi kolomnya, sementara mouse, keyboard, dan jendela terdepan tetap milik Anda. Di Windows, agen juga mengetik, menekan tombol keyboard, dan menggulir di sana.",
+   "Dengan penggunaan komputer, agen bisa menjalankan hingga 20 tindakan sekaligus, misalnya mengisi seluruh formulir, dan hanya melihat layar sekali di akhir."
+  ],
+  "improved": [
+   "Dengan beberapa monitor, penggunaan komputer mengikuti jendela tempatnya bekerja ke monitornya dan melanjutkan di sana.",
+   "Bingkai di sekeliling layar selama penggunaan komputer lebih tipis dan lembut, dan sebuah label menyebutkan apa yang dilakukan agen, misalnya mengklik atau mengetik.",
+   "Model Claude menerima screenshot desktop yang lebih besar.",
+   "Pintasan yang memengaruhi komputer itu sendiri, misalnya menguncinya atau mengambil gambar layar, meminta izin dulu juga di mode Auto, dan pintasan yang menyalakan mikrofon tidak pernah ditekan."
+  ],
+  "fixed": [
+   "Menghentikan Claude Code atau agen baris perintah lain juga mengakhiri tindakan di komputer yang sedang berjalan."
+  ]
+ },
  "0.9.14": {
   "improved": [
    "Di mesin jarak jauh Linux atau macOS, perintah latar belakang dan agen pemrograman tetap berjalan saat koneksi putus: Nyxs tersambung lagi sendiri dan melanjutkan keluarannya dari titik terakhir.",

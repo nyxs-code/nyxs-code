@@ -1,4 +1,19 @@
 {
+ "0.9.15": {
+  "added": [
+   "Die Computernutzung kann in einem Fenster hinter deinem arbeiten: Der Agent liest es, drückt seine Schaltflächen und füllt seine Felder aus, während du Maus, Tastatur und das vordere Fenster behältst. Unter Windows tippt er dort auch, drückt Tasten und scrollt.",
+   "Bei der Computernutzung kann der Agent bis zu 20 Aktionen auf einmal ausführen, etwa ein ganzes Formular ausfüllen, und schaut am Ende nur einmal auf den Bildschirm."
+  ],
+  "improved": [
+   "Bei mehreren Monitoren folgt die Computernutzung dem Fenster, in dem sie arbeitet, auf dessen Monitor und macht dort weiter.",
+   "Der Rahmen um den Bildschirm während der Computernutzung ist dünner und sanfter, und ein Hinweis sagt, was der Agent tut, zum Beispiel klicken oder tippen.",
+   "Die Modelle von Claude bekommen größere Screenshots des Desktops.",
+   "Tastenkürzel, die auf den Computer selbst wirken, etwa ihn sperren oder den Bildschirm aufnehmen, fragen auch im Modus Auto zuerst, und solche, die das Mikrofon einschalten, werden nie gedrückt."
+  ],
+  "fixed": [
+   "Wenn du Claude Code oder einen anderen Kommandozeilen-Agenten stoppst, endet auch die Aktion am Computer, bei der er gerade war."
+  ]
+ },
  "0.9.14": {
   "improved": [
    "Auf einem entfernten Linux- oder macOS-Rechner laufen Hintergrundbefehle und Coding-Agenten weiter, wenn die Verbindung abbricht: Nyxs verbindet sich selbst neu und setzt ihre Ausgabe dort fort, wo sie aufgehört hat.",
