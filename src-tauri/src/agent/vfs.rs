@@ -20,7 +20,9 @@ fn to_io(e: RemoteError) -> io::Error {
     let kind = match e.kind.as_str() {
         "notFound" => io::ErrorKind::NotFound,
         "permissionDenied" => io::ErrorKind::PermissionDenied,
-        "disconnected" | "ssh" => io::ErrorKind::NotConnected,
+        "disconnected" | "ssh" | "asleep" | "waking" | "signedOut" | "unreachable" => {
+            io::ErrorKind::NotConnected
+        }
         "timeout" => io::ErrorKind::TimedOut,
         _ => io::ErrorKind::Other,
     };
@@ -58,6 +60,16 @@ pub(crate) fn metadata(path: &str) -> io::Result<Meta> {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0),
     })
+}
+
+/// [`metadata`], or None when there is nothing at `path`. Any other failure is one: a machine
+/// that doesn't answer says nothing of what it has.
+pub(crate) fn look(path: &str) -> io::Result<Option<Meta>> {
+    match metadata(path) {
+        Ok(m) => Ok(Some(m)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// [`metadata`] of several paths, in their order, `None` for one that can't be read. The remote

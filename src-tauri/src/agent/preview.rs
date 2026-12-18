@@ -193,6 +193,9 @@ pub fn agent_open_in_editor(editor: String, path: String, line: Option<u32>) -> 
     let exe = editor_exe(&editor).ok_or_else(|| format!("{editor} isn't installed."))?;
     // A remote file opens in the editor's own SSH remote (VS Code / Cursor Remote-SSH).
     if let Some(r) = crate::remote::parse(&path) {
+        if crate::remote::is_cloud(&r.host) {
+            return Err("Other editors can't reach the files of your cloud computer.".into());
+        }
         if editor == "zed" {
             return Err("Zed can't open files on another machine from here.".into());
         }

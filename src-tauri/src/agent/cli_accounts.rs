@@ -325,6 +325,16 @@ impl ClaudeStore {
         read_json_object(&self.credentials_file())
     }
 
+    fn signed_in(&self) -> bool {
+        self.read_credentials()
+            .is_some_and(|c| c.get("claudeAiOauth").is_some())
+            || read_json_object(&self.config_file).is_some_and(|c| {
+                ["oauthAccount", "primaryApiKey"]
+                    .iter()
+                    .any(|k| c.get(k).is_some_and(|v| !v.is_null()))
+            })
+    }
+
     fn write_credentials(&self, creds: &Value) -> Result<(), String> {
         let text = creds.to_string();
         if let Some(service) = &self.keychain_service {
@@ -346,6 +356,12 @@ impl ClaudeStore {
 /// keeps it: the macOS Keychain, or `.credentials.json` elsewhere (and on a Mac without the item).
 pub(crate) fn live_claude_credentials() -> Option<Value> {
     ClaudeStore::live().ok()?.read_credentials()
+}
+
+/// Whether someone signed in to Claude Code on this computer, with a subscription or with an
+/// Anthropic Console account. Unknown counts as yes.
+pub(crate) fn claude_signed_in() -> bool {
+    ClaudeStore::live().map_or(true, |store| store.signed_in())
 }
 
 /// The live Claude login, opened for a rewrite that must not be lost. Renewing a login spends
@@ -1345,6 +1361,28 @@ mod tests {
             Some("Pro")
         );
         assert_eq!(claude_plan(Some("free"), None), None);
+    }
+
+    #[test]
+    fn knows_whether_someone_signed_in_to_claude() {
+        let dir = temp_dir("claude-signed-in");
+        let _cleanup = Cleanup(dir.clone());
+        let store = ClaudeStore::at(&dir);
+        assert!(!store.signed_in());
+        write_json(
+            &store.config_file,
+            &json!({ "userID": "u", "oauthAccount": null }),
+        );
+        write_json(&store.credentials_file(), &json!({ "mcpOAuth": {} }));
+        assert!(!store.signed_in());
+        write_json(&store.config_file, &json!({ "primaryApiKey": "sk" }));
+        assert!(store.signed_in());
+        write_json(&store.config_file, &json!({}));
+        write_json(
+            &store.credentials_file(),
+            &json!({ "claudeAiOauth": { "refreshToken": "r" } }),
+        );
+        assert!(store.signed_in());
     }
 
     #[test]

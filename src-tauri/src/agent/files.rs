@@ -771,8 +771,15 @@ pub fn agent_path_exists(path: String) -> bool {
 }
 
 #[tauri::command(async)]
-pub fn path_is_dir(path: String) -> bool {
-    !path.is_empty() && vfs::is_dir(&path)
+pub fn path_is_dir(path: String) -> Result<bool, String> {
+    if crate::remote::is_remote(&path) {
+        // A machine that can't be asked (off, asleep) isn't one without the folder: the app
+        // forgets a project whose folder is gone.
+        return vfs::look(&path)
+            .map(|m| m.is_some_and(|m| m.is_dir))
+            .map_err(|e| e.to_string());
+    }
+    Ok(!path.is_empty() && vfs::is_dir(&path))
 }
 
 #[tauri::command(async)]

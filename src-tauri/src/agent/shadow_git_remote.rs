@@ -88,11 +88,19 @@ fn write_excludes(ws: &RemotePath, dir: &str) {
 
 /// As `ensure_repo`: the shadow repository on the machine, made the first time.
 fn ensure_repo(ws: &RemotePath) -> Result<String, String> {
-    let uri = crate::project_paths::project_feature_dir_str(&ws.uri(), "snapshots")
-        .ok_or_else(|| format!("Couldn't find Nyxs' folder on {}", ws.host))?;
-    let dir = crate::remote::parse(&uri)
-        .map(|r| r.path)
-        .ok_or_else(|| format!("Couldn't find Nyxs' folder on {}", ws.host))?;
+    let uri =
+        crate::project_paths::project_feature_dir_str(&ws.uri(), "snapshots").ok_or_else(|| {
+            format!(
+                "Couldn't find Nyxs' folder on {}",
+                crate::remote::uri::label(&ws.host)
+            )
+        })?;
+    let dir = crate::remote::parse(&uri).map(|r| r.path).ok_or_else(|| {
+        format!(
+            "Couldn't find Nyxs' folder on {}",
+            crate::remote::uri::label(&ws.host)
+        )
+    })?;
     if rfs::stat(&at(ws, &join(&dir, "HEAD")))
         .ok()
         .flatten()

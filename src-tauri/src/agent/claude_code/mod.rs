@@ -8,6 +8,7 @@ mod probe;
 mod remote;
 mod runs;
 mod sandbox;
+mod setup_token;
 mod sink;
 mod task_output;
 
@@ -18,4 +19,5 @@ pub(crate) use probe::{claude_access_token, with_login_refresh_held};
 pub use remote::*;
 pub use runs::*;
 pub use sandbox::*;
+pub use setup_token::*;
 pub use task_output::*;

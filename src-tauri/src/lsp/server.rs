@@ -214,6 +214,7 @@ impl LspServer {
                 env: None,
                 stdin: true,
                 interactive: false,
+                keep: false,
             },
         )
         .map_err(String::from)?;

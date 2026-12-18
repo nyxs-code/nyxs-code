@@ -185,10 +185,14 @@ pub(crate) fn secret_delete(app: &AppHandle, account: &str) -> Result<(), String
 }
 
 /// A connector's tokens and keys are used in Rust and never given to the interface, so its
-/// commands can't read or replace them (`crate::connectors`).
+/// commands can't read or replace them (`crate::connectors`). Nor can they this computer's private
+/// key for the cloud (`crate::cloud_device`), nor the tokens it shares there (`crate::cloud_keys`).
 fn interface_may_use(account: &str) -> Result<(), String> {
     if crate::connectors::is_reserved(account) {
         return Err(format!("{account} is only used by Nyxs' connectors"));
+    }
+    if crate::cloud_device::is_reserved(account) || crate::cloud_keys::is_reserved(account) {
+        return Err(format!("{account} never leaves the backend"));
     }
     Ok(())
 }
@@ -246,6 +250,7 @@ mod tests {
             "provider:7:anthropic",
             "bad",
             "mcp-oauth:gmail",
+            "cloud-device:7",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -254,6 +259,7 @@ mod tests {
             "provider:7:openai" => Ok(Some("sk-1".into())),
             "bad" => Err("locked".into()),
             "mcp-oauth:gmail" => Ok(Some("token".into())),
+            "cloud-device:7" => Ok(Some("private".into())),
             _ => Ok(None),
         });
         assert_eq!(got[0].as_deref(), Some("sk-1"));
@@ -263,6 +269,7 @@ mod tests {
             got[3], None,
             "a connector's token never reaches the interface"
         );
-        assert_eq!(got.len(), 4);
+        assert_eq!(got[4], None, "nor does this computer's private key");
+        assert_eq!(got.len(), 5);
     }
 }

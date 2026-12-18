@@ -1,8 +1,12 @@
 //! What the worktree tests share: temporary repositories, folders and commits.
 
+mod carry;
+mod handoff;
+mod keys;
 mod lock;
 mod patch;
 mod paths;
+mod seed;
 mod session;
 mod subagent;
 

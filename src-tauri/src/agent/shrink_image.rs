@@ -30,7 +30,7 @@ struct Rgb {
     pixels: Vec<u8>,
 }
 
-fn shrink(bytes: &[u8], max_bytes: usize) -> Result<Vec<u8>, String> {
+pub(crate) fn shrink(bytes: &[u8], max_bytes: usize) -> Result<Vec<u8>, String> {
     let picture = decode(bytes)?;
     let mut scale = 1.0_f64;
     let mut quality = 0.85_f64;

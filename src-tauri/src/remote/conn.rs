@@ -1,10 +1,9 @@
-//! One SSH connection to a machine, with the helper running at the other end: requests go
-//! out as JSON lines and each answer is matched back by its id; process output and change
+//! One connection to a machine, with the helper running at the other end, over whatever carries
+//! it (`link.rs`): requests go out as JSON lines and each answer is matched back by its id; process output and change
 //! notices arrive as events and go to whoever registered for them.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -14,7 +13,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::ssh;
+use super::link::{Link, StartError, Wire};
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +28,13 @@ pub struct HostInfo {
     pub shell: String,
     pub hostname: String,
     pub user: String,
+    /// The helper hands its work to a daemon there: processes started with `keep` outlive this
+    /// connection, and the next one attaches to them again (`procs::reattach`).
+    #[serde(default)]
+    pub daemon: bool,
+    /// The helper opens terminals there (`procs::open_terminal`).
+    #[serde(default)]
+    pub pty: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -68,86 +74,80 @@ pub enum ProcEvent {
 }
 
 type Reply = Result<Value, RemoteError>;
-type ProcHandler = Box<dyn FnMut(ProcEvent) + Send>;
+pub type ProcHandler = Box<dyn FnMut(ProcEvent) + Send>;
 type WatchHandler = Arc<dyn Fn() + Send + Sync>;
+
+/// Waits for a machine with `wait`. A command waits on one of the app's runtime threads, and a few
+/// of them at once, while a machine is slow or wakes up, left none for the rest of the app, not
+/// even to read a local file: this one's other work goes to another thread meanwhile.
+pub fn waiting<T>(wait: impl FnOnce() -> T) -> T {
+    tokio::task::block_in_place(wait)
+}
+
+/// Who gets a remote process's output, and how far it got: a kept process's next connection
+/// asks for what came after `seq`.
+pub struct ProcEntry {
+    pub handler: ProcHandler,
+    pub keep: bool,
+    pub seq: u64,
+}
+
+type Procs = Arc<Mutex<HashMap<String, ProcEntry>>>;
+
+/// What a connection that ended leaves.
+pub struct Lost {
+    /// The kept processes still running on the machine.
+    pub kept: Vec<(String, ProcEntry)>,
+    /// The machine went to sleep, instead of the connection breaking (`Wire::fell_asleep`).
+    pub asleep: bool,
+}
+
+type OnLost = Box<dyn FnOnce(Lost) + Send>;
 
 pub struct Conn {
     pub info: HostInfo,
-    stdin: Mutex<ChildStdin>,
-    child: Mutex<Child>,
+    out: Mutex<Box<dyn Write + Send>>,
+    wire: Arc<dyn Wire>,
     pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Reply>>>>,
-    procs: Arc<Mutex<HashMap<String, ProcHandler>>>,
+    procs: Procs,
     watches: Arc<Mutex<HashMap<String, WatchHandler>>>,
     next: AtomicU64,
     alive: Arc<AtomicBool>,
-}
-
-/// Why a start failed: the helper isn't there (install it and try again) or the connection
-/// itself failed (tell the user).
-pub enum StartError {
-    NoHelper(String),
-    Ssh(String),
-}
-
-fn last_lines(buf: &Mutex<VecDeque<String>>) -> String {
-    buf.lock()
-        .map(|b| b.iter().cloned().collect::<Vec<_>>().join("\n"))
-        .unwrap_or_default()
+    /// Set from `hello`: kept processes outlive a lost connection (see `HostInfo::daemon`).
+    daemon: Arc<AtomicBool>,
+    /// Closed on purpose (the user disconnected, Nyxs quit): kept processes aren't waited for.
+    closing: Arc<AtomicBool>,
 }
 
 impl Conn {
-    /// Starts `helper serve` on the machine and waits for it to say it's ready.
-    pub fn start(
-        host: &str,
-        helper_command: &str,
-        protocol: u32,
-        on_lost: Box<dyn Fn() + Send>,
-    ) -> Result<Arc<Conn>, StartError> {
-        let mut child = ssh::command(host, helper_command)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| StartError::Ssh(ssh::start_error(host, &e)))?;
-        let stdin = child.stdin.take().unwrap();
-        let stdout = child.stdout.take().unwrap();
-        let stderr = child.stderr.take().unwrap();
-
-        let err_tail: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
-        {
-            let tail = err_tail.clone();
-            let host = host.to_string();
-            std::thread::spawn(move || {
-                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                    // The helper's own notes (a watch that fell back to polling); the rest is
-                    // ssh's, kept only for the error if the connection fails.
-                    if line.starts_with("nyxs-remote:") {
-                        log::warn!("{host}: {line}");
-                    }
-                    if let Ok(mut t) = tail.lock() {
-                        t.push_back(line);
-                        if t.len() > 30 {
-                            t.pop_front();
-                        }
-                    }
-                }
-            });
-        }
-
+    /// Waits for the helper at the other end of `link` to say it's ready.
+    /// `on_lost` gets the kept processes still running on the machine when the connection was
+    /// lost (not closed on purpose) and the helper has a daemon: they wait for the next one.
+    pub fn start(link: Link, protocol: u32, on_lost: OnLost) -> Result<Arc<Conn>, StartError> {
+        let Link {
+            reader,
+            writer,
+            wire,
+        } = link;
         // The first JSON line is the helper's `ready`. Anything a login script prints before
         // it is skipped.
         let (ready_tx, ready_rx) = mpsc::channel::<Option<Value>>();
         let pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Reply>>>> = Default::default();
-        let procs: Arc<Mutex<HashMap<String, ProcHandler>>> = Default::default();
+        let procs: Procs = Default::default();
         let watches: Arc<Mutex<HashMap<String, WatchHandler>>> = Default::default();
         let alive = Arc::new(AtomicBool::new(true));
+        let daemon = Arc::new(AtomicBool::new(false));
+        let closing = Arc::new(AtomicBool::new(false));
         {
             let pending = pending.clone();
             let procs = procs.clone();
             let watches = watches.clone();
             let alive = alive.clone();
+            let daemon = daemon.clone();
+            let closing = closing.clone();
+            let wire = wire.clone();
             std::thread::spawn(move || {
-                read_loop(stdout, ready_tx, &pending, &procs, &watches);
+                read_loop(reader, ready_tx, &pending, &procs, &watches);
                 alive.store(false, Ordering::Release);
                 let waiting: Vec<_> = pending
                     .lock()
@@ -159,25 +159,33 @@ impl Conn {
                         "The connection to the remote machine was lost.",
                     )));
                 }
-                let handlers: Vec<_> = procs
+                let entries: Vec<(String, ProcEntry)> = procs
                     .lock()
                     .map(|mut p| p.drain().collect())
                     .unwrap_or_default();
-                for (_, mut h) in handlers {
-                    h(ProcEvent::Exit { code: None });
+                let wait_for_them =
+                    daemon.load(Ordering::Acquire) && !closing.load(Ordering::Acquire);
+                let (kept, ended): (Vec<_>, Vec<_>) = entries
+                    .into_iter()
+                    .partition(|(_, e)| wait_for_them && e.keep);
+                for (_, mut e) in ended {
+                    (e.handler)(ProcEvent::Exit { code: None });
                 }
-                on_lost();
+                on_lost(Lost {
+                    kept,
+                    asleep: wire.fell_asleep(),
+                });
             });
         }
 
         // 45 s for the helper to start, not counting the time the user spends on a password
-        // dialog for this machine (askpass.rs).
+        // dialog for this machine.
         let ready = {
             let mut waited = Duration::ZERO;
             loop {
                 match ready_rx.recv_timeout(Duration::from_secs(1)) {
                     Err(mpsc::RecvTimeoutError::Timeout) => {
-                        if !super::askpass::busy(host) {
+                        if !wire.waits_for_user() {
                             waited += Duration::from_secs(1);
                         }
                         if waited < Duration::from_secs(45) {
@@ -192,30 +200,13 @@ impl Conn {
         let ready = match ready {
             Ok(Some(v)) => v,
             other => {
-                let _ = child.kill();
-                let _ = child.wait();
-                // Give the stderr reader a moment to catch ssh's last words.
-                std::thread::sleep(Duration::from_millis(150));
-                let err = last_lines(&err_tail);
-                if let Some(why) = ssh::explain(host, &err) {
-                    return Err(StartError::Ssh(why));
-                }
-                if other.is_err() {
-                    return Err(StartError::Ssh(format!(
-                        "The machine took too long to answer.{}",
-                        if err.is_empty() {
-                            String::new()
-                        } else {
-                            format!("\n{err}")
-                        }
-                    )));
-                }
-                return Err(StartError::NoHelper(err));
+                wire.close();
+                return Err(wire.start_error(other.is_err()));
             }
         };
         let theirs = ready.get("protocol").and_then(Value::as_u64).unwrap_or(0) as u32;
         if theirs != protocol {
-            let _ = child.kill();
+            wire.close();
             return Err(StartError::NoHelper(format!(
                 "helper protocol {theirs}, expected {protocol}"
             )));
@@ -223,18 +214,21 @@ impl Conn {
 
         let mut conn = Conn {
             info: HostInfo::default(),
-            stdin: Mutex::new(stdin),
-            child: Mutex::new(child),
+            out: Mutex::new(writer),
+            wire,
             pending,
             procs,
             watches,
             next: AtomicU64::new(1),
             alive,
+            daemon,
+            closing,
         };
         let hello = conn
             .call("hello", json!({}), Some(Duration::from_secs(20)))
-            .map_err(|e| StartError::Ssh(e.message))?;
+            .map_err(|e| StartError::Failed(RemoteError::new("ssh", e.message)))?;
         conn.info = serde_json::from_value(hello).unwrap_or_default();
+        conn.daemon.store(conn.info.daemon, Ordering::Release);
         Ok(Arc::new(conn))
     }
 
@@ -252,40 +246,25 @@ impl Conn {
             ));
         }
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let mut req = match params {
-            Value::Object(m) => m,
-            _ => serde_json::Map::new(),
-        };
-        req.insert("id".into(), json!(id));
-        req.insert("op".into(), json!(op));
-        let line = Value::Object(req).to_string();
         let (tx, rx) = mpsc::channel();
         self.pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(id, tx);
-        {
-            let mut stdin = self.stdin.lock().unwrap_or_else(|e| e.into_inner());
-            if stdin
-                .write_all(line.as_bytes())
-                .and_then(|_| stdin.write_all(b"\n"))
-                .and_then(|_| stdin.flush())
-                .is_err()
-            {
-                self.pending
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(&id);
-                return Err(RemoteError::new(
-                    "disconnected",
-                    "The connection to the remote machine was lost.",
-                ));
-            }
+        if self.send(Some(id), op, params).is_err() {
+            self.pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+            return Err(RemoteError::new(
+                "disconnected",
+                "The connection to the remote machine was lost.",
+            ));
         }
-        let answer = match timeout {
+        let answer = waiting(|| match timeout {
             Some(t) => rx.recv_timeout(t).map_err(|_| ()),
             None => rx.recv().map_err(|_| ()),
-        };
+        });
         match answer {
             Ok(reply) => reply,
             Err(()) => {
@@ -301,11 +280,69 @@ impl Conn {
         }
     }
 
-    pub fn on_proc(&self, proc_id: &str, handler: ProcHandler) {
+    /// Writes a request. Without an `id` nobody waits for its answer, and the helper gives none.
+    fn send(&self, id: Option<u64>, op: &str, params: Value) -> std::io::Result<()> {
+        let mut req = match params {
+            Value::Object(m) => m,
+            _ => serde_json::Map::new(),
+        };
+        if let Some(id) = id {
+            req.insert("id".into(), json!(id));
+        }
+        req.insert("op".into(), json!(op));
+        let line = Value::Object(req).to_string();
+        let mut out = self.out.lock().unwrap_or_else(|e| e.into_inner());
+        out.write_all(line.as_bytes())?;
+        out.write_all(b"\n")?;
+        out.flush()
+    }
+
+    /// Sends a request without waiting for it to be done: a key typed in a terminal, which
+    /// would otherwise take a trip to the machine and back before the next one could go.
+    pub fn tell(&self, op: &str, params: Value) {
+        if self.is_alive() {
+            let _ = self.send(None, op, params);
+        }
+    }
+
+    /// Sends `proc_id`'s output to `handler`. With `keep`, a lost connection hands it on to
+    /// the next one instead of ending it (see `start`).
+    pub fn on_proc(&self, proc_id: &str, handler: ProcHandler, keep: bool) {
+        self.adopt(
+            proc_id,
+            ProcEntry {
+                handler,
+                keep,
+                seq: 0,
+            },
+        );
+    }
+
+    /// Takes over a kept process's handler from a lost connection.
+    pub fn adopt(&self, proc_id: &str, entry: ProcEntry) {
         self.procs
             .lock()
-            .unwrap()
-            .insert(proc_id.to_string(), handler);
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(proc_id.to_string(), entry);
+    }
+
+    /// Gives back the handler of a process this connection couldn't attach to.
+    pub fn take_proc(&self, proc_id: &str) -> Option<ProcEntry> {
+        self.procs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(proc_id)
+    }
+
+    /// The kept processes this connection follows.
+    pub fn kept_procs(&self) -> Vec<String> {
+        self.procs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(_, e)| e.keep)
+            .map(|(id, _)| id.clone())
+            .collect()
     }
 
     pub fn drop_proc(&self, proc_id: &str) {
@@ -329,11 +366,21 @@ impl Conn {
             .remove(watch_id);
     }
 
+    /// The connection drops as it would when the network goes: not closed on purpose.
+    #[cfg(test)]
+    pub fn drop_link(&self) {
+        self.wire.close();
+    }
+
+    /// The user did something on the machine (see `super::user_acted`).
+    pub fn user_active(&self) {
+        self.wire.user_active();
+    }
+
+    /// Ends the connection on purpose: nothing it followed waits for another one.
     pub fn close(&self) {
-        if let Ok(mut c) = self.child.lock() {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+        self.closing.store(true, Ordering::Release);
+        self.wire.close();
     }
 }
 
@@ -347,7 +394,7 @@ fn read_loop<R: Read>(
     stdout: R,
     ready_tx: mpsc::Sender<Option<Value>>,
     pending: &Mutex<HashMap<u64, mpsc::Sender<Reply>>>,
-    procs: &Mutex<HashMap<String, ProcHandler>>,
+    procs: &Mutex<HashMap<String, ProcEntry>>,
     watches: &Mutex<HashMap<String, WatchHandler>>,
 ) {
     let mut ready_tx = Some(ready_tx);
@@ -398,8 +445,12 @@ fn read_loop<R: Read>(
                     .and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok())
                     .unwrap_or_default();
                 let stderr = v.get("stream").and_then(Value::as_str) == Some("stderr");
-                if let Some(h) = procs.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id) {
-                    h(ProcEvent::Out { stderr, data });
+                if let Some(e) = procs.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id) {
+                    // A helper from before `seq` sends none: such a process is never kept.
+                    if let Some(seq) = v.get("seq").and_then(Value::as_u64) {
+                        e.seq = e.seq.max(seq);
+                    }
+                    (e.handler)(ProcEvent::Out { stderr, data });
                 }
             }
             Some("exit") => {
@@ -407,9 +458,9 @@ fn read_loop<R: Read>(
                     continue;
                 };
                 let code = v.get("code").and_then(Value::as_i64).map(|c| c as i32);
-                let handler = procs.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-                if let Some(mut h) = handler {
-                    h(ProcEvent::Exit { code });
+                let entry = procs.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+                if let Some(mut e) = entry {
+                    (e.handler)(ProcEvent::Exit { code });
                 }
             }
             Some("changed") => {

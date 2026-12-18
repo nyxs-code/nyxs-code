@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::git::{git, git_raw, is_git_repo, repo_root};
+use super::keys;
 use super::paths::{is_listed_worktree, remove_leftover, worktree_path};
 use super::pool::{pool_worktree, take_pooled_worktree};
 use super::remote;
@@ -107,18 +108,13 @@ pub fn session_worktree_create(
     } else {
         Some(
             match base.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
-                // Only a local branch: a name git takes as an option or a revision expression is refused.
+                // Only a branch, of here or of a remote (`origin/main`): a name git takes as an option
+                // or a revision expression is refused.
                 Some(b)
-                    if git(
-                        ws,
-                        &[
-                            "rev-parse",
-                            "--verify",
-                            "--quiet",
-                            &format!("refs/heads/{b}"),
-                        ],
-                    )
-                    .is_ok() =>
+                    if ["heads", "remotes"].iter().any(|kind| {
+                        let name = format!("refs/{kind}/{b}");
+                        git(ws, &["rev-parse", "--verify", "--quiet", &name]).is_ok()
+                    }) =>
                 {
                     b.to_string()
                 }
@@ -132,7 +128,19 @@ pub fn session_worktree_create(
     if !take_pooled_worktree(ws, &path, branch, base.as_deref(), location.as_deref()) {
         match &base {
             None => git(ws, &["worktree", "add", &path_str, branch])?,
-            Some(base) => git(ws, &["worktree", "add", "-b", branch, &path_str, base])?,
+            // From a remote's branch, git would make it the one a plain `git pull` brings.
+            Some(base) => git(
+                ws,
+                &[
+                    "worktree",
+                    "add",
+                    "--no-track",
+                    "-b",
+                    branch,
+                    &path_str,
+                    base,
+                ],
+            )?,
         };
     }
     copy_worktree_includes(ws, &path);
@@ -149,7 +157,8 @@ pub fn session_worktree_path(workspace: String, id: String, location: Option<Str
 }
 
 /// Takes a session's worktree away and keeps its branch (it may have a PR). Without `force`,
-/// git refuses when the worktree has uncommitted changes.
+/// git refuses when the worktree has uncommitted changes. In a cloud computer it also stays while it
+/// has the only copy of a file with keys that git ignores.
 #[tauri::command(async)]
 pub fn session_worktree_remove(
     workspace: String,
@@ -160,6 +169,15 @@ pub fn session_worktree_remove(
         return remote::session_remove(&r, &path, force.unwrap_or(false));
     }
     let ws = Path::new(&workspace);
+    if keys::guarded() && Path::new(&path).exists() {
+        let only_there = keys::only_in(Path::new(&path), ws)?;
+        if !only_there.is_empty() {
+            return Err(format!(
+                "The worktree stays: these files are only in it:\n{}",
+                only_there.join("\n")
+            ));
+        }
+    }
     // A clean one is kept for the next session (`pool_worktree`); its branch stays either way.
     if Path::new(&path).exists() && pool_worktree(ws, Path::new(&path)) {
         let _ = git(ws, &["worktree", "prune"]);

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::git::git;
+use super::keys;
 use super::paths::{is_listed_worktree, remove_leftover, unique_name, worktree_path};
 
 /// How many clean worktrees a project keeps for its next sessions, and for how long.
@@ -38,7 +39,9 @@ pub(super) fn pooled_worktrees(ws: &Path, location: Option<&str>) -> Vec<PathBuf
             .and_then(|m| m.modified())
             .unwrap_or(std::time::UNIX_EPOCH);
         if at.elapsed().is_ok_and(|age| age > WORKTREE_POOL_TTL) {
-            drop_worktree(ws, &path);
+            if keys::has_none(&path) {
+                drop_worktree(ws, &path);
+            }
             continue;
         }
         found.push((at, path));
@@ -47,7 +50,7 @@ pub(super) fn pooled_worktrees(ws: &Path, location: Option<&str>) -> Vec<PathBuf
     found
         .into_iter()
         .map(|(_, p)| p)
-        .filter(|p| is_listed_worktree(ws, p))
+        .filter(|p| is_listed_worktree(ws, p) && keys::has_none(p))
         .collect()
 }
 
@@ -86,7 +89,10 @@ pub(super) fn take_pooled_worktree(
         // Forced: the tree is ours and was clean when pooled, so nothing of a user's is lost.
         let switched = match &base {
             None => git(path, &["checkout", "--force", branch]),
-            Some(base) => git(path, &["checkout", "--force", "-b", branch, base]),
+            Some(base) => git(
+                path,
+                &["checkout", "--force", "--no-track", "-b", branch, base],
+            ),
         };
         if switched.is_ok() {
             return true;
@@ -105,7 +111,7 @@ pub(super) fn pool_worktree(ws: &Path, path: &Path) -> bool {
         return false;
     }
     let clean = git(path, &["status", "--porcelain"]).is_ok_and(|out| out.trim().is_empty());
-    if !clean {
+    if !clean || !keys::has_none(path) {
         return false;
     }
     let _pool = WORKTREE_POOL.lock().unwrap_or_else(|e| e.into_inner());

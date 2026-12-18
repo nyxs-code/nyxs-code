@@ -81,6 +81,8 @@ pub(crate) fn spawn_remote_cli(
             env: Some(env),
             stdin: true,
             interactive: true,
+            // An agent's turn goes on through a dropped connection.
+            keep: true,
         },
     )
     .map_err(String::from)

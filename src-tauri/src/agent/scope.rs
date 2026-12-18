@@ -429,7 +429,12 @@ pub(crate) fn remote_real_path(path: &str) -> Result<String, String> {
     let r = crate::remote::parse(path)
         .ok_or_else(|| format!("\"{path}\" isn't a valid remote path."))?;
     let resolved = resolve_remote(&r.host, std::slice::from_ref(&r.path), &helper_resolve)
-        .map_err(|e| format!("Couldn't check \"{path}\" on {}: {e}", r.host))?;
+        .map_err(|e| {
+            format!(
+                "Couldn't check \"{path}\" on {}: {e}",
+                crate::remote::uri::label(&r.host)
+            )
+        })?;
     match resolved.into_iter().next().flatten() {
         Some(p) => Ok(crate::remote::uri::uri(&r.host, &p)),
         None => Err(format!("Couldn't resolve \"{path}\" (broken symlink?).")),
@@ -483,8 +488,12 @@ fn confine_remote_with(
     }
     let mut paths = vec![target.path.clone()];
     paths.extend(roots.iter().map(|r| r.path.clone()));
-    let resolved = resolve_remote(&target.host, &paths, resolver)
-        .map_err(|e| format!("Couldn't check \"{path}\" on {}: {e}", target.host))?;
+    let resolved = resolve_remote(&target.host, &paths, resolver).map_err(|e| {
+        format!(
+            "Couldn't check \"{path}\" on {}: {e}",
+            crate::remote::uri::label(&target.host)
+        )
+    })?;
     let real = |p: &Option<String>| {
         p.as_ref().map(|path| crate::remote::RemotePath {
             host: target.host.clone(),
@@ -831,6 +840,26 @@ mod tests {
         assert!(check("ssh://link-host/etc/passwd").is_err());
         assert!(check("ssh://other-host/home/me/app/a.ts").is_err());
         assert_eq!(calls.load(Ordering::SeqCst), before);
+    }
+
+    #[test]
+    fn the_cloud_computer_is_confined_like_any_machine() {
+        let calls = AtomicU64::new(0);
+        let machine = fake_machine(&calls);
+        let scope = Some("scope-cloud");
+        set_scope_roots("scope-cloud", &["cloud://home/me/app".into()]);
+        let check = |p: &str| confine_remote_with(p, scope, &machine);
+        assert!(check("cloud://home/me/app/src/a.ts").is_ok());
+        assert!(check("cloud://home/me/app/link/passwd").is_err());
+        assert!(check("cloud://etc/passwd").is_err());
+        assert!(check("cloud://home/me/app/../other/a.ts").is_err());
+        // The same path on a machine over SSH is another place.
+        assert!(check("ssh://cloud/home/me/app/src/a.ts").is_err());
+        assert!(confine_write("cloud://etc/passwd", scope, false).is_err());
+        add_scope_root("scope-cloud", "cloud://home/me/other");
+        assert!(check("cloud://home/me/other/a.ts").is_ok());
+        remove_scope_root("scope-cloud", "cloud://home/me/other");
+        assert!(check("cloud://home/me/other/a.ts").is_err());
     }
 
     #[test]

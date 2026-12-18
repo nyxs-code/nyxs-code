@@ -27,6 +27,8 @@ pub struct HeadlessArgs {
     pub work_dir: Option<String>,
     /// Whether `GITHUB_TOKEN` is set, so the turn can push and open a pull request.
     pub github_token: bool,
+    /// `--host`: the account's cloud sessions (`host.rs`); nothing else here applies.
+    pub host: bool,
 }
 
 /// One turn of a cloud thread, as the runner sends it on stdin (docs/proyectos-nube-spec.md,
@@ -121,6 +123,23 @@ fn parse_with(
     let mut save_session = None;
     let mut job: Option<String> = None;
     let mut work: Option<String> = None;
+    if args.iter().skip(1).any(|a| a == crate::host::FLAG) {
+        return Some(HeadlessArgs {
+            prompt: String::new(),
+            format: "json".into(),
+            cwd: dir,
+            model: None,
+            permission_mode: None,
+            max_steps: None,
+            save_session: None,
+            job: None,
+            job_error: None,
+            resume: None,
+            work_dir: None,
+            github_token: false,
+            host: true,
+        });
+    }
     let mut i = 1;
     while i < args.len() {
         let a = args[i].as_str();
@@ -204,6 +223,7 @@ fn parse_with(
         resume: None,
         work_dir: None,
         github_token: false,
+        host: false,
     })
 }
 
@@ -239,6 +259,7 @@ fn job_args(job: Result<CloudJob, String>, work: &str) -> HeadlessArgs {
         resume,
         work_dir: Some(work.to_string()),
         github_token,
+        host: false,
     }
 }
 
@@ -343,10 +364,12 @@ pub fn is_headless() -> bool {
     parsed().is_some()
 }
 
-fn is_cloud_job() -> bool {
-    parsed()
-        .as_ref()
-        .is_some_and(|a| a.job.is_some() || a.job_error.is_some())
+/// Inside the cloud, where there is no keychain: secrets stay in this process's memory.
+fn in_cloud() -> bool {
+    crate::host::active()
+        || parsed()
+            .as_ref()
+            .is_some_and(|a| a.job.is_some() || a.job_error.is_some())
 }
 
 // ── Secrets of a cloud turn ──────────────────────────────────────────────────
@@ -412,8 +435,12 @@ fn secret_from(
 
 /// In a cloud turn, the secret `account` from what the turn saved or the env; None outside one.
 pub fn job_secret_get(account: &str) -> Option<Result<Option<String>, String>> {
-    if !is_cloud_job() {
+    if !in_cloud() {
         return None;
+    }
+    // A host's come with each turn and change with it: what an earlier one saved never wins.
+    if let Some(found) = crate::host::provider_secret(account) {
+        return Some(Ok(Some(found)));
     }
     let saved = job_secrets();
     Some(Ok(secret_from(account, &saved, &|name: &str| {
@@ -421,9 +448,14 @@ pub fn job_secret_get(account: &str) -> Option<Result<Option<String>, String>> {
     })))
 }
 
+/// Forgets the provider keys the page saved, for a host whose secrets changed.
+pub fn forget_provider_secrets() {
+    job_secrets().retain(|account, _| !account.starts_with("provider:"));
+}
+
 /// In a cloud turn, keeps the secret in memory for the rest of the turn; None outside one.
 pub fn job_secret_set(account: &str, secret: &str) -> Option<Result<(), String>> {
-    if !is_cloud_job() {
+    if !in_cloud() {
         return None;
     }
     job_secrets().insert(account.to_string(), Some(secret.to_string()));
@@ -432,7 +464,7 @@ pub fn job_secret_set(account: &str, secret: &str) -> Option<Result<(), String>>
 
 /// In a cloud turn, forgets the secret for the rest of the turn; None outside one.
 pub fn job_secret_delete(account: &str) -> Option<Result<(), String>> {
-    if !is_cloud_job() {
+    if !in_cloud() {
         return None;
     }
     job_secrets().insert(account.to_string(), None);
@@ -588,6 +620,18 @@ mod tests {
     fn without_a_prompt_the_app_starts_normally() {
         assert!(parse(&argv(&["nyxs"]), "C:\\").is_none());
         assert!(parse(&argv(&["nyxs", "nyxs://open"]), "C:\\").is_none());
+    }
+
+    #[test]
+    fn a_host_is_a_run_without_a_window_whatever_else_is_said() {
+        let a = parse(&argv(&["nyxs", "--host"]), "/home/nyxs").unwrap();
+        assert!(a.host && a.job.is_none() && a.prompt.is_empty());
+        assert!(
+            parse(&argv(&["nyxs", "-p", "x", "--host"]), "/")
+                .unwrap()
+                .host
+        );
+        assert!(!parse(&argv(&["nyxs", "-p", "x"]), "/").unwrap().host);
     }
 
     #[test]

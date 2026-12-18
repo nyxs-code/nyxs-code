@@ -1,6 +1,7 @@
 //! Port forwarding for dev servers on a remote machine: `localhost:<port>` on this PC reaches
 //! `localhost:<port>` there, so the built-in browser opens a remote dev server as if it ran
 //! here. The same port number is kept when it is free here, so URLs a server prints work as is.
+//! Through `ssh -L`, or for the cloud computer through `cloud_tunnel.rs`.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -13,8 +14,44 @@ use super::conn::RemoteError;
 use super::ssh;
 
 struct Tunnel {
-    child: Child,
+    carrier: Carrier,
     local: u16,
+}
+
+enum Carrier {
+    Ssh(Child),
+    /// Takes the connections to the local port (`cloud_tunnel::listen`).
+    Cloud(tokio::task::JoinHandle<()>),
+}
+
+impl Tunnel {
+    fn is_alive(&mut self) -> bool {
+        match &mut self.carrier {
+            Carrier::Ssh(child) => matches!(child.try_wait(), Ok(None)),
+            Carrier::Cloud(task) => !task.is_finished(),
+        }
+    }
+
+    fn end(&mut self) {
+        match &mut self.carrier {
+            Carrier::Ssh(child) => {
+                let _ = child.kill();
+            }
+            Carrier::Cloud(task) => {
+                task.abort();
+                super::cloud_tunnel::hang_up_if_unused();
+            }
+        }
+    }
+}
+
+/// Whether some port of the cloud computer is open here.
+pub fn any_cloud() -> bool {
+    tunnels()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+        .any(|t| matches!(t.carrier, Carrier::Cloud(_)))
 }
 
 fn tunnels() -> &'static Mutex<HashMap<(String, u16), Tunnel>> {
@@ -67,9 +104,11 @@ fn opening(key: &(String, u16)) -> Arc<Mutex<()>> {
 fn keep(key: (String, u16), mut tunnel: Tunnel) -> u16 {
     let mut map = tunnels().lock().unwrap();
     if let Some(t) = map.get_mut(&key) {
-        if matches!(t.child.try_wait(), Ok(None)) {
-            let _ = tunnel.child.kill();
-            let _ = tunnel.child.wait();
+        if t.is_alive() {
+            tunnel.end();
+            if let Carrier::Ssh(child) = &mut tunnel.carrier {
+                let _ = child.wait();
+            }
             return t.local;
         }
     }
@@ -87,7 +126,7 @@ pub fn forward(host: &str, remote_port: u16) -> Result<u16, RemoteError> {
         ));
     }
     match super::hosts::transport(host) {
-        super::hosts::Transport::Ssh => {}
+        super::hosts::Transport::Ssh | super::hosts::Transport::Cloud => {}
         // WSL 2 hands its servers' ports to this PC's localhost by itself.
         super::hosts::Transport::Wsl(_) => return Ok(remote_port),
         super::hosts::Transport::Command(_) => {
@@ -103,7 +142,7 @@ pub fn forward(host: &str, remote_port: u16) -> Result<u16, RemoteError> {
     {
         let mut map = tunnels().lock().unwrap();
         if let Some(t) = map.get_mut(&key) {
-            if matches!(t.child.try_wait(), Ok(None)) {
+            if t.is_alive() {
                 return Ok(t.local);
             }
             map.remove(&key);
@@ -114,6 +153,9 @@ pub fn forward(host: &str, remote_port: u16) -> Result<u16, RemoteError> {
     } else {
         free_port().ok_or_else(|| RemoteError::new("io", "No free local port for the tunnel."))?
     };
+    if super::is_cloud(host) {
+        return forward_cloud(key, local);
+    }
     let mut child = ssh::forward_command(host, local, remote_port)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -161,7 +203,25 @@ pub fn forward(host: &str, remote_port: u16) -> Result<u16, RemoteError> {
             let _ = s.read_to_end(&mut sink);
         });
     }
-    Ok(keep(key, Tunnel { child, local }))
+    Ok(keep(
+        key,
+        Tunnel {
+            carrier: Carrier::Ssh(child),
+            local,
+        },
+    ))
+}
+
+fn forward_cloud(key: (String, u16), local: u16) -> Result<u16, RemoteError> {
+    let io = |e: std::io::Error| RemoteError::new("io", format!("No tunnel to the port: {e}"));
+    let listener = TcpListener::bind(("127.0.0.1", local)).map_err(io)?;
+    let task = super::cloud_tunnel::listen(listener, key.1).map_err(io)?;
+    let carrier = Carrier::Cloud(task);
+    let (host, port) = key.clone();
+    let local = keep(key, Tunnel { carrier, local });
+    super::cloud_tunnel::check()
+        .map(|()| local)
+        .inspect_err(|_| close(&host, port))
 }
 
 pub fn close(host: &str, remote_port: u16) {
@@ -170,7 +230,7 @@ pub fn close(host: &str, remote_port: u16) {
         .unwrap()
         .remove(&(host.to_string(), remote_port))
     {
-        let _ = t.child.kill();
+        t.end();
     }
 }
 
@@ -179,7 +239,7 @@ pub fn close_host(host: &str) {
     let keys: Vec<_> = map.keys().filter(|(h, _)| h == host).cloned().collect();
     for k in keys {
         if let Some(mut t) = map.remove(&k) {
-            let _ = t.child.kill();
+            t.end();
         }
     }
 }
@@ -187,7 +247,7 @@ pub fn close_host(host: &str) {
 pub fn close_all() {
     let mut map = tunnels().lock().unwrap();
     for (_, mut t) in map.drain() {
-        let _ = t.child.kill();
+        t.end();
     }
 }
 
@@ -236,7 +296,7 @@ mod tests {
     fn a_second_tunnel_to_the_same_port_doesnt_stay_alive() {
         let key = ("nyxs-tunnel-test".to_string(), 4321);
         let tunnel = |local| Tunnel {
-            child: stand_in(),
+            carrier: Carrier::Ssh(stand_in()),
             local,
         };
         assert_eq!(keep(key.clone(), tunnel(4321)), 4321);
@@ -247,10 +307,13 @@ mod tests {
             let mut map = tunnels().lock().unwrap();
             let kept = map.get_mut(&key).unwrap();
             assert_eq!(kept.local, 4321);
-            assert!(matches!(kept.child.try_wait(), Ok(None)));
+            assert!(kept.is_alive());
             // Once the first one has died, a new one takes its place.
-            let _ = kept.child.kill();
-            let _ = kept.child.wait();
+            let Carrier::Ssh(child) = &mut kept.carrier else {
+                unreachable!()
+            };
+            let _ = child.kill();
+            let _ = child.wait();
         }
         assert_eq!(keep(key.clone(), tunnel(5555)), 5555);
         close(&key.0, key.1);

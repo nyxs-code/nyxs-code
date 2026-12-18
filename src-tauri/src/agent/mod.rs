@@ -31,6 +31,7 @@ fn set_noninteractive_env(cmd: &mut Command) {
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     cmd.env("PIP_NO_INPUT", "1");
     cmd.env("DEBIAN_FRONTEND", "noninteractive");
+    crate::host::lend(cmd, crate::host::For::Commands);
 }
 
 fn safe_component(id: &str) -> String {
@@ -105,6 +106,7 @@ mod cli_install;
 mod cli_outbox;
 pub(crate) mod cli_process;
 mod cli_project_config;
+mod cloud_copies;
 mod codex_login;
 pub(crate) mod command_gate;
 mod command_safety;
@@ -113,7 +115,7 @@ mod file_history;
 #[cfg(windows)]
 mod host_pipe;
 mod login_lock;
-mod shrink_image;
+pub(crate) mod shrink_image;
 pub(crate) use login_lock::FileLock;
 mod managed_dirs;
 mod mcp_bridge;
@@ -152,6 +154,7 @@ pub use claude_code::*;
 pub use cli_accounts::*;
 pub use cli_install::*;
 pub use cli_project_config::*;
+pub use cloud_copies::*;
 pub use command_gate::*;
 pub use file_history::*;
 pub use files::*;

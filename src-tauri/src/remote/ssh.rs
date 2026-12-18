@@ -231,6 +231,7 @@ pub fn explain(host: &str, stderr: &str) -> Option<String> {
 pub fn start_error(host: &str, e: &std::io::Error) -> String {
     match super::hosts::transport(host) {
         super::hosts::Transport::Ssh => format!("Couldn't start ssh: {e}. Is OpenSSH installed?"),
+        super::hosts::Transport::Cloud => "The cloud computer isn't reached over SSH.".into(),
         super::hosts::Transport::Wsl(_) => format!("Couldn't start WSL: {e}. Is WSL installed?"),
         super::hosts::Transport::Command(words) if words.is_empty() => {
             format!("No command is defined for {host}. Add the machine again with its command.")

@@ -1793,6 +1793,7 @@ const LISTED_FIELDS: &[&str] = &[
     "parentId",
     "wrapUp",
     "usageTotals",
+    "cloudLink",
     "projectId",
     "projectRole",
     "threadStatus",

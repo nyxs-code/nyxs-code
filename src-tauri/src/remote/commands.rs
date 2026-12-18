@@ -8,7 +8,8 @@ pub fn remote_config_hosts() -> Vec<String> {
     super::ssh::config_hosts()
 }
 
-/// Opens (or reuses) the connection, installing the helper on the first one.
+/// Opens (or reuses) the connection, installing the helper on the first one. For when the user
+/// picks the machine: it wakes the cloud computer.
 #[tauri::command]
 pub async fn remote_connect(host: String) -> Result<HostInfo, String> {
     let host = host.trim().to_string();
@@ -16,12 +17,36 @@ pub async fn remote_connect(host: String) -> Result<HostInfo, String> {
         return Err("Write the machine as ssh takes it: an alias from ~/.ssh/config, user@server or user@server:port.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        super::reconnect(&host)
+        super::wake(&host)
             .map(|c| c.info.clone())
             .map_err(String::from)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The user did something in the folder `path` (see `super::user_acted`). On the main thread, where
+/// it only touches memory, so it counts before the command that follows it runs.
+#[tauri::command]
+pub fn remote_user_acted(path: String) {
+    if let Some(p) = super::parse(&path) {
+        super::user_acted(&p.host);
+    }
+}
+
+/// The last `remote-status` of the cloud computer, for a page that just loaded.
+#[tauri::command]
+pub fn remote_cloud_status() -> Option<super::StatusEvent> {
+    super::cloud_status()
+}
+
+/// Connects to the cloud computer if it is awake, now: the interface learned it is from another way
+/// (a session in the cloud, another PC). It doesn't wake it, and answers at once.
+#[tauri::command]
+pub fn remote_cloud_look() {
+    std::thread::spawn(|| {
+        let _ = super::reconnect(super::uri::CLOUD_HOST);
+    });
 }
 
 #[tauri::command(async)]

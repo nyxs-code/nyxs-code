@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.9.13"
+version = "0.9.14"
 description = "Nyxs, a desktop AI coding agent"
 authors = ["Nyxs Code"]
 license = "MIT"
@@ -85,12 +85,19 @@ printpdf = "0.7"
 # text instead of the unusable file-data part. PDF/vision models keep the bytes.
 pdf-extract = "0.7"
 base64 = "0.22"
+# What the Nyxs cloud encrypts to this computer (cloud_device.rs), in the server's version.
+hpke = { version = "0.15.3", default-features = false, features = ["alloc", "getrandom", "x25519", "aes"] }
 # Line diffs counted off the window's thread (the rewind preview, file_history.rs). Small: its
 # only dependencies, hashbrown and memchr, are in the tree already.
 imara-diff = "0.2"
 # The sockets of voice calls with Claude (claude_voice.rs): Anthropic's dictation and read-aloud
 # services, which take the sign-in token in a header a webview's WebSocket can't set.
 tungstenite = { version = "0.27", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+# The connection to the account's cloud computer (remote/cloud.rs): the same tungstenite, read and
+# written at once from two tasks. tokio and futures-util are in the tree already.
+tokio-tungstenite = { version = "0.27", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio = { version = "1.54", features = ["sync", "time", "macros", "rt-multi-thread", "net", "io-util", "signal"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 # Pseudo-terminal for the interactive in-app terminal (ConPTY on Windows, a real
 # PTY elsewhere). Lets PowerShell run as a true interactive shell with prompts,
 # colors and line editing instead of one-shot piped commands.
@@ -99,6 +106,11 @@ tauri-plugin-deep-link = "2"
 # The music player's folder: titles, artists, durations and covers from audio files' tags.
 lofty = "0.22"
 
+
+[dev-dependencies]
+# A server with TLS of its own for the cloud connection's test (remote/cloud.rs).
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"

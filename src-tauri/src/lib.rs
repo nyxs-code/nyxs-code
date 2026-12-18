@@ -9,6 +9,8 @@ mod claude_voice_access;
 mod claude_voice_live;
 mod cli_sessions;
 mod clipboard_permission;
+mod cloud_device;
+mod cloud_keys;
 mod code_search;
 mod computer;
 mod connectors;
@@ -22,6 +24,7 @@ mod file_index;
 mod fswatch;
 mod headless;
 mod history_index;
+mod host;
 mod identifier;
 mod keep_awake;
 mod logs_export;
@@ -359,6 +362,10 @@ pub fn run() {
             agent::nyxs_load_chat,
             agent::nyxs_save_chat,
             agent::nyxs_delete_chat,
+            agent::cloud_copies_list,
+            agent::cloud_copies_read,
+            agent::cloud_copies_write,
+            agent::cloud_copies_remove,
             agent::nyxs_session_append,
             agent::nyxs_session_write_transcript,
             agent::nyxs_session_write_tail,
@@ -429,6 +436,8 @@ pub fn run() {
             agent::claude_code_initialize,
             agent::claude_code_list_models,
             agent::claude_code_update,
+            agent::claude_code_setup_token,
+            agent::claude_code_setup_token_cancel,
             agent::claude_code_remote_status,
             agent::claude_code_remote_install,
             agent::claude_code_remote_update,
@@ -477,6 +486,15 @@ pub fn run() {
             agent::mcp_bridge_start,
             agent::hosted_mcp_reply,
             device::device_info,
+            device::device_name,
+            cloud_device::cloud_device_key,
+            cloud_device::cloud_device_renew_key,
+            cloud_device::cloud_device_open,
+            cloud_keys::cloud_key_here,
+            cloud_keys::cloud_key_send,
+            cloud_keys::cloud_key_take,
+            cloud_keys::cloud_key_keep_claude,
+            cloud_keys::cloud_key_forget_claude,
             pty::term_open,
             pty::term_attach,
             pty::term_detach,
@@ -524,6 +542,14 @@ pub fn run() {
             worktree::worktree_check_patch,
             worktree::worktree_apply_patch,
             worktree::worktree_supported,
+            worktree::cloud_repo_start,
+            worktree::cloud_repo_has_branch,
+            worktree::cloud_repo_unsent_secrets,
+            worktree::cloud_repo_carry,
+            worktree::cloud_repo_uncarry,
+            worktree::cloud_repo_bring,
+            worktree::cloud_repo_unbring,
+            worktree::cloud_repo_clone,
             quick_window::quick_prewarm,
             quick_window::quick_hide,
             quick_window::quick_submit,
@@ -567,6 +593,23 @@ pub fn run() {
             headless::nyxs_headless_write,
             headless::nyxs_headless_exit,
             headless::nyxs_headless_save_session,
+            host::nyxs_host_read,
+            host::nyxs_host_write,
+            host::nyxs_host_exit,
+            host::nyxs_host_journals,
+            host::nyxs_host_journal_read,
+            host::nyxs_host_journal_append,
+            host::nyxs_host_journal_replace,
+            host::nyxs_host_secrets,
+            host::nyxs_host_project_dir,
+            host::nyxs_host_clone_dir,
+            host::nyxs_host_clone_done,
+            host::nyxs_host_keep_image,
+            host::nyxs_host_keep_file,
+            host::nyxs_host_file,
+            host::nyxs_host_forget_files,
+            worktree::nyxs_host_handoff,
+            worktree::nyxs_host_seed_worktree,
             remote::askpass::ssh_askpass_answer,
             remote::node::remote_project_check,
             remote::node::remote_node_install_command,
@@ -577,6 +620,9 @@ pub fn run() {
             remote::commands::remote_command_hosts,
             remote::commands::remote_connect,
             remote::commands::remote_disconnect,
+            remote::commands::remote_user_acted,
+            remote::commands::remote_cloud_status,
+            remote::commands::remote_cloud_look,
             remote::commands::remote_forward,
             remote::commands::remote_home,
             remote::commands::remote_list_folders,
@@ -701,7 +747,11 @@ pub fn run() {
             agent::init_path_roots(app.handle());
             if headless::is_headless() {
                 if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
-                    let _ = w.hide();
+                    // A host's window stays open in its display, which nobody sees: the engine slows
+                    // a hidden page's timers down to one a second, and the text would come in jerks.
+                    if !(host::active() && cfg!(target_os = "linux")) {
+                        let _ = w.hide();
+                    }
                 }
                 return Ok(());
             }

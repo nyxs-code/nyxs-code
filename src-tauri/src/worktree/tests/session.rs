@@ -235,6 +235,24 @@ fn a_session_worktree_starts_from_the_branch_picked_in_the_composer() {
         git(Path::new(&path), &["rev-parse", "HEAD"]).unwrap(),
         feature
     );
+    // A remote's branch too, as in a clone; and it doesn't become what a plain `git pull` brings.
+    git(&repo, &["remote", "add", "origin", "https://example.com/x"]).unwrap();
+    git(
+        &repo,
+        &["update-ref", "refs/remotes/origin/next", "feature"],
+    )
+    .unwrap();
+    let path = session_worktree_create(
+        ws.clone(),
+        "s-remote".into(),
+        "Nyxs/s-remote".into(),
+        location.clone(),
+        Some("origin/next".into()),
+    )
+    .unwrap();
+    let wt = Path::new(&path);
+    assert_eq!(git(wt, &["rev-parse", "HEAD"]).unwrap(), feature);
+    assert!(git(wt, &["rev-parse", "@{upstream}"]).is_err());
     // Not a branch of the repository: refused, nothing made.
     let err = session_worktree_create(
         ws,

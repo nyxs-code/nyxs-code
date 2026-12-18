@@ -55,7 +55,9 @@ pub fn agent_fh_backup(
     version: u32,
 ) -> Result<BackupResult, String> {
     confine(&path, None)?;
-    if !vfs::is_file(&path) {
+    // "It didn't exist" makes a later rewind delete the file: only when it's sure.
+    let there = vfs::look(&path).map_err(|e| format!("Couldn't back up {path}: {e}"))?;
+    if !there.is_some_and(|m| m.is_file) {
         return Ok(BackupResult {
             backup_file_name: None,
         });

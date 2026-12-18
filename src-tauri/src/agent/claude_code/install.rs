@@ -159,6 +159,10 @@ pub(super) fn base_command(bin: &Path) -> Command {
     for key in ENV_STRIP {
         cmd.env_remove(key);
     }
+    crate::host::lend(&mut cmd, crate::host::For::ClaudeCode);
+    if let Some(token) = crate::cloud_keys::claude_token() {
+        cmd.env("CLAUDE_CODE_OAUTH_TOKEN", token);
+    }
     hide_console(&mut cmd);
     #[cfg(not(target_os = "windows"))]
     {

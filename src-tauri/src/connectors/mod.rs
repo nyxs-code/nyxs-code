@@ -202,6 +202,55 @@ fn connectors(app: &AppHandle) -> Result<&'static Connectors, String> {
         .map_err(Clone::clone)
 }
 
+/// GitHub's sign-in, as something to use on another computer.
+pub enum GithubToken {
+    Missing,
+    /// Good until the user revokes it, also in several places at once: what Nyxs' OAuth app gives.
+    Fixed(String),
+    /// It expires and is renewed here (a GitHub App of the user's own), which ends any copy.
+    Renews,
+}
+
+fn shareable(tokens: Option<Tokens>) -> GithubToken {
+    match tokens {
+        None => GithubToken::Missing,
+        Some(t) if t.refresh_token.is_some() || t.expires_at.is_some() => GithubToken::Renews,
+        Some(t) => GithubToken::Fixed(t.access_token),
+    }
+}
+
+/// The token of the GitHub connector `id`, for the account's cloud (`crate::cloud_keys`).
+pub fn github_token(app: &AppHandle, id: &str) -> Result<GithubToken, String> {
+    Ok(shareable(
+        connectors(app)?.store.tokens_for(id, GITHUB_MCP)?,
+    ))
+}
+
+/// Signs the GitHub connector `id` in with the token of the account's other computers.
+pub fn keep_github_token(app: &AppHandle, id: &str, token: &str) -> Result<(), String> {
+    connectors(app)?
+        .store
+        .save_tokens(id, &Tokens::fixed(token, GITHUB_MCP))
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_sign_in_that_never_renews_is_shareable() {
+    let fixed = Tokens::fixed("gho_1", GITHUB_MCP);
+    assert!(matches!(shareable(None), GithubToken::Missing));
+    assert!(matches!(shareable(Some(fixed.clone())), GithubToken::Fixed(t) if t == "gho_1"));
+    let refreshes = Tokens {
+        refresh_token: Some("ghr_1".into()),
+        ..fixed.clone()
+    };
+    assert!(matches!(shareable(Some(refreshes)), GithubToken::Renews));
+    let expires = Tokens {
+        expires_at: Some(1.0),
+        ..fixed
+    };
+    assert!(matches!(shareable(Some(expires)), GithubToken::Renews));
+}
+
 /// Connects to a remote MCP server and returns its `initialize` result.
 #[tauri::command]
 pub async fn mcp_http_connect(

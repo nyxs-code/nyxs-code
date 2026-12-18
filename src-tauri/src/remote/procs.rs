@@ -7,13 +7,13 @@ use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::conn::{ProcEvent, RemoteError};
+use super::conn::{Conn, ProcEntry, ProcEvent, RemoteError};
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -185,6 +185,169 @@ pub fn cancel(run_id: &str) -> bool {
 
 static NEXT_PROC: AtomicU64 = AtomicU64::new(1);
 
+/// This run of Nyxs, in every process id it gives: the helper's daemon may still hold a kept
+/// process of an earlier run (or another PC) under a plain `p1`.
+fn run_tag() -> &'static str {
+    static TAG: OnceLock<String> = OnceLock::new();
+    TAG.get_or_init(|| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        format!("{:x}{:x}", std::process::id(), nanos & 0xffff_ffff)
+    })
+}
+
+/// The kept processes of a lost connection, by machine, until the next connection attaches to
+/// them (`reattach`) or the wait ends (`ORPHAN_WAIT`).
+type Orphans = HashMap<String, Vec<(String, ProcEntry)>>;
+
+fn orphans() -> &'static Mutex<Orphans> {
+    static O: OnceLock<Mutex<Orphans>> = OnceLock::new();
+    O.get_or_init(Default::default)
+}
+
+/// How long Nyxs keeps dialing a lost machine for its kept processes: less than the daemon
+/// keeps them (30 min), so they never end before Nyxs gives up on them.
+const ORPHAN_WAIT: Duration = Duration::from_secs(20 * 60);
+
+fn has_orphans(host: &str) -> bool {
+    orphans()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(host)
+        .is_some_and(|o| !o.is_empty())
+}
+
+fn is_orphan(host: &str, id: &str) -> bool {
+    orphans()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(host)
+        .is_some_and(|o| o.iter().any(|(p, _)| p == id))
+}
+
+/// The connection to `host` was lost with kept processes running there: they wait, and Nyxs
+/// dials again (2 s, then doubling up to a minute) until a connection attaches to them.
+pub(super) fn orphaned(host: &str, kept: Vec<(String, ProcEntry)>) {
+    if kept.is_empty() {
+        return;
+    }
+    log::info!(
+        "{host}: connection lost; {} process(es) keep running there",
+        kept.len()
+    );
+    orphans()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(host.to_string())
+        .or_default()
+        .extend(kept);
+    let host = host.to_string();
+    std::thread::spawn(move || redial(&host));
+}
+
+fn redial(host: &str) {
+    let started = Instant::now();
+    let mut pause = Duration::from_secs(2);
+    loop {
+        std::thread::sleep(pause);
+        // Another dial (the user, a command) attached to them already.
+        if !has_orphans(host) || super::existing(host).is_some() {
+            return;
+        }
+        match super::reconnect(host) {
+            Ok(_) => return,
+            // The cloud computer went to sleep, and what ran there ended with it; or there's no
+            // session to reach it with.
+            Err(e)
+                if matches!(
+                    e.kind.as_str(),
+                    super::cloud::KIND_ASLEEP | super::cloud::KIND_SIGNED_OUT
+                ) =>
+            {
+                give_up(host);
+                return;
+            }
+            Err(_) => {}
+        }
+        if started.elapsed() >= ORPHAN_WAIT {
+            give_up(host);
+            return;
+        }
+        pause = (pause * 2).min(Duration::from_secs(60));
+    }
+}
+
+/// Ends the processes nobody could attach to again, for whoever reads them.
+fn give_up(host: &str) {
+    let taken = orphans()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(host)
+        .unwrap_or_default();
+    if !taken.is_empty() {
+        log::warn!("{host}: gave up on {} process(es) left there", taken.len());
+    }
+    ended(taken);
+}
+
+/// Tells whoever reads these processes that they ended, with no exit code to give.
+pub(super) fn ended(procs: Vec<(String, ProcEntry)>) {
+    for (_, mut e) in procs {
+        (e.handler)(ProcEvent::Exit { code: None });
+    }
+}
+
+/// A new connection to `host`: the processes kept for the lost one get their output again from
+/// where they stopped (`procAttach` sends what came after their last `seq`).
+pub(super) fn reattach(host: &str, conn: &Arc<Conn>) {
+    let taken = orphans()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(host)
+        .unwrap_or_default();
+    if taken.is_empty() {
+        return;
+    }
+    let conn = conn.clone();
+    let host = host.to_string();
+    std::thread::spawn(move || {
+        for (id, entry) in taken {
+            let after = entry.seq;
+            // Registered before asking: the kept output arrives before the answer.
+            conn.adopt(&id, entry);
+            let attached = if conn.info.daemon {
+                conn.call(
+                    "procAttach",
+                    json!({ "proc": id, "after": after }),
+                    Some(Duration::from_secs(30)),
+                )
+            } else {
+                Err(RemoteError::new("notFound", "the helper has no daemon"))
+            };
+            match attached {
+                Ok(v) => {
+                    // The window may have changed size meanwhile.
+                    if let Some((rows, cols)) = terminal_size(&id, None) {
+                        conn.tell("resize", json!({ "proc": id, "rows": rows, "cols": cols }));
+                    }
+                    if v.get("missed").and_then(serde_json::Value::as_bool) == Some(true) {
+                        log::warn!("{host}: {id} printed more than the helper kept while away");
+                    }
+                }
+                // Gone (the machine restarted, or it ran out of time there).
+                Err(e) => {
+                    log::warn!("{host}: couldn't attach to {id} again: {}", e.message);
+                    if let Some(mut e) = conn.take_proc(&id) {
+                        (e.handler)(ProcEvent::Exit { code: None });
+                    }
+                }
+            }
+        }
+    });
+}
+
 type Exit = Arc<(Mutex<Option<Option<i32>>>, Condvar)>;
 
 pub struct RemoteChild {
@@ -270,6 +433,9 @@ pub struct Spawn<'a> {
     pub stdin: bool,
     /// Keep the user's prompts possible (no CI=1 and friends): for agent CLIs.
     pub interactive: bool,
+    /// It keeps running if the connection drops, and its output resumes when Nyxs connects
+    /// again (where the helper has a daemon): dev servers and agent turns, not language servers.
+    pub keep: bool,
 }
 
 fn live() -> &'static Mutex<HashMap<String, String>> {
@@ -278,8 +444,81 @@ fn live() -> &'static Mutex<HashMap<String, String>> {
 }
 
 pub fn spawn(host: &str, s: Spawn) -> Result<RemoteChild, RemoteError> {
-    let conn = super::conn(host)?;
-    let id = format!("p{}", NEXT_PROC.fetch_add(1, Ordering::Relaxed));
+    let mut req = json!({
+        "stdin": s.stdin,
+        "interactive": s.interactive,
+        "keep": s.keep,
+    });
+    if let Some(c) = s.command {
+        req["command"] = json!(c);
+    }
+    if let Some(a) = &s.argv {
+        req["argv"] = json!(a);
+    }
+    if let Some(c) = s.cwd {
+        req["cwd"] = json!(c);
+    }
+    if let Some(env) = s.env {
+        req["env"] = json!(env);
+    }
+    start(host, &super::conn(host)?, req)
+}
+
+/// The user's shell in a terminal of the machine's own, in the folder `cwd`. Its output is the
+/// child's `stdout`; keys go with `RemoteHandle::type_in`. It is kept through a lost connection.
+pub fn open_terminal(
+    host: &str,
+    cwd: &str,
+    rows: u16,
+    cols: u16,
+) -> Result<RemoteChild, RemoteError> {
+    let conn = super::conn_awaited(host)?;
+    if !conn.info.pty {
+        return Err(RemoteError::new(
+            "unsupported",
+            "The machine's side of Nyxs is too old to open a terminal. Restart the machine to update it.",
+        ));
+    }
+    let req = json!({
+        "cwd": cwd,
+        "interactive": true,
+        "keep": true,
+        "pty": { "rows": rows, "cols": cols },
+        "env": { "TERM": "xterm-256color" },
+    });
+    let child = start(host, &conn, req)?;
+    terminal_size(&child.id, Some((rows, cols)));
+    Ok(child)
+}
+
+/// The size of each terminal's window, for the connection that takes it over from a lost one.
+/// Sets it when given, and answers what it was.
+fn terminal_size(id: &str, now: Option<(u16, u16)>) -> Option<(u16, u16)> {
+    let mut sizes = terminal_sizes().lock().unwrap_or_else(|e| e.into_inner());
+    match now {
+        Some(size) => sizes.insert(id.to_string(), size),
+        None => sizes.get(id).copied(),
+    }
+}
+
+fn terminal_sizes() -> &'static Mutex<HashMap<String, (u16, u16)>> {
+    static S: OnceLock<Mutex<HashMap<String, (u16, u16)>>> = OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+/// Starts what `req` describes, with an id of its own.
+fn start(
+    host: &str,
+    conn: &Arc<Conn>,
+    mut req: serde_json::Value,
+) -> Result<RemoteChild, RemoteError> {
+    let wants = |key: &str| req[key].as_bool() == Some(true);
+    let (has_stdin, keep) = (wants("stdin"), wants("keep"));
+    let id = format!(
+        "p{}-{}",
+        run_tag(),
+        NEXT_PROC.fetch_add(1, Ordering::Relaxed)
+    );
     let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>();
     let (err_tx, err_rx) = mpsc::channel::<Vec<u8>>();
     let exit: Exit = Arc::new((Mutex::new(None), Condvar::new()));
@@ -303,26 +542,19 @@ pub fn spawn(host: &str, s: Spawn) -> Result<RemoteChild, RemoteError> {
                     out_tx = None;
                     err_tx = None;
                     live().lock().unwrap().remove(&id_done);
+                    terminal_sizes()
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&id_done);
                     let (lock, cv) = &*exit;
                     *lock.lock().unwrap() = Some(code);
                     cv.notify_all();
                 }
             }),
+            keep,
         );
     }
-    let mut req = json!({ "proc": id, "stdin": s.stdin, "interactive": s.interactive });
-    if let Some(c) = s.command {
-        req["command"] = json!(c);
-    }
-    if let Some(a) = &s.argv {
-        req["argv"] = json!(a);
-    }
-    if let Some(c) = s.cwd {
-        req["cwd"] = json!(c);
-    }
-    if let Some(env) = s.env {
-        req["env"] = json!(env);
-    }
+    req["proc"] = json!(id);
     let answer = conn.call("spawn", req, Some(Duration::from_secs(30)));
     if let Err(e) = answer {
         conn.drop_proc(&id);
@@ -341,7 +573,7 @@ pub fn spawn(host: &str, s: Spawn) -> Result<RemoteChild, RemoteError> {
             buf: Vec::new(),
             pos: 0,
         }),
-        stdin: s.stdin.then(|| RemoteStdin {
+        stdin: has_stdin.then(|| RemoteStdin {
             host: host.to_string(),
             id: id.clone(),
             buf: Vec::new(),
@@ -353,10 +585,7 @@ pub fn spawn(host: &str, s: Spawn) -> Result<RemoteChild, RemoteError> {
 
 impl RemoteChild {
     pub fn wait_timeout(&self, t: Duration) -> Option<Option<i32>> {
-        let (lock, cv) = &*self.exit;
-        let g = lock.lock().unwrap();
-        let (g, _) = cv.wait_timeout_while(g, t, |v| v.is_none()).unwrap();
-        *g
+        self.handle().wait_timeout(t)
     }
 
     /// A handle that can kill or watch this process after its pipes were taken.
@@ -377,12 +606,61 @@ pub struct RemoteHandle {
 }
 
 impl RemoteHandle {
+    /// Its exit code once it ends, waiting `t` at most.
+    pub fn wait_timeout(&self, t: Duration) -> Option<Option<i32>> {
+        let (lock, cv) = &*self.exit;
+        let g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let waited = cv.wait_timeout_while(g, t, |v| v.is_none());
+        *waited.unwrap_or_else(|e| e.into_inner()).0
+    }
+
+    /// What the user types in its terminal. With the connection lost it goes nowhere, as keys
+    /// typed at a frozen screen shouldn't all run when it comes back.
+    pub fn type_in(&self, keys: &[u8]) {
+        if let Some(c) = super::existing(&self.host) {
+            let data = base64::engine::general_purpose::STANDARD.encode(keys);
+            c.tell("stdin", json!({ "proc": self.id, "data": data }));
+        }
+    }
+
+    pub fn resize(&self, rows: u16, cols: u16) {
+        terminal_size(&self.id, Some((rows, cols)));
+        if let Some(c) = super::existing(&self.host) {
+            c.tell(
+                "resize",
+                json!({ "proc": self.id, "rows": rows, "cols": cols }),
+            );
+        }
+    }
+
+    /// The program running in its terminal besides the shell.
+    pub fn busy(&self) -> Option<String> {
+        let c = super::existing(&self.host)?;
+        let name = c.call(
+            "procBusy",
+            json!({ "proc": self.id }),
+            Some(Duration::from_secs(5)),
+        );
+        name.ok()?.as_str().map(str::to_string)
+    }
+
     pub fn try_wait(&self) -> Option<Option<i32>> {
         *self.exit.0.lock().unwrap()
     }
 
     pub fn kill(&self) {
         if self.try_wait().is_some() {
+            return;
+        }
+        // Still running on a machine whose connection was lost: stopping it is worth a dial
+        // (which attaches to it again first).
+        if is_orphan(&self.host, &self.id) {
+            let (host, id) = (self.host.clone(), self.id.clone());
+            std::thread::spawn(move || {
+                if let Ok(c) = super::conn(&host) {
+                    let _ = c.call("kill", json!({ "proc": id }), Some(Duration::from_secs(60)));
+                }
+            });
             return;
         }
         let _ = call_open(&self.host, "kill", json!({ "proc": self.id }));

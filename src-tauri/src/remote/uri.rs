@@ -2,8 +2,29 @@
 //! `ssh` takes (an alias from ~/.ssh/config, `user@server`, `user@server:2222`) and `<path>` is
 //! the absolute path there with forward slashes. A Windows machine's `C:\code\app` reads
 //! `ssh://casa/C:/code/app`.
+//!
+//! The account's cloud computer has no host to write, as there is only one: its places are
+//! `cloud://<path>`, with `<path>` absolute there (`cloud://home/nyxs/projects/app`). Inside
+//! Nyxs it is the machine `CLOUD_HOST`, so whatever works with a machine works with it.
 
-pub const SCHEME: &str = "ssh://";
+const SCHEME: &str = "ssh://";
+const CLOUD_SCHEME: &str = "cloud://";
+
+/// The machine name of the account's cloud computer. No `ssh://` path can name it.
+pub const CLOUD_HOST: &str = "nyxs+cloud";
+
+pub fn is_cloud(host: &str) -> bool {
+    host == CLOUD_HOST
+}
+
+/// The machine's name in a message.
+pub fn label(host: &str) -> &str {
+    if is_cloud(host) {
+        "the Nyxs Cloud"
+    } else {
+        host
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemotePath {
@@ -21,17 +42,27 @@ pub fn valid_host(host: &str) -> bool {
 }
 
 pub fn is_remote(p: &str) -> bool {
-    p.starts_with(SCHEME)
+    p.starts_with(SCHEME) || p.starts_with(CLOUD_SCHEME)
 }
 
 pub fn parse(p: &str) -> Option<RemotePath> {
+    if let Some(rest) = p.strip_prefix(CLOUD_SCHEME) {
+        let mut path = collapse_slashes(&format!("/{}", rest.replace('\\', "/")));
+        if path.len() > 1 && path.ends_with('/') {
+            path.pop();
+        }
+        return Some(RemotePath {
+            host: CLOUD_HOST.to_string(),
+            path,
+        });
+    }
     let rest = p.strip_prefix(SCHEME)?;
     let rest = rest.replace('\\', "/");
     let (host, path) = match rest.find('/') {
         Some(i) => (rest[..i].to_string(), rest[i..].to_string()),
         None => (rest.clone(), "/".to_string()),
     };
-    if !valid_host(&host) {
+    if !valid_host(&host) || is_cloud(&host) {
         return None;
     }
     let mut path = collapse_slashes(&path);
@@ -65,15 +96,21 @@ fn collapse_slashes(p: &str) -> String {
 
 pub fn uri(host: &str, path: &str) -> String {
     let path = path.replace('\\', "/");
+    let prefix = prefix(host);
     if path.starts_with('/') {
-        format!("{SCHEME}{host}{path}")
+        format!("{prefix}{path}")
     } else {
-        format!("{SCHEME}{host}/{path}")
+        format!("{prefix}/{path}")
     }
 }
 
-/// `ssh://host` alone: what the helper puts in front of every path it reports.
+/// What goes in front of an absolute path on the machine to name it here (`ssh://host`): the
+/// helper puts it on every path it reports.
 pub fn prefix(host: &str) -> String {
+    if is_cloud(host) {
+        // Its path's own slash is the second one of `cloud://`.
+        return "cloud:/".into();
+    }
     format!("{SCHEME}{host}")
 }
 
@@ -118,6 +155,33 @@ mod tests {
         assert_eq!(parse("ssh://casa/C:/").unwrap().path, "C:/");
         assert!(parse("ssh:///x").is_none());
         assert!(parse("/home/x").is_none());
+    }
+
+    #[test]
+    fn the_cloud_computers_paths_have_no_host() {
+        let p = parse("cloud://home/nyxs/projects/app/").unwrap();
+        assert_eq!(p.host, CLOUD_HOST);
+        assert_eq!(p.path, "/home/nyxs/projects/app");
+        assert_eq!(p.uri(), "cloud://home/nyxs/projects/app");
+        // The helper's own way of putting the prefix on a path gives the same name.
+        assert_eq!(format!("{}{}", prefix(CLOUD_HOST), p.path), p.uri());
+        assert_eq!(parse("cloud://").unwrap().path, "/");
+        assert_eq!(parse("cloud://").unwrap().uri(), "cloud://");
+        assert_eq!(
+            parse("cloud:///etc/hosts").unwrap().uri(),
+            "cloud://etc/hosts"
+        );
+        assert_eq!(
+            parse(r"cloud://home/nyxs/app\src\a.ts").unwrap().path,
+            "/home/nyxs/app/src/a.ts"
+        );
+        assert!(is_remote("cloud://home/nyxs") && !is_remote("cloud:/home"));
+        assert!(p.is_within(&parse("cloud://home/nyxs").unwrap()));
+        assert!(!p.is_within(&parse("cloud://home/nyx").unwrap()));
+        assert!(p.is_within(&parse("cloud://").unwrap()));
+        // One name per place: no SSH machine is the cloud computer, whatever it is called.
+        assert!(parse("ssh://nyxs+cloud/home/nyxs").is_none());
+        assert!(!p.is_within(&parse("ssh://cloud/home/nyxs").unwrap()));
     }
 
     #[test]

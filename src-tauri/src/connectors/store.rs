@@ -65,6 +65,21 @@ pub struct Tokens {
     pub resource: String,
 }
 
+impl Tokens {
+    /// A bare access token for `url`, with nothing to renew it with.
+    pub fn fixed(token: &str, url: &str) -> Self {
+        Tokens {
+            access_token: token.into(),
+            refresh_token: None,
+            expires_at: None,
+            token_endpoint: String::new(),
+            client_id: None,
+            client_secret: None,
+            resource: url.into(),
+        }
+    }
+}
+
 /// What the user typed for a connector that may be a key: its headers (a remote server) or its
 /// environment (a local one).
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -138,18 +153,7 @@ impl Store {
         if self.tokens(id)?.is_some() {
             return Ok(());
         }
-        self.save_tokens(
-            id,
-            &Tokens {
-                access_token: token.into(),
-                refresh_token: None,
-                expires_at: None,
-                token_endpoint: String::new(),
-                client_id: None,
-                client_secret: None,
-                resource: url.into(),
-            },
-        )
+        self.save_tokens(id, &Tokens::fixed(token, url))
     }
 
     pub fn save_tokens(&self, id: &str, tokens: &Tokens) -> Result<(), String> {

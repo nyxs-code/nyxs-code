@@ -551,7 +551,12 @@ fn rearm_remote_watches(host: &str, emit: Emit) {
                     matches!(map.get(&root), Some(Watch::Remote { id, .. }) if *id == old_id);
                 if still {
                     // The old watch's helper is gone with its connection: nothing to tell it.
-                    map.insert(root, new);
+                    map.insert(root.clone(), new);
+                    drop(map);
+                    // Whatever changed while it was away went unseen.
+                    for event in ["fs-change", "git-change"] {
+                        emit(event, &root, Files::default());
+                    }
                 } else {
                     drop(map);
                     new.stop();

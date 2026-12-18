@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tauri::ipc::{Channel, InvokeResponseBody, JavaScriptChannelId};
 
+use crate::remote::procs::{self, RemoteHandle};
+
 /// The page's end of a terminal: its output as raw bytes, then `{"exit": code}` once it ends.
 type OutputChannel = Channel<InvokeResponseBody>;
 
@@ -22,13 +24,29 @@ struct Output {
     channels: Vec<OutputChannel>,
 }
 
+/// The shell of a terminal: on this PC (also the `ssh` that opens one on a remote machine), or on
+/// the cloud computer, whose helper has the terminal.
+enum Shell {
+    Local {
+        master: Box<dyn MasterPty + Send>,
+        child: Box<dyn Child + Send + Sync>,
+    },
+    Cloud(RemoteHandle),
+}
+
+/// What goes to a shell, in order.
+enum Input {
+    Keys(Vec<u8>),
+    /// Rows and columns, only for one on the cloud computer: a local one's are set at once.
+    Size(u16, u16),
+}
+
 struct PtySession {
-    master: Box<dyn MasterPty + Send>,
+    shell: Shell,
     /// Keystrokes for the shell, written by the session's own thread. `term_write` runs on the
     /// app's main thread, and a write to a shell that isn't reading (a long paste while a
     /// program runs) would wait there and freeze the window.
-    input: std::sync::mpsc::Sender<Vec<u8>>,
-    child: Box<dyn Child + Send + Sync>,
+    input: std::sync::mpsc::Sender<Input>,
     output: Arc<Mutex<Output>>,
 }
 
@@ -76,18 +94,68 @@ pub fn term_open(
     cols: Option<u16>,
     on_output: JavaScriptChannelId,
 ) -> Result<String, String> {
+    open(
+        cwd,
+        rows.unwrap_or(24),
+        cols.unwrap_or(80),
+        on_output.channel_on(webview),
+    )
+}
+
+/// Gives a shell its input; false once it takes no more.
+type Feed = Box<dyn FnMut(Input) -> bool + Send>;
+/// What a shell prints, what feeds it, and the shell itself.
+type Opened = (Box<dyn Read + Send>, Feed, Shell);
+
+pub(crate) fn open(
+    cwd: Option<String>,
+    rows: u16,
+    cols: u16,
+    on_output: OutputChannel,
+) -> Result<String, String> {
+    let remote = cwd.as_deref().and_then(crate::remote::parse);
+    let (reader, feed, shell) = match &remote {
+        Some(r) if crate::remote::is_cloud(&r.host) => open_cloud(r, rows, cols)?,
+        _ => open_local(cwd, remote.as_ref(), rows, cols)?,
+    };
+    Ok(run(reader, feed, shell, on_output))
+}
+
+fn open_cloud(r: &crate::remote::RemotePath, rows: u16, cols: u16) -> Result<Opened, String> {
+    let mut child = procs::open_terminal(&r.host, &r.path, rows, cols).map_err(String::from)?;
+    let screen = child.stdout.take().ok_or("the terminal has no output")?;
+    let shell = child.handle();
+    let keys = child.handle();
+    Ok((
+        Box::new(screen),
+        Box::new(move |input| {
+            match input {
+                Input::Keys(data) => keys.type_in(&data),
+                Input::Size(rows, cols) => keys.resize(rows, cols),
+            }
+            true
+        }),
+        Shell::Cloud(shell),
+    ))
+}
+
+fn open_local(
+    cwd: Option<String>,
+    remote: Option<&crate::remote::RemotePath>,
+    rows: u16,
+    cols: u16,
+) -> Result<Opened, String> {
     let pty_system = native_pty_system();
     let pair = pty_system
         .openpty(PtySize {
-            rows: rows.unwrap_or(24),
-            cols: cols.unwrap_or(80),
+            rows,
+            cols,
             pixel_width: 0,
             pixel_height: 0,
         })
         .map_err(|e| format!("openpty failed: {e}"))?;
 
-    let remote = cwd.as_deref().and_then(crate::remote::parse);
-    let mut cmd = if let Some(r) = &remote {
+    let mut cmd = if let Some(r) = remote {
         // A remote project's terminal is a shell on that machine, in the project's folder.
         let info = crate::remote::info(&r.host).map_err(String::from)?;
         let argv = crate::remote::ssh::terminal_argv(&r.host, &r.path, &info.os);
@@ -122,7 +190,7 @@ pub fn term_open(
     }
     drop(pair.slave);
 
-    let mut reader = pair
+    let reader = pair
         .master
         .try_clone_reader()
         .map_err(|e| format!("clone reader failed: {e}"))?;
@@ -130,27 +198,50 @@ pub fn term_open(
         .master
         .take_writer()
         .map_err(|e| format!("take writer failed: {e}"))?;
-    let (input, keystrokes) = std::sync::mpsc::channel::<Vec<u8>>();
+    Ok((
+        reader,
+        Box::new(move |input| {
+            let Input::Keys(data) = input else {
+                return true;
+            };
+            let written = writer.write_all(&data).is_ok();
+            let _ = writer.flush();
+            written
+        }),
+        Shell::Local {
+            master: pair.master,
+            child,
+        },
+    ))
+}
+
+/// Keeps a shell just opened as a terminal: its output goes to `on_output` and to its
+/// scrollback, and then its exit. Answers the terminal's id.
+fn run(
+    mut reader: Box<dyn Read + Send>,
+    mut feed: Feed,
+    shell: Shell,
+    on_output: OutputChannel,
+) -> String {
+    let (input, inputs) = std::sync::mpsc::channel::<Input>();
     std::thread::spawn(move || {
-        for data in keystrokes {
-            if writer.write_all(&data).is_err() {
+        for next in inputs {
+            if !feed(next) {
                 break;
             }
-            let _ = writer.flush();
         }
     });
 
     let id = format!("term_{}", COUNTER.fetch_add(1, Ordering::Relaxed));
     let output = Arc::new(Mutex::new(Output {
-        channels: vec![on_output.channel_on(webview)],
+        channels: vec![on_output],
         ..Default::default()
     }));
     sessions().lock().unwrap_or_else(|e| e.into_inner()).insert(
         id.clone(),
         PtySession {
-            master: pair.master,
+            shell,
             input,
-            child,
             output: output.clone(),
         },
     );
@@ -191,9 +282,14 @@ pub fn term_open(
             .unwrap_or_else(|e| e.into_inner())
             .remove(&reader_id);
         if let Some(mut sess) = removed {
-            if let Ok(status) = sess.child.wait() {
-                code = Some(status.exit_code());
-            }
+            code = match &mut sess.shell {
+                Shell::Local { child, .. } => child.wait().ok().map(|s| s.exit_code()),
+                // Told right after its last output. None: it went with the computer.
+                Shell::Cloud(h) => h
+                    .wait_timeout(Duration::from_secs(5))
+                    .flatten()
+                    .map(|c| c as u32),
+            };
         }
         // On the channels, after the last output: the channel keeps its messages in order.
         let exit = serde_json::json!({ "exit": code }).to_string();
@@ -202,7 +298,7 @@ pub fn term_open(
         }
     });
 
-    Ok(id)
+    id
 }
 
 /// Output waits this long after the last batch for more to come: a busy program (a build, a
@@ -291,7 +387,7 @@ pub fn term_write(id: String, data: String) -> Result<(), String> {
     let map = sessions().lock().unwrap_or_else(|e| e.into_inner());
     let sess = map.get(&id).ok_or("no such terminal")?;
     sess.input
-        .send(data.into_bytes())
+        .send(Input::Keys(data.into_bytes()))
         .map_err(|_| "write failed: the terminal closed".to_string())
 }
 
@@ -299,21 +395,31 @@ pub fn term_write(id: String, data: String) -> Result<(), String> {
 pub fn term_resize(id: String, rows: u16, cols: u16) -> Result<(), String> {
     let map = sessions().lock().unwrap_or_else(|e| e.into_inner());
     let sess = map.get(&id).ok_or("no such terminal")?;
-    sess.master
-        .resize(PtySize {
-            rows,
-            cols,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|e| format!("resize failed: {e}"))?;
-    Ok(())
+    match &sess.shell {
+        Shell::Local { master, .. } => master
+            .resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| format!("resize failed: {e}")),
+        // With the keys: sending it can wait, and this runs on the app's main thread.
+        Shell::Cloud(_) => sess
+            .input
+            .send(Input::Size(rows, cols))
+            .map_err(|_| "resize failed: the terminal closed".to_string()),
+    }
 }
 
 /// Ends the shell and everything started from it. Killing only the shell would leave a dev
 /// server or watcher running with no terminal, still holding its port.
 fn kill_session(sess: &mut PtySession) {
-    if let Some(pid) = sess.child.process_id() {
+    let child = match &mut sess.shell {
+        Shell::Local { child, .. } => child,
+        Shell::Cloud(h) => return h.kill(),
+    };
+    if let Some(pid) = child.process_id() {
         #[cfg(target_os = "windows")]
         {
             let mut tk = std::process::Command::new("taskkill");
@@ -331,7 +437,7 @@ fn kill_session(sess: &mut PtySession) {
                 .status();
         }
     }
-    let _ = sess.child.kill();
+    let _ = child.kill();
 }
 
 pub fn term_shutdown_all() {
@@ -340,7 +446,11 @@ pub fn term_shutdown_all() {
         Err(_) => return,
     };
     for mut sess in drained {
-        kill_session(&mut sess);
+        // The cloud computer's end with its connection (`remote::shutdown_all`), which waits
+        // less for a machine that doesn't answer.
+        if matches!(sess.shell, Shell::Local { .. }) {
+            kill_session(&mut sess);
+        }
     }
 }
 
@@ -363,13 +473,18 @@ pub fn term_close(id: String) -> Result<(), String> {
 /// main thread: it walks a snapshot of every process on the machine.
 #[tauri::command(async)]
 pub fn term_busy(id: String) -> Option<String> {
-    let pid = sessions()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&id)?
-        .child
-        .process_id()?;
-    child_process_name(pid)
+    let cloud = {
+        let map = sessions().lock().unwrap_or_else(|e| e.into_inner());
+        match &map.get(&id)?.shell {
+            Shell::Local { child, .. } => Err(child.process_id()?),
+            Shell::Cloud(h) => Ok(h.clone()),
+        }
+    };
+    // Asked without the lock, which every key takes.
+    match cloud {
+        Ok(h) => h.busy(),
+        Err(pid) => child_process_name(pid),
+    }
 }
 
 #[cfg(target_os = "windows")]

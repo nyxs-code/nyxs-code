@@ -334,6 +334,7 @@ fn start_login(host: &str) -> Result<RemoteLoginLinks, String> {
             env: None,
             stdin: true,
             interactive: true,
+            keep: false,
         },
     )
     .map_err(String::from)?;

@@ -5,8 +5,12 @@ pub fn nyxs_set_account(account: Option<String>) {
     let v = account
         .map(|s| sanitize_account_id(&s))
         .filter(|s| !s.is_empty());
-    if let Ok(mut g) = account_slot().lock() {
-        *g = v;
+    let changed = match account_slot().lock() {
+        Ok(mut g) => std::mem::replace(&mut *g, v.clone()) != v,
+        Err(_) => false,
+    };
+    if changed {
+        crate::remote::account_changed();
     }
 }
 

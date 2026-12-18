@@ -1387,7 +1387,10 @@
     return "Dropped " + list + " on " + label(el) + ".";
   }
 
+  var inputAt = null;
   var commands = {
+    // Milliseconds since the user last used the page, or "" if never.
+    lastInput: function () { return inputAt === null ? "" : String(Math.round(performance.now() - inputAt)); },
     snapshot: function (a) { return snapshot(a); },
     find: function (a) { return find(a); },
     click: function (a) {
@@ -2236,6 +2239,20 @@
   } else {
     watchHead();
   }
+
+  // When the user last clicked or typed in the page, for a project on the cloud computer: using
+  // a page keeps it awake, and the page's own requests don't (see usePageActivity.ts). What the
+  // agent does in the page isn't the user.
+  function userInput(e) {
+    if (!e.isTrusted || Object.keys(results).some(function (id) { return results[id].pending; })) return;
+    var now = performance.now();
+    if (inputAt !== null && now - inputAt < 5000) return;
+    inputAt = now;
+    toParent({ source: "nyxs-agent-input" });
+  }
+  if (frameKey === null) ["pointerdown", "keydown"].forEach(function (type) {
+    window.addEventListener(type, userInput, { capture: true, passive: true });
+  });
 
   // With the focus in the page the keys go to the page, not to Nyxs: the app's own shortcuts
   // (the same list as src/lib/pageShortcuts.ts) are passed on, once the page's handlers are done

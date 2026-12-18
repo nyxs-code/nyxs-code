@@ -207,6 +207,7 @@ impl Cli {
 fn base_command(bin: &Path) -> Command {
     let mut cmd = Command::new(bin);
     apply_login_env(&mut cmd);
+    crate::host::lend(&mut cmd, crate::host::For::cli(bin));
     hide_console(&mut cmd);
     // Antigravity checks for updates every 15 minutes in a detached process that has no
     // console, so on Windows the `agy --version` it runs got a new one: a terminal window

@@ -36,6 +36,43 @@ pub fn device_info() -> DeviceInfo {
     d
 }
 
+/// The name the system gives this computer, for the cloud's list of computers. The interface reads
+/// it here and not from `device_info`, which runs several programs on a Mac.
+#[tauri::command(async)]
+pub fn device_name() -> String {
+    computer_name()
+}
+
+#[cfg(windows)]
+fn computer_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+
+#[cfg(target_os = "macos")]
+fn computer_name() -> String {
+    let run = |cmd: &str, args: &[&str]| -> String {
+        std::process::Command::new(cmd)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default()
+    };
+    let name = run("scutil", &["--get", "ComputerName"]);
+    if name.is_empty() {
+        return run("hostname", &[]);
+    }
+    name
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn computer_name() -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .map(|h| h.trim().to_string())
+        .unwrap_or_default()
+}
+
 /// What leaves the machine instead of its id (MachineGuid, IOPlatformUUID, machine-id): a hash
 /// salted with the app's own string. It still tells one machine from another, but it can't be
 /// matched with what other software sends, nor turned back into the id.

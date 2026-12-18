@@ -25,7 +25,7 @@ fn git(host: &str, cwd: &str, args: &[&str]) -> Result<String, String> {
 fn repo_lock_key(host: &str, cwd: &str) -> String {
     static KEYS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, String>>> =
         std::sync::OnceLock::new();
-    let id = format!("ssh://{host}{cwd}");
+    let id = crate::remote::uri::uri(host, cwd);
     let keys = KEYS.get_or_init(Default::default);
     if let Some(key) = keys.lock().unwrap_or_else(|e| e.into_inner()).get(&id) {
         return key.clone();
@@ -39,7 +39,7 @@ fn repo_lock_key(host: &str, cwd: &str) -> String {
     } else {
         format!("{}/{dir}", cwd.trim_end_matches('/'))
     };
-    let key = format!("ssh://{host}{dir}");
+    let key = crate::remote::uri::uri(host, &dir);
     keys.lock()
         .unwrap_or_else(|e| e.into_inner())
         .insert(id, key.clone());
@@ -109,11 +109,18 @@ fn write(ws: &RemotePath, path: &str, bytes: &[u8]) -> Result<(), String> {
 
 /// The project's data folder on the machine (`~/.nyxs/projects/<project>`), for temporary files.
 fn data_dir(ws: &RemotePath) -> Result<String, String> {
-    let uri = crate::project_paths::project_data_dir_str(&ws.uri())
-        .ok_or_else(|| format!("Couldn't find Nyxs' folder on {}", ws.host))?;
-    let dir = crate::remote::parse(&uri)
-        .map(|r| r.path)
-        .ok_or_else(|| format!("Couldn't find Nyxs' folder on {}", ws.host))?;
+    let uri = crate::project_paths::project_data_dir_str(&ws.uri()).ok_or_else(|| {
+        format!(
+            "Couldn't find Nyxs' folder on {}",
+            crate::remote::uri::label(&ws.host)
+        )
+    })?;
+    let dir = crate::remote::parse(&uri).map(|r| r.path).ok_or_else(|| {
+        format!(
+            "Couldn't find Nyxs' folder on {}",
+            crate::remote::uri::label(&ws.host)
+        )
+    })?;
     mkdir(ws, &dir)?;
     Ok(dir)
 }

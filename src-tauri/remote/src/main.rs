@@ -4,11 +4,26 @@
 //! processes (background commands, language servers, the terminal-less CLIs) stream their
 //! output back as event lines (`{"ev": ...}`) that carry no `id`.
 //!
-//! It holds no state of its own between connections: when SSH drops, stdin closes, the
-//! helper stops every process it started and exits.
+//! On Unix `serve` hands the connection to a daemon (`nyxs-remote daemon`, see `daemon.rs`),
+//! one per user and helper build, so processes started with `keep` outlive a dropped
+//! connection and the app can attach to them again (`procs_list`, `proc_attach`). Everything
+//! else a connection started (commands, watches, processes without `keep`) ends with it. Where
+//! the daemon can't run (Windows, or it failed to start) `serve` does the work itself and
+//! stops everything when its stdin closes.
+//!
+//! `nyxs-remote tunnel` is another connection, for the app's built-in browser: it carries
+//! connections to this computer's own ports (see `mux`).
 
+#[cfg(unix)]
+mod daemon;
 #[path = "../../src/git_state.rs"]
 mod git_state;
+// The app's end of a tunnel is in it too: only the app and the tests use it.
+#[cfg_attr(not(test), allow(dead_code))]
+#[path = "../../src/remote/mux.rs"]
+mod mux;
+#[cfg(unix)]
+mod pty;
 #[path = "../../src/agent/search_core.rs"]
 mod search_core;
 #[path = "../../src/walk.rs"]
@@ -36,27 +51,74 @@ fn b64() -> &'static base64::engine::GeneralPurpose {
     &base64::engine::general_purpose::STANDARD
 }
 
-fn out() -> &'static Mutex<std::io::Stdout> {
-    static OUT: OnceLock<Mutex<std::io::Stdout>> = OnceLock::new();
-    OUT.get_or_init(|| Mutex::new(std::io::stdout()))
+/// One connection from the app: where the answers and events for it go. What it started is
+/// marked with its `id`, so closing it ends those things and nothing of another connection.
+pub struct Peer {
+    id: u64,
+    sink: Sink,
+    open: AtomicBool,
 }
 
-/// What `send` sent, when the helper runs as a test: there is no app reading its stdout.
-fn sent() -> &'static Mutex<Vec<Value>> {
-    static SENT: OnceLock<Mutex<Vec<Value>>> = OnceLock::new();
-    SENT.get_or_init(Default::default)
+enum Sink {
+    Stream(Mutex<Box<dyn Write + Send>>),
+    /// A test's peer: what it is sent is kept to be read back.
+    #[cfg(test)]
+    Memory(Mutex<Vec<Value>>),
 }
 
-fn send(v: &Value) {
-    if cfg!(test) {
-        sent().lock().unwrap().push(v.clone());
-        return;
+impl Peer {
+    fn new(sink: Sink) -> Arc<Peer> {
+        static NEXT_PEER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Arc::new(Peer {
+            id: NEXT_PEER.fetch_add(1, Ordering::Relaxed),
+            sink,
+            open: AtomicBool::new(true),
+        })
     }
-    let line = v.to_string();
-    if let Ok(mut o) = out().lock() {
-        let _ = o.write_all(line.as_bytes());
-        let _ = o.write_all(b"\n");
-        let _ = o.flush();
+
+    pub fn stream(out: Box<dyn Write + Send>) -> Arc<Peer> {
+        Peer::new(Sink::Stream(Mutex::new(out)))
+    }
+
+    #[cfg(test)]
+    fn memory() -> Arc<Peer> {
+        Peer::new(Sink::Memory(Mutex::new(Vec::new())))
+    }
+
+    /// What a test's peer was sent so far.
+    #[cfg(test)]
+    fn sent(&self) -> Vec<Value> {
+        match &self.sink {
+            Sink::Memory(m) => m.lock().unwrap().clone(),
+            Sink::Stream(_) => Vec::new(),
+        }
+    }
+
+    fn is_open(&self) -> bool {
+        self.open.load(Ordering::Acquire)
+    }
+
+    /// Writes one line to the app. A write that fails (the app went away) closes the peer
+    /// for every later send.
+    fn send(&self, v: &Value) {
+        if !self.is_open() {
+            return;
+        }
+        match &self.sink {
+            Sink::Stream(out) => {
+                let line = v.to_string();
+                let Ok(mut o) = out.lock() else { return };
+                let wrote = o
+                    .write_all(line.as_bytes())
+                    .and_then(|_| o.write_all(b"\n"))
+                    .and_then(|_| o.flush());
+                if wrote.is_err() {
+                    self.open.store(false, Ordering::Release);
+                }
+            }
+            #[cfg(test)]
+            Sink::Memory(m) => m.lock().unwrap().push(v.clone()),
+        }
     }
 }
 
@@ -191,8 +253,17 @@ fn wrap_command(command: &str) -> String {
     }
 }
 
+fn wants_pty(req: &Value) -> bool {
+    req.get("pty").is_some_and(Value::is_object)
+}
+
 fn build_command(req: &Value) -> Result<Command, Failure> {
-    let mut cmd = if let Some(argv) = req.get("argv").and_then(Value::as_array) {
+    let mut cmd = if wants_pty(req) && req.get("argv").is_none() && req.get("command").is_none() {
+        // A terminal with nothing to run is the user's own shell, as signing in gives them.
+        let mut c = Command::new(shell_program().0);
+        c.arg("-l");
+        c
+    } else if let Some(argv) = req.get("argv").and_then(Value::as_array) {
         let argv: Vec<String> = argv
             .iter()
             .filter_map(|a| a.as_str().map(str::to_string))
@@ -211,10 +282,14 @@ fn build_command(req: &Value) -> Result<Command, Failure> {
         c
     };
     if let Some(cwd) = opt_s(req, "cwd") {
-        if !Path::new(cwd).is_dir() {
+        if Path::new(cwd).is_dir() {
+            cmd.current_dir(cwd);
+        } else if wants_pty(req) {
+            // A terminal opens anyway, as it would over ssh.
+            cmd.current_dir(home());
+        } else {
             return Err(fail("notFound", format!("The folder {cwd} doesn't exist")));
         }
-        cmd.current_dir(cwd);
     }
     if let Some(env) = req.get("env").and_then(Value::as_object) {
         for (k, v) in env {
@@ -236,8 +311,9 @@ fn build_command(req: &Value) -> Result<Command, Failure> {
             cmd.env(k, v);
         }
     }
+    // A terminal's shell leads a session, which a process with a group of its own can't.
     #[cfg(unix)]
-    {
+    if !wants_pty(req) {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
@@ -273,24 +349,24 @@ fn kill_tree(child: &mut Child) {
     let _ = child.kill();
 }
 
-/// The commands `exec` is running, with their run id and pid, so a closed connection ends them
-/// too: each runs in its own process group, which nothing else would stop.
-/// Each running command by a number of its own: its run id and pid.
-type ExecChildren = HashMap<u64, (Option<String>, u32)>;
+/// The commands `exec` is running, so a closed connection ends its own: each runs in its own
+/// process group, which nothing else would stop. Each by a number of its own: its run id, pid
+/// and the connection that asked for it.
+type ExecChildren = HashMap<u64, (Option<String>, u32, u64)>;
 
 fn exec_children() -> &'static Mutex<ExecChildren> {
     static EXECS: OnceLock<Mutex<ExecChildren>> = OnceLock::new();
     EXECS.get_or_init(Default::default)
 }
 
-/// Kills the running commands whose run id `which` picks.
-fn kill_execs(which: &dyn Fn(Option<&str>) -> bool) {
+/// Kills the running commands that `which` picks by their run id and connection.
+fn kill_execs(which: &dyn Fn(Option<&str>, u64) -> bool) {
     let pids: Vec<u32> = exec_children()
         .lock()
         .unwrap()
         .values()
-        .filter(|(run, _)| which(run.as_deref()))
-        .map(|(_, pid)| *pid)
+        .filter(|(run, _, peer)| which(run.as_deref(), *peer))
+        .map(|(_, pid, _)| *pid)
         .collect();
     for pid in pids {
         kill_pid_tree(pid);
@@ -398,7 +474,7 @@ fn settle(readers: &[&Arc<AtomicBool>]) {
 }
 
 /// Runs a command to the end (or its timeout, or a `cancel`) and returns everything it printed.
-fn exec(req: &Value) -> Answer {
+fn exec(peer: &Peer, req: &Value) -> Answer {
     let mut cmd = build_command(req)?;
     let timeout = u(req, "timeoutMs").map(Duration::from_millis);
     let run_id = opt_s(req, "runId").map(str::to_string);
@@ -429,7 +505,7 @@ fn exec(req: &Value) -> Answer {
     exec_children()
         .lock()
         .unwrap()
-        .insert(exec_key, (run_id.clone(), child.id()));
+        .insert(exec_key, (run_id.clone(), child.id(), peer.id));
     let so = capture(child.stdout.take().unwrap());
     let se = capture(child.stderr.take().unwrap());
     let started = Instant::now();
@@ -505,11 +581,62 @@ fn askpass(port: &str) -> i32 {
     }
 }
 
+/// How much of a kept process's latest output waits for the app to attach again.
+const KEPT_OUTPUT: usize = 1024 * 1024;
+
 /// A long-lived process. Its stdin has a lock of its own: a write that blocks on a full pipe
 /// (a process that stopped reading) must not keep `kill` from reaching the process.
 struct Proc {
     child: Mutex<Child>,
     stdin: Mutex<Option<ChildStdin>>,
+    /// Its terminal, when it has one: that is its stdin and all its output.
+    #[cfg(unix)]
+    pty: Option<pty::Pty>,
+    /// It outlives the connection that started it (`spawn` with `keep`).
+    keep: bool,
+    command: String,
+    started_at: u64,
+    route: Mutex<Route>,
+}
+
+/// Where a process's output goes, and what of it a later `proc_attach` can still get. One lock
+/// for both, so an attach never misses or repeats a chunk.
+struct Route {
+    owner: Option<Arc<Peer>>,
+    /// When it lost its connection: a kept process nobody attaches to again is stopped.
+    orphaned_at: Option<Instant>,
+    /// Every chunk gets the next number; `proc_attach` sends the ones after the app's last.
+    next_seq: u64,
+    log: std::collections::VecDeque<(u64, &'static str, Vec<u8>)>,
+    log_bytes: usize,
+    /// Its exit code once it ended with nobody attached (a kept process), for the next attach.
+    exit: Option<Option<i32>>,
+}
+
+impl Proc {
+    /// Ends it and everything it started.
+    fn kill(&self) {
+        #[cfg(unix)]
+        if let Some(pty) = &self.pty {
+            pty.kill_session();
+        }
+        if let Ok(mut child) = self.child.lock() {
+            kill_tree(&mut child);
+        }
+    }
+}
+
+impl Route {
+    fn new(owner: Arc<Peer>) -> Route {
+        Route {
+            owner: Some(owner),
+            orphaned_at: None,
+            next_seq: 1,
+            log: Default::default(),
+            log_bytes: 0,
+            exit: None,
+        }
+    }
 }
 
 fn procs() -> &'static Mutex<HashMap<String, Arc<Proc>>> {
@@ -517,8 +644,18 @@ fn procs() -> &'static Mutex<HashMap<String, Arc<Proc>>> {
     PROCS.get_or_init(Default::default)
 }
 
-/// Sends what the process prints as `out` events; the flag says when its pipe has closed.
-fn stream<R: Read + Send + 'static>(id: String, name: &'static str, mut r: R) -> Arc<AtomicBool> {
+fn out_event(id: &str, seq: u64, name: &str, data: &[u8]) -> Value {
+    json!({ "ev": "out", "proc": id, "seq": seq, "stream": name, "data": b64().encode(data) })
+}
+
+/// Sends what the process prints as `out` events to its connection and, for a kept process,
+/// keeps the latest of it for the next attach. The flag says when its pipe has closed.
+fn stream<R: Read + Send + 'static>(
+    id: String,
+    proc: Arc<Proc>,
+    name: &'static str,
+    mut r: R,
+) -> Arc<AtomicBool> {
     let done = Arc::new(AtomicBool::new(false));
     let d = done.clone();
     std::thread::spawn(move || {
@@ -526,12 +663,24 @@ fn stream<R: Read + Send + 'static>(id: String, name: &'static str, mut r: R) ->
         loop {
             match r.read(&mut chunk) {
                 Ok(0) | Err(_) => break,
-                Ok(n) => send(&json!({
-                    "ev": "out",
-                    "proc": id,
-                    "stream": name,
-                    "data": b64().encode(&chunk[..n]),
-                })),
+                Ok(n) => {
+                    let mut route = proc.route.lock().unwrap();
+                    let seq = route.next_seq;
+                    route.next_seq += 1;
+                    if proc.keep {
+                        route.log.push_back((seq, name, chunk[..n].to_vec()));
+                        route.log_bytes += n;
+                        while route.log_bytes > KEPT_OUTPUT {
+                            match route.log.pop_front() {
+                                Some((_, _, old)) => route.log_bytes -= old.len(),
+                                None => break,
+                            }
+                        }
+                    }
+                    if let Some(owner) = &route.owner {
+                        owner.send(&out_event(&id, seq, name, &chunk[..n]));
+                    }
+                }
             }
         }
         d.store(true, Ordering::Release);
@@ -539,29 +688,97 @@ fn stream<R: Read + Send + 'static>(id: String, name: &'static str, mut r: R) ->
     done
 }
 
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 /// Starts a process that outlives the request: its output arrives as `out` events and its end
-/// as one `exit` event. Used for background commands, language servers and agent CLIs.
-fn spawn(req: &Value) -> Answer {
+/// as one `exit` event. Used for background commands, language servers and agent CLIs. With
+/// `keep` it also outlives the connection (under the daemon), for `proc_attach`. With `pty`
+/// (`{ rows, cols }`) it runs in a terminal, the user's shell when no command is given: all its
+/// output is `stdout`, and `stdin` and `resize` reach the terminal in the order they came.
+fn spawn(peer: &Arc<Peer>, req: &Value) -> Answer {
     let id = s(req, "proc")?.to_string();
+    // Ids come from the app; a kept process of an earlier connection may still have this one.
+    if procs().lock().unwrap().contains_key(&id) {
+        return Err(fail("exists", format!("a process {id} is already running")));
+    }
     let mut cmd = build_command(req)?;
+    let failed =
+        |e: std::io::Error| fail("spawnFailed", format!("Couldn't start the command: {e}"));
+    #[cfg(not(unix))]
+    if wants_pty(req) {
+        return Err(fail("unsupported", "no terminals on this system yet"));
+    }
+    #[cfg(unix)]
+    if wants_pty(req) {
+        let side = |key| u(&req["pty"], key).unwrap_or(0).min(u16::MAX as u64) as u16;
+        let (child, pty) = pty::spawn(cmd, side("rows"), side("cols")).map_err(failed)?;
+        let screen = pty.reader().map_err(failed)?;
+        return Ok(follow(
+            peer,
+            req,
+            id,
+            child,
+            Some(pty),
+            vec![("stdout", Box::new(screen))],
+        ));
+    }
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     cmd.stdin(if b(req, "stdin") {
         Stdio::piped()
     } else {
         Stdio::null()
     });
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| fail("spawnFailed", format!("Couldn't start the command: {e}")))?;
+    let mut child = cmd.spawn().map_err(failed)?;
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let outputs: Outputs = vec![("stdout", Box::new(stdout)), ("stderr", Box::new(stderr))];
+    #[cfg(unix)]
+    return Ok(follow(peer, req, id, child, None, outputs));
+    #[cfg(not(unix))]
+    return Ok(follow(peer, req, id, child, outputs));
+}
+
+type Outputs = Vec<(&'static str, Box<dyn Read + Send>)>;
+
+/// Keeps a process just started: its output goes out from now on, and its end.
+fn follow(
+    peer: &Arc<Peer>,
+    req: &Value,
+    id: String,
+    mut child: Child,
+    #[cfg(unix)] pty: Option<pty::Pty>,
+    outputs: Outputs,
+) -> Value {
     let pid = child.id();
-    let out_done = stream(id.clone(), "stdout", child.stdout.take().unwrap());
-    let err_done = stream(id.clone(), "stderr", child.stderr.take().unwrap());
     let stdin = child.stdin.take();
+    let command = match req.get("argv").and_then(Value::as_array) {
+        Some(argv) => argv
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" "),
+        None => opt_s(req, "command").unwrap_or("").to_string(),
+    };
     let proc = Arc::new(Proc {
         child: Mutex::new(child),
         stdin: Mutex::new(stdin),
+        #[cfg(unix)]
+        pty,
+        keep: b(req, "keep"),
+        command,
+        started_at: unix_now(),
+        route: Mutex::new(Route::new(peer.clone())),
     });
     procs().lock().unwrap().insert(id.clone(), proc.clone());
+    let done: Vec<Arc<AtomicBool>> = outputs
+        .into_iter()
+        .map(|(name, out)| stream(id.clone(), proc.clone(), name, out))
+        .collect();
     std::thread::spawn(move || {
         let code = loop {
             match proc.child.lock().unwrap().try_wait() {
@@ -573,11 +790,168 @@ fn spawn(req: &Value) -> Answer {
         };
         // Everything the process printed goes out before `exit`: the app stops listening to
         // the process there. A child it left running with the pipes gets `READER_GRACE`.
-        settle(&[&out_done, &err_done]);
-        procs().lock().unwrap().remove(&id);
-        send(&json!({ "ev": "exit", "proc": id, "code": code }));
+        settle(&done.iter().collect::<Vec<_>>());
+        let mut route = proc.route.lock().unwrap();
+        match &route.owner {
+            Some(owner) => {
+                owner.send(&json!({ "ev": "exit", "proc": id, "code": code }));
+                procs().lock().unwrap().remove(&id);
+            }
+            // Nobody to tell: the next attach gets the end with the output before it.
+            None if proc.keep => route.exit = Some(code),
+            None => {
+                procs().lock().unwrap().remove(&id);
+            }
+        }
     });
-    Ok(json!({ "pid": pid }))
+    json!({ "pid": pid })
+}
+
+/// The kept processes, running or ended with nobody attached, for an app that connects again.
+fn procs_list() -> Answer {
+    let all: Vec<(String, Arc<Proc>)> = procs()
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, p)| p.keep)
+        .map(|(id, p)| (id.clone(), p.clone()))
+        .collect();
+    let mut list: Vec<Value> = all
+        .iter()
+        .map(|(id, p)| {
+            let route = p.route.lock().unwrap();
+            json!({
+                "proc": id,
+                "command": p.command,
+                "pid": p.child.lock().map(|c| c.id()).unwrap_or(0),
+                "startedAt": p.started_at,
+                "running": route.exit.is_none(),
+                "code": route.exit.flatten(),
+                "attached": route.owner.is_some(),
+                "lastSeq": route.next_seq - 1,
+            })
+        })
+        .collect();
+    list.sort_by(|a, b| a["proc"].as_str().cmp(&b["proc"].as_str()));
+    Ok(Value::Array(list))
+}
+
+/// Makes this connection the kept process's owner: first the output it kept after `after` (the
+/// last `seq` the app saw) as `out` events, then what comes next, and its `exit` if it already
+/// ended. `missed` says some output after `after` was already dropped.
+fn proc_attach(peer: &Arc<Peer>, req: &Value) -> Answer {
+    let id = s(req, "proc")?;
+    let after = u(req, "after").unwrap_or(0);
+    let proc = procs()
+        .lock()
+        .unwrap()
+        .get(id)
+        .cloned()
+        .ok_or_else(|| fail("notFound", format!("no process {id}")))?;
+    if !proc.keep {
+        return Err(fail("notFound", format!("process {id} isn't kept")));
+    }
+    let mut route = proc.route.lock().unwrap();
+    let first = route.log.front().map(|(seq, _, _)| *seq);
+    let missed =
+        first.is_some_and(|f| f > after + 1) || (first.is_none() && route.next_seq > after + 1);
+    for (seq, name, data) in route.log.iter().filter(|(seq, _, _)| *seq > after) {
+        peer.send(&out_event(id, *seq, name, data));
+    }
+    route.owner = Some(peer.clone());
+    route.orphaned_at = None;
+    let ended = route.exit;
+    if let Some(code) = ended {
+        peer.send(&json!({ "ev": "exit", "proc": id, "code": code }));
+        procs().lock().unwrap().remove(id);
+    }
+    Ok(json!({ "missed": missed, "running": ended.is_none() }))
+}
+
+/// A connection closed: what it started ends with it, except its kept processes, which wait
+/// for another connection to attach (`orphan_limit`).
+fn peer_closed(peer: &Peer) {
+    let mine: Vec<Arc<Proc>> = all_procs()
+        .into_iter()
+        .filter(|p| {
+            p.route
+                .lock()
+                .unwrap()
+                .owner
+                .as_ref()
+                .is_some_and(|o| o.id == peer.id)
+        })
+        .collect();
+    for p in mine {
+        if p.keep {
+            let mut route = p.route.lock().unwrap();
+            route.owner = None;
+            route.orphaned_at = Some(Instant::now());
+        } else {
+            p.kill();
+        }
+    }
+    kill_execs(&|_, by| by == peer.id);
+    let stops: Vec<Arc<AtomicBool>> = watches()
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, (by, _))| *by == peer.id)
+        .map(|(_, (_, stop))| stop.clone())
+        .collect();
+    for stop in stops {
+        stop.store(true, Ordering::Relaxed);
+    }
+    watches()
+        .lock()
+        .unwrap()
+        .retain(|_, (by, _)| *by != peer.id);
+}
+
+/// Stops the kept processes nobody attached to within `limit`, and forgets the ended ones: a
+/// dev server left behind by an app that never came back must not run for ever.
+// Only the daemon (Unix) reaps and waits on processes.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn reap_orphans(limit: Duration) {
+    reap_where(limit, &|_| true);
+}
+
+/// `reap_orphans` for the processes `which` picks by id (a test reaps only its own).
+fn reap_where(limit: Duration, which: &dyn Fn(&str) -> bool) {
+    let all: Vec<(String, Arc<Proc>)> = procs()
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(id, _)| which(id))
+        .map(|(id, p)| (id.clone(), p.clone()))
+        .collect();
+    for (id, p) in all {
+        let route = p.route.lock().unwrap();
+        if !route.orphaned_at.is_some_and(|at| at.elapsed() >= limit) {
+            continue;
+        }
+        if route.exit.is_some() {
+            drop(route);
+            procs().lock().unwrap().remove(&id);
+        } else {
+            drop(route);
+            p.kill();
+        }
+    }
+}
+
+/// Whether a kept process is still running: the daemon stays up for it.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn any_running() -> bool {
+    all_procs()
+        .iter()
+        .any(|p| p.route.lock().unwrap().exit.is_none())
+}
+
+/// Every process, taken out of the map's lock: a process's own lock is never taken while the
+/// map's is held (its exit takes them the other way round).
+fn all_procs() -> Vec<Arc<Proc>> {
+    procs().lock().unwrap().values().cloned().collect()
 }
 
 fn proc_stdin(req: &Value) -> Answer {
@@ -588,6 +962,14 @@ fn proc_stdin(req: &Value) -> Answer {
         .get(id)
         .cloned()
         .ok_or_else(|| fail("notFound", format!("no process {id}")))?;
+    #[cfg(unix)]
+    if let Some(pty) = &proc.pty {
+        let keys = b64()
+            .decode(opt_s(req, "data").unwrap_or(""))
+            .map_err(|e| fail("badRequest", e.to_string()))?;
+        pty.type_in(keys).map_err(|e| fail("io", e.to_string()))?;
+        return Ok(Value::Null);
+    }
     let mut stdin = proc.stdin.lock().unwrap();
     if let Some(data) = opt_s(req, "data") {
         let bytes = b64()
@@ -606,26 +988,59 @@ fn proc_stdin(req: &Value) -> Answer {
     Ok(Value::Null)
 }
 
+/// The terminal `req` names, with what to do on it.
+#[cfg(unix)]
+fn on_pty(req: &Value, act: impl FnOnce(&pty::Pty) -> Answer) -> Answer {
+    let id = s(req, "proc")?;
+    let proc = procs().lock().unwrap().get(id).cloned();
+    match proc.as_ref().and_then(|p| p.pty.as_ref()) {
+        Some(pty) => act(pty),
+        None => Err(fail("notFound", format!("no terminal {id}"))),
+    }
+}
+
+/// The terminal's window changed size.
+#[cfg(unix)]
+fn pty_resize(req: &Value) -> Answer {
+    let side = |key| u(req, key).unwrap_or(0).min(u16::MAX as u64) as u16;
+    on_pty(req, |pty| {
+        pty.resize(side("rows"), side("cols"))
+            .map(|_| Value::Null)
+            .map_err(|e| fail("io", e.to_string()))
+    })
+}
+
+/// Whether a request only leaves something for a terminal, which takes no time: done as it
+/// arrives instead of on a thread, so keys reach it in the order they were typed.
+fn in_order(req: &Value) -> bool {
+    match req.get("op").and_then(Value::as_str) {
+        Some("resize") => true,
+        #[cfg(unix)]
+        Some("stdin") => opt_s(req, "proc")
+            .and_then(|id| procs().lock().unwrap().get(id).cloned())
+            .is_some_and(|p| p.pty.is_some()),
+        _ => false,
+    }
+}
+
 fn proc_kill(req: &Value) -> Answer {
     let id = s(req, "proc")?;
     let proc = procs().lock().unwrap().get(id).cloned();
     if let Some(proc) = proc {
-        kill_tree(&mut proc.child.lock().unwrap());
+        proc.kill();
         return Ok(json!(true));
     }
     Ok(json!(false))
 }
 
-/// Ends everything the helper started, when the app's connection closes: the long-lived
-/// processes and the commands still running.
+/// Ends everything the helper started, when it stops: the long-lived processes (kept or not)
+/// and the commands still running.
 fn kill_all() {
     let all: Vec<_> = procs().lock().unwrap().values().cloned().collect();
     for p in all {
-        if let Ok(mut child) = p.child.lock() {
-            kill_tree(&mut child);
-        }
+        p.kill();
     }
-    kill_execs(&|_| true);
+    kill_execs(&|_, _| true);
 }
 
 fn stat_json(m: &fs::Metadata) -> Value {
@@ -847,15 +1262,24 @@ fn tcp(req: &Value) -> Answer {
 /// FSEvents; see `listen`). Where they can't take the project, it compares fingerprints of the
 /// project and its repository every couple of seconds instead, and says why on stderr, which
 /// the app writes to its log.
-fn watch(req: &Value) -> Answer {
+fn watch(peer: &Arc<Peer>, req: &Value) -> Answer {
     let id = s(req, "watch")?.to_string();
     let root = s(req, "root")?.to_string();
     let stop = Arc::new(AtomicBool::new(false));
-    watches().lock().unwrap().insert(id.clone(), stop.clone());
+    // Under the daemon, two connections may use the same watch id.
+    let key = format!("{}:{id}", peer.id);
+    if let Some((_, old)) = watches()
+        .lock()
+        .unwrap()
+        .insert(key, (peer.id, stop.clone()))
+    {
+        old.store(true, Ordering::Relaxed);
+    }
+    let peer = peer.clone();
     std::thread::spawn(move || {
         let git_id = format!("{id}:git");
-        let changed = || send(&json!({ "ev": "changed", "watch": id }));
-        let git_changed = || send(&json!({ "ev": "changed", "watch": git_id }));
+        let changed = || peer.send(&json!({ "ev": "changed", "watch": id }));
+        let git_changed = || peer.send(&json!({ "ev": "changed", "watch": git_id }));
         if let Err(why) = listen(&root, &stop, &changed, &git_changed) {
             eprintln!("nyxs-remote: watching {root} by polling every 2 s: {why}");
             poll(&root, &stop, &changed, &git_changed);
@@ -1288,12 +1712,16 @@ fn canonical_text(p: &Path) -> String {
     text.replace('\\', "/")
 }
 
-fn watches() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
-    static W: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
+/// The project watches, by `<connection>:<watch id>`: the connection that asked and the flag
+/// that stops it.
+type Watches = HashMap<String, (u64, Arc<AtomicBool>)>;
+
+fn watches() -> &'static Mutex<Watches> {
+    static W: OnceLock<Mutex<Watches>> = OnceLock::new();
     W.get_or_init(Default::default)
 }
 
-fn handle(req: &Value) -> Answer {
+fn handle(peer: &Arc<Peer>, req: &Value) -> Answer {
     let op = s(req, "op")?;
     match op {
         "hello" => Ok(json!({
@@ -1305,6 +1733,10 @@ fn handle(req: &Value) -> Answer {
             "shell": shell_label(),
             "hostname": hostname(),
             "user": std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default(),
+            // Kept processes outlive this connection: the app attaches to them again.
+            "daemon": DAEMON.load(Ordering::Relaxed),
+            // `spawn` takes `pty`, and there are `resize` and `procBusy`.
+            "pty": cfg!(unix),
         })),
         "stat" => stat(req),
         "statMany" => stat_many(req),
@@ -1384,7 +1816,7 @@ fn handle(req: &Value) -> Answer {
             Ok(json!(search_core::skipped_note(s(req, "root")?, &patterns)))
         }
         "walkText" => walk_text(req),
-        "exec" => exec(req),
+        "exec" => exec(peer, req),
         "cancel" => {
             let id = s(req, "runId")?;
             if let Some(flag) = runs().lock().unwrap().get(id) {
@@ -1393,13 +1825,21 @@ fn handle(req: &Value) -> Answer {
             }
             Ok(json!(false))
         }
-        "spawn" => spawn(req),
+        "spawn" => spawn(peer, req),
         "stdin" => proc_stdin(req),
         "kill" => proc_kill(req),
+        #[cfg(unix)]
+        "resize" => pty_resize(req),
+        // The program running in a terminal besides its shell, or null.
+        #[cfg(unix)]
+        "procBusy" => on_pty(req, |pty| Ok(json!(pty.busy()))),
+        "procsList" => procs_list(),
+        "procAttach" => proc_attach(peer, req),
         "tcp" => tcp(req),
-        "watch" => watch(req),
+        "watch" => watch(peer, req),
         "unwatch" => {
-            if let Some(flag) = watches().lock().unwrap().remove(s(req, "watch")?) {
+            let key = format!("{}:{}", peer.id, s(req, "watch")?);
+            if let Some((_, flag)) = watches().lock().unwrap().remove(&key) {
                 flag.store(true, Ordering::Relaxed);
             }
             Ok(Value::Null)
@@ -1431,11 +1871,24 @@ fn handle(req: &Value) -> Answer {
     }
 }
 
-fn serve() {
-    send(&json!({ "ev": "ready", "version": VERSION, "protocol": PROTOCOL }));
-    let stdin = std::io::stdin();
+/// Running as the daemon (or a test of it): the app is told kept processes outlive it.
+static DAEMON: AtomicBool = AtomicBool::new(false);
+
+/// Does what a request asks and answers it. One without an `id` (a key typed) wants no answer.
+fn answer(peer: &Arc<Peer>, req: &Value) {
+    let answer = handle(peer, req);
+    let Some(id) = req.get("id") else { return };
+    peer.send(&match answer {
+        Ok(v) => json!({ "id": id, "ok": v }),
+        Err(f) => json!({ "id": id, "err": f.message, "kind": f.kind }),
+    });
+}
+
+/// Answers one connection's requests until it closes, then ends what it started (see
+/// `peer_closed`).
+fn serve_peer<R: BufRead>(peer: &Arc<Peer>, mut reader: R) {
+    peer.send(&json!({ "ev": "ready", "version": VERSION, "protocol": PROTOCOL }));
     let mut line = String::new();
-    let mut reader = stdin.lock();
     loop {
         line.clear();
         match reader.read_line(&mut line) {
@@ -1450,17 +1903,44 @@ fn serve() {
             Ok(v) => v,
             Err(_) => continue,
         };
+        if in_order(&req) {
+            answer(peer, &req);
+            continue;
+        }
         // Every request in its own thread: a long command never holds up a file read.
-        std::thread::spawn(move || {
-            let id = req.get("id").cloned().unwrap_or(Value::Null);
-            let answer = handle(&req);
-            send(&match answer {
-                Ok(v) => json!({ "id": id, "ok": v }),
-                Err(f) => json!({ "id": id, "err": f.message, "kind": f.kind }),
-            });
-        });
+        let peer = peer.clone();
+        std::thread::spawn(move || answer(&peer, &req));
     }
+    peer.open.store(false, Ordering::Release);
+    peer_closed(peer);
+}
+
+/// `serve`: hands the connection to the daemon where there is one, or does the work here and
+/// stops everything when stdin closes.
+fn serve() {
+    #[cfg(unix)]
+    if std::env::var_os("NYXS_REMOTE_NO_DAEMON").is_none() {
+        if let Some(stream) = daemon::connect_or_start() {
+            daemon::relay(stream);
+            return;
+        }
+    }
+    let peer = Peer::stream(Box::new(std::io::stdout()));
+    serve_peer(&peer, std::io::stdin().lock());
     kill_all();
+}
+
+/// `tunnel`: connections to this computer's own ports over stdin and stdout, until they close.
+fn tunnel() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    match runtime {
+        Ok(rt) => rt.block_on(mux::serve(tokio::io::stdin(), tokio::io::stdout())),
+        Err(e) => eprintln!("nyxs-remote: no tunnel: {e}"),
+    }
+    // Not waiting for a read of stdin still under way.
+    std::process::exit(0);
 }
 
 fn main() {
@@ -1472,6 +1952,9 @@ fn main() {
     let arg = std::env::args().nth(1).unwrap_or_default();
     match arg.as_str() {
         "serve" => serve(),
+        "tunnel" => tunnel(),
+        #[cfg(unix)]
+        "daemon" => std::process::exit(daemon::run()),
         "--version" | "version" => println!("nyxs-remote {VERSION} protocol {PROTOCOL}"),
         _ => {
             eprintln!("nyxs-remote {VERSION}: started by Nyxs over SSH (`nyxs-remote serve`).");
@@ -1506,14 +1989,17 @@ mod tests {
     fn stats_several_paths_in_one_answer() {
         let t = Temp::new("stat-many");
         fs::write(t.0.join("a.json"), "{}").unwrap();
-        let answer = handle(&json!({
-            "op": "statMany",
-            "paths": [
-                t.0.join("a.json").to_string_lossy(),
-                t.0.join("missing.json").to_string_lossy(),
-                t.0.to_string_lossy(),
-            ],
-        }))
+        let answer = handle(
+            &Peer::memory(),
+            &json!({
+                "op": "statMany",
+                "paths": [
+                    t.0.join("a.json").to_string_lossy(),
+                    t.0.join("missing.json").to_string_lossy(),
+                    t.0.to_string_lossy(),
+                ],
+            }),
+        )
         .unwrap_or_else(|f| panic!("{}", f.message));
         let list = answer.as_array().unwrap();
         assert_eq!(list.len(), 3);
@@ -1553,7 +2039,7 @@ mod tests {
             Some(out.0.join("new.txt"))
         );
         assert_eq!(resolve_path(&t.0.join("dangling")), None);
-        let answer = handle(&json!({
+        let answer = handle(&Peer::memory(), &json!({
             "op": "resolve",
             "paths": [t.0.join("away/secret").to_string_lossy(), t.0.join("dangling").to_string_lossy()],
         }))
@@ -1889,8 +2375,11 @@ mod tests {
     #[test]
     fn a_command_that_leaves_something_running_returns_with_its_output() {
         let started = Instant::now();
-        let out = exec(&json!({ "argv": leaves_a_background_process(15), "timeoutMs": 60_000 }))
-            .unwrap_or_else(|f| panic!("{}", f.message));
+        let out = exec(
+            &Peer::memory(),
+            &json!({ "argv": leaves_a_background_process(15), "timeoutMs": 60_000 }),
+        )
+        .unwrap_or_else(|f| panic!("{}", f.message));
         assert!(
             started.elapsed() < Duration::from_secs(8),
             "waited {:?} for the background process",
@@ -1925,15 +2414,18 @@ mod tests {
         };
         let run = "kill-all-test";
         let worker = std::thread::spawn(move || {
-            exec(&json!({ "argv": argv, "runId": run, "timeoutMs": 60_000 }))
-                .unwrap_or_else(|f| panic!("{}", f.message))
+            exec(
+                &Peer::memory(),
+                &json!({ "argv": argv, "runId": run, "timeoutMs": 60_000 }),
+            )
+            .unwrap_or_else(|f| panic!("{}", f.message))
         });
         let until = Instant::now() + Duration::from_secs(5);
         while !exec_children()
             .lock()
             .unwrap()
             .values()
-            .any(|(r, _)| r.as_deref() == Some(run))
+            .any(|(r, _, _)| r.as_deref() == Some(run))
         {
             assert!(Instant::now() < until, "the command never started");
             std::thread::sleep(Duration::from_millis(20));
@@ -1941,7 +2433,7 @@ mod tests {
         // What `kill_all` does for commands when the app's connection closes, for this one only:
         // other tests run commands at the same time.
         let killed = Instant::now();
-        kill_execs(&|r| r == Some(run));
+        kill_execs(&|r, _| r == Some(run));
         let out = worker.join().unwrap();
         assert!(
             killed.elapsed() < Duration::from_secs(5),
@@ -1953,19 +2445,17 @@ mod tests {
             .lock()
             .unwrap()
             .values()
-            .any(|(r, _)| r.as_deref() == Some(run)));
+            .any(|(r, _, _)| r.as_deref() == Some(run)));
     }
 
-    /// Every event sent for the process `id` until its `exit`, as (stream, text), and the exit.
-    fn events_until_exit(id: &str, wait: Duration) -> (String, Value) {
+    /// What `peer` was sent for the process `id` until its `exit`, as text, and the exit.
+    fn events_until_exit(peer: &Peer, id: &str, wait: Duration) -> (String, Value) {
         let until = Instant::now() + wait;
         loop {
-            let events: Vec<Value> = sent()
-                .lock()
-                .unwrap()
-                .iter()
+            let events: Vec<Value> = peer
+                .sent()
+                .into_iter()
                 .filter(|v| v["proc"] == id)
-                .cloned()
                 .collect();
             if let Some(i) = events.iter().position(|v| v["ev"] == "exit") {
                 let out: Vec<u8> = events[..i]
@@ -1991,9 +2481,10 @@ mod tests {
         } else {
             json!(["sh", "-c", "(sleep 0.4; echo late) & exit 0"])
         };
-        spawn(&json!({ "proc": "late-output", "argv": argv }))
+        let peer = Peer::memory();
+        spawn(&peer, &json!({ "proc": "late-output", "argv": argv }))
             .unwrap_or_else(|f| panic!("{}", f.message));
-        let (out, _) = events_until_exit("late-output", Duration::from_secs(10));
+        let (out, _) = events_until_exit(&peer, "late-output", Duration::from_secs(10));
         if cfg!(windows) {
             // Its header, both replies and the statistics.
             assert!(out.matches("127.0.0.1").count() >= 4, "{out}");
@@ -2010,8 +2501,12 @@ mod tests {
         } else {
             json!(["sleep", "30"])
         };
-        spawn(&json!({ "proc": "full-stdin", "argv": argv, "stdin": true }))
-            .unwrap_or_else(|f| panic!("{}", f.message));
+        let peer = Peer::memory();
+        spawn(
+            &peer,
+            &json!({ "proc": "full-stdin", "argv": argv, "stdin": true }),
+        )
+        .unwrap_or_else(|f| panic!("{}", f.message));
         let data = b64().encode(vec![b'x'; 16 * 1024 * 1024]);
         let writer = std::thread::spawn(move || {
             let _ = proc_stdin(&json!({ "proc": "full-stdin", "data": data }));
@@ -2026,8 +2521,183 @@ mod tests {
             Ok(true),
             "kill waited for the stdin write"
         );
-        events_until_exit("full-stdin", Duration::from_secs(10));
+        events_until_exit(&peer, "full-stdin", Duration::from_secs(10));
         writer.join().unwrap();
+    }
+
+    /// Prints `one`, waits for a line on stdin, prints `two` and ends.
+    fn one_then_two() -> Value {
+        if cfg!(windows) {
+            json!(["cmd", "/c", "echo one& set /p x=& echo two"])
+        } else {
+            json!(["sh", "-c", "echo one; read x; echo two"])
+        }
+    }
+
+    fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+        let until = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < until, "{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn printed(peer: &Peer, id: &str) -> String {
+        let out: Vec<u8> = peer
+            .sent()
+            .iter()
+            .filter(|v| v["proc"] == id && v["ev"] == "out")
+            .flat_map(|v| b64().decode(v["data"].as_str().unwrap()).unwrap())
+            .collect();
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    fn last_seq(peer: &Peer, id: &str) -> u64 {
+        peer.sent()
+            .iter()
+            .filter(|v| v["proc"] == id && v["ev"] == "out")
+            .filter_map(|v| v["seq"].as_u64())
+            .max()
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn a_kept_process_outlives_its_connection_and_a_new_one_attaches() {
+        let id = "kept-attach";
+        let first = Peer::memory();
+        spawn(
+            &first,
+            &json!({ "proc": id, "argv": one_then_two(), "stdin": true, "keep": true }),
+        )
+        .unwrap_or_else(|f| panic!("{}", f.message));
+        wait_for("no `one`", || printed(&first, id).contains("one"));
+        let seen = last_seq(&first, id);
+        peer_closed(&first);
+        // It prints `two` and ends while nobody is attached.
+        proc_stdin(&json!({ "proc": id, "data": b64().encode(b"go\n") }))
+            .unwrap_or_else(|f| panic!("{}", f.message));
+        let proc = procs().lock().unwrap().get(id).cloned().unwrap();
+        wait_for("it never ended", || {
+            proc.route.lock().unwrap().exit.is_some()
+        });
+        let listed = procs_list().unwrap_or_else(|f| panic!("{}", f.message));
+        let entry = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["proc"] == id)
+            .cloned()
+            .unwrap();
+        assert_eq!(entry["running"], false, "{entry}");
+        assert_eq!(entry["attached"], false, "{entry}");
+
+        let second = Peer::memory();
+        let answer = proc_attach(&second, &json!({ "proc": id, "after": seen }))
+            .unwrap_or_else(|f| panic!("{}", f.message));
+        assert_eq!(answer["missed"], false, "{answer}");
+        let (out, exit) = events_until_exit(&second, id, Duration::from_secs(5));
+        assert!(out.contains("two"), "{out}");
+        assert!(
+            !out.contains("one"),
+            "sent again what the first connection saw: {out}"
+        );
+        assert_eq!(exit["code"], 0, "{exit}");
+        assert!(
+            !procs().lock().unwrap().contains_key(id),
+            "an ended process stays listed"
+        );
+        // The first connection got nothing after it closed.
+        assert!(!printed(&first, id).contains("two"));
+    }
+
+    #[test]
+    fn a_process_without_keep_ends_with_its_connection() {
+        let id = "not-kept";
+        let peer = Peer::memory();
+        spawn(
+            &peer,
+            &json!({ "proc": id, "argv": one_then_two(), "stdin": true }),
+        )
+        .unwrap_or_else(|f| panic!("{}", f.message));
+        wait_for("no `one`", || printed(&peer, id).contains("one"));
+        peer_closed(&peer);
+        wait_for("it outlived its connection", || {
+            !procs().lock().unwrap().contains_key(id)
+        });
+        assert!(proc_attach(&Peer::memory(), &json!({ "proc": id })).is_err());
+    }
+
+    #[test]
+    fn a_kept_process_nobody_comes_back_for_is_stopped() {
+        let id = "kept-orphan";
+        let peer = Peer::memory();
+        spawn(
+            &peer,
+            &json!({ "proc": id, "argv": one_then_two(), "stdin": true, "keep": true }),
+        )
+        .unwrap_or_else(|f| panic!("{}", f.message));
+        wait_for("no `one`", || printed(&peer, id).contains("one"));
+        peer_closed(&peer);
+        // Still waiting for its line: a fresh orphan is left alone. Only this test's process is
+        // reaped; other tests have orphans of their own at the same time.
+        let mine = |p: &str| p == id;
+        reap_orphans(Duration::from_secs(3600));
+        let proc = procs().lock().unwrap().get(id).cloned().unwrap();
+        assert!(proc.route.lock().unwrap().exit.is_none());
+        reap_where(Duration::ZERO, &mine);
+        wait_for("it was never stopped", || {
+            proc.route.lock().unwrap().exit.is_some()
+        });
+        reap_where(Duration::ZERO, &mine);
+        assert!(
+            !procs().lock().unwrap().contains_key(id),
+            "an ended orphan stays listed"
+        );
+    }
+
+    #[test]
+    fn a_process_id_in_use_is_refused() {
+        let id = "taken-id";
+        let peer = Peer::memory();
+        spawn(
+            &peer,
+            &json!({ "proc": id, "argv": one_then_two(), "stdin": true }),
+        )
+        .unwrap_or_else(|f| panic!("{}", f.message));
+        let again = spawn(
+            &Peer::memory(),
+            &json!({ "proc": id, "argv": one_then_two() }),
+        );
+        assert_eq!(again.err().map(|f| f.kind), Some("exists"));
+        proc_kill(&json!({ "proc": id })).unwrap_or_else(|f| panic!("{}", f.message));
+        events_until_exit(&peer, id, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn attaching_after_the_kept_output_was_cut_says_so() {
+        let id = "kept-missed";
+        let peer = Peer::memory();
+        spawn(
+            &peer,
+            &json!({ "proc": id, "argv": one_then_two(), "stdin": true, "keep": true }),
+        )
+        .unwrap_or_else(|f| panic!("{}", f.message));
+        wait_for("no `one`", || printed(&peer, id).contains("one"));
+        peer_closed(&peer);
+        let proc = procs().lock().unwrap().get(id).cloned().unwrap();
+        // As if more than `KEPT_OUTPUT` had come since: the first chunks are gone.
+        {
+            let mut route = proc.route.lock().unwrap();
+            route.log.clear();
+            route.log_bytes = 0;
+        }
+        let second = Peer::memory();
+        let answer = proc_attach(&second, &json!({ "proc": id, "after": 0 }))
+            .unwrap_or_else(|f| panic!("{}", f.message));
+        assert_eq!(answer["missed"], true, "{answer}");
+        assert_eq!(answer["running"], true, "{answer}");
+        proc_kill(&json!({ "proc": id })).unwrap_or_else(|f| panic!("{}", f.message));
+        events_until_exit(&second, id, Duration::from_secs(10));
     }
 
     #[test]

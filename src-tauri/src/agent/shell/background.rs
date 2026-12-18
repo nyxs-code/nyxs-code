@@ -455,6 +455,8 @@ pub fn agent_run_background(
                 env: env.as_ref(),
                 stdin: false,
                 interactive: false,
+                // A dev server goes on through a dropped connection.
+                keep: true,
             },
         )
         .map_err(|e| CmdError::from(e.message))?;

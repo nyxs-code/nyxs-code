@@ -21,12 +21,17 @@ const CMD_SLOT: &str = "{cmd}";
 #[derive(Debug, PartialEq)]
 pub enum Transport {
     Ssh,
+    /// The account's cloud computer, over a WebSocket (`cloud.rs`): no command reaches it.
+    Cloud,
     Wsl(String),
     /// The command's words; empty when no command of that name is defined.
     Command(Vec<String>),
 }
 
 pub fn transport(host: &str) -> Transport {
+    if super::uri::is_cloud(host) {
+        return Transport::Cloud;
+    }
     if let Some(distro) = host.strip_prefix(WSL_PREFIX) {
         return Transport::Wsl(distro.to_string());
     }
@@ -67,10 +72,11 @@ fn with_remote(words: &[String], remote: &str) -> Vec<String> {
 
 /// The argv that runs `remote` (a shell command line) on a host that isn't reached over SSH;
 /// None for an SSH one. A command host with no definition gets an argv that fails to start
-/// with its name in it, so the error says which.
+/// with its name in it, so the error says which; so does the cloud computer.
 pub fn argv(host: &str, remote: &str) -> Option<Vec<String>> {
     match transport(host) {
         Transport::Ssh => None,
+        Transport::Cloud => Some(vec!["(no command reaches the cloud computer)".into()]),
         Transport::Wsl(distro) => Some(vec![
             wsl_exe().to_string_lossy().to_string(),
             "-d".into(),
@@ -104,6 +110,7 @@ pub fn terminal_argv(host: &str, path: &str) -> Option<Vec<String>> {
     );
     match transport(host) {
         Transport::Ssh => None,
+        Transport::Cloud => argv(host, &shell),
         Transport::Wsl(distro) => Some(vec![
             wsl_exe().to_string_lossy().to_string(),
             "-d".into(),
@@ -132,7 +139,7 @@ pub fn terminal_argv(host: &str, path: &str) -> Option<Vec<String>> {
 pub fn explain_failure(host: &str, stderr: &str) -> Option<String> {
     let s = stderr.to_lowercase().replace('\0', "");
     match transport(host) {
-        Transport::Ssh => None,
+        Transport::Ssh | Transport::Cloud => None,
         Transport::Wsl(distro) => {
             if s.contains("no distribution") || s.contains("wsl_e_distro_not_found") {
                 Some(format!(
@@ -333,6 +340,7 @@ mod tests {
     #[test]
     fn a_host_says_how_it_is_reached() {
         assert_eq!(transport("me@vps"), Transport::Ssh);
+        assert_eq!(transport(super::super::uri::CLOUD_HOST), Transport::Cloud);
         assert_eq!(transport("wsl+Ubuntu"), Transport::Wsl("Ubuntu".into()));
         assert_eq!(
             transport("cmd+nyxs-test-missing"),
