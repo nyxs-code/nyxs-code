@@ -99,31 +99,68 @@ export function clearPreflightCache(): void {
   nyxsMemoryCache.clear();
 }
 
-async function gatherGitContext(workspace: string): Promise<string> {
+/** The branch as the summary names it, and how many commits its upstream has that it doesn't. */
+interface BranchSummary {
+  branch: string;
+  behind: number;
+}
+
+/** The `## …` line of `git status --short --branch`. Null when it can't be told for sure, as with a
+ *  git that speaks another language: it translates the words around the names. */
+export function parseBranchLine(line: string): BranchSummary | null {
+  if (line === "## HEAD (no branch)") return { branch: "HEAD", behind: 0 };
+  const unborn = /^## No commits yet on (\S+?)(?:\.\.\.\S+(?: \[[^\]]*\])?)?$/.exec(line);
+  if (unborn) return { branch: `${unborn[1]} (no commits yet)`, behind: 0 };
+  const on = /^## (?!HEAD)(\S+?)(?:\.\.\.\S+(?: \[(?:gone|ahead \d+|(?:ahead \d+, )?behind (\d+))\])?)?$/.exec(line);
+  return on ? { branch: on[1], behind: Number(on[2] ?? 0) } : null;
+}
+
+type Git = (args: string[]) => ReturnType<typeof runGit>;
+
+/** The same asked one question at a time, for when the status can't tell. A string is the whole
+ *  summary: the folder isn't a repository, or git refuses to work in it. */
+async function askBranch(run: Git): Promise<BranchSummary | string> {
+  const [branchRes, behindRes] = await Promise.all([run(["rev-parse", "--abbrev-ref", "HEAD"]), run(["rev-list", "--count", "HEAD..@{u}"])]);
+  if (branchRes.code === 0) {
+    const behind = behindRes.code === 0 ? parseInt(behindRes.stdout.trim(), 10) : 0;
+    return { branch: branchRes.stdout.trim(), behind: Number.isFinite(behind) ? behind : 0 };
+  }
+  const failure = classifyGitFailure(branchRes.stderr);
+  if (failure.kind === "untrusted") return untrustedRepoContext(failure.path);
+  if (failure.kind !== "no-commits") return "";
+  const sym = await run(["symbolic-ref", "--short", "HEAD"]);
+  return sym.code === 0 ? { branch: `${sym.stdout.trim()} (no commits yet)`, behind: 0 } : "";
+}
+
+/** The repository as every turn describes it to the agent. */
+export async function gatherGitContext(workspace: string): Promise<string> {
   try {
-    const run = (args: string[]) => runGit(workspace, ["--no-optional-locks", ...args], 10_000);
-    const [branchRes, statusRes, logRes, behindRes] = await Promise.all([
-      run(["rev-parse", "--abbrev-ref", "HEAD"]),
-      run(["status", "--short"]),
+    const run: Git = (args) => runGit(workspace, ["--no-optional-locks", ...args], 10_000);
+    const [statusRes, logRes] = await Promise.all([
+      // Not --porcelain: its paths start at the repository, and the agent works from this folder.
+      // The settings are the user's that would change the branch line.
+      run(["-c", "color.status=false", "-c", "status.aheadBehind=true", "status", "--short", "--branch"]),
       run(["log", "-5", "--pretty=format:%h %s"]),
-      run(["rev-list", "--count", "HEAD..@{u}"]),
     ]);
-    let branch = branchRes.code === 0 ? branchRes.stdout.trim() : "";
-    if (branchRes.code !== 0) {
-      const failure = classifyGitFailure(branchRes.stderr);
-      if (failure.kind === "untrusted") return untrustedRepoContext(failure.path);
-      if (failure.kind !== "no-commits") return "";
-      const sym = await run(["symbolic-ref", "--short", "HEAD"]);
-      branch = sym.code === 0 ? `${sym.stdout.trim()} (no commits yet)` : "";
+    let status = statusRes.stdout;
+    let head: BranchSummary | string | null = null;
+    if (statusRes.code === 0 && status.startsWith("## ")) {
+      const end = status.indexOf("\n");
+      head = parseBranchLine((end < 0 ? status : status.slice(0, end)).trimEnd());
+      status = end < 0 ? "" : status.slice(end + 1);
+    } else if (statusRes.code !== 0) {
+      const failure = classifyGitFailure(statusRes.stderr);
+      if (failure.kind === "untrusted") head = untrustedRepoContext(failure.path);
+      else if (failure.kind === "not-repo") head = "";
     }
-    if (!branch) return "";
-    const status = statusRes.stdout.trim();
+    head ??= await askBranch(run);
+    if (typeof head === "string" || !head.branch) return typeof head === "string" ? head : "";
+    status = status.trim();
     const log = logRes.stdout.trim();
-    const parts = [`Branch: ${branch}`];
+    const parts = [`Branch: ${head.branch}`];
     parts.push(status ? `Changed files:\n${status}` : "Working tree clean.");
     if (log) parts.push(`Recent commits:\n${log}`);
-    const behind = behindRes.code === 0 ? parseInt(behindRes.stdout.trim(), 10) : NaN;
-    const stale = staleBranchFinding(Number.isFinite(behind) ? behind : 0, "upstream");
+    const stale = staleBranchFinding(head.behind, "upstream");
     if (stale) parts.push(`⚠️ ${formatRecoveryHint(stale)}`);
     return parts.join("\n\n");
   } catch {

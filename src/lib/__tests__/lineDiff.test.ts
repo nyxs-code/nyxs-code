@@ -2,6 +2,8 @@ import { diffLines as packageDiffLines, structuredPatch } from "diff";
 import { describe, expect, it } from "vitest";
 import { diffLines, MAX_DIFF_STEPS, MAX_DIFF_WORK, patchHunks, splitLines, type LineChange } from "@/lib/lineDiff";
 import { acceptHunk, computeHunks, rejectHunk } from "@/lib/review/hunks";
+import { buildPatchDiff, type FileEdit } from "@/lib/toolDetail";
+import cases from "./fixtures/lineDiffCases.json";
 
 /** Always the same numbers, so a failure can be run again. */
 function randomFrom(seed: number): (below: number) => number {
@@ -31,6 +33,12 @@ const PAIRS = (() => {
   const rnd = randomFrom(20261213);
   return Array.from({ length: 4000 }, () => randomPair(rnd));
 })();
+
+describe("the cases shared with Rust (line_diff.rs)", () => {
+  it("give the same card in both", () => {
+    for (const { contents, edits, diff } of cases as { contents: string; edits: FileEdit[]; diff: unknown }[]) expect(buildPatchDiff(contents, edits)).toEqual(diff);
+  });
+});
 
 const big = (lines: number, changed: (i: number) => boolean): [string, string] => {
   const line = (i: number, tag: string) => (i % 7 === 0 ? "\n" : i % 11 === 0 ? "  }\n" : `  ${tag}(${i});\n`);

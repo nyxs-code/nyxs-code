@@ -50,6 +50,13 @@ fn deleted_mark(workspace: &str, session_id: &str) -> Result<String, String> {
     ))
 }
 
+/// The names of the marks in a project's data folder.
+fn deleted_sessions(dir: &str) -> std::collections::HashSet<String> {
+    vfs::read_dir(&vfs::join(dir, DELETED_SESSIONS))
+        .map(|marks| marks.into_iter().map(|m| m.name).collect())
+        .unwrap_or_default()
+}
+
 /// The folder, in a project's data folder, where a deleted session's files wait in case the
 /// user takes the delete back (`nyxs_session_restore`, the only way out of it). Nothing lists
 /// or searches it.
@@ -1281,6 +1288,162 @@ fn read_session_bytes(path: &str) -> Result<Vec<u8>, String> {
     }
 }
 
+/// One reply of a session, for the Usage page's history.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct ReplyUsage {
+    /// When it ran, in ms since 1970.
+    at: f64,
+    /// Its tokens and cost, as the app saved them.
+    usage: serde_json::Value,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct SessionUsage {
+    model: Option<String>,
+    replies: Vec<ReplyUsage>,
+}
+
+/// What each of a project's sessions spent, in the order asked: its model and, per reply, when it
+/// ran and its tokens. `None` for one that's deleted or can't be read. Only this leaves here: the
+/// Usage page took every whole conversation to the window for it. It reads, and changes nothing.
+#[tauri::command(async)]
+pub fn nyxs_sessions_usage(
+    workspace: String,
+    session_ids: Vec<String>,
+) -> Result<Vec<Option<SessionUsage>>, String> {
+    let deleted = deleted_sessions(&sessions_dir(&workspace)?);
+    session_ids
+        .iter()
+        .map(|id| {
+            if deleted.contains(&safe_component(id)) {
+                return Ok(None);
+            }
+            let transcript = read_session_bytes(&session_jsonl(&workspace, id)?);
+            let meta = read_session_bytes(&session_meta_path(&workspace, id)?);
+            Ok(transcript.and_then(|t| Ok(session_usage(&t, &meta?))).ok())
+        })
+        .collect()
+}
+
+fn session_usage(transcript: &[u8], meta: &[u8]) -> SessionUsage {
+    use serde_json::Value;
+    // What isn't named here (the text, the pictures) is skipped over, not kept.
+    #[derive(serde::Deserialize)]
+    struct Meta {
+        model: Option<Value>,
+    }
+    // As values, so that a field of another kind costs that field and not the line.
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Line {
+        role: Option<Value>,
+        started_at: Option<Value>,
+        created_at: Option<Value>,
+        usage: Option<Value>,
+    }
+    let model = serde_json::from_str::<Meta>(&String::from_utf8_lossy(meta))
+        .ok()
+        .and_then(|m| Some(m.model?.as_str()?.to_string()));
+    let replies = String::from_utf8_lossy(transcript)
+        .lines()
+        .filter_map(|line| {
+            // A corrupt line costs only itself.
+            let line: Line = serde_json::from_str(line).ok()?;
+            if line.role? != "assistant" {
+                return None;
+            }
+            Some(ReplyUsage {
+                at: line.started_at.or(line.created_at)?.as_f64()?,
+                usage: line.usage.filter(Value::is_object)?,
+            })
+        })
+        .collect();
+    SessionUsage { model, replies }
+}
+
+#[cfg(test)]
+mod usage_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn takes_each_reply_s_time_and_tokens_and_skips_what_it_cant_read() {
+        let usage = json!({ "inputTokens": 5, "outputTokens": 7, "costUsd": 0.5 });
+        let mut transcript = [
+            json!({ "role": "user", "createdAt": 1, "usage": usage }).to_string(),
+            json!({ "role": "assistant", "createdAt": 1, "startedAt": 2, "usage": usage, "content": "ñ" }).to_string(),
+            json!({ "role": "assistant", "createdAt": 3.5, "startedAt": null, "usage": usage }).to_string() + "\r",
+            json!({ "role": "assistant", "createdAt": 4 }).to_string(),
+            json!({ "role": "assistant", "usage": usage }).to_string(),
+            json!({ "role": "assistant", "createdAt": "5", "usage": usage }).to_string(),
+            String::new(),
+            "null".into(),
+            // Half an emoji, cut by what saved it.
+            r#"{"role":"assistant","content":"\ud83d","createdAt":6,"usage":{}}"#.into(),
+            r#"{"role":"assistant","createdAt":7,"us"#.into(),
+        ]
+        .join("\n")
+        .into_bytes();
+        transcript.extend_from_slice(
+            b"\n{\"role\":\"assistant\",\"content\":\"\xE9\",\"createdAt\":8,\"usage\":{}}",
+        );
+        let read = session_usage(&transcript, br#"{"title":"t","model":"claude-code:opus"}"#);
+        let reply = |at: f64, usage: &serde_json::Value| ReplyUsage {
+            at,
+            usage: usage.clone(),
+        };
+        assert_eq!(read.model.as_deref(), Some("claude-code:opus"));
+        assert_eq!(
+            read.replies,
+            [
+                reply(2.0, &usage),
+                reply(3.5, &usage),
+                reply(6.0, &json!({})),
+                reply(8.0, &json!({})),
+            ]
+        );
+        for meta in ["", "{", "null", r#"{"model":3}"#] {
+            assert_eq!(session_usage(b"", meta.as_bytes()).model, None, "{meta}");
+        }
+    }
+
+    #[test]
+    fn answers_for_each_session_and_not_for_a_deleted_one() {
+        std::env::set_var(
+            "NYXS_PROJECTS_ROOT",
+            std::env::temp_dir().join("nyxs-test-projects"),
+        );
+        struct Project(String);
+        impl Drop for Project {
+            fn drop(&mut self) {
+                if let Ok(dir) = sessions_dir(&self.0) {
+                    let _ = fs::remove_dir_all(dir);
+                }
+            }
+        }
+        let project = Project(format!(r"C:\nyxs-usage-{}\App", std::process::id()));
+        let ws = &project.0;
+        let line = r#"{"role":"assistant","createdAt":1,"usage":{"inputTokens":5}}"#;
+        for id in ["no-meta", "gone", "locked"] {
+            nyxs_session_append(ws.clone(), id.into(), line.into()).unwrap();
+        }
+        nyxs_session_delete(ws.clone(), "gone".into()).unwrap();
+        // Written after its delete, by a save that raced it: not counted, nor touched here.
+        let gone = session_jsonl(ws, "gone").unwrap();
+        fs::write(&gone, line).unwrap();
+        // A folder where the meta should be: it's there, but reading it fails.
+        fs::create_dir_all(session_meta_path(ws, "locked").unwrap()).unwrap();
+        let ids = ["gone", "no-meta", "locked", "missing"].map(String::from);
+        let read = nyxs_sessions_usage(ws.clone(), ids.into()).unwrap();
+        assert!(read[0].is_none() && read[2].is_none());
+        assert_eq!(read[1].as_ref().unwrap().replies.len(), 1);
+        assert_eq!(read[1].as_ref().unwrap().model, None);
+        assert_eq!(read[3].as_ref().unwrap().replies, []);
+        assert_eq!(fs::read_to_string(&gone).unwrap(), line);
+        assert!(session_is_deleted(ws, "gone"));
+    }
+}
+
 #[cfg(test)]
 mod read_tests {
     use super::*;
@@ -1829,10 +1992,7 @@ pub fn nyxs_list_sessions(workspace: String) -> Result<Vec<SessionSummary>, Stri
         return Ok(out);
     };
     let branch = git_branch_of(&workspace);
-    let deleted: std::collections::HashSet<String> =
-        vfs::read_dir(&vfs::join(&dir, DELETED_SESSIONS))
-            .map(|marks| marks.into_iter().map(|m| m.name).collect())
-            .unwrap_or_default();
+    let deleted = deleted_sessions(&dir);
     let metas: HashMap<&str, (u64, u64)> = entries
         .iter()
         .filter_map(|e| Some((e.name.strip_suffix(".meta.json")?, (e.len, e.mtime))))

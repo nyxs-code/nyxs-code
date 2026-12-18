@@ -20,4 +20,5 @@ pub use remote::*;
 pub use runs::*;
 pub use sandbox::*;
 pub use setup_token::*;
+pub(in crate::agent) use sink::as_json_or_str;
 pub use task_output::*;

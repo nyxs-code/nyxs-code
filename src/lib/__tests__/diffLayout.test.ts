@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { DiffLine } from "@/lib/toolDetail";
-import { diffWordMarks, foldDiff, pairLines, splitTokens, wordMarks } from "@/lib/diffLayout";
+import { diffWordMarks, foldDiff, MAX_FILE_WORK, pairLines, pairsByLength, splitTokens, wordMarks, wordRanges, type WorkBudget } from "@/lib/diffLayout";
 
 const ctx = (text: string): DiffLine => ({ type: "context", text });
 const add = (text: string): DiffLine => ({ type: "add", text });
@@ -68,6 +68,80 @@ describe("diffWordMarks", () => {
     expect([...marks.keys()].sort()).toEqual([1, 2]);
     expect(marks.get(1)).toEqual([[8, 9]]);
     expect(marks.get(2)).toEqual([[8, 9]]);
+  });
+});
+
+describe("long lines", () => {
+  /** Minified-looking code; two different names share none of their words. */
+  const minified = (name: string, words: number) => Array.from({ length: words }, (_, i) => `${name}${i}`).join(",");
+  const cut = (text: string, ranges: [number, number][]) => ranges.map(([a, b]) => text.slice(a, b));
+
+  it("marks a small change in the middle of a long line, in whole words", () => {
+    const oldText = minified("a", 20_000);
+    const newText = oldText.replace(",a10000,", ",a10009,");
+    const m = wordMarks(oldText, newText)!;
+    expect(cut(oldText, m.del)).toEqual(["a10000"]);
+    expect(cut(newText, m.add)).toEqual(["a10009"]);
+  });
+
+  it("marks changes far apart in a long line", () => {
+    const oldText = minified("a", 20_000);
+    const newText = oldText.replace("a3,", "x,").replace(",a19990,", ",y,");
+    const m = wordMarks(oldText, newText)!;
+    expect(cut(oldText, m.del)).toEqual(["a3", "a19990"]);
+    expect(cut(newText, m.add)).toEqual(["x", "y"]);
+  });
+
+  it("marks a long block added to or removed from a long line", () => {
+    const block = `${minified("b", 5_000)},`;
+    const oldText = minified("a", 10_000);
+    const at = oldText.indexOf("a5000,");
+    const newText = oldText.slice(0, at) + block + oldText.slice(at);
+    expect(wordMarks(oldText, newText)).toEqual({ del: [], add: [[at, at + block.length]] });
+    expect(wordMarks(newText, oldText)).toEqual({ del: [[at, at + block.length]], add: [] });
+  });
+
+  it("marks a long block added next to a word that changed", () => {
+    const oldText = minified("a", 10_000);
+    const newText = oldText.replace(",a5000,", `,z${minified("b", 2_000)},`);
+    const m = wordMarks(oldText, newText)!;
+    expect(cut(oldText, m.del)).toEqual(["a5000"]);
+    expect(m.add.length).toBeGreaterThan(0);
+  });
+
+  it("doesn't split an emoji", () => {
+    const pad = minified("a", 2_000);
+    const m = wordMarks(`${pad}😀${pad}`, `${pad}😁${pad}`)!;
+    expect(m.del).toEqual([[pad.length, pad.length + 2]]);
+    expect(m.add).toEqual([[pad.length, pad.length + 2]]);
+  });
+
+  it("gives up on long lines with nothing in common, having used a bounded amount of work", () => {
+    for (const words of [2_000, 20_000]) {
+      const budget: WorkBudget = { left: MAX_FILE_WORK };
+      expect(wordRanges(minified("a", words), minified("b", words), budget)).toBeNull();
+      expect(MAX_FILE_WORK - budget.left).toBeLessThan(MAX_FILE_WORK / 4);
+    }
+  });
+
+  it("stops once the budget is spent", () => {
+    expect(wordRanges("let x = 1;", "let x = 2;", { left: 0 })).toBeNull();
+    const budget: WorkBudget = { left: MAX_FILE_WORK };
+    const [a, b] = [minified("a", 2_000), minified("b", 2_000)];
+    for (let i = 0; i < 30; i++) wordRanges(a, b, budget);
+    // What was left when the last line started may be overrun by that line's own split, no more.
+    expect(budget.left).toBeGreaterThan(-MAX_FILE_WORK / 4);
+    expect(budget.left).toBeLessThan(MAX_FILE_WORK / 100);
+  });
+
+  it("keeps the marks of normal lines after many long ones", () => {
+    const long = Array.from({ length: 30 }, () => [del(minified("a", 2_000)), add(minified("b", 2_000)), ctx("")]).flat();
+    const diff = [...long, del("let x = 1;"), add("let x = 2;")];
+    expect(diffWordMarks(diff)).toEqual(new Map([[90, [[8, 9]]], [91, [[8, 9]]]]));
+  });
+
+  it("orders the pairs from shortest to longest", () => {
+    expect(pairsByLength([del("long line"), add("long line 2"), ctx(""), del("a"), add("b")])).toEqual([[3, 4], [0, 1]]);
   });
 });
 

@@ -13,8 +13,9 @@ A page is a `Section` (`src/lib/sections.ts`) drawn in `App.tsx`'s `<main>` inst
 1. Add the id to `Section` and its English label to `SECTION_LABELS` (`sections.ts`).
 2. Add it to the sidebar's `inCode` list (`Sidebar.tsx`): the sections where the sidebar shows
    its nav and sessions. Forgetting it left the sidebar empty on the new page.
-3. Lazy-load the page in `App.tsx` with `lazyRetry(() => import(...))` and add its branch next to
-   `section === "routines"`, inside `<Suspense fallback={null}>`.
+3. Lazy-load the page in `SectionPage.tsx` with `lazyDialog(() => import(...))` and add its branch
+   next to `section === "routines"`. No `Suspense`: React holds what replaces a fallback for
+   300 ms, so the page opened late the first time.
 4. Open it with `navigate(navSnapshot({ section: "<id>", settingsOpen: false, settingsSection:
    undefined }))` so back/forward work.
 5. Opening a session from the page goes back to the chat (`resumeSession` sets the section to

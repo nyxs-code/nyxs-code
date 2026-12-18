@@ -1,6 +1,7 @@
 import { runGit } from "@/lib/gitErrors";
 import { DIFF_FLAGS, EMPTY_TREE, resolveDiffBase, type DiffMode } from "@/lib/gitBase";
 import { countNewFiles } from "@/lib/gitNewFiles";
+import { invoke } from "@/lib/ipc";
 import { isRemotePath } from "@/lib/remote";
 
 // What the Git bar shows of a folder. It is read every time a file of the project changes and
@@ -83,9 +84,34 @@ const ORIGIN_HEAD = "refs/remotes/origin/HEAD";
  *  a guess that saves git runs; what git answers is what counts. */
 const lastRefs = new Map<string, { head: string; pushed: string[] }>();
 
+/** The refs an answer of `askRefs` depends on, besides HEAD and what they point to. */
+const refsBehind = (cwd: string): string[] => {
+  const last = lastRefs.get(cwd);
+  return [ORIGIN_HEAD, ...BASE_NAMES.flatMap(named), ...(last ? [last.head, ...last.pushed] : [])].filter((r) => r.startsWith("refs/"));
+};
+
+/** What git last answered of each folder, good while the repository's files are as they were
+ *  (`git_refs.rs`). The time limit is for what isn't in them, the user's own git configuration. */
+const REFS_TTL_MS = 60_000;
+const keptRefs = new Map<string, { at: number; stamp: string; refs: Refs }>();
+
+async function readRefs(cwd: string): Promise<Refs | null | "no-repo"> {
+  const behind = refsBehind(cwd);
+  // Taken before asking: a change meanwhile makes the next stamp another one.
+  const files = await invoke<string | null>("git_refs_stamp", { workspace: cwd, refs: behind }).catch(() => null);
+  const stamp = files && `${behind.join(" ")}\n${files}`;
+  const kept = keptRefs.get(cwd);
+  if (stamp && kept?.stamp === stamp && Date.now() - kept.at < REFS_TTL_MS) return kept.refs;
+  const refs = await askRefs(cwd);
+  // The first answer in a folder, or on another branch, depends on refs the stamp didn't cover.
+  if (stamp && refs && refs !== "no-repo" && refsBehind(cwd).join(" ") === behind.join(" ")) keptRefs.set(cwd, { at: Date.now(), stamp, refs });
+  else keptRefs.delete(cwd);
+  return refs;
+}
+
 /** The branch, the default branch and what was pushed, in one git run when the folder is on the
  *  same branch as last time. Null when this way can't tell. */
-async function readRefs(cwd: string): Promise<Refs | null | "no-repo"> {
+async function askRefs(cwd: string): Promise<Refs | null | "no-repo"> {
   const last = lastRefs.get(cwd);
   const guesses = [...(last?.pushed ?? [])];
   let list = await listRefs(cwd, last ? [last.head, ...guesses] : []);

@@ -1,4 +1,4 @@
-import { Suspense, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Cloud, Folder, GitPullRequest, Laptop, Megaphone, PanelRight, Settings, ListFilter, Square } from "lucide-react";
 import { FeedbackModal } from "@/components/FeedbackModal";
 import { stripKeyChars } from "@/lib/macKeyGuard";
@@ -22,12 +22,12 @@ import type { Project, ThreadSettings, ThreadStatus } from "@/lib/projects/types
 import { mascotOf } from "@/lib/projects/threadMascot";
 import { AnimatedMascot } from "@/components/mascot/Mascot";
 import { repoLabel } from "@/lib/projects/repoSuggestions";
-import { lazyRetry } from "@/lib/lazyRetry";
+import { lazyDialog } from "@/lib/lazyRetry";
 
 // Only a project's session draws these, so they load with the first one, not with the app.
-const ProjectOverview = lazyRetry(() => import("./ProjectOverview").then((m) => ({ default: m.ProjectOverview })));
-const ProjectSettingsDialog = lazyRetry(() => import("./ProjectSettingsDialog").then((m) => ({ default: m.ProjectSettingsDialog })));
-const ThreadSettingsDialog = lazyRetry(() => import("./ThreadSettingsDialog").then((m) => ({ default: m.ThreadSettingsDialog })));
+const ProjectOverview = lazyDialog(() => import("./ProjectOverview").then((m) => ({ default: m.ProjectOverview })));
+const ProjectSettingsDialog = lazyDialog(() => import("./ProjectSettingsDialog").then((m) => ({ default: m.ProjectSettingsDialog })));
+const ThreadSettingsDialog = lazyDialog(() => import("./ThreadSettingsDialog").then((m) => ({ default: m.ThreadSettingsDialog })));
 
 const PANEL_KEY = "nyxs.projectOverview.hidden";
 
@@ -279,41 +279,35 @@ export function ProjectFrame({
       </div>
       {/* A thread opened from the panel shows there even while the list was hidden. */}
       {(!panelHidden || openThread) && (
-        <Suspense fallback={null}>
-          <ProjectOverview
-            entry={entry}
-            activeId={chat.id}
-            onOpenScheduled={onOpenScheduled}
-            onDeleteThread={(id) => void askDeleteThread(id)}
-            onThreadSettings={setThreadSettingsId}
-            onSaveThread={onSaveThread}
-            onSetThreadStatus={onSetThreadStatus}
-            onSaveProject={onSave}
-            onOpenSettings={(s) => setEditing(s)}
-            onHide={openThread ? () => { openThread.onClose(); if (!panelHidden) togglePanel(); } : togglePanel}
-            openThread={openThread}
-          />
-        </Suspense>
+        <ProjectOverview
+          entry={entry}
+          activeId={chat.id}
+          onOpenScheduled={onOpenScheduled}
+          onDeleteThread={(id) => void askDeleteThread(id)}
+          onThreadSettings={setThreadSettingsId}
+          onSaveThread={onSaveThread}
+          onSetThreadStatus={onSetThreadStatus}
+          onSaveProject={onSave}
+          onOpenSettings={(s) => setEditing(s)}
+          onHide={openThread ? () => { openThread.onClose(); if (!panelHidden) togglePanel(); } : togglePanel}
+          openThread={openThread}
+        />
       )}
       {settingsThread && (
-        <Suspense fallback={null}>
-          <ThreadSettingsDialog
-            key={settingsThread.id}
-            thread={settingsThread}
-            models={models}
-            onClose={() => setThreadSettingsId(null)}
-            onSave={onSaveThread}
-            onDelete={() => {
-              setThreadSettingsId(null);
-              void askDeleteThread(settingsThread.id);
-            }}
-          />
-        </Suspense>
+        <ThreadSettingsDialog
+          key={settingsThread.id}
+          thread={settingsThread}
+          models={models}
+          onClose={() => setThreadSettingsId(null)}
+          onSave={onSaveThread}
+          onDelete={() => {
+            setThreadSettingsId(null);
+            void askDeleteThread(settingsThread.id);
+          }}
+        />
       )}
       {editing && (
-        <Suspense fallback={null}>
-          <ProjectSettingsDialog project={project} models={models} defaultModel={defaultModel} initialSection={editing} onClose={() => setEditing(null)} onSave={onSave} onDelete={() => void askDelete()} />
-        </Suspense>
+        <ProjectSettingsDialog project={project} models={models} defaultModel={defaultModel} initialSection={editing} onClose={() => setEditing(null)} onSave={onSave} onDelete={() => void askDelete()} />
       )}
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {confirmElement}

@@ -1,3 +1,4 @@
+import { base64ToBytes } from "@/lib/base64";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { invoke } from "@/lib/ipc";
 import { toPickedElement, type PickedElement } from "@/lib/pickedElement";
@@ -247,8 +248,8 @@ export function usePickAndAnnotate({
     const png = await invoke<string>("preview_capture_png", { ...b, tab: extUrl ? tabId : null }).catch(() => null);
     setCapturing(false);
     if (!png) return;
-    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
-    onAttachImage?.(new File([bytes], `captura-${Date.now()}.png`, { type: "image/png" }));
+    const bytes = base64ToBytes(png);
+    onAttachImage?.(new File([bytes as BlobPart], `captura-${Date.now()}.png`, { type: "image/png" }));
     setPicking(false);
   };
 

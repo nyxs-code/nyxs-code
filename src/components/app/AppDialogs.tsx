@@ -1,21 +1,20 @@
 import { Suspense } from "react";
-import { lazyRetry } from "@/lib/lazyRetry";
+import { lazyDialog } from "@/lib/lazyRetry";
+import { SettingsPanel } from "@/lib/settingsLoader";
 import { MountWhenOpened } from "@/components/MountWhenOpened";
 import { NewDeviceDialog } from "@/components/settings/cloud/NewDeviceDialog";
 import type { AppScope } from "@/lib/app/appScope";
 
-// Loaded the first time they show, not at start-up: Settings, the full pages and the dialogs.
-const SettingsPanel = lazyRetry(() => import("@/components/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
-
-const ManageModelsModal = lazyRetry(() => import("@/components/ManageModelsModal").then((m) => ({ default: m.ManageModelsModal })));
-const DoctorModal = lazyRetry(() => import("@/components/DoctorModal").then((m) => ({ default: m.DoctorModal })));
-const HelpModal = lazyRetry(() => import("@/components/HelpModal").then((m) => ({ default: m.HelpModal })));
-const ShortcutsModal = lazyRetry(() => import("@/components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })));
-const SessionSearchModal = lazyRetry(() => import("@/components/SessionSearchModal").then((m) => ({ default: m.SessionSearchModal })));
-const TrustWorkspaceModal = lazyRetry(() => import("@/components/TrustWorkspaceModal").then((m) => ({ default: m.TrustWorkspaceModal })));
-const OpenProjectModal = lazyRetry(() => import("@/components/OpenProjectModal").then((m) => ({ default: m.OpenProjectModal })));
-const ProjectOnboardingModal = lazyRetry(() => import("@/components/ProjectOnboardingModal").then((m) => ({ default: m.ProjectOnboardingModal })));
-const RewindDialog = lazyRetry(() => import("@/components/RewindDialog").then((m) => ({ default: m.RewindDialog })));
+// Loaded the first time they show, not at start-up (Settings a little before, see settingsLoader).
+const ManageModelsModal = lazyDialog(() => import("@/components/ManageModelsModal").then((m) => ({ default: m.ManageModelsModal })));
+const DoctorModal = lazyDialog(() => import("@/components/DoctorModal").then((m) => ({ default: m.DoctorModal })));
+const HelpModal = lazyDialog(() => import("@/components/HelpModal").then((m) => ({ default: m.HelpModal })));
+const ShortcutsModal = lazyDialog(() => import("@/components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })));
+const SessionSearchModal = lazyDialog(() => import("@/components/SessionSearchModal").then((m) => ({ default: m.SessionSearchModal })));
+const TrustWorkspaceModal = lazyDialog(() => import("@/components/TrustWorkspaceModal").then((m) => ({ default: m.TrustWorkspaceModal })));
+const OpenProjectModal = lazyDialog(() => import("@/components/OpenProjectModal").then((m) => ({ default: m.OpenProjectModal })));
+const ProjectOnboardingModal = lazyDialog(() => import("@/components/ProjectOnboardingModal").then((m) => ({ default: m.ProjectOnboardingModal })));
+const RewindDialog = lazyDialog(() => import("@/components/RewindDialog").then((m) => ({ default: m.RewindDialog })));
 
 /** Settings and the app's dialogs, each loaded the first time it opens. */
 export function AppDialogs({

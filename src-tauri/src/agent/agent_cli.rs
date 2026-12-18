@@ -3,7 +3,7 @@
 //! machine protocol over stdin/stdout. Each turn is one process; the protocol itself (ACP for
 //! Grok, stream-json for Antigravity) is handled by the page.
 
-use super::claude_code::open_terminal;
+use super::claude_code::{as_json_or_str, open_terminal};
 use super::cli_outbox::{spawn_flusher, Batched, Leaves, Outbox};
 use super::cli_process::{
     await_readers, run_cwd, spawn_exit_waiter, spawn_line_reader, spawn_remote_cli,
@@ -880,6 +880,7 @@ pub fn agent_cli_open_terminal(cli: String, action: String) -> Result<(), CmdErr
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AgentCliEvent {
     Stdout {
+        #[serde(serialize_with = "as_json_or_str")]
         line: String,
     },
     Stderr {
@@ -1350,10 +1351,22 @@ mod output_tests {
             .collect()
     }
 
+    /// A line as the page gets it, written as `piece` writes its own.
+    fn line_of(event: &serde_json::Value) -> String {
+        match &event["line"] {
+            serde_json::Value::String(text) => text.clone(),
+            json => match json["params"]["update"]["content"]["text"].as_str() {
+                Some(n) => piece(n.parse().unwrap()),
+                None => json.to_string(),
+            },
+        }
+    }
+
     fn lines(got: &Messages) -> Vec<String> {
         events(got)
             .iter()
-            .filter_map(|e| e["line"].as_str().map(String::from))
+            .filter(|e| !e["line"].is_null())
+            .map(line_of)
             .collect()
     }
 
@@ -1510,13 +1523,16 @@ mod output_tests {
         // No wait here: it left on the call itself, with everything before it.
         let now = events(&got);
         assert_eq!(now.len(), 21);
-        assert_eq!(now[20]["line"], PERMISSION);
+        assert_eq!(
+            now[20]["line"],
+            serde_json::from_str::<serde_json::Value>(PERMISSION).unwrap()
+        );
 
         // What comes after it never shares its message: the page has gone through it by then.
         say(&output, &piece(20));
         wait_for("the next piece", || events(&got).len() == 22);
         let all = messages(&got);
-        assert_eq!(all.last().unwrap()["line"], piece(20).as_str());
+        assert_eq!(line_of(all.last().unwrap()), piece(20));
     }
 
     #[test]
@@ -1538,7 +1554,7 @@ mod output_tests {
         let of = |kind: &str| -> Vec<String> {
             all.iter()
                 .filter(|e| e["kind"] == kind)
-                .map(|e| e["line"].as_str().unwrap().to_string())
+                .map(line_of)
                 .collect()
         };
         assert_eq!(of("stdout"), said);

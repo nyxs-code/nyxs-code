@@ -1,6 +1,7 @@
 import {
   AgentCliAuthError,
   attachCliProcess,
+  cliLineJson,
   createTurnOutput,
   guideChanged,
   guideFingerprint,
@@ -14,6 +15,7 @@ import {
   cliFailureText,
   sessionMessage,
   startCliProcess,
+  type CliLine,
   cliEffortFor,
   AGENT_CLI_DEFAULT_MODEL,
   type AgentCliId,
@@ -78,13 +80,9 @@ export class Rpc {
     this.bare = !!opts.bare;
   }
 
-  line(raw: string) {
-    let msg: Json;
-    try {
-      msg = JSON.parse(raw) as Json;
-    } catch {
-      return;
-    }
+  line(raw: CliLine) {
+    const msg = cliLineJson(raw);
+    if (!msg) return;
     if (typeof msg.method === "string") {
       const params = (msg.params ?? {}) as Json;
       if (msg.id === undefined || msg.id === null) {

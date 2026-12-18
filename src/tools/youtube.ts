@@ -1,5 +1,5 @@
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import { decodeHtmlEntities } from "@/tools/web";
+import { invoke } from "@/lib/ipc";
 
 /** What a YouTube video is and what is said in it, read through YouTube's player API. The watch
  *  page lists its caption tracks too, but their addresses there need a proof-of-origin token and
@@ -101,17 +101,6 @@ export function parseJson3(body: string): Cue[] {
   return cues;
 }
 
-/** Cues from the default XML caption format (`<text start="1.2">…</text>`). */
-export function parseCaptionXml(body: string): Cue[] {
-  const cues: Cue[] = [];
-  for (const m of body.matchAll(/<text\b[^>]*\bstart="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g)) {
-    // The text is escaped twice: once as XML and once as the HTML inside it.
-    const text = decodeHtmlEntities(decodeHtmlEntities(m[2])).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    if (text) cues.push({ startMs: Math.round(Number(m[1]) * 1000), text });
-  }
-  return cues;
-}
-
 export function formatTimestamp(ms: number): string {
   const total = Math.floor(ms / 1000);
   const h = Math.floor(total / 3600);
@@ -158,7 +147,8 @@ async function downloadCues(track: CaptionTrack, fetchImpl: FetchLike): Promise<
   const cues = json?.ok ? parseJson3(await json.text()) : [];
   if (cues.length) return cues;
   const xml = await fetchImpl(url, { method: "GET", headers }).catch(() => null);
-  return xml?.ok ? parseCaptionXml(await xml.text()) : [];
+  // The default XML format, read in Rust (`search_results.rs`).
+  return xml?.ok ? invoke("web_caption_cues", new TextEncoder().encode(await xml.text())) : [];
 }
 
 /** The video's details and transcript, or null when YouTube didn't answer about it (the caller

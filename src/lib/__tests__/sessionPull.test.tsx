@@ -284,3 +284,18 @@ describe("a session another PC went on with", () => {
     }, { timeout: 6000 });
   }, 10_000);
 });
+
+describe("a session brought to memory for a message from another one", () => {
+  it("is all there, without opening it or saving it", async () => {
+    saveHere([A, B], [A, B]);
+    const r = await openChat();
+    const before = disk.meta;
+    await act(() => r.current.openSession(WS, "s2", false).then(() => {}));
+    expect(r.current.activeId).toBe("s1");
+    expect(r.current.chats.find((c) => c.id === "s2")?.messages.map((m) => m.id)).toEqual(["a", "b"]);
+    expect(r.current.hydratedRef.current.has("s2")).toBe(true);
+    await pause(1100);
+    expect(disk.writes).toBe(0);
+    expect(disk.meta).toBe(before);
+  });
+});

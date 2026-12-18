@@ -1,4 +1,4 @@
-import { createElement, lazy, useState, type ComponentType } from "react";
+import { createElement, lazy, useEffect, useState, type ComponentType } from "react";
 import { reloadApp } from "./reloadCause";
 
 /** When the page last reloaded itself for a chunk that wouldn't load (sessionStorage). */
@@ -34,6 +34,51 @@ export function retryFailedLoads(): void {
   failedLoads.clear();
 }
 
+/** Loads a view's code: tries again after a moment and, if that fails too, reloads the page once. */
+async function loadOrReload<M>(load: () => Promise<M>): Promise<M> {
+  try {
+    return await load();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    try {
+      return await load();
+    } catch (err) {
+      if (!claimReload()) throw err;
+      reloadApp("a part of the app didn't load");
+      // Never settles: the page is going away.
+      return new Promise<never>(() => {});
+    }
+  }
+}
+
+/**
+ * A dialog, or any view with nothing to show meanwhile (a page, a view of the side panel), whose
+ * code loads the first time it opens, or before with `preload`. It draws nothing until then, and
+ * shows as soon as it's there: through `lazy()` and `Suspense`, React holds what replaces a
+ * fallback for 300 ms, even when the code was already loaded. A load that fails is tried again as
+ * in `lazyRetry`, and the next time it's mounted.
+ */
+export function lazyDialog<T extends LazyComponent>(load: () => Promise<{ default: T }>): T & { preload: () => Promise<void> } {
+  let loaded: T | null = null;
+  const keep = (m: { default: T }): T => (loaded = m.default);
+  function DialogView(props: object) {
+    const [view, setView] = useState<T | null>(() => loaded);
+    const [failed, setFailed] = useState<{ error: unknown } | null>(null);
+    useEffect(() => {
+      if (view) return;
+      let alive = true;
+      loadOrReload(load).then(
+        (m) => { const got = keep(m); if (alive) setView(() => got); },
+        (error: unknown) => { if (alive) setFailed({ error }); },
+      );
+      return () => { alive = false; };
+    }, [view]);
+    if (failed) throw failed.error;
+    return view ? createElement(view as unknown as ComponentType, props) : null;
+  }
+  return Object.assign(DialogView as unknown as T, { preload: async () => void keep(await load()) });
+}
+
 /**
  * `lazy()` that survives a chunk failing to load once. In development the dev server can be
  * restarting or busy when a view is first opened ("Failed to fetch dynamically imported
@@ -43,20 +88,10 @@ export function retryFailedLoads(): void {
 export function lazyRetry<T extends LazyComponent>(load: () => Promise<{ default: T }>): T {
   const make = () => lazy<T>(async (): Promise<{ default: T }> => {
     try {
-      return await load();
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      try {
-        return await load();
-      } catch (err) {
-        if (!claimReload()) {
-          failedLoads.add(() => { current = make(); });
-          throw err;
-        }
-        reloadApp("a part of the app didn't load");
-        // Never settles: the page is going away.
-        return new Promise<never>(() => {});
-      }
+      return await loadOrReload(load);
+    } catch (err) {
+      failedLoads.add(() => { current = make(); });
+      throw err;
     }
   });
   let current = make();

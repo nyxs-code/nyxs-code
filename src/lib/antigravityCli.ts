@@ -12,7 +12,9 @@ import {
   sessionLeftBehind,
   cliFailureText,
   sessionMessage,
+  cliLineJson,
   startCliProcess,
+  type CliLine,
   cliEffortFor,
   AGENT_CLI_DEFAULT_MODEL,
   type AgentCliTurn,
@@ -92,13 +94,9 @@ export async function streamAntigravityCli(t: AgentCliTurn): Promise<string> {
   // so the row ends when the picture is done rather than when the launch is.
   const imageRows = new Set<string>();
   const imageChildren = new Map<string, string>();
-  const onEvent = (raw: string) => {
-    let msg: Json;
-    try {
-      msg = JSON.parse(raw) as Json;
-    } catch {
-      return;
-    }
+  const onEvent = (raw: CliLine) => {
+    const msg = cliLineJson(raw);
+    if (!msg) return;
     switch (msg.event) {
       case "init":
         if (typeof msg.conversation_id === "string") conversationId = msg.conversation_id;

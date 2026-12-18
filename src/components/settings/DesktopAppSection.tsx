@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { invoke } from "@/lib/ipc";
 import { useTranslations } from "@/lib/i18n";
 import { resetOnboarding } from "@/lib/onboarding";
@@ -36,9 +36,10 @@ import { useSavedField } from "./useSaveOnLeave";
 import { ShortcutField } from "./desktop/ShortcutField";
 import { StorageDialog } from "./desktop/StorageDialog";
 import { TrustedFoldersDialog } from "./desktop/TrustedFoldersDialog";
+import { lazyDialog } from "@/lib/lazyRetry";
 import { reloadApp } from "@/lib/reloadCause";
 
-const ShortcutsModal = lazy(() => import("@/components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })));
+const ShortcutsModal = lazyDialog(() => import("@/components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })));
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -314,9 +315,7 @@ export function DesktopAppSection({ onWhatsNew, onOpenSection }: { onWhatsNew?: 
       )}
 
       {shortcutsOpen && (
-        <Suspense fallback={null}>
-          <ShortcutsModal open onClose={() => setShortcutsOpen(false)} />
-        </Suspense>
+        <ShortcutsModal open onClose={() => setShortcutsOpen(false)} />
       )}
       <StorageDialog open={storageOpen} onClose={() => setStorageOpen(false)} />
       <TrustedFoldersDialog open={trustedOpen} onClose={() => setTrustedOpen(false)} />

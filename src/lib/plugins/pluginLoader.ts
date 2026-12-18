@@ -88,6 +88,31 @@ async function readText(path: string): Promise<string> {
   }
 }
 
+/** A plugin's files: the ones every plugin may have come in one call (`plugin_files.rs`), any other
+ *  its manifest names is read when it's asked for. */
+interface PluginSource {
+  root: string;
+  read: (rel: string) => Promise<string>;
+  mdFiles: (folder: string) => Promise<string[]>;
+}
+
+interface PluginFiles {
+  files: Record<string, string>;
+  folders: Record<string, string[]>;
+}
+
+async function pluginSources(roots: string[]): Promise<PluginSource[]> {
+  const got = roots.length ? await invoke<PluginFiles[] | null>("nyxs_plugin_files", { roots }).catch(() => null) : null;
+  return roots.map((root, i) => {
+    const had = got?.[i];
+    return {
+      root,
+      read: async (rel) => had?.files[rel] ?? readText(joinPath(root, rel)),
+      mdFiles: async (folder) => had?.folders[folder] ?? (await listDir(joinPath(root, folder))).filter((n) => n.toLowerCase().endsWith(".md")),
+    };
+  });
+}
+
 function ns(plugin: string, name: string): string {
   return `${plugin}:${name}`;
 }
@@ -118,21 +143,16 @@ function parseFrontmatter(content: string): { fm: Record<string, string>; body: 
   return { fm, body: m[2] };
 }
 
-async function mdFiles(root: string, folder: string): Promise<string[]> {
-  const names = await listDir(joinPath(root, folder));
-  return names.filter((n) => n.toLowerCase().endsWith(".md"));
-}
-
 async function readManifest(
-  root: string,
+  src: PluginSource,
   fallbackName: string,
   label: string,
   errors: ConfigError[],
 ): Promise<PluginManifest> {
   const raw =
-    (await readText(joinPath(root, ".nyxs-plugin/plugin.json"))) ||
-    (await readText(joinPath(root, ".claude-plugin/plugin.json"))) ||
-    (await readText(joinPath(root, "plugin.json")));
+    (await src.read(".nyxs-plugin/plugin.json")) ||
+    (await src.read(".claude-plugin/plugin.json")) ||
+    (await src.read("plugin.json"));
   if (!raw.trim()) return { name: fallbackName };
   let parsedJson: unknown;
   try {
@@ -168,7 +188,7 @@ function pushStyle(
 }
 
 async function loadManifestCommands(
-  root: string,
+  src: PluginSource,
   pname: string,
   pluginId: string,
   manifest: PluginManifest,
@@ -179,7 +199,7 @@ async function loadManifestCommands(
   if (!c) return;
   if (typeof c === "string" || Array.isArray(c)) {
     for (const rel of toList(c)) {
-      const content = await readText(joinPath(root, rel));
+      const content = await src.read(rel);
       if (content.trim()) {
         out.commands.push({
           name: ns(pname, baseName(rel)),
@@ -192,7 +212,7 @@ async function loadManifestCommands(
   }
   for (const [cname, meta] of Object.entries(c as Record<string, CommandMetadata>)) {
     let content = meta.content ?? "";
-    if (!content && meta.source) content = await readText(joinPath(root, meta.source));
+    if (!content && meta.source) content = await src.read(meta.source);
     if (!content.trim()) continue;
     out.commands.push({
       name: ns(pname, cname),
@@ -227,7 +247,7 @@ interface ConfigSource {
  * exists, each file read once. A path that leaves the plugin's folder is reported and skipped.
  */
 async function configSources(
-  root: string,
+  src: PluginSource,
   field: (string | object)[],
   defaultFile: string,
   pluginId: string,
@@ -243,7 +263,7 @@ async function configSources(
     }
     if (seen.has(safe)) return;
     seen.add(safe);
-    const raw = await readText(joinPath(root, safe));
+    const raw = await src.read(safe);
     const file = `${pluginId}/${safe}`;
     if (!raw.trim()) {
       if (required) errors.push({ file, path: "", message: "File not found or empty." });
@@ -273,7 +293,7 @@ export function modEntryOf(value: unknown, file: string, pluginId: string, inlin
 }
 
 async function loadHooks(
-  root: string,
+  src: PluginSource,
   pluginId: string,
   pname: string,
   manifest: PluginManifest,
@@ -281,12 +301,12 @@ async function loadHooks(
   options: Record<string, unknown>,
   out: LoadedPluginComponents,
 ): Promise<void> {
-  for (const { value, file, inline } of await configSources(root, listOf(manifest.hooks), DEFAULT_HOOKS_FILE, pluginId, out.errors)) {
+  for (const { value, file, inline } of await configSources(src, listOf(manifest.hooks), DEFAULT_HOOKS_FILE, pluginId, out.errors)) {
     const v = value as Record<string, unknown>;
     // A mod: its hooks are functions in a module, not commands.
     if ("modules" in v) {
       const entry = modEntryOf(v, file, pluginId, inline);
-      if (entry) out.mods.push({ plugin: pname, root, entry, options, source: "installed" });
+      if (entry) out.mods.push({ plugin: pname, root: src.root, entry, options, source: "installed" });
       else out.errors.push({ file, path: "modules", message: "Expected one path to a hooks module inside the plugin." });
       continue;
     }
@@ -305,19 +325,19 @@ function withPluginRoot(server: McpServerConfig, root: string): McpServerConfig 
 }
 
 async function loadMcpServers(
-  root: string,
+  src: PluginSource,
   pname: string,
   pluginId: string,
   manifest: PluginManifest,
   sub: <T>(v: T) => T,
   out: LoadedPluginComponents,
 ): Promise<void> {
-  for (const { value, file, inline } of await configSources(root, listOf(manifest.mcpServers), DEFAULT_MCP_FILE, pluginId, out.errors)) {
+  for (const { value, file, inline } of await configSources(src, listOf(manifest.mcpServers), DEFAULT_MCP_FILE, pluginId, out.errors)) {
     const v = value as Record<string, unknown>;
     // `.mcp.json` comes both as { mcpServers: {...} } and as the bare map.
     const map = inline ? (v as Record<string, McpServerConfig>) : parseMcpMap(v.mcpServers ?? v, file, out.errors);
     for (const [name, server] of Object.entries(map ?? {})) {
-      out.mcpServers[ns(pname, name)] = withPluginRoot(sub(server), root);
+      out.mcpServers[ns(pname, name)] = withPluginRoot(sub(server), src.root);
     }
   }
 }
@@ -334,9 +354,10 @@ export function emptyComponents(): LoadedPluginComponents {
   return { plugins: [], commands: [], agents: [], outputStyles: [], hooks: {}, mcpServers: {}, mods: [], errors: [] };
 }
 
-export async function loadOne(p: InstalledPlugin, out: LoadedPluginComponents): Promise<void> {
+export async function loadOne(p: InstalledPlugin, out: LoadedPluginComponents, source?: PluginSource): Promise<void> {
   const root = p.installLocation;
-  const manifest = await readManifest(root, p.plugin, `${p.id}/plugin.json`, out.errors);
+  const src = source ?? (await pluginSources([root]))[0];
+  const manifest = await readManifest(src, p.plugin, `${p.id}/plugin.json`, out.errors);
   const pname = manifest.name || p.plugin;
   const cfg = await getPluginConfig(p.id, manifest);
   const sub: Subst = (text) => substituteUserConfig(text, cfg, root);
@@ -353,8 +374,8 @@ export async function loadOne(p: InstalledPlugin, out: LoadedPluginComponents): 
     sha: p.sha,
   });
 
-  for (const f of await mdFiles(root, "commands")) {
-    const content = await readText(joinPath(root, "commands", f));
+  for (const f of await src.mdFiles("commands")) {
+    const content = await src.read(`commands/${f}`);
     if (content.trim()) {
       out.commands.push({
         name: ns(pname, baseName(f)),
@@ -363,14 +384,14 @@ export async function loadOne(p: InstalledPlugin, out: LoadedPluginComponents): 
       });
     }
   }
-  await loadManifestCommands(root, pname, p.id, manifest, sub, out);
+  await loadManifestCommands(src, pname, p.id, manifest, sub, out);
 
   const agentRels = [
-    ...(await mdFiles(root, "agents")).map((f) => `agents/${f}`),
+    ...(await src.mdFiles("agents")).map((f) => `agents/${f}`),
     ...toList(manifest.agents),
   ];
   for (const rel of agentRels) {
-    const content = await readText(joinPath(root, rel));
+    const content = await src.read(rel);
     if (!content.trim()) continue;
     const { fm, body } = parseFrontmatter(sub(content));
     out.agents.push({
@@ -385,16 +406,16 @@ export async function loadOne(p: InstalledPlugin, out: LoadedPluginComponents): 
   }
 
   const styleRels = [
-    ...(await mdFiles(root, "output-styles")).map((f) => `output-styles/${f}`),
+    ...(await src.mdFiles("output-styles")).map((f) => `output-styles/${f}`),
     ...toList(manifest.outputStyles),
   ];
   for (const rel of styleRels) {
-    const content = await readText(joinPath(root, rel));
+    const content = await src.read(rel);
     pushStyle(out, pname, p.id, baseName(rel), content, sub);
   }
 
-  await loadHooks(root, p.id, pname, manifest, subDeep, cfg as Record<string, unknown>, out);
-  await loadMcpServers(root, pname, p.id, manifest, subDeep, out);
+  await loadHooks(src, p.id, pname, manifest, subDeep, cfg as Record<string, unknown>, out);
+  await loadMcpServers(src, pname, p.id, manifest, subDeep, out);
 }
 
 export async function loadPluginComponents(): Promise<LoadedPluginComponents> {
@@ -409,9 +430,10 @@ export async function loadPluginComponents(): Promise<LoadedPluginComponents> {
 
   const out = emptyComponents();
 
-  for (const p of enabled) {
+  const sources = await pluginSources(enabled.map((p) => p.installLocation));
+  for (const [i, p] of enabled.entries()) {
     try {
-      await loadOne(p, out);
+      await loadOne(p, out, sources[i]);
     } catch (e) {
       out.errors.push({
         file: p.id,

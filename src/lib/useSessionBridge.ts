@@ -19,6 +19,7 @@ import { markRead, markReplied, noteDelivery } from "@/lib/sessionDelivery";
 import { routeToCloud } from "@/lib/projects/cloudRoute";
 import type { FolderSession, startFolderSession } from "@/lib/cloud/cloudFolder";
 import { isAway } from "@/lib/cloud/away";
+import { forgetTurnsOfLastPage, holdTurn } from "@/lib/turnLease";
 import { isCloudPath } from "@/lib/remote";
 import { roomKey } from "@/lib/room/roomStore";
 import { VOICE_EFFORT } from "@/lib/claudeVoice/speech";
@@ -32,6 +33,8 @@ interface Deps {
   /** Each running turn's end, by chat. */
   turnsDone: RefObject<Map<string, Promise<void>>>;
   hydratedRef: RefObject<Set<string>>;
+  /** Brings a saved session to memory; with `show` false, without opening it. */
+  openSession: (workspace: string, sessionId: string, show?: boolean) => Promise<boolean>;
   refreshSessions: () => void;
   workspace: string | null;
   settings: Settings;
@@ -53,6 +56,7 @@ export function useSessionBridge(deps: Deps): void {
   const t = useTranslations();
   const ref = useRef(deps);
   useEffect(() => { ref.current = deps; });
+  useEffect(() => forgetTurnsOfLastPage(), []);
 
   useEffect(() => {
     const d = () => ref.current;
@@ -60,6 +64,18 @@ export function useSessionBridge(deps: Deps): void {
     const summary = (id: string) => d().sessions.find((s) => s.id === id);
     const titleOf = (id: string) => live(id)?.title || summary(id)?.title || id;
     const busy = (id: string) => d().abortControllers.current.has(id);
+    /** A session of this computer that is listed but not in memory: nobody opened it since the app
+     *  started, or another Nyxs open on the same data made it. */
+    const onDisk = (id: string) => {
+      const s = live(id) ? undefined : summary(id);
+      return s?.workspace && !s.archived && !s.cloud && !s.cloudLink?.to ? { ...s, workspace: s.workspace } : undefined;
+    };
+    /** The session in memory, brought from disk when it's only there. Nothing is shown or saved. */
+    const loaded = async (id: string): Promise<Chat | undefined> => {
+      const saved = onDisk(id);
+      if (saved) await d().openSession(saved.workspace, id, false);
+      return live(id);
+    };
 
     /** The model a session's turns run on, if it can be driven from here: switched on in the
      *  picker, with a key, and not an agent that runs its own terminal. A session whose model was
@@ -128,23 +144,24 @@ export function useSessionBridge(deps: Deps): void {
 
     /** Messages waiting for the session's next turn, the model it runs on, and the senders that
      *  get that turn's final reply back. */
-    const waiting = new Map<string, { modelId: string; messages: ChatMessage[]; reports: { to: string; after: string }[] }>();
+    const waiting = new Map<string, { modelId: string; messages: ChatMessage[]; reports: { to: string; after: string }[]; leases: (() => void)[] }>();
 
     /** Delivers a message to the session now, or once its running turn ends. Every message that
      *  arrives while it waits joins the same next turn, so the session reads them together
-     *  instead of answering each in a turn of its own. `reportTo`: the session that gets the
-     *  turn's final reply back. */
-    const deliver = (id: string, modelId: string, message: ChatMessage, reportTo?: string): "sent" | "queued" => {
+     *  instead of answering each in a turn of its own. `release`: lets go the hold on the session
+     *  (turnLease) once that turn ends. `reportTo`: the session that gets the turn's final reply back. */
+    const deliver = (id: string, modelId: string, message: ChatMessage, release: () => void, reportTo?: string): "sent" | "queued" => {
       const queued = busy(id) || lines.has(id);
       const report = reportTo ? [{ to: reportTo, after: message.id }] : [];
       const batch = waiting.get(id);
       if (batch) {
         batch.modelId = modelId;
         batch.messages.push(message);
+        batch.leases.push(release);
         // One reply per sender, after the first of its messages in the turn.
         if (reportTo && !batch.reports.some((r) => r.to === reportTo)) batch.reports.push(...report);
       } else {
-        waiting.set(id, { modelId, messages: [message], reports: report });
+        waiting.set(id, { modelId, messages: [message], reports: report, leases: [release] });
         void enqueue(id, async () => {
           // Taken when the turn starts, so everything that came in during the wait goes in it.
           const ready = waiting.get(id);
@@ -152,7 +169,7 @@ export function useSessionBridge(deps: Deps): void {
           sessionTookMessages(id);
           if (!ready?.messages.length) return;
           markRead(ready.messages.map((m) => m.id));
-          await runTurn(id, ready.modelId, ready.messages);
+          await runTurn(id, ready.modelId, ready.messages).finally(() => ready.leases.forEach((done) => done()));
           for (const r of ready.reports) await sendReport(r.to, id, r.after, "messaged");
         });
       }
@@ -187,13 +204,13 @@ export function useSessionBridge(deps: Deps): void {
       const messages = live(id)?.messages ?? [];
       const reply = messages.slice(messages.findIndex((m) => m.id === after) + 1).reverse().find((m) => m.role === "assistant");
       const message = userMessage(reportMessage(titleOf(id), id, plainText(reply?.content ?? ""), kind), { id, title: titleOf(id), reply: true });
-      if (lastTurnStopped(to) && !busy(to) && !lines.has(to)) {
-        await addQuietly(to, message);
-      } else {
-        const model = usableModel(live(to)?.model);
-        if (!model) return;
-        deliver(to, model, message);
-      }
+      const model = usableModel(live(to)?.model);
+      const waits = lastTurnStopped(to) && !busy(to) && !lines.has(to);
+      if (!waits && !model) return;
+      // At work in another Nyxs, the reply waits in the conversation too.
+      const release = waits ? null : await holdTurn(live(to)?.workspace ?? d().workspace, to);
+      if (release && model) deliver(to, model, message, release);
+      else await addQuietly(to, message);
       markReplied(id, to);
     };
 
@@ -223,8 +240,8 @@ export function useSessionBridge(deps: Deps): void {
           // Nobody opened it (or it went out of memory): its messages are only on disk. Read from
           // there and left as it is: loading it here would put it in the interface and in the next
           // save. One that can't be read throws, rather than passing for an empty session.
-          const onDisk = await readSession(saved?.workspace ?? chat?.workspace ?? d().workspace, id);
-          if (onDisk) all = onDisk.messages;
+          const read = await readSession(saved?.workspace ?? chat?.workspace ?? d().workspace, id);
+          if (read) all = read.messages;
         }
         const messages = all
           .filter((m) => m.content.trim())
@@ -234,12 +251,15 @@ export function useSessionBridge(deps: Deps): void {
       },
 
       send: async (fromId, id, text, opts = {}): Promise<SendOutcome> => {
-        const chat = live(id);
-        if (!chat) return "missing";
+        const known = live(id) ?? onDisk(id);
+        if (!known) return "missing";
         // An archived session doesn't take messages.
         if (summary(id)?.archived) return "missing";
         // Going on in the cloud, or on its way there: written here, it would be left behind.
-        if (await isAway(id, chat.cloudLink)) return "missing";
+        if (await isAway(id, known.cloudLink)) return "missing";
+        const chat = await loaded(id);
+        // Its own file may say it went on in the cloud since the list was read.
+        if (!chat || chat.cloudLink?.to) return "missing";
         const from = fromId ? titleOf(fromId) : "";
         const card = fromId ? { id: fromId, title: from } : undefined;
         const reportTo = opts.reportBack && fromId && !opts.quiet ? fromId : undefined;
@@ -261,7 +281,9 @@ export function useSessionBridge(deps: Deps): void {
         }
         const modelId = usableModel(chat.model);
         if (!modelId) return "unsupported";
-        const outcome = deliver(id, modelId, message, reportTo);
+        const release = await holdTurn(chat.workspace ?? d().workspace, id);
+        if (!release) return "elsewhere";
+        const outcome = deliver(id, modelId, message, release, reportTo);
         noteDelivery(message.id, fromId, id, outcome === "queued");
         // Writing back answers what that session had sent this one.
         if (fromId) markReplied(fromId, id);
@@ -335,20 +357,23 @@ export function useSessionBridge(deps: Deps): void {
 
       rename: async (id, title) => {
         const chat = live(id);
-        if (!chat) return false;
-        const ws = chat.workspace ?? d().workspace;
+        const saved = onDisk(id);
+        const ws = chat ? chat.workspace ?? d().workspace : saved?.workspace;
         if (!ws) return false;
         await renameSession(ws, id, title);
         d().setChats((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
+        if (saved) d().refreshSessions();
         return true;
       },
 
       archive: async (id) => {
         const chat = live(id);
-        const ws = chat?.workspace ?? d().workspace;
-        if (!ws || !chat) return false;
+        const saved = onDisk(id);
+        const ws = chat ? chat.workspace ?? d().workspace : saved?.workspace;
+        if (!ws) return false;
         await setSessionArchived(ws, id, true, Date.now());
         d().setChats((prev) => prev.map((c) => (c.id === id ? { ...c, archived: true } : c)));
+        if (saved) d().refreshSessions();
         return true;
       },
 
@@ -369,10 +394,12 @@ export function useSessionBridge(deps: Deps): void {
       reach: (id) => {
         if (busy(id) || lines.has(id)) return "working";
         const chat = live(id);
-        return chat && !summary(id)?.archived && usableModel(chat.model) ? "idle" : "unreachable";
+        // The list doesn't say a saved one's model: `send` finds out when it loads it.
+        if (!chat) return onDisk(id) ? "idle" : "unreachable";
+        return !summary(id)?.archived && usableModel(chat.model) ? "idle" : "unreachable";
       },
 
-      workspaceOf: (id) => (live(id) ? live(id)?.workspace ?? d().workspace : null),
+      workspaceOf: (id) => (live(id) ? live(id)?.workspace ?? d().workspace : onDisk(id)?.workspace ?? null),
 
       proposeGoal: async (id, condition, ask) => {
         const has = () => {

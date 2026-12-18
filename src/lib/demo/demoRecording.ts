@@ -1,3 +1,4 @@
+import { base64ToBytes } from "@/lib/base64";
 import { useSyncExternalStore } from "react";
 import type { SendPayload } from "@/components/ui/claude-style-chat-input";
 import { textPayload } from "@/lib/chatMessages";
@@ -226,8 +227,8 @@ export async function proposeSkill(
   const frames = picks.filter((i) => !excluded.includes(i));
   const files = await Promise.all(
     frames.map(async (index, n) => {
-      const bytes = Uint8Array.from(atob(await demoFrame(id, index)), (c) => c.charCodeAt(0));
-      const file = new File([bytes], `demo-${String(n + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" });
+      const bytes = base64ToBytes(await demoFrame(id, index));
+      const file = new File([bytes as BlobPart], `demo-${String(n + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" });
       return { id: `${id}-${index}`, file, type: file.type, preview: null, uploadStatus: "complete" };
     }),
   );

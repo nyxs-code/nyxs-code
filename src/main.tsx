@@ -29,6 +29,7 @@ import { runMigrations } from "./lib/migrations";
 import { refreshNotificationPrefs } from "./lib/notificationPrefs";
 import type { HeadlessArgs } from "./headless";
 import { preloadAgent } from "./lib/agentLoader";
+import { preloadSettings } from "./lib/settingsLoader";
 import { installWhatsAppAutoStart } from "./lib/whatsapp";
 import { installDesktopIntegration } from "./lib/desktopIntegration";
 import { getLanguage, loadLanguage } from "./lib/i18n";
@@ -117,6 +118,7 @@ function mount(): void {
   mount();
   playSplash();
   preloadAgent();
+  preloadSettings();
   installWhatsAppAutoStart();
   installDesktopIntegration();
   // The quick-prompt window (its own entry, quick.html) is built once this one is drawn and

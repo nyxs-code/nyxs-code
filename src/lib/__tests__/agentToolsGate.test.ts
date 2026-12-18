@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "agent_file_mtime") return /new\.ts$|settings\.json$/.test(String(args.path)) ? null : 1;
     if (cmd === "agent_list_dir" || cmd === "agent_glob") return [];
     if (cmd === "agent_grep") return "";
+    if (cmd === "web_page_text") return (await import("./fixtures/pageText")).fakePageText(cmd, args as unknown as Uint8Array);
     return "OK";
   }),
 }));

@@ -133,6 +133,7 @@ const COORDINATOR_OWN_TOOLS: SessionToolDef[] = [
       const outcome = await b.send(ctx.chat, id, text, { header: "Message from the project's coordinator:" });
       if (outcome === "missing") throw new Error(`Thread ${id} isn't loaded or is archived: the message wasn't delivered.`);
       if (outcome === "unsupported") throw new Error(`Thread ${id} uses a model that can't be messaged from here.`);
+      if (outcome === "elsewhere") throw new Error(`Thread ${id} is at work in another Nyxs window open on this computer: the message wasn't delivered. Send it again once that turn ends.`);
       const sentId = latestDeliveryId(ctx.chat, id);
       const marker = sentId ? ` ${deliveryMarker(sentId)}` : "";
       return outcome === "queued"

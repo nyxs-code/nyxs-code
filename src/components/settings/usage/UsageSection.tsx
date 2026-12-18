@@ -6,7 +6,7 @@ import { summarize, withCosts } from "@/lib/usageStats";
 import { priceForModel } from "@/lib/pricing";
 import { REGISTRY_EVENT } from "@/lib/modelRegistry";
 import { warmModelRegistry } from "@/lib/ai";
-import { listSessionsByState, readSessionUsage } from "@/lib/sessionStorage";
+import { listSessionsByState, readSessionsUsage } from "@/lib/sessionStorage";
 import { getModel } from "@/lib/models";
 import { loadRecentWorkspaces } from "@/lib/workspace";
 import { RANGE_DAYS, type UsageRange } from "./usageFormat";
@@ -14,21 +14,17 @@ import { UsageLimits } from "./UsageLimits";
 import { UsageActivity } from "./UsageActivity";
 import { UsageBreakdown } from "./UsageBreakdown";
 
-/** Every saved session's replies (four sessions read at a time), then the log's history rebuilt
- *  from them, each under its session's provider and model. */
+/** Every saved session's replies, then the log's history rebuilt from them, each under its
+ *  session's provider and model. */
 async function readUsageHistory(settings: Settings): Promise<boolean> {
   const { active, archived } = await listSessionsByState(loadRecentWorkspaces());
   const all = [...active, ...archived];
-  const history: SessionUsageHistory[] = [];
-  for (let i = 0; i < all.length; i += 4) {
-    const batch = await Promise.all(
-      all.slice(i, i + 4).map(async (s) => {
-        const read = await readSessionUsage(s.workspace ?? null, s.id);
-        return { model: read?.model, replies: read?.replies ?? [], fallback: { modifiedAt: s.modifiedAt, usageTotals: s.usageTotals } };
-      }),
-    );
-    history.push(...batch);
-  }
+  const read = await readSessionsUsage(all);
+  const history = all.map((s, i): SessionUsageHistory => ({
+    model: read[i]?.model ?? undefined,
+    replies: read[i]?.replies ?? [],
+    fallback: { modifiedAt: s.modifiedAt, usageTotals: s.usageTotals },
+  }));
   return rebuildUsageHistory(history, (id) => {
     const m = getModel(id, settings);
     if (m) return { provider: m.provider, model: m.apiModel, label: m.name };

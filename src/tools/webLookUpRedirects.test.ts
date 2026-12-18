@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchMock = vi.fn();
+vi.mock("@/lib/ipc", async () => ({ invoke: (await import("@/lib/__tests__/fixtures/pageText")).fakePageText }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: (...args: unknown[]) => fetchMock(...args) }));
 
 const { lookUpPage } = await import("./web");

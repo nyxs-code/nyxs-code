@@ -1,5 +1,6 @@
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { isPrivateNetworkUrl } from "@/lib/permissions";
+import { invoke } from "@/lib/ipc";
 import { hostOf } from "@/lib/toolDetail";
 
 export const WEB_USER_AGENT =
@@ -40,69 +41,16 @@ export function withDeadline<T>(work: (signal: AbortSignal) => Promise<T>, ms: n
   });
 }
 
-export function decodeHtmlEntities(s: string): string {
-  return s
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
-}
-
-export function htmlToText(html: string): string {
-  let s = html
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "");
-  s = s
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "\n- ")
-    .replace(/<\/(p|div|section|article|header|footer|li|tr|h[1-6]|ul|ol|table)>/gi, "\n");
-  s = s.replace(/<[^>]+>/g, "");
-  s = decodeHtmlEntities(s);
-  return s
-    .replace(/[ \t]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-export function htmlToInline(html: string): string {
-  return decodeHtmlEntities(html.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
-}
-
 export interface PageMeta {
   title: string;
   description: string;
 }
 
-const MAX_META_DESCRIPTION = 2000;
-
-/** What a page says about itself in its <head>, plus a YouTube video's own description. Text
- *  extraction loses both: it drops scripts, and many pages build their body with them. */
-export function pageMetadata(html: string, url: string): PageMeta {
-  const meta = (attr: string, name: string) => {
-    const tag = new RegExp(`<meta\\b[^>]*\\b${attr}=["']${name}["'][^>]*>`, "i").exec(html)?.[0];
-    const m = tag && /\bcontent="([^"]*)"|\bcontent='([^']*)'/i.exec(tag);
-    return m ? htmlToInline(m[1] ?? m[2] ?? "") : "";
-  };
-  const title = meta("property", "og:title") || htmlToInline(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "");
-  let description = "";
-  if (/(^|\.)(youtube\.com|youtu\.be)$/.test(hostOf(url))) {
-    const raw = /"shortDescription":"((?:[^"\\]|\\.)*)"/.exec(html)?.[1];
-    try {
-      if (raw) description = (JSON.parse(`"${raw}"`) as string).trim();
-    } catch {
-      // Not valid JSON: the meta description below still has its start.
-    }
-  }
-  description ||= meta("property", "og:description") || meta("name", "description");
-  if (description.length > MAX_META_DESCRIPTION) description = description.slice(0, MAX_META_DESCRIPTION) + "…";
-  return { title, description };
+/** What a page says: about itself in its <head> (and a YouTube video's own description, which text
+ *  extraction loses), and its body as plain text. Read in Rust (`page_text.rs`): a page with its
+ *  tags left open held the window for seconds here. */
+export function readPageText(html: string, url: string): Promise<PageMeta & { text: string }> {
+  return invoke("web_page_text", new TextEncoder().encode(html), { headers: { "x-url": encodeURIComponent(url) } });
 }
 
 export function formatPageMeta({ title, description }: PageMeta): string {
@@ -149,7 +97,7 @@ export async function lookUpPage(url: string, signal?: AbortSignal, allowPrivate
           maxRedirections: 0,
         });
         const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-        if (!location) return res.ok && /html/i.test(res.headers.get("content-type") ?? "") ? pageMetadata(await res.text(), current) : null;
+        if (!location) return res.ok && /html/i.test(res.headers.get("content-type") ?? "") ? await readPageText(await res.text(), current) : null;
         const next = new URL(location, current).href;
         if (isPrivateNetworkUrl(next) && !isPrivateNetworkUrl(current) && !(await allowPrivateHop?.(next))) return null;
         current = next;
@@ -192,27 +140,9 @@ export interface SearchResult {
   snippet: string;
 }
 
-export function unwrapDdgUrl(href: string): string {
-  const m = /[?&]uddg=([^&]+)/.exec(href);
-  if (m) return decodeURIComponent(m[1]);
-  if (href.startsWith("//")) return "https:" + href;
-  return href;
-}
-
-export function parseDuckDuckGoResults(html: string): SearchResult[] {
-  const out: SearchResult[] = [];
-  const anchorRe = /<a\b([^>]*\b(?:result__a|result-link)\b[^>]*)>([\s\S]*?)<\/a>/gi;
-  for (const m of html.matchAll(anchorRe)) {
-    const hrefM = /href\s*=\s*["']([^"']+)["']/i.exec(m[1]);
-    if (!hrefM) continue;
-    const url = unwrapDdgUrl(hrefM[1]);
-    const title = htmlToInline(m[2]);
-    if (url && title) out.push({ title, url, snippet: "" });
-  }
-  const snippetRe = /<(?:a|td)\b[^>]*\b(?:result__snippet|result-snippet)\b[^>]*>([\s\S]*?)<\/(?:a|td)>/gi;
-  const snippets = [...html.matchAll(snippetRe)].map((s) => htmlToInline(s[1]));
-  for (let i = 0; i < out.length && i < snippets.length; i++) out[i].snippet = snippets[i];
-  return out;
+/** What a search engine's page lists. Read in Rust (`search_results.rs`), as `readPageText` is. */
+function readSearchResults(engine: "duckduckgo" | "bing" | "mojeek" | "google-news", page: string): Promise<SearchResult[]> {
+  return invoke("web_search_results", new TextEncoder().encode(page), { headers: { "x-engine": engine } });
 }
 
 // Exa and Parallel run search indexes of their own and answer through public MCP endpoints
@@ -369,7 +299,7 @@ export async function duckDuckGoSearch(query: string): Promise<SearchResult[]> {
         return [];
       }
       if (status === 200) {
-        const results = parseDuckDuckGoResults(html);
+        const results = await readSearchResults("duckduckgo", html);
         if (results.length) return results;
       }
     } catch {
@@ -380,34 +310,6 @@ export async function duckDuckGoSearch(query: string): Promise<SearchResult[]> {
   return [];
 }
 
-/** Bing links go through a click tracker that carries the real address as `u=a1<base64url>`. */
-export function unwrapBingUrl(href: string): string {
-  const url = decodeHtmlEntities(href);
-  const m = /[?&]u=a1([A-Za-z0-9_-]+)/.exec(url);
-  if (!m) return url;
-  try {
-    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
-    const bytes = Uint8Array.from(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return url;
-  }
-}
-
-export function parseBingResults(html: string): SearchResult[] {
-  const out: SearchResult[] = [];
-  for (const block of html.split(/<li class="b_algo"/).slice(1)) {
-    const link = /<h2[^>]*>\s*<a\b[^>]*\bhref="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block);
-    if (!link) continue;
-    const url = unwrapBingUrl(link[1]);
-    const title = htmlToInline(link[2]);
-    if (!/^https?:\/\//i.test(url) || !title) continue;
-    const caption = /class="b_caption"[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(block);
-    out.push({ title, url, snippet: caption ? htmlToInline(caption[1]) : "" });
-  }
-  return out;
-}
-
 export async function bingSearch(query: string): Promise<SearchResult[]> {
   try {
     const html = await readPage(`https://www.bing.com/search?q=${encodeURIComponent(query)}&setlang=en`, {
@@ -415,20 +317,10 @@ export async function bingSearch(query: string): Promise<SearchResult[]> {
       Accept: "text/html,application/xhtml+xml",
       "Accept-Language": "en-US,en;q=0.9",
     });
-    return html === null ? [] : parseBingResults(html);
+    return html === null ? [] : await readSearchResults("bing", html);
   } catch {
     return [];
   }
-}
-
-export function parseMojeekResults(html: string): SearchResult[] {
-  const out: SearchResult[] = [];
-  const titleRe = /<a class="title"[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  for (const m of html.matchAll(titleRe)) {
-    const title = htmlToInline(m[2]);
-    if (title) out.push({ title, url: m[1], snippet: "" });
-  }
-  return out;
 }
 
 export async function mojeekSearch(query: string): Promise<SearchResult[]> {
@@ -438,7 +330,7 @@ export async function mojeekSearch(query: string): Promise<SearchResult[]> {
       Accept: "text/html",
       "Accept-Language": "en-US,en;q=0.9",
     });
-    return html === null ? [] : parseMojeekResults(html);
+    return html === null ? [] : await readSearchResults("mojeek", html);
   } catch {
     return [];
   }
@@ -452,29 +344,11 @@ export function looksLikeNewsQuery(q: string): boolean {
   );
 }
 
-export function parseGoogleNewsRss(xml: string): SearchResult[] {
-  const strip = (s: string) => s.replace(/<!\[CDATA\[|\]\]>/g, "");
-  const items: Array<{ r: SearchResult; ts: number }> = [];
-  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
-    const block = m[1];
-    const title = htmlToInline(strip(/<title>([\s\S]*?)<\/title>/i.exec(block)?.[1] ?? ""));
-    const url = strip(/<link>([\s\S]*?)<\/link>/i.exec(block)?.[1] ?? "").trim();
-    if (!title || !url) continue;
-    const dateStr = strip(/<pubDate>([\s\S]*?)<\/pubDate>/i.exec(block)?.[1] ?? "").trim();
-    const source = htmlToInline(strip(/<source[^>]*>([\s\S]*?)<\/source>/i.exec(block)?.[1] ?? ""));
-    const snippet = [dateStr, source].filter(Boolean).join(" · ");
-    const ts = dateStr ? Date.parse(dateStr) : NaN;
-    items.push({ r: { title, url, snippet }, ts: Number.isNaN(ts) ? 0 : ts });
-  }
-  items.sort((a, b) => b.ts - a.ts);
-  return items.map((i) => i.r);
-}
-
 export async function googleNewsSearch(query: string): Promise<SearchResult[]> {
   try {
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`;
     const xml = await readPage(url, { "User-Agent": WEB_USER_AGENT, Accept: "application/rss+xml,text/xml,*/*" });
-    return xml === null ? [] : parseGoogleNewsRss(xml);
+    return xml === null ? [] : await readSearchResults("google-news", xml);
   } catch {
     return [];
   }

@@ -57,6 +57,21 @@ export function parseLeftRight(stdout: string): { ahead: number; behind: number 
 /** The branch's upstream and how far apart they are. A branch pushed without `-u` (as `gh pr
  *  create` can leave it) is compared with `origin/<branch>` and pushed with `-u` to set it. */
 export async function loadUpstreamStatus(cwd: string, branch: string): Promise<UpstreamStatus | null> {
+  const own = `refs/heads/${branch}`;
+  const pushed = `refs/remotes/origin/${branch}`;
+  const refs = await git(cwd, ["for-each-ref", "--format=%(refname)%09%(upstream:short)%09%(upstream:track)", own, pushed]);
+  const rows = new Map(refs.stdout.split("\n").map((line) => line.trimEnd().split("\t")).map(([name, ...rest]) => [name, rest]));
+  const row = refs.code === 0 ? rows.get(own) : undefined;
+  // HEAD isn't on a branch written like this: detached, or `Main` for `main` where case is ignored.
+  if (!row) return askUpstreamStatus(cwd, branch);
+  const [upstream = "", track = ""] = row;
+  if (upstream && track !== "[gone]") {
+    return { upstream, ahead: Number(/ahead (\d+)/.exec(track)?.[1] ?? 0), behind: Number(/behind (\d+)/.exec(track)?.[1] ?? 0) };
+  }
+  return rows.has(pushed) ? compareWith(cwd, null, `origin/${branch}`) : null;
+}
+
+async function askUpstreamStatus(cwd: string, branch: string): Promise<UpstreamStatus | null> {
   const up = await git(cwd, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
   const upstream = up.code === 0 ? up.stdout.trim() : null;
   let compare = upstream;
@@ -65,6 +80,10 @@ export async function loadUpstreamStatus(cwd: string, branch: string): Promise<U
     if (remote.code !== 0) return null;
     compare = `origin/${branch}`;
   }
+  return compareWith(cwd, upstream, compare);
+}
+
+async function compareWith(cwd: string, upstream: string | null, compare: string): Promise<UpstreamStatus | null> {
   const counts = await git(cwd, ["rev-list", "--left-right", "--count", `HEAD...${compare}`]);
   if (counts.code !== 0) return null;
   return { upstream, ...parseLeftRight(counts.stdout) };

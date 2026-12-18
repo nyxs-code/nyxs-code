@@ -1,12 +1,12 @@
-import { lazy, Suspense } from "react";
 import { Upload } from "lucide-react";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTranslations } from "@/lib/i18n";
+import { lazyDialog } from "@/lib/lazyRetry";
 import { closePublishReview, type PublishReview } from "@/lib/video/publishReview";
 import { useVideoRuntime } from "../runtimeState";
 import { RuntimePreparing } from "../VideoRuntime";
 
-const PublishDialog = lazy(() => import("./PublishDialog").then((m) => ({ default: m.PublishDialog })));
+const PublishDialog = lazyDialog(() => import("./PublishDialog").then((m) => ({ default: m.PublishDialog })));
 
 /** An open review: the runtime first (its ffmpeg runs the checks), then the publish dialog. */
 export function PublishReviewView({ review }: { review: PublishReview }) {
@@ -27,9 +27,5 @@ export function PublishReviewView({ review }: { review: PublishReview }) {
     );
   }
   if (runtime.phase !== "ready") return null;
-  return (
-    <Suspense fallback={null}>
-      <PublishDialog key={review.id ?? review.videoPath} review={review} />
-    </Suspense>
-  );
+  return <PublishDialog key={review.id ?? review.videoPath} review={review} />;
 }

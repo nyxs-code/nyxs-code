@@ -225,22 +225,11 @@ const LOCKFILES = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock
 
 async function depsFingerprintFor(workspace: string): Promise<string> {
   const ws = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
-  const parts: string[] = [];
-  try {
-    const nm = await invoke<boolean>("path_is_dir", { path: `${ws}/node_modules` });
-    parts.push(nm ? "nm1" : "nm0");
-  } catch {
-    parts.push("nm?");
-  }
-  for (const f of LOCKFILES) {
-    try {
-      const mt = await invoke<number | null>("agent_file_mtime", { path: `${ws}/${f}` });
-      parts.push(`${f}:${mt ?? 0}`);
-    } catch {
-      parts.push(`${f}:?`);
-    }
-  }
-  return parts.join("|");
+  const [modules, locks] = await Promise.all([
+    invoke<boolean>("path_is_dir", { path: `${ws}/node_modules` }).then((there) => (there ? "nm1" : "nm0"), () => "nm?"),
+    invoke<({ mtime: number } | null)[]>("agent_file_stamps", { paths: LOCKFILES.map((f) => `${ws}/${f}`) }).catch(() => null),
+  ]);
+  return [modules, ...LOCKFILES.map((f, i) => `${f}:${locks ? locks[i]?.mtime ?? 0 : "?"}`)].join("|");
 }
 
 async function restartIfDepsChanged(workspace: string): Promise<void> {

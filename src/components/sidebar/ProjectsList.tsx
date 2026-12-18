@@ -1,4 +1,4 @@
-import { Suspense, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Ellipsis } from "lucide-react";
 import { ProjectBadge } from "@/components/projects/ProjectIcon";
@@ -10,12 +10,12 @@ import { setUnread, useSessionMarks } from "@/lib/sessionMarks";
 import { useConfirm } from "@/lib/useConfirm";
 import { cn } from "@/lib/utils";
 import { useProjectDirectory } from "@/lib/projects/projectDirectory";
-import { lazyRetry } from "@/lib/lazyRetry";
+import { lazyDialog } from "@/lib/lazyRetry";
 import { GROUP_DOT } from "@/lib/projects/threadStatus";
 import { isPinned, type Project } from "@/lib/projects/types";
 
 // Loads when the user opens a project's settings, not with the sidebar.
-const ProjectSettingsDialog = lazyRetry(() => import("@/components/projects/ProjectSettingsDialog").then((m) => ({ default: m.ProjectSettingsDialog })));
+const ProjectSettingsDialog = lazyDialog(() => import("@/components/projects/ProjectSettingsDialog").then((m) => ({ default: m.ProjectSettingsDialog })));
 
 /** What a project row's menu needs from the app. */
 export interface ProjectRowActions {
@@ -153,16 +153,14 @@ export function ProjectsList({ activeProjectId, onOpen, actions }: { activeProje
           document.body,
         )}
       {settingsProject && actions && (
-        <Suspense fallback={null}>
-          <ProjectSettingsDialog
-            project={settingsProject}
-            models={actions.models}
-            defaultModel={actions.defaultModel}
-            onClose={() => setSettingsId(null)}
-            onSave={actions.onSave}
-            onDelete={() => void askDelete(settingsProject)}
-          />
-        </Suspense>
+        <ProjectSettingsDialog
+          project={settingsProject}
+          models={actions.models}
+          defaultModel={actions.defaultModel}
+          onClose={() => setSettingsId(null)}
+          onSave={actions.onSave}
+          onDelete={() => void askDelete(settingsProject)}
+        />
       )}
       {confirmElement}
     </div>

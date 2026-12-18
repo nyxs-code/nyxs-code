@@ -48,29 +48,16 @@ function firstParagraph(body: string): string {
   return "Custom sub-agent.";
 }
 
-async function dirExists(path: string): Promise<string[]> {
-  if (!isTauri) return [];
-  try {
-    return await invoke<string[]>("agent_list_dir", { path });
-  } catch {
-    return [];
-  }
+interface AgentsDir {
+  dir: string;
+  source: "project" | "user";
 }
 
-async function loadFromDir(dir: string, source: "project" | "user"): Promise<FileAgentDef[]> {
-  const entries = await dirExists(dir);
+function agentsIn({ dir, source }: AgentsDir, entries: { name: string; text: string }[]): FileAgentDef[] {
   const out: FileAgentDef[] = [];
-  for (const entry of entries) {
-    if (!entry.toLowerCase().endsWith(".md")) continue;
-    const path = `${dir}/${entry}`;
-    let content: string;
-    try {
-      content = await invoke<string>("nyxs_read_text", { path });
-    } catch {
-      continue;
-    }
-    if (!content.trim()) continue;
-    const { fm, body } = parseFrontmatter(content);
+  for (const { name: entry, text } of entries) {
+    if (!text.trim()) continue;
+    const { fm, body } = parseFrontmatter(text);
     const name = (fm.name || entry.replace(/\.md$/i, "")).trim();
     if (!name) continue;
     out.push({
@@ -90,17 +77,18 @@ async function loadFromDir(dir: string, source: "project" | "user"): Promise<Fil
 
 export async function loadAgentFiles(workspace: string | null): Promise<FileAgentDef[]> {
   if (!isTauri) return [];
-  const dirs: Promise<FileAgentDef[]>[] = [];
+  const dirs: AgentsDir[] = [];
   if (workspace) {
-    dirs.push(loadFromDir(`${workspace.replace(/[\\/]+$/, "")}/.nyxs/agents`, "project"));
+    dirs.push({ dir: `${workspace.replace(/[\\/]+$/, "")}/.nyxs/agents`, source: "project" });
   }
   try {
     const home = (await homeDir()).replace(/[\\/]+$/, "");
-    dirs.push(loadFromDir(`${home}/.nyxs/agents`, "user"));
+    dirs.push({ dir: `${home}/.nyxs/agents`, source: "user" });
   } catch {
     /* no home dir available */
   }
-  const groups = await Promise.all(dirs);
+  const files = await invoke<{ name: string; text: string }[][]>("nyxs_markdown_files", { dirs: dirs.map((d) => d.dir) }).catch(() => null);
+  const groups = dirs.map((d, i) => agentsIn(d, files?.[i] ?? []));
   const seen = new Set<string>();
   const merged: FileAgentDef[] = [];
   for (const group of groups) {

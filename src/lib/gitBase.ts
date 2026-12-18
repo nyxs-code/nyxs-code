@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { runGit } from "@/lib/gitErrors";
+import { invoke } from "@/lib/ipc";
 
 // What the Git bar and the changes panel compare the working tree against. Both read it from
 // here, with the same diff options, so the bar's +N −M is what the panel opens.
@@ -24,6 +25,9 @@ const git = (cwd: string, args: string[]) => runGit(cwd, ["--no-optional-locks",
 /** The default branch to compare with: what origin/HEAD points to, else origin/main or
  *  origin/master; in a repo without `origin` (or not fetched yet), a local main or master. */
 export async function defaultBaseRef(cwd: string): Promise<string | null> {
+  // From the repository's files when they tell (git_refs.rs): asking git takes up to five runs.
+  const read = await invoke<{ name: string | null } | null>("git_default_base", { workspace: cwd }).catch(() => null);
+  if (read) return read.name;
   const sym = await git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   if (sym.code === 0 && sym.stdout.trim()) return sym.stdout.trim();
   for (const ref of ["origin/main", "origin/master", "main", "master"]) {

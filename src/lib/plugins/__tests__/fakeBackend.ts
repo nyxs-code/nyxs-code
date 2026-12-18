@@ -168,6 +168,20 @@ export function createFakeBackend(): FakeBackend {
           return fs.existsSync(p);
         case "nyxs_read_text":
           return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
+        case "nyxs_plugin_files": {
+          const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+          return (args.roots as string[]).map((root) => {
+            const files: Record<string, string> = {};
+            const folders: Record<string, string[]> = {};
+            for (const rel of [".nyxs-plugin/plugin.json", ".claude-plugin/plugin.json", "plugin.json", "hooks/hooks.json", ".mcp.json"]) files[rel] = read(path.join(root, rel));
+            for (const folder of ["commands", "agents", "output-styles"]) {
+              const dir = path.join(root, folder);
+              folders[folder] = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /\.md$/i.test(n)).sort() : [];
+              for (const name of folders[folder]) files[`${folder}/${name}`] = read(path.join(dir, name));
+            }
+            return { files, folders };
+          });
+        }
         case "agent_write_file":
           fs.mkdirSync(path.dirname(p), { recursive: true });
           fs.writeFileSync(p, String(args.content));

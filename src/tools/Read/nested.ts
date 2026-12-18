@@ -1,6 +1,5 @@
 import { invoke } from "@/lib/ipc";
 
-const INSTRUCTION_FILES = ["NYXS.md", "AGENTS.md", "CLAUDE.md"];
 const MAX_CHARS = 6000;
 export const NESTED_TAG_RE = /<nested-instructions path="([^"]+)">/g;
 
@@ -30,27 +29,20 @@ export async function nestedInstructionsFor(
   seen: Set<string>,
   scope: string,
 ): Promise<string> {
+  const dirs = nestedInstructionDirs(filePath, workspace).filter((dir) => !seen.has(norm(dir)));
+  if (!dirs.length) return "";
+  // Before waiting, so another Read of the same step doesn't attach them too.
+  for (const dir of dirs) seen.add(norm(dir));
+  const found = await invoke<({ name: string; text: string } | null)[]>("agent_folder_instructions", { dirs, scope }).catch(() => null);
   const blocks: string[] = [];
-  for (const dir of nestedInstructionDirs(filePath, workspace)) {
-    const key = norm(dir);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    for (const name of INSTRUCTION_FILES) {
-      const sep = dir.includes("\\") ? "\\" : "/";
-      const path = `${dir}${sep}${name}`;
-      let text: string | null;
-      try {
-        text = await invoke<string | null>("agent_read_text", { path, scope });
-      } catch {
-        text = null;
-      }
-      if (!text?.trim()) continue;
-      const body = text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n[… truncated]` : text;
-      blocks.unshift(
-        `<nested-instructions path="${key}">\nInstructions for files under ${dir} (from ${name}). Follow them when working there.\n\n${body.trim()}\n</nested-instructions>`,
-      );
-      break;
-    }
+  for (const [i, dir] of dirs.entries()) {
+    const file = found?.[i];
+    if (!file?.text.trim()) continue;
+    const { name, text } = file;
+    const body = text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n[… truncated]` : text;
+    blocks.unshift(
+      `<nested-instructions path="${norm(dir)}">\nInstructions for files under ${dir} (from ${name}). Follow them when working there.\n\n${body.trim()}\n</nested-instructions>`,
+    );
   }
   return blocks.join("\n\n");
 }

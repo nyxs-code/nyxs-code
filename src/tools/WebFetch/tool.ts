@@ -7,7 +7,7 @@ import type { ToolContext } from "@/tools/context";
 import { checkGate } from "@/tools/gate";
 import { truncateForTool } from "@/tools/limits";
 import * as Names from "@/tools/toolNames";
-import { WEB_TIMEOUT_MS, WEB_USER_AGENT, formatPageMeta, htmlToText, pageMetadata, withDeadline } from "@/tools/web";
+import { WEB_TIMEOUT_MS, WEB_USER_AGENT, formatPageMeta, readPageText, withDeadline } from "@/tools/web";
 import { fetchYouTubeVideo, formatYouTubeVideo, youTubeVideoId } from "@/tools/youtube";
 import { getLanguage } from "@/lib/i18n";
 
@@ -42,8 +42,8 @@ export function createWebFetchTool(ctx: ToolContext) {
         if ("status" in page) return `WebFetch: ${target} returned HTTP ${page.status}.`;
         const { contentType, body, finalUrl } = page;
         const isHtml = /html|xml/i.test(contentType) || /^\s*</.test(body);
-        const about = isHtml ? formatPageMeta(pageMetadata(body, finalUrl)) : "";
-        const text = isHtml ? [about, htmlToText(body)].filter(Boolean).join("\n\n") : body;
+        const read = isHtml ? await readPageText(body, finalUrl) : null;
+        const text = read ? [formatPageMeta(read), read.text].filter(Boolean).join("\n\n") : body;
         if (!text.trim()) return `WebFetch: ${target} returned no readable text content.`;
         return await answer(target, prompt, text, "page", abortSignal);
       } catch (e) {

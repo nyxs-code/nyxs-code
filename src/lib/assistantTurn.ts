@@ -44,6 +44,7 @@ import { createStreamBuffer } from "@/lib/streamBuffer";
 import { clearSystemPromptCache } from "@/lib/systemPrompt";
 import { reportUsage } from "@/lib/telemetry";
 import { setTurnAbort } from "@/lib/turnAborts";
+import { holdTurn } from "@/lib/turnLease";
 import { releaseComputer } from "@/tools/Computer/tool";
 import type { TurnInbox } from "@/lib/turnInbox";
 import { roomMailArrived, roomTurnEnded, roomTurnStarted, withMailTogether, withRoomMail } from "@/lib/room/roomMail";
@@ -218,6 +219,8 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
   // Claude Code keeps working through a reload on its own (see reattachClaudeCodeRuns).
   const resumable = getModel(turn.modelId, env.settings)?.provider !== "claude-code";
   if (resumable) rememberApiTurn(chatId, turn.modelId, turn.thinking);
+  // Tells another Nyxs on these sessions that it's at work; the turn doesn't wait for it.
+  const lease = holdTurn(turn.sessionWorkspace ?? workspace, chatId);
   let endTurn: () => void = () => {};
   const turnDone = new Promise<void>((resolve) => {
     endTurn = resolve;
@@ -543,6 +546,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
     void agentWrites?.finish();
     fileActivity.end(chatId);
     if (resumable) forgetApiTurn(chatId);
+    void lease.then((release) => release?.());
     const undelivered = env.queuedAsMessages(env.queue.drainDelivering(chatId));
     if (undelivered.length) patchChat((c) => ({ ...c, messages: [...c.messages, ...undelivered] }));
     env.stopStreaming(chatId);

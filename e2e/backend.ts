@@ -442,6 +442,17 @@ const handlers: Record<string, Handler> = {
   // A seeded text file (an ASCII STL, say) as the 3D view's bytes.
   agent_read_model: ({ path }, s) => new TextEncoder().encode(readFile(s, path)).buffer,
   nyxs_read_text: ({ path }, s) => s.files.get(norm(path)) ?? "",
+  nyxs_markdown_files: ({ dirs }, s) =>
+    (dirs as string[]).map((dir) =>
+      dirEntries(s, dir)
+        .filter((name) => name.toLowerCase().endsWith(".md"))
+        .map((name) => ({ name, text: s.files.get(`${norm(dir)}/${name}`) ?? "" })),
+    ),
+  agent_folder_instructions: ({ dirs }, s) =>
+    (dirs as string[]).map((dir) => {
+      const name = ["NYXS.md", "AGENTS.md", "CLAUDE.md"].find((n) => s.files.get(`${norm(dir)}/${n}`)?.trim());
+      return name ? { name, text: s.files.get(`${norm(dir)}/${name}`) } : null;
+    }),
   agent_read_file_range: ({ path, offset, limit }, s) => {
     const lines = readFile(s, path).split("\n");
     const start = Number(offset ?? 0);
@@ -521,6 +532,12 @@ const handlers: Record<string, Handler> = {
     more: false,
   }),
   agent_new_file_text: ({ path }) => newText(String(path)),
+  // "Ask git": the fake repository has no files to tell its refs from.
+  git_refs_stamp: () => null,
+  // There is only this Nyxs.
+  session_turn_hold: () => true,
+  session_turn_release: () => null,
+  session_turns_forget: () => null,
   agent_git_patch: ({ args }, s) => (s.repo ? fakeGit(s.repo, (args as string[]) ?? []).stdout : ""),
   agent_exec: ({ program, args }, s) => {
     const a = (args as string[]) ?? [];

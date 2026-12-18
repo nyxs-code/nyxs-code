@@ -31,6 +31,15 @@ export function sortBranches(names: string[]): string[] {
 
 /** Null when the folder isn't a git repository with branches. */
 export async function readFolderBranches(cwd: string): Promise<FolderBranches | null> {
+  // From the repository's files when they tell (git_refs.rs): asking git takes four runs.
+  type Read = Omit<FolderBranches, "elsewhere"> & { elsewhere: [string, string][] };
+  const read = await invoke<Read | null>("git_folder_branches", { workspace: cwd }).catch(() => null);
+  if (!read) return askFolderBranches(cwd);
+  if (read.branches.length === 0) return null;
+  return { ...read, branches: sortBranches(read.branches), elsewhere: new Map(read.elsewhere) };
+}
+
+async function askFolderBranches(cwd: string): Promise<FolderBranches | null> {
   const [refs, head, worktrees, dirs] = await Promise.all([
     git(cwd, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]),
     git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
@@ -88,6 +97,9 @@ export async function workingTreeStatus(cwd: string): Promise<WorkingTreeStatus>
 
 /** A merge, rebase, cherry-pick or revert left half done. */
 async function operationInProgress(cwd: string): Promise<boolean> {
+  // From the repository's files when they tell (git_refs.rs), and from git otherwise.
+  const read = await invoke<boolean | null>("git_operation_in_progress", { workspace: cwd }).catch(() => null);
+  if (typeof read === "boolean") return read;
   const refs = await Promise.all(["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"].map((r) => git(cwd, ["rev-parse", "-q", "--verify", r])));
   if (refs.some((r) => r.code === 0)) return true;
   // A rebase stopped to edit a commit leaves no REBASE_HEAD: its folder says it.

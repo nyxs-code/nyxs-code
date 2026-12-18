@@ -641,6 +641,7 @@ export default function App() {
     abortControllers,
     turnsDone: turnDoneRef,
     hydratedRef,
+    openSession,
     refreshSessions,
     workspace,
     settings,

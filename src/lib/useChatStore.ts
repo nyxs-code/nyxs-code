@@ -19,7 +19,7 @@ import {
   type SerializedFileHistory,
 } from "@/lib/fileHistory";
 import { conversationSig, mergeSessionCopies } from "@/lib/sessionMerge";
-import { pullSession, readSession } from "@/lib/sessionStorage";
+import { isDeletedSession, pullSession, readSession } from "@/lib/sessionStorage";
 import {
   adoptReadSession,
   mergeApplied,
@@ -297,14 +297,15 @@ export function useChatStore() {
   /** Opens a saved session read from disk as the open chat. A long one shows with its last page
    *  as soon as that's read, instead of after the whole transcript; until the rest is in, it isn't
    *  saved (a save would drop its older messages) and `ensureHydrated`, which sends and wakes
-   *  await, waits for it. False when there's no such session. */
+   *  await, waits for it. False when there's no such session. `show` false only brings it to memory,
+   *  for a message from another session: the open chat stays open. */
   const openSession = useCallback(
-    async (workspace: string, sessionId: string): Promise<boolean> => {
+    async (workspace: string, sessionId: string, show = true): Promise<boolean> => {
       const pending = hydratingRef.current.get(sessionId);
       if (pending) {
         await pending;
         if (!liveChatsRef.current.some((c) => c.id === sessionId)) return false;
-        setActiveId(sessionId);
+        if (show) setActiveId(sessionId);
         return true;
       }
       const put = (chat: Chat) => {
@@ -322,15 +323,17 @@ export function useChatStore() {
         liveChatsRef.current = liveChatsRef.current.filter((c) => c.id !== sessionId);
         if (liveActiveIdRef.current === sessionId) setActiveId(null);
       };
-      return readSession(workspace, sessionId, (tail) => {
+      const onTail = (tail: Chat) => {
         release = holdSessionSaves(sessionId);
         shown = { ...tail, workspace };
         markChatAsOnDisk(shown);
         put(shown);
         setActiveId(sessionId);
-      })
+      };
+      return readSession(workspace, sessionId, show ? onTail : undefined)
         .then((loaded) => {
-          if (!loaded) {
+          // Deleted while it was read: it doesn't come back.
+          if (!loaded || isDeletedSession(sessionId)) {
             takeBack();
             done([]);
             return false;
@@ -346,7 +349,7 @@ export function useChatStore() {
           hydratedRef.current.add(sessionId);
           put(chat);
           done(chat.messages);
-          setActiveId(sessionId);
+          if (show) setActiveId(sessionId);
           return true;
         })
         .catch((e: unknown) => {

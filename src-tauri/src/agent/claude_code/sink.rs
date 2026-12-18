@@ -174,8 +174,12 @@ fn as_str<S: serde::Serializer>(line: &Arc<str>, s: S) -> Result<S::Ok, S::Error
 /// A line of JSON goes as the JSON itself, so the page parses it once: as a string, the event's
 /// JSON escaped it and the page parsed it twice (3 ms instead of 2 for a 1.8 MB tool result).
 /// Any other line, or one that isn't an object, goes as a string.
-fn as_json_or_str<S: serde::Serializer>(line: &Arc<str>, s: S) -> Result<S::Ok, S::Error> {
+pub(in crate::agent) fn as_json_or_str<L: AsRef<str>, S: serde::Serializer>(
+    line: &L,
+    s: S,
+) -> Result<S::Ok, S::Error> {
     use serde::Serialize;
+    let line = line.as_ref();
     if line.trim_start().starts_with('{') {
         if let Ok(raw) = serde_json::from_str::<&serde_json::value::RawValue>(line) {
             return raw.serialize(s);

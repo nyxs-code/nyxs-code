@@ -16,7 +16,13 @@ export interface SessionInfo {
   working: boolean;
 }
 
-export type SendOutcome = "sent" | "queued" | "missing" | "unsupported";
+export type SendOutcome =
+  | "sent"
+  | "queued"
+  | "missing"
+  | "unsupported"
+  /** A turn runs on it in another Nyxs open on this computer. */
+  | "elsewhere";
 
 export interface CreateSessionRequest {
   title: string;
@@ -86,7 +92,7 @@ export interface SessionBridge {
   /** Whether a session can be started from here now: "working" while a turn runs or is about to,
    *  "unreachable" when its model can't be driven. */
   reach?(id: string): "working" | "idle" | "unreachable";
-  /** The folder a loaded session works in (its project's, not its worktree). */
+  /** The folder a session works in (its project's, not its worktree). */
   workspaceOf?(id: string): string | null;
   /** The agent of session `id` proposes a goal for it (ProposeGoal): with `ask`, the user approves
    *  it first. "busy" when the session already has one. */

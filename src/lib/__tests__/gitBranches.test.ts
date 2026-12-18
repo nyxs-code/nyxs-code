@@ -11,8 +11,10 @@ vi.mock("@/lib/gitErrors", () => ({
     return { code: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
   },
 }));
+/** What `git_refs.rs` reads from the repository's files; null, that git has to be asked. */
+const files = vi.hoisted(() => ({ branches: null as unknown }));
 vi.mock("@/lib/ipc", () => ({
-  invoke: async (cmd: string, args: { path: string }) => (cmd === "agent_path_exists" ? existsSync(args.path) : undefined),
+  invoke: async (cmd: string, args: { path: string }) => (cmd === "agent_path_exists" ? existsSync(args.path) : cmd === "git_folder_branches" ? files.branches : undefined),
 }));
 
 import { clearWorkingTree, readFolderBranches, sortBranches, switchFolderBranch } from "@/lib/gitBranches";
@@ -27,6 +29,7 @@ let repo: string;
 let extra: string[];
 
 beforeEach(() => {
+  files.branches = null;
   repo = mkdtempSync(join(tmpdir(), "nyxs-branches-"));
   extra = [];
   git(repo, "init", "-q", "-b", "main");
@@ -60,6 +63,15 @@ describe("the branch list", () => {
     expect([...(info?.elsewhere.keys() ?? [])]).toEqual(["alpha"]);
     expect(info?.linkedWorktree).toBe(false);
     expect((await readFolderBranches(wt))?.linkedWorktree).toBe(true);
+  });
+});
+
+describe("the branch list read from the repository's files", () => {
+  it("is taken as they tell it, sorted as the one git gives", async () => {
+    files.branches = { current: null, branches: ["alpha", "main"], elsewhere: [["alpha", "D:/wt"]], linkedWorktree: true };
+    expect(await readFolderBranches("D:/nowhere")).toEqual({ current: null, branches: ["main", "alpha"], elsewhere: new Map([["alpha", "D:/wt"]]), linkedWorktree: true });
+    files.branches = { current: "main", branches: [], elsewhere: [], linkedWorktree: false };
+    expect(await readFolderBranches("D:/nowhere")).toBeNull();
   });
 });
 

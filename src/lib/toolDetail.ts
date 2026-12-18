@@ -184,7 +184,7 @@ export function buildPatchDiff(fileContents: string, edits: FileEdit[]): DiffLin
         diff.push({ type: "add", text, ln: newLn++ });
       } else if (marker === "-") {
         diff.push({ type: "del", text, ln: oldLn++ });
-      } else {
+      } else if (marker === " ") {
         diff.push({ type: "context", text, ln: oldLn++, newLn: newLn++ });
       }
     }
@@ -264,17 +264,25 @@ export function patchFileStats(patch: string): { path: string; added: number; re
   });
 }
 
-/** What a file the agent is about to change holds now, for its card's diff; null when it can't
- *  be read, and also outside the folders the project's tools reach: the tool itself says why it
- *  refuses such a path, so the card must not fail the turn first. */
-async function currentContents(filePath: string, workspace: string): Promise<string | null> {
+/** What a call is about to change in a file as it is now (`content`: written over it), for its
+ *  card. Null when there's nothing to compare with, and also outside the folders the project's
+ *  tools reach: the tool itself says why it refuses such a path, so the card must not fail the
+ *  turn first. */
+async function currentDiff(filePath: string, workspace: string, change: { edits: FileEdit[] } | { content: string }): Promise<DiffLine[] | null> {
   let path: string;
   try {
     path = resolvePath(filePath, workspace);
   } catch {
     return null;
   }
-  return readFileContents(path);
+  const made = await invoke<{ diff: DiffLine[] | null } | null>("agent_edit_diff", { path, edits: [], ...change }).catch(() => null);
+  if (made && typeof made === "object" && "diff" in made) return made.diff;
+  // Text that can't be sent as it is (half a surrogate pair): compared here.
+  const contents = await readFileContents(path);
+  if (contents === null) return null;
+  if ("edits" in change) return buildPatchDiff(contents, change.edits);
+  const next = change.content.replace(/\r\n/g, "\n").replace(/\n$/, "");
+  return contents === next ? null : buildPatchDiff(contents, [{ old_string: contents, new_string: next }]);
 }
 
 export async function buildToolDetail(
@@ -297,8 +305,7 @@ export async function buildToolDetail(
 
     let diff = edits.flatMap((e, idx) => [...(idx > 0 ? [{ type: "hunk" as const, text: "⋯" }] : []), ...lineDiff(e.old_string, e.new_string)]);
     if (workspace) {
-      const contents = await currentContents(String(i.file_path ?? ""), workspace);
-      const patch = contents !== null ? buildPatchDiff(contents, edits) : null;
+      const patch = await currentDiff(String(i.file_path ?? ""), workspace, { edits });
       if (patch) diff = patch;
     }
     return { name, detail, ...diffStatsOf(diff), diff };
@@ -327,9 +334,7 @@ export async function buildToolDetail(
     // Overwriting a file only changes what differs. If it was already written by the time we
     // read it (same content), there is nothing left to compare against: count it as new.
     if (workspace) {
-      const contents = await currentContents(String(i.file_path ?? ""), workspace);
-      const next = content.replace(/\r\n/g, "\n").replace(/\n$/, "");
-      const patch = contents !== null && contents !== next ? buildPatchDiff(contents, [{ old_string: contents, new_string: next }]) : null;
+      const patch = await currentDiff(String(i.file_path ?? ""), workspace, { content });
       if (patch) return { name, detail, ...diffStatsOf(patch), diff: patch };
     }
     const lines = splitLines(content);

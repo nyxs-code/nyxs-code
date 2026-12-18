@@ -148,6 +148,7 @@ export const SESSION_TOOLS: SessionToolDef[] = [
       const outcome = await bridge().send(ctx.chat, id, message, { reportBack });
       if (outcome === "queued" || outcome === "sent") noteMessageSent(from, id, outcome === "queued");
       if (outcome === "missing") throw new Error(`No session ${id}, or it is archived: the message wasn't delivered.`);
+      if (outcome === "elsewhere") throw new Error(`Session ${id} is at work in another Nyxs window open on this computer: the message wasn't delivered. Send it again once that turn ends.`);
       if (outcome === "unsupported") throw new Error(`Session ${id} uses a model that can't be messaged from here (not switched on in the model picker, no key, or an agent that runs its own terminal). Ask the user to pick a model in that session.`);
       const sentId = latestDeliveryId(ctx.chat, id);
       const marker = sentId ? ` ${deliveryMarker(sentId)}` : "";

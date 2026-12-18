@@ -1,5 +1,5 @@
 import { invoke } from "@/lib/ipc";
-import { isTauri, listDir } from "./paths";
+import { isTauri } from "./paths";
 import { joinPath } from "./catalog";
 import { listInstalled } from "./install";
 import { getEnabledPlugins } from "./pluginSettings";
@@ -25,22 +25,12 @@ export async function loadPluginRawSkills(): Promise<RawPluginSkill[]> {
   const enabledSet = new Set(enabledIds);
   const enabled = installed.filter((p) => enabledSet.has(p.id));
 
-  const out: RawPluginSkill[] = [];
-  for (const p of enabled) {
-    const skillsRoot = joinPath(p.installLocation, "skills");
-    const names = await listDir(skillsRoot);
-    for (const name of names) {
-      const dir = joinPath(skillsRoot, name);
-      try {
-        const content = await invoke<string>("nyxs_read_text", {
-          path: joinPath(dir, "SKILL.md"),
-        });
-        if (content.trim()) out.push({ name, dir, content, plugin: p.id });
-      } catch {
-        // No SKILL.md in this entry (e.g. a stray file) — skip it.
-      }
-    }
-  }
+  const found = enabled.length
+    ? await invoke<{ name: string; content: string }[][]>("nyxs_plugin_skills", { roots: enabled.map((p) => p.installLocation) })
+    : [];
+  const out = enabled.flatMap((p, i): RawPluginSkill[] =>
+    (found?.[i] ?? []).map(({ name, content }) => ({ name, dir: joinPath(p.installLocation, "skills", name), content, plugin: p.id })),
+  );
 
   memo = out;
   return out;

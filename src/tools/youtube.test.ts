@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/ipc", async () => ({ invoke: (await import("@/lib/__tests__/fixtures/pageText")).fakePageText }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
@@ -10,7 +11,6 @@ import {
   formatTimestamp,
   formatTranscript,
   formatYouTubeVideo,
-  parseCaptionXml,
   parseJson3,
   pickCaptionTrack,
   youTubeVideoId,
@@ -117,15 +117,6 @@ describe("caption parsing", () => {
       { startMs: 62000, text: "Never gonna give you up" },
     ]);
     expect(parseJson3("")).toEqual([]);
-  });
-
-  it("reads the XML format, unescaping its doubly escaped text", () => {
-    const xml = `<?xml version="1.0" encoding="utf-8" ?><transcript><text start="1.36" dur="1.68">[♪♪♪]</text><text start="18.64" dur="3.24">♪ We&amp;#39;re no strangers
-to love ♪</text></transcript>`;
-    expect(parseCaptionXml(xml)).toEqual([
-      { startMs: 1360, text: "[♪♪♪]" },
-      { startMs: 18640, text: "♪ We're no strangers to love ♪" },
-    ]);
   });
 
   it("marks the time about every 30 seconds", () => {

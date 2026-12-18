@@ -1,9 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 
-const reads = new Map<string, string>();
+const reads = new Map<string, { name: string; text: string }>();
+const asked: Record<string, unknown>[] = [];
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string, args: Record<string, unknown> = {}) => {
-    if (cmd === "agent_read_text") return reads.get(String(args.path)) ?? null;
+    if (cmd === "agent_folder_instructions") {
+      asked.push(args);
+      return (args.dirs as string[]).map((dir) => reads.get(dir) ?? null);
+    }
     return null;
   }),
 }));
@@ -99,13 +103,28 @@ describe("nested instructions", () => {
   });
 
   it("attaches each nearby instruction file once", async () => {
-    reads.set("E:\\ws\\pkg\\AGENTS.md", "Use pnpm here.");
+    reads.set("E:\\ws\\pkg", { name: "AGENTS.md", text: "Use pnpm here." });
     const seen = new Set<string>();
     const first = await nestedInstructionsFor("E:\\ws\\pkg\\src\\a.ts", "E:\\ws", seen, "s");
     expect(first).toContain("Use pnpm here.");
     expect(first).toContain('path="e:/ws/pkg"');
     expect(await nestedInstructionsFor("E:\\ws\\pkg\\src\\b.ts", "E:\\ws", seen, "s")).toBe("");
     expect(seenNestedDirs([first]).has("e:/ws/pkg")).toBe(true);
+  });
+
+  it("asks for every new folder in one call, and puts the closest one's last", async () => {
+    asked.length = 0;
+    reads.set("/ws/a", { name: "CLAUDE.md", text: `${"x".repeat(6000)}cut` });
+    reads.set("/ws/a/b/c", { name: "NYXS.md", text: "Closest." });
+    const seen = new Set(["/ws/a/b"]);
+    const both = Promise.all(["f.ts", "g.ts"].map((f) => nestedInstructionsFor(`/ws/a/b/c/${f}`, "/ws", seen, "s")));
+    const [text, again] = await both;
+    expect(asked).toEqual([{ dirs: ["/ws/a/b/c", "/ws/a"], scope: "s" }]);
+    expect(again).toBe("");
+    expect(text).toBe(
+      `<nested-instructions path="/ws/a">\nInstructions for files under /ws/a (from CLAUDE.md). Follow them when working there.\n\n${"x".repeat(6000)}\n[… truncated]\n</nested-instructions>\n\n` +
+        `<nested-instructions path="/ws/a/b/c">\nInstructions for files under /ws/a/b/c (from NYXS.md). Follow them when working there.\n\nClosest.\n</nested-instructions>`,
+    );
   });
 });
 

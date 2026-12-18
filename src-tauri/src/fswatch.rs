@@ -14,7 +14,8 @@ use crate::walk::IgnoredDirs;
 mod git_state;
 #[cfg(not(target_os = "linux"))]
 use git_state::extra_git_watches;
-use git_state::{dirs_below, git_state_dirs, is_git_state, norm, rel_to, GitDirs};
+use git_state::{dirs_below, git_state_dirs, is_git_state, rel_to};
+pub(crate) use git_state::{lexical_clean, norm, GitDirs};
 
 /// What a watcher says: the event (`fs-change` or `git-change`), the project folder, as the
 /// app gave it, so each subscriber hears about its own project only, and for `fs-change` what
@@ -221,7 +222,7 @@ fn is_nyxs_state(path: &Path) -> bool {
 }
 
 /// The repository the project belongs to, unless it is one of Nyxs' own (`is_nyxs_state`).
-fn find_git_dirs(project: &Path) -> Option<GitDirs> {
+pub(crate) fn find_git_dirs(project: &Path) -> Option<GitDirs> {
     git_state::find_git_dirs(project)
         .filter(|d| !is_nyxs_state(&d.git_dir) && !is_nyxs_state(&d.common_dir))
 }

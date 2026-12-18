@@ -497,7 +497,20 @@ export interface CliProcess {
   stderrTail: string[];
 }
 
-type OutputEvent = { kind: "stdout"; line: string } | { kind: "stderr"; line: string } | { kind: "exit"; code: number | null };
+/** A line a CLI printed: a JSON object comes already parsed, anything else as text. */
+export type CliLine = string | Json;
+
+/** The line's JSON, or null when it isn't JSON. */
+export function cliLineJson(line: CliLine): Json | null {
+  if (typeof line !== "string") return line;
+  try {
+    return JSON.parse(line) as Json;
+  } catch {
+    return null;
+  }
+}
+
+type OutputEvent = { kind: "stdout"; line: CliLine } | { kind: "stderr"; line: string } | { kind: "exit"; code: number | null };
 /** The backend sends a reply's pieces in batches of ~16 ms, with whatever can't wait at the end of
  *  its message (`agent_cli.rs`). */
 type ProcessEvent = OutputEvent | { kind: "batch"; events: OutputEvent[] };
@@ -505,7 +518,7 @@ type ProcessEvent = OutputEvent | { kind: "batch"; events: OutputEvent[] };
 let runSeq = 0;
 
 /** A run's channel and the process handle around it. */
-function processFor(runId: string, onLine: (line: string) => void): { channel: Channel<ProcessEvent>; make: (cwd: string) => CliProcess } {
+function processFor(runId: string, onLine: (line: CliLine) => void): { channel: Channel<ProcessEvent>; make: (cwd: string) => CliProcess } {
   const stderrTail: string[] = [];
   let exit: (code: number | null) => void = () => undefined;
   const exited = new Promise<number | null>((resolve) => {
@@ -552,7 +565,7 @@ export async function startCliProcess(
   cli: AgentCliId,
   args: string[],
   cwd: string | null | undefined,
-  onLine: (line: string) => void,
+  onLine: (line: CliLine) => void,
   env?: Record<string, string>,
   opts: { keepAlive?: boolean } = {},
 ): Promise<CliProcess> {
@@ -567,7 +580,7 @@ export async function startCliProcess(
 }
 
 /** A kept-alive CLI the page started before a reload, its output sent here from now on. */
-export async function attachCliProcess(runId: string, cwd: string, onLine: (line: string) => void): Promise<CliProcess> {
+export async function attachCliProcess(runId: string, cwd: string, onLine: (line: CliLine) => void): Promise<CliProcess> {
   const p = processFor(runId, onLine);
   await invoke("agent_cli_attach", { runId, onEvent: p.channel });
   setRunCwd(runId, cwd);

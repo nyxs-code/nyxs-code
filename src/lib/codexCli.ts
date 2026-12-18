@@ -12,6 +12,7 @@ import {
   cliFailureText,
   sessionMessage,
   startCliProcess,
+  type CliLine,
   cliEffortFor,
   AGENT_CLI_DEFAULT_MODEL,
   type AgentCliTurn,
@@ -61,7 +62,7 @@ export function codexRunsInCloud(on = true, note = ""): void {
 const CLOUD_ARGS = ["model_provider=\"nyxs\"", "model_providers.nyxs.name=\"OpenAI\"", "model_providers.nyxs.env_key=\"OPENAI_API_KEY\"", "model_providers.nyxs.wire_api=\"responses\""].flatMap((c) => ["-c", c]);
 
 /** Opens the app-server and does its handshake: `initialize`, then the `initialized` notification. */
-async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) => (line: string) => void, args: string[] = []): Promise<{ rpc: Rpc; proc: CliProcess }> {
+async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) => (line: CliLine) => void, args: string[] = []): Promise<{ rpc: Rpc; proc: CliProcess }> {
   const rpc = new Rpc(LABEL, { bare: true });
   const proc = await startCliProcess("codex", ["app-server", ...(inCloud ? CLOUD_ARGS : []), ...args], cwd, onLine(rpc));
   rpc.proc = proc;

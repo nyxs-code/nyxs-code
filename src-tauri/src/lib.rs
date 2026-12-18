@@ -22,6 +22,7 @@ mod device;
 mod error;
 mod file_index;
 mod fswatch;
+mod git_refs;
 mod headless;
 mod history_index;
 mod host;
@@ -62,6 +63,7 @@ mod storage_usage;
 mod system_memory;
 mod test_data_dir;
 mod tray;
+mod turn_lease;
 mod update_prep;
 mod video;
 mod wake_timer;
@@ -212,6 +214,7 @@ pub fn run() {
             agent::agent_read_file,
             agent::agent_read_file_range,
             agent::agent_read_text,
+            agent::agent_edit_diff,
             agent::agent_path_exists,
             agent::agent_file_mtime,
             agent::agent_file_stamps,
@@ -243,6 +246,10 @@ pub fn run() {
             agent::agent_git,
             agent::agent_git_patch,
             agent::agent_git_list,
+            git_refs::git_refs_stamp,
+            git_refs::git_operation_in_progress,
+            git_refs::git_default_base,
+            git_refs::git_folder_branches,
             agent::agent_new_files,
             agent::agent_new_file_text,
             agent::agent_new_lines,
@@ -260,6 +267,9 @@ pub fn run() {
             agent::agent_editors,
             agent::agent_open_in_editor,
             agent::agent_fetch_html,
+            agent::web_page_text,
+            agent::web_search_results,
+            agent::web_caption_cues,
             agent::agent_set_preview_root,
             agent::agent_preview_config_read,
             agent::agent_preview_config_write,
@@ -315,6 +325,10 @@ pub fn run() {
             agent::nyxs_memory_undo,
             agent::nyxs_memory_review,
             agent::nyxs_read_text,
+            agent::nyxs_markdown_files,
+            agent::agent_folder_instructions,
+            agent::nyxs_plugin_files,
+            agent::nyxs_plugin_skills,
             mods::mods_fs_stat,
             agent::agent_fh_backup,
             agent::agent_shadow_snapshot,
@@ -371,6 +385,9 @@ pub fn run() {
             agent::nyxs_session_append,
             agent::nyxs_session_write_transcript,
             agent::nyxs_session_write_tail,
+            turn_lease::session_turn_hold,
+            turn_lease::session_turn_release,
+            turn_lease::session_turns_forget,
             agent::nyxs_session_write_meta,
             agent::nyxs_session_save_meta,
             agent::nyxs_session_read,
@@ -380,6 +397,7 @@ pub fn run() {
             agent::nyxs_session_delete,
             agent::nyxs_session_restore,
             agent::nyxs_list_sessions,
+            agent::nyxs_sessions_usage,
             agent::nyxs_search_sessions,
             agent::nyxs_cleanup_old_sessions,
             agent::nyxs_project_hubs_list,

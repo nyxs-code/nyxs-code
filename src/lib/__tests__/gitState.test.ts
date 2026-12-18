@@ -2,7 +2,7 @@
 // real git in temporary repositories.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DiffMode } from "@/lib/gitBase";
@@ -28,8 +28,22 @@ vi.mock("@/lib/gitErrors", () => ({
       child.on("close", (code) => done({ stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8"), code: code ?? 1, timed_out: false }));
     }),
 }));
+/** As `git_refs.rs` tells it, for a repository whose `.git` is a folder of its own. */
+function refsStamp(workspace: string, refs: string[]): string | null {
+  const gitFile = (name: string) => join(workspace, ".git", name);
+  if (!existsSync(gitFile("HEAD"))) return null;
+  const read = (name: string): string => {
+    const path = gitFile(name);
+    if (!existsSync(path) || !statSync(path).isFile()) return `${name} -`;
+    const held = readFileSync(path, "utf8").trim();
+    return `${name} ${held}${held.startsWith("ref: ") ? `\n${read(held.slice("ref: ".length))}` : ""}`;
+  };
+  return ["packed-refs", "config", "HEAD", ...refs].map(read).join("\n");
+}
 vi.mock("@/lib/ipc", () => ({
-  invoke: async (_cmd: string, { workspace, args }: { workspace: string; args: string[] }) => {
+  invoke: async (cmd: string, { workspace, args, refs }: { workspace: string; args: string[]; refs: string[] }) => {
+    if (cmd === "git_refs_stamp") return refsStamp(workspace, refs);
+    if (cmd !== "agent_new_lines") return null;
     const { runGit } = await import("@/lib/gitErrors");
     const paths = (await runGit(workspace, args)).stdout.split("\0").filter(Boolean);
     return { files: paths.length, lines: paths.reduce((n, p) => n + linesOf(join(workspace, p)), 0), more: false };
@@ -318,14 +332,21 @@ describe("the git runs of a refresh", () => {
     return runs.length;
   };
 
-  it("are three, or four with commits of its own", { timeout: 120_000 }, async () => {
+  it("are two, or three with commits of its own, while the refs stay as they were", { timeout: 120_000 }, async () => {
     const dir = cloned();
-    expect(await count(dir, "branch")).toBe(3);
+    // The first read on a branch learns where it is pushed; from the next one on it's kept.
+    await loadGitState(dir, "branch");
+    expect(await count(dir, "branch")).toBe(2);
     git(dir, "checkout", "-q", "-b", "work");
     commit(dir, "b.txt");
     git(dir, "push", "-q", "-u", "origin", "work");
-    expect(await count(dir, "branch")).toBe(4);
-    expect(await count(dir, "uncommitted")).toBe(3);
+    await loadGitState(dir, "branch");
+    expect(await count(dir, "branch")).toBe(3);
+    expect(await count(dir, "uncommitted")).toBe(2);
+    git(dir, "update-ref", "refs/remotes/origin/work", "HEAD~1");
+    runs.length = 0;
+    expect((await loadGitState(dir, "branch"))?.pushed).toBe(git(dir, "rev-parse", "HEAD~1"));
+    expect(runs).toHaveLength(4);
     // Never more than one question per run took.
     const empty = init(at("no commits"));
     git(dir, "checkout", "-q", "--detach");

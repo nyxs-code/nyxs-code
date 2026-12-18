@@ -7,7 +7,7 @@ import { componentNamed, expandInstances } from "@/lib/artifacts/design/componen
 import { MAIN_BOARD_ID, radiusCorners, type ArtboardItem, type DesignDoc } from "@/lib/artifacts/design/model";
 import { buildPdf, flowPages, PAPER, paperOf, type PdfLink, type PdfPage, type PdfText } from "@/lib/artifacts/design/pdf";
 import { frameFor } from "@/lib/artifacts/design/frames";
-import { bytesToBase64 } from "@/lib/base64";
+import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import { saveFileBytes } from "@/lib/saveImage";
 
 export type ExportKind = "png1" | "png2" | "pdf" | "html" | "allPdf" | "allPng" | "selectedPdf" | "project" | "copyPng" | "copySvg" | "copyHtml" | "elementPng1" | "elementPng2" | "element";
@@ -124,7 +124,7 @@ async function drawFrom(frame: HTMLIFrameElement, board: ArtboardItem, scale: nu
     for (const href of src.sheets.slice(0, 8)) {
       const d = (await dataUrls([href])).get(href);
       if (!d) continue;
-      const css = new TextDecoder().decode(Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), (ch) => ch.charCodeAt(0)));
+      const css = new TextDecoder().decode(base64ToBytes(d.slice(d.indexOf(",") + 1)));
       for (const m of css.match(/@font-face\s*\{[^}]*\}/g) ?? []) fonts.push({ css: m, base: href });
     }
     const fontCss = fonts.map((f) => f.css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (_, q: string, u: string) => (u.startsWith("data:") ? `url(${q}${u}${q})` : `url("${absolute(u, f.base)}")`))).join("\n");

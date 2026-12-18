@@ -57,5 +57,6 @@ why. Prefer fixing the read.
 ## Other build-time pieces
 
 `zodSetup.ts` (imported first in `main.tsx`/`quick.tsx`) sets Zod to `jitless`, so it never
-probes `eval` against the CSP. `lazyRetry` (`src/lib/lazyRetry.ts`) wraps lazy views: it retries a
-failed chunk and reloads at most once a minute.
+probes `eval` against the CSP. `lazyRetry` and `lazyDialog` (`src/lib/lazyRetry.ts`) wrap lazy views:
+they retry a failed chunk and reload at most once a minute. A view with nothing to show while it
+loads uses `lazyDialog`, without `Suspense`, which would hold it for 300 ms.

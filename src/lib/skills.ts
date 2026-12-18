@@ -126,14 +126,11 @@ export async function loadProjectMemoryBundle(
   }
 
   try {
-    const entries = await invoke<string[]>("agent_list_dir", { path: `${root}/.nyxs/rules` });
-    const ruleFiles = entries
-      .filter((name) => !name.endsWith("/") && name.toLowerCase().endsWith(".md"))
-      .sort((a, b) => a.localeCompare(b));
-    for (const name of ruleFiles) {
-      const content = await readRawFile(`${root}/.nyxs/rules/${name}`);
-      if (content.trim()) {
-        const part = `## Rule: ${name}\n\n${content.trim()}`;
+    const [rules = []] = await invoke<{ name: string; text: string }[][]>("nyxs_markdown_files", { dirs: [`${root}/.nyxs/rules`] });
+    for (const { name, text } of rules.sort((a, b) => a.name.localeCompare(b.name))) {
+      const content = text.replace(/\r\n/g, "\n").trim();
+      if (content) {
+        const part = `## Rule: ${name}\n\n${content}`;
         parts.push(part);
         files.push({ name: `${root}/.nyxs/rules/${name}`, chars: part.length });
       }

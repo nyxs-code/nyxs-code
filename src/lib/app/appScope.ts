@@ -54,7 +54,7 @@ export interface AppScope {
   patchMessage: (chatId: string, msgId: string, fn: (m: ChatMessage) => ChatMessage) => void;
   chatsReady: boolean;
   hydratedRef: RefObject<Set<string>>;
-  openSession: (workspace: string, sessionId: string) => Promise<boolean>;
+  openSession: (workspace: string, sessionId: string, show?: boolean) => Promise<boolean>;
   restorableMsgIds: Set<string>;
   setEffort: Dispatch<SetStateAction<EffortLevel>>;
   settings: Settings;

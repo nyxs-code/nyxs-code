@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ipc", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
-import { addressInQuery, mcpToolText, pageMetadata, parseBingResults, parseExaResults, parseParallelResults, unwrapBingUrl } from "./web";
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { addressInQuery, bingSearch, duckDuckGoSearch, googleNewsSearch, mcpToolText, mojeekSearch, parseExaResults, parseParallelResults } from "./web";
 
 describe("keyless search endpoints", () => {
   const exaText =
@@ -79,46 +82,25 @@ describe("a search query that is a web address", () => {
   });
 });
 
-describe("what a page says about itself", () => {
-  it("reads the title and description from the head", () => {
-    const html = `<html><head><title>Old title</title><meta property="og:title" content="Serde &amp; friends">
-      <meta name="description" content='A framework for serializing "Rust" data'></head><body><script>x</script></body></html>`;
-    expect(pageMetadata(html, "https://serde.rs/")).toEqual({ title: "Serde & friends", description: 'A framework for serializing "Rust" data' });
+// What each page says is read in Rust, and tested in search_results.rs.
+describe("the search engines' pages", () => {
+  const engines = [
+    ["duckduckgo", duckDuckGoSearch],
+    ["bing", bingSearch],
+    ["mojeek", mojeekSearch],
+    ["google-news", googleNewsSearch],
+  ] as const;
+
+  it.each(engines)("%s: its page goes to Rust as bytes, under its name", async (engine, search) => {
+    vi.mocked(tauriFetch).mockResolvedValue({ status: 200, text: async () => "<p>ñ</p>" } as Response);
+    const found = [{ title: "t", url: "https://a.b", snippet: "" }];
+    invoke.mockReset().mockResolvedValue(found);
+    expect(await search("x")).toEqual(found);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("web_search_results", new TextEncoder().encode("<p>ñ</p>"), { headers: { "x-engine": engine } });
   });
 
-  it("takes a YouTube video's full description from the page's data", () => {
-    const html = `<title>KIMI K3.1 ES UNA DECEPCION? - YouTube</title><meta name="description" content="Construyendo sistemas...">
-      <script>var ytInitialPlayerResponse = {"videoDetails":{"shortDescription":"Construyendo sistemas reales con IA.\\n\\nDiscord: https:\\/\\/discord.gg\\/x \\"live\\""}};</script>`;
-    expect(pageMetadata(html, "https://www.youtube.com/watch?v=ZPjQAKOkLrA")).toEqual({
-      title: "KIMI K3.1 ES UNA DECEPCION? - YouTube",
-      description: 'Construyendo sistemas reales con IA.\n\nDiscord: https://discord.gg/x "live"',
-    });
-  });
-});
-
-// One result as Bing serves it: the address behind its click tracker, a date before the snippet.
-const BING_RESULT = `<li class="b_algo" data-id iid=SERP.5342><div class="b_tpcn"><a class="tilk" href="https://www.bing.com/ck/a?!&amp;&amp;p=f8c8&amp;u=a1aHR0cHM6Ly9naXRodWIuY29tL3RhdXJpLWFwcHMvdGF1cmkvaXNzdWVzLzEwMDc5&amp;ntb=1"><div class="tptt">github.com</div></a></div><h2><a target="_blank" href="https://www.bing.com/ck/a?!&amp;&amp;p=f8c8&amp;u=a1aHR0cHM6Ly9naXRodWIuY29tL3RhdXJpLWFwcHMvdGF1cmkvaXNzdWVzLzEwMDc5&amp;ntb=1" h="ID=SERP,5144.2">[feat] [v2] How to create a <strong>child web view</strong> #10079 - GitHub</a></h2><div class="b_caption"><p class="b_lineclamp2"><span class="news_dt">Jun 18, 2024</span>&nbsp;&#0183;&#32;Is that right? Also, I found add_child.</p></div></li>`;
-
-describe("Bing results", () => {
-  it("takes the title, the real address and the snippet", () => {
-    expect(parseBingResults(`<ol id="b_results">${BING_RESULT}${BING_RESULT}</ol>`)).toEqual([
-      {
-        title: "[feat] [v2] How to create a child web view #10079 - GitHub",
-        url: "https://github.com/tauri-apps/tauri/issues/10079",
-        snippet: "Jun 18, 2024 · Is that right? Also, I found add_child.",
-      },
-      expect.objectContaining({ url: "https://github.com/tauri-apps/tauri/issues/10079" }),
-    ]);
-  });
-
-  it("keeps direct links and decodes non-ASCII addresses", () => {
-    expect(unwrapBingUrl("https://example.com/a?b=1&amp;c=2")).toBe("https://example.com/a?b=1&c=2");
-    const encoded = btoa(String.fromCharCode(...new TextEncoder().encode("https://es.wikipedia.org/wiki/Café")))
-      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    expect(unwrapBingUrl(`https://www.bing.com/ck/a?!&u=a1${encoded}&ntb=1`)).toBe("https://es.wikipedia.org/wiki/Café");
-  });
-
-  it("finds nothing on a page without results", () => {
-    expect(parseBingResults("<html><body>Captcha</body></html>")).toEqual([]);
+  it("finds nothing when the page can't be read", async () => {
+    invoke.mockReset().mockRejectedValue(new Error("no"));
+    expect(await bingSearch("x")).toEqual([]);
   });
 });

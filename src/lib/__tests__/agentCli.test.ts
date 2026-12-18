@@ -4,7 +4,7 @@ import type { ChatTurn } from "@/lib/ai";
 import type { ModelInfo } from "@/lib/models";
 
 type Json = Record<string, unknown>;
-type OutputEvent = { kind: "stdout"; line: string } | { kind: "stderr"; line: string } | { kind: "exit"; code: number | null };
+type OutputEvent = { kind: "stdout"; line: string | Json } | { kind: "stderr"; line: string } | { kind: "exit"; code: number | null };
 type ProcessEvent = OutputEvent | { kind: "batch"; events: OutputEvent[] };
 
 const fake = vi.hoisted(() => ({
@@ -89,7 +89,7 @@ const { parseModelList, parseAntigravityUsage, parseGrokUsage, fetchAgentCliMode
   "@/lib/agentCli"
 );
 
-const emit = (obj: Json, runId = fake.current) => fake.channels.get(runId)!.onmessage({ kind: "stdout", line: JSON.stringify(obj) });
+const emit = (obj: Json, runId = fake.current) => fake.channels.get(runId)!.onmessage({ kind: "stdout", line: obj });
 const stderr = (line: string, runId = fake.current) => fake.channels.get(runId)!.onmessage({ kind: "stderr", line });
 const exit = (code: number | null, runId = fake.current) => fake.channels.get(runId)!.onmessage({ kind: "exit", code });
 /** Several lines in one message, as Rust sends a reply's pieces. */
@@ -269,14 +269,14 @@ describe("parseGrokUsage", () => {
 });
 
 describe("output that comes in batches", () => {
-  const started = async (onLine: (line: string) => void) => {
+  const started = async (onLine: (line: string | Json) => void) => {
     const proc = await startCliProcess("grok", [], null, onLine);
     return { proc, send: (...events: OutputEvent[]) => fake.channels.get(proc.runId)!.onmessage({ kind: "batch", events }) };
   };
   const out = (line: string): OutputEvent => ({ kind: "stdout", line });
 
   it("is read line by line in its order, stderr and the exit included", async () => {
-    const lines: string[] = [];
+    const lines: (string | Json)[] = [];
     const { proc, send } = await started((line) => lines.push(line));
     let code: number | null | undefined;
     void proc.exited.then((c) => (code = c));
@@ -291,7 +291,7 @@ describe("output that comes in batches", () => {
   });
 
   it("goes on past a line that fails, and the failure is still reported", async () => {
-    const lines: string[] = [];
+    const lines: (string | Json)[] = [];
     const { send } = await started((line) => {
       if (line === "bad") throw new Error("bad line");
       lines.push(line);
@@ -306,7 +306,7 @@ describe("output that comes in batches", () => {
   });
 
   it("is read too by a page that picked the process up after a reload", async () => {
-    const lines: string[] = [];
+    const lines: (string | Json)[] = [];
     const proc = await attachCliProcess("grok-kept", "C:/work", (line) => lines.push(line));
     fake.channels.get("grok-kept")!.onmessage({ kind: "batch", events: [out("1"), out("2"), { kind: "exit", code: 0 }] });
     expect(lines).toEqual(["1", "2"]);

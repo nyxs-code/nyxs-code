@@ -1,3 +1,4 @@
+import { defaultBaseRef } from "@/lib/gitBase";
 import { runGit } from "@/lib/gitErrors";
 import { sessionTrackedFiles } from "@/lib/sessionStorage";
 
@@ -31,19 +32,44 @@ export function parseLsTreeZ(out: string): Map<string, string> {
   return blobs;
 }
 
-/** The remote branches work is pushed to: the branch's upstream and the remote's default branch. */
-async function pushedRefs(root: string): Promise<string[]> {
-  const ask = async (args: string[]) => {
-    const res = await runGit(root, args).catch(() => null);
-    return res && res.code === 0 ? res.stdout.trim() : "";
-  };
+/** The repository's folder, and the remote branches work is pushed to: the branch's upstream and
+ *  the remote's default branch. */
+async function pushTargets(cwd: string): Promise<{ root: string; refs: string[] }> {
+  const [own, base] = await Promise.all([
+    // Without an upstream git fails, having said the folder already.
+    runGit(cwd, ["rev-parse", "--show-toplevel", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).catch(() => null),
+    defaultBaseRef(cwd).catch(() => null),
+  ]);
+  const [root = "", upstream = ""] = (own?.stdout ?? "").split("\n").map((l) => l.trim());
   const refs = new Set<string>();
-  const upstream = await ask(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
-  if (upstream) refs.add(upstream);
-  const head = await ask(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]);
-  if (head) refs.add(head);
-  else for (const ref of ["origin/main", "origin/master"]) if (await ask(["rev-parse", "--verify", "-q", ref])) refs.add(ref);
-  return [...refs];
+  if (own?.code === 0 && upstream) refs.add(upstream);
+  // Without a remote it is a local branch, which says nothing of what was pushed.
+  if (base?.startsWith("origin/")) refs.add(base);
+  return { root, refs: [...refs] };
+}
+
+/** The content each path has in the folder; null when git couldn't tell them all. */
+async function localBlobs(root: string, paths: string[]): Promise<Map<string, string> | null> {
+  const blobs = new Map<string, string>();
+  for (let i = 0; i < paths.length; i += 100) {
+    const chunk = paths.slice(i, i + 100);
+    const res = await runGit(root, ["hash-object", "--", ...chunk]).catch(() => null);
+    const hashes = res?.code === 0 ? res.stdout.split(/\r?\n/).filter(Boolean) : [];
+    if (hashes.length !== chunk.length) return null;
+    chunk.forEach((p, j) => blobs.set(p, hashes[j]));
+  }
+  return blobs;
+}
+
+/** The content each path has in `ref`; null when git couldn't tell. */
+async function remoteBlobs(root: string, ref: string, paths: string[]): Promise<Map<string, string> | null> {
+  const blobs = new Map<string, string>();
+  for (let i = 0; i < paths.length; i += 100) {
+    const res = await runGit(root, ["ls-tree", "-r", "-z", ref, "--", ...paths.slice(i, i + 100)]).catch(() => null);
+    if (!res || res.code !== 0) return null;
+    for (const [p, h] of parseLsTreeZ(res.stdout)) blobs.set(p, h);
+  }
+  return blobs;
 }
 
 /**
@@ -56,29 +82,16 @@ async function pushedRefs(root: string): Promise<string[]> {
 async function notPushed(cwd: string, entries: { path: string; deleted: boolean }[]): Promise<string[]> {
   const paths = entries.map((e) => e.path);
   if (!entries.length) return paths;
-  const top = await runGit(cwd, ["rev-parse", "--show-toplevel"]).catch(() => null);
-  const root = top && top.code === 0 ? top.stdout.trim() : "";
-  if (!root) return paths;
-  const refs = await pushedRefs(root);
-  if (!refs.length) return paths;
-  const present = entries.filter((e) => !e.deleted).map((e) => e.path);
-  const local = new Map<string, string>();
-  for (let i = 0; i < present.length; i += 100) {
-    const chunk = present.slice(i, i + 100);
-    const res = await runGit(root, ["hash-object", "--", ...chunk]).catch(() => null);
-    if (!res || res.code !== 0) return paths;
-    const hashes = res.stdout.split(/\r?\n/).filter(Boolean);
-    if (hashes.length !== chunk.length) return paths;
-    chunk.forEach((p, j) => local.set(p, hashes[j]));
-  }
+  const { root, refs } = await pushTargets(cwd);
+  if (!root || !refs.length) return paths;
+  const [local, ...remotes] = await Promise.all([
+    localBlobs(root, entries.filter((e) => !e.deleted).map((e) => e.path)),
+    ...refs.map((ref) => remoteBlobs(root, ref, paths)),
+  ]);
+  if (!local) return paths;
   let left = entries;
-  for (const ref of refs) {
-    const remote = new Map<string, string>();
-    for (let i = 0; i < left.length; i += 100) {
-      const res = await runGit(root, ["ls-tree", "-r", "-z", ref, "--", ...left.slice(i, i + 100).map((e) => e.path)]).catch(() => null);
-      if (!res || res.code !== 0) return left.map((e) => e.path);
-      for (const [p, h] of parseLsTreeZ(res.stdout)) remote.set(p, h);
-    }
+  for (const remote of remotes) {
+    if (!remote) break;
     left = left.filter((e) => (e.deleted ? remote.has(e.path) : remote.get(e.path) !== local.get(e.path)));
     if (!left.length) break;
   }

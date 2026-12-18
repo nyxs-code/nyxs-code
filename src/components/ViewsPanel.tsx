@@ -1,5 +1,5 @@
-import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { lazyRetry } from "@/lib/lazyRetry";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazyDialog } from "@/lib/lazyRetry";
 import { keepViewsWidth, loadViewsWidth, saveViewsWidth } from "@/lib/viewsPanelWidth";
 import { setPanelDragging } from "@/lib/panelDrag";
 import { cn } from "@/lib/utils";
@@ -23,13 +23,23 @@ import { VIEW_ICONS, viewLabel } from "./panel/viewItems";
 // The views that stay mounted while hidden (a project's terminal, each page, the video editor)
 // are memoized too, so the panel re-rendering for another view, or for the chat, doesn't
 // re-render them.
-const TerminalView = lazyRetry(() => import("./views/TerminalView").then((m) => ({ default: memo(m.TerminalView) })));
-const PreviewView = lazyRetry(() => import("./views/PreviewView").then((m) => ({ default: memo(m.PreviewView) })));
-const VideoView = lazyRetry(() => import("./video/VideoView").then((m) => ({ default: memo(m.VideoView) })));
-const FilesView = lazyRetry(() => import("./views/FilesView").then((m) => ({ default: m.FilesView })));
-const BackgroundTasksView = lazyRetry(() => import("./views/BackgroundTasksView").then((m) => ({ default: m.BackgroundTasksView })));
-const RoomView = lazyRetry(() => import("@/components/room/RoomView").then((m) => ({ default: m.RoomView })));
-const VisualCanvas = lazyRetry(() => import("./views/VisualCanvas").then((m) => ({ default: m.VisualCanvas })));
+const TerminalView = lazyDialog(() => import("./views/TerminalView").then((m) => ({ default: memo(m.TerminalView) })));
+const PreviewView = lazyDialog(() => import("./views/PreviewView").then((m) => ({ default: memo(m.PreviewView) })));
+const VideoView = lazyDialog(() => import("./video/VideoView").then((m) => ({ default: memo(m.VideoView) })));
+const FilesView = lazyDialog(() => import("./views/FilesView").then((m) => ({ default: m.FilesView })));
+const BackgroundTasksView = lazyDialog(() => import("./views/BackgroundTasksView").then((m) => ({ default: m.BackgroundTasksView })));
+const RoomView = lazyDialog(() => import("@/components/room/RoomView").then((m) => ({ default: m.RoomView })));
+const VisualCanvas = lazyDialog(() => import("./views/VisualCanvas").then((m) => ({ default: m.VisualCanvas })));
+
+/** The views whose code loads once the pointer is on their item, before the click. Not the video
+ *  editor: it's large, and the pointer often only passes over it. */
+const PRELOADED: Partial<Record<ViewId, { preload: () => Promise<void> }>> = {
+  terminal: TerminalView,
+  preview: PreviewView,
+  files: FilesView,
+  background: BackgroundTasksView,
+  room: RoomView,
+};
 
 export type ViewId = "preview" | "terminal" | "files" | "background" | "diff" | "plan" | "visual" | "video" | "sidechat" | "room";
 
@@ -208,6 +218,12 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
     onOpenView(v);
   };
 
+  const prepareView = (v: ViewId) => {
+    // One that fails is loaded again when the view opens.
+    PRELOADED[v]?.preload().catch(() => undefined);
+    onPrepareView?.(v);
+  };
+
   const maxPanelWidth = () => {
     const chatLeft = asideRef.current?.previousElementSibling?.getBoundingClientRect().left ?? 0;
     return Math.max(MIN_PANEL, window.innerWidth - chatLeft - MIN_CHAT);
@@ -335,9 +351,9 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
   const content = (v: ViewId): ReactNode => {
     switch (v) {
       case "files":
-        return <Suspense fallback={null}><FilesView workspace={workspace} /></Suspense>;
+        return <FilesView workspace={workspace} />;
       case "background":
-        return <Suspense fallback={null}><BackgroundTasksView sessionId={chatId} workspace={workspace} /></Suspense>;
+        return <BackgroundTasksView sessionId={chatId} workspace={workspace} />;
       case "diff":
         return <DiffPanel workspace={workspace} focus={diffFocus} />;
       case "plan":
@@ -345,12 +361,10 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
       case "sidechat":
         return sideChat?.() ?? null;
       case "room":
-        return <Suspense fallback={null}><RoomView key={roomWs} workspace={roomWs} /></Suspense>;
+        return <RoomView key={roomWs} workspace={roomWs} />;
       case "visual":
         return panelVisual ? (
-          <Suspense fallback={null}>
-            <VisualCanvas visual={panelVisual} active={shown === "visual"} onPickElement={onPickElement} onAttachImage={onAttachImage} />
-          </Suspense>
+          <VisualCanvas visual={panelVisual} active={shown === "visual"} onPickElement={onPickElement} onAttachImage={onAttachImage} />
         ) : null;
       default:
         return null;
@@ -383,7 +397,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
         started={started}
         hasPlan={hasPlan}
         onOpenView={openView}
-        onPrepareView={onPrepareView}
+        onPrepareView={prepareView}
         actionsRef={setActionsSlot}
         onMinimize={minimizable && onMinimizeView ? () => onMinimizeView(minimizable) : undefined}
         maximized={maximized}
@@ -391,15 +405,13 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
       />
       <PanelActionsSlot.Provider value={actionsSlot}>
         <div className="relative flex-1 min-h-0">
-          {open && !front && <PanelLauncher started={started} hasPlan={hasPlan} onOpen={openView} onPrepare={onPrepareView} />}
+          {open && !front && <PanelLauncher started={started} hasPlan={hasPlan} onOpen={openView} onPrepare={prepareView} />}
           {terminalWorkspaces.map((ws) => {
             const on = showTerminal && ws === wsKey;
             return (
               <div key={`terminal:${ws}`} className={cn(place(on), "dark:bg-[#1a1a18]")}>
                 {guarded("terminal", `${on}`,
-                  <Suspense fallback={null}>
-                    <TerminalView workspace={ws || null} onClose={() => onCloseView("terminal")} visible={on} />
-                  </Suspense>,
+                  <TerminalView workspace={ws || null} onClose={() => onCloseView("terminal")} visible={on} />,
                 )}
               </div>
             );
@@ -409,20 +421,18 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
             return (
               <div key={`preview:${p.slot}`} className={place(on)}>
                 {guarded("preview", `${on}|${p.previewFile}`,
-                  <Suspense fallback={null}>
-                    <PreviewView
-                      persistKey={p.slot}
-                      workspace={p.workspace}
-                      requestedFile={p.previewFile}
-                      onRequestClosed={onRequestClosed}
-                      onRequestDevServer={onRequestDevServer}
-                      onAddServer={onAddServer}
-                      onClose={() => onCloseView("preview")}
-                      onPickElement={onPickElement}
-                      onAttachImage={onAttachImage}
-                      visible={on}
-                    />
-                  </Suspense>,
+                  <PreviewView
+                    persistKey={p.slot}
+                    workspace={p.workspace}
+                    requestedFile={p.previewFile}
+                    onRequestClosed={onRequestClosed}
+                    onRequestDevServer={onRequestDevServer}
+                    onAddServer={onAddServer}
+                    onClose={() => onCloseView("preview")}
+                    onPickElement={onPickElement}
+                    onAttachImage={onAttachImage}
+                    visible={on}
+                  />,
                 )}
               </div>
             );
@@ -430,9 +440,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
           {videoKept && (
             <div key="video" className={place(showVideo)}>
               {guarded("video", `${showVideo}`,
-                <Suspense fallback={null}>
-                  <VideoView workspace={videoKept.workspace} chatId={chatId} visible={showVideo} />
-                </Suspense>,
+                <VideoView workspace={videoKept.workspace} chatId={chatId} visible={showVideo} />,
               )}
             </div>
           )}

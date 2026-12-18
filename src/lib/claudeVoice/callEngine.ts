@@ -168,7 +168,7 @@ class Call {
     if (!bridge) return fail("unsupported");
     const outcome = await bridge.send(undefined, this.chatId, text, { message: { id, content: text, voice: true } });
     this.mark(outcome);
-    if (this.live && (outcome === "missing" || outcome === "unsupported")) fail("unsupported");
+    if (this.live && (outcome === "missing" || outcome === "unsupported" || outcome === "elsewhere")) fail("unsupported");
   }
 
   /** A call started in a new session: its first sentence makes the session, as if typed. */
@@ -314,6 +314,7 @@ async function handOver(
     const outcome = await bridge.send(undefined, session, request, { message: { id, content: request, voiceRequest: true, fromSession: undefined } });
     if (outcome === "missing") return { error: `There is no session ${session}: pick one from nyxs_list_sessions, or leave session out to start a new one.` };
     if (outcome === "unsupported") return { error: "That session can't take requests: leave session out to start a new one." };
+    if (outcome === "elsewhere") return { error: "That session is at work in another Nyxs window: try again when it ends, or leave session out to start a new one." };
     return { sessionId: session, messageId: id, queued: outcome === "queued" };
   }
   const made = await bridge.create(parent, { title, message: request, reportBack: false, firstMessage: { id, voiceRequest: true } });

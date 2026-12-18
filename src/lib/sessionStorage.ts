@@ -708,32 +708,38 @@ async function loadSession(
   return chat;
 }
 
-/** What a saved session spent, for the Usage page's history: its model and, per reply, when it
- *  ran and its tokens. Quiet on purpose: a file that can't be read is skipped (null), with no
- *  notice, since nobody opened it. */
-export async function readSessionUsage(
-  workspace: string | null,
-  sessionId: string,
-): Promise<{ model?: string; replies: { at: number; usage: NonNullable<ChatMessage["usage"]> }[] } | null> {
-  if (!isTauri || !workspace) return null;
-  try {
-    const whole = await invoke<SessionFiles>("nyxs_session_read", { workspace, sessionId });
-    if (whole.error) return null;
-    let model: string | undefined;
-    try {
-      model = (JSON.parse(whole.meta || "{}") as SessionMeta).model;
-    } catch {
-      model = undefined;
+/** What a saved session spent: its model and, per reply, when it ran and its tokens. */
+export interface SessionUsage {
+  model?: string | null;
+  replies: { at: number; usage: NonNullable<ChatMessage["usage"]> }[];
+}
+
+/** How many sessions one call of `readSessionsUsage` reads: a project can have hundreds. */
+const USAGE_BATCH = 25;
+
+/** What each of these sessions spent, for the Usage page's history, in their order. Quiet on
+ *  purpose: one that can't be read is null, with no notice, since nobody opened it. */
+export async function readSessionsUsage(sessions: { id: string; workspace?: string | null }[]): Promise<(SessionUsage | null)[]> {
+  const out: (SessionUsage | null)[] = sessions.map(() => null);
+  if (!isTauri) return out;
+  const byProject = new Map<string, number[]>();
+  sessions.forEach(({ workspace }, i) => {
+    if (!workspace) return;
+    const rows = byProject.get(workspace);
+    if (rows) rows.push(i);
+    else byProject.set(workspace, [i]);
+  });
+  for (const [workspace, rows] of byProject) {
+    for (let from = 0; from < rows.length; from += USAGE_BATCH) {
+      const batch = rows.slice(from, from + USAGE_BATCH);
+      const read = await invoke<(SessionUsage | null)[]>("nyxs_sessions_usage", {
+        workspace,
+        sessionIds: batch.map((i) => sessions[i].id),
+      }).catch(() => []);
+      batch.forEach((i, n) => (out[i] = read[n] ?? null));
     }
-    const replies: { at: number; usage: NonNullable<ChatMessage["usage"]> }[] = [];
-    for (const m of parseLines(whole.transcript.split(/\r?\n/))) {
-      const at = m.startedAt ?? m.createdAt;
-      if (m.role === "assistant" && m.usage && typeof at === "number") replies.push({ at, usage: m.usage });
-    }
-    return { model, replies };
-  } catch {
-    return null;
   }
+  return out;
 }
 
 /** A row of `nyxs_list_sessions`. `meta` holds only the fields the list reads (LISTED_FIELDS in
