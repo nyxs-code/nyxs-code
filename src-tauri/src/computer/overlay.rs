@@ -4,6 +4,7 @@
 //! The frame is click-through and left out of screenshots, so the agent never sees
 //! or hits it.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -24,6 +25,8 @@ struct Control {
     last: Instant,
     stopped_at: Option<Instant>,
     label: String,
+    /// What the frame says of each kind of action, in the app's language.
+    actions: HashMap<String, String>,
     overlays: usize,
     /// A teach step is waiting for the user (`teach.rs`): the computer stays this chat's, but
     /// the user is the one using it, so it isn't let go of for being idle.
@@ -38,6 +41,17 @@ impl Control {
     fn frame_wanted(&self) -> bool {
         self.active && !self.frame_off
     }
+
+    /// Why `chat` can't use the computer now: the user just stopped it, or another session has it.
+    fn refuses(&self, chat: &str) -> Result<(), String> {
+        if self.stopped_at.is_some_and(|t| t.elapsed() < STOP_GRACE) {
+            return Err("The user pressed Esc to stop computer use. Don't use the computer again unless they ask.".into());
+        }
+        if self.active && self.owner != chat && self.last.elapsed() < IDLE_RELEASE {
+            return Err("Computer use is in use by another Nyxs session. Wait for it to finish, or ask the user.".into());
+        }
+        Ok(())
+    }
 }
 
 fn state() -> &'static Mutex<Control> {
@@ -49,6 +63,7 @@ fn state() -> &'static Mutex<Control> {
             last: Instant::now(),
             stopped_at: None,
             label: "Nyxs is using your computer · Press Esc to stop".into(),
+            actions: HashMap::new(),
             overlays: 0,
             teaching: false,
             frame_off: false,
@@ -67,16 +82,31 @@ pub(super) fn app() -> Option<AppHandle> {
     app_handle().get().cloned()
 }
 
-/// The frame's text in the app's language (the frontend sets it).
-pub fn set_label(label: String) {
+/// The frame's texts in the app's language (the frontend sets them).
+pub fn set_label(label: String, actions: HashMap<String, String>) {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
     if !label.trim().is_empty() {
-        state().lock().unwrap().label = label;
+        s.label = label;
     }
+    s.actions = actions;
 }
 
 /// Takes (or keeps) the computer for `chat` before one of its actions, showing the frame.
 pub fn begin(app: &AppHandle, chat: Option<&str>) -> Result<(), String> {
     take(app, chat, false)
+}
+
+/// Whether `chat` may work on a window in the background: not right after the user's Esc, nor
+/// while another session has the mouse and keyboard, which may be in that same window.
+pub fn begin_background(chat: Option<&str>) -> Result<(), String> {
+    super::permissions::ensure_supported()?;
+    let chat = chat.unwrap_or("");
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    s.refuses(chat)?;
+    if s.active && s.owner == chat {
+        s.last = Instant::now();
+    }
+    Ok(())
 }
 
 /// `begin`, or with `teaching` the same hold without the frame (see `teach_begin`).
@@ -87,12 +117,7 @@ fn take(app: &AppHandle, chat: Option<&str>, teaching: bool) -> Result<(), Strin
     let show;
     {
         let mut s = state().lock().unwrap();
-        if s.stopped_at.is_some_and(|t| t.elapsed() < STOP_GRACE) {
-            return Err("The user pressed Esc to stop computer use. Don't use the computer again unless they ask.".into());
-        }
-        if s.active && s.owner != chat && s.last.elapsed() < IDLE_RELEASE {
-            return Err("Computer use is in use by another Nyxs session. Wait for it to finish, or ask the user.".into());
-        }
+        s.refuses(&chat)?;
         let held = s.active;
         show = !s.frame_wanted();
         s.active = true;
@@ -330,14 +355,19 @@ fn hide_frame(w: &tauri::WebviewWindow, only_if_idle: bool) {
     let _ = w.hide();
 }
 
-/// Where the agent acts, for the frame's glow to gather there: a point of display `index` as
-/// fractions of its width and height. The other displays' frames let their glow go.
-pub fn point(app: &AppHandle, index: usize, fx: f64, fy: f64) {
-    let count = state().lock().unwrap_or_else(|e| e.into_inner()).overlays;
+/// Where the agent acts, for the frame's glow to gather there and say what it does (`says`, a key
+/// of the texts `set_label` got): a point of display `index` as fractions of its width and height.
+/// The other displays' frames let theirs go.
+pub fn point(app: &AppHandle, index: usize, fx: f64, fy: f64, says: &str) {
+    let (count, text) = {
+        let s = state().lock().unwrap_or_else(|e| e.into_inner());
+        (s.overlays, s.actions.get(says).cloned().unwrap_or_default())
+    };
+    let text = serde_json::Value::String(text);
     for i in 0..count {
         if let Some(w) = app.get_webview_window(&format!("{LABEL_PREFIX}{i}")) {
             let js = if i == index {
-                format!("window.nyxsPointer && window.nyxsPointer({fx:.4}, {fy:.4})")
+                format!("window.nyxsPointer && window.nyxsPointer({fx:.4}, {fy:.4}, {text})")
             } else {
                 "window.nyxsPointer && window.nyxsPointer(null)".to_string()
             };

@@ -11,6 +11,7 @@ import { chapterTitle } from "@/lib/chapters";
 import { roomPostDetail } from "@/lib/room/roomTools";
 import { describeVideoCall, videoToolNameOf } from "@/lib/videoToolCatalog";
 import { parseMcpToolName } from "@/lib/mcp";
+import { computerBatchSteps, isComputerTool } from "@/tools/Computer/actions";
 import { HISTORY_SEARCH_TOOL_NAME, isCodeSearchTool, isHistorySearchTool, RETRIEVE_CONTEXT_TOOL_NAME } from "@/tools/toolNames";
 import { memoryBuiltInName, topicKey } from "@/lib/memory/names";
 import { parsePatch, patchPaths, type PatchOp } from "@/tools/ApplyPatch/parse";
@@ -368,6 +369,7 @@ export function hostOf(url: string): string {
 /** One line for a Computer call in the transcript: the action and what it acts on. */
 export function describeComputerCall(i: Record<string, unknown>): string {
   const action = String(i.action ?? "");
+  if (action === "batch") return computerBatchSteps(i).map(describeComputerCall).join(" → ") || action;
   const xy = Array.isArray(i.coordinate) ? ` (${i.coordinate.join(", ")})` : "";
   const text = typeof i.text === "string" && i.text ? ` ${JSON.stringify(i.text.length > 60 ? `${i.text.slice(0, 60)}…` : i.text)}` : "";
   if (action === "scroll") return `scroll ${String(i.scroll_direction ?? "down")}${xy}`;
@@ -563,6 +565,7 @@ export function describeToolCall(toolName: string, input: unknown): ToolCallLabe
       const memoryTool = memoryBuiltInName(toolName);
       if (memoryTool) return describeToolCall(memoryTool, input);
       if (isHistorySearchTool(toolName)) return { name: HISTORY_SEARCH_TOOL_NAME, detail: str(i.query) };
+      if (isComputerTool(toolName)) return { name: "Computer", detail: describeComputerCall(i) };
       const mcp = parseMcpToolName(toolName);
       if (mcp) return { name: mcp.tool, detail: `${mcp.server} (MCP)` };
       return { name: toolName, detail: "" };

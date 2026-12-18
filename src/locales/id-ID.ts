@@ -1858,6 +1858,13 @@ const t: Translations = {
     customSearchDesc: "Alamat web dengan %s di tempat kata pencarian.",
     autoSaveTitle: "Simpan otomatis",
     autoSaveDesc: "Perubahan di panel File tersimpan sendiri setelah jeda. Jika mati, simpan dengan Simpan atau Ctrl+S.",
+    computerActClick: "Mengeklik",
+    computerActMove: "Menggerakkan penunjuk",
+    computerActDrag: "Menyeret",
+    computerActScroll: "Menggulir",
+    computerActType: "Mengetik",
+    computerActKey: "Menekan tombol",
+    computerActFill: "Mengisi kolom",
   },
   slashCommands: {
     goal: "Tetapkan tujuan: agen terus bekerja sampai tercapai",

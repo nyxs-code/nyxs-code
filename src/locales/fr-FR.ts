@@ -1858,6 +1858,13 @@ const t: Translations = {
     customSearchDesc: "Une adresse web avec %s à la place des mots recherchés.",
     autoSaveTitle: "Enregistrement automatique",
     autoSaveDesc: "Les modifications du panneau Fichiers s'enregistrent seules après une pause. Désactivé, tu enregistres avec Enregistrer ou Ctrl+S.",
+    computerActClick: "Clic en cours",
+    computerActMove: "Déplacement du pointeur",
+    computerActDrag: "Glissement en cours",
+    computerActScroll: "Défilement",
+    computerActType: "Saisie en cours",
+    computerActKey: "Appui sur des touches",
+    computerActFill: "Remplissage d'un champ",
   },
   slashCommands: {
     goal: "Fixer un objectif : l’agent continue jusqu’à l’atteindre",

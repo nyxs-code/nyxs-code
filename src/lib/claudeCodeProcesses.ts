@@ -746,7 +746,7 @@ async function answerHostedMcp(proc: LiveProcess, msg: Json): Promise<void> {
   let response: Json;
   try {
     if (!handler) throw new Error(`Unknown MCP server: ${String(request.server_name)}`);
-    response = { subtype: "success", request_id: msg.request_id, response: { mcp_response: await handler((request.message ?? {}) as Json, proc.chatKey) } };
+    response = { subtype: "success", request_id: msg.request_id, response: { mcp_response: await handler((request.message ?? {}) as Json, proc.chatKey, true) } };
   } catch (err) {
     response = { subtype: "error", request_id: msg.request_id, error: err instanceof Error ? err.message : String(err) };
   }

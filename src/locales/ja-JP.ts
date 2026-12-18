@@ -1858,6 +1858,13 @@ const t: Translations = {
     customSearchDesc: "検索語の位置に %s を含む Web アドレス。",
     autoSaveTitle: "自動保存",
     autoSaveDesc: "ファイルパネルでの編集は少し止まると自動で保存されます。オフのときは保存ボタンか Ctrl+S で保存します。",
+    computerActClick: "クリック中",
+    computerActMove: "ポインターを移動中",
+    computerActDrag: "ドラッグ中",
+    computerActScroll: "スクロール中",
+    computerActType: "入力中",
+    computerActKey: "キーを押しています",
+    computerActFill: "フィールドに入力中",
   },
   slashCommands: {
     goal: "目標を設定: 達成するまでエージェントが作業を続けます",

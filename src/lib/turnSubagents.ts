@@ -3,6 +3,7 @@ import { invoke } from "@/lib/ipc";
 import { lspDisposeWorkspace } from "./lsp";
 import { APPLY_PATCH_TOOL_NAME, buildTools, resolveSubagentType, usesApplyPatch, CONTENT_WRITE_TOOLS, type AgentPathScope, type ContentExtractor, type FileEditTracker, type PermissionGate, patchFileStats, type SubagentDef, type SubagentRunner } from "./agentTools";
 import { callModel } from "./callModel";
+import { modelFamilyOf } from "./systemPrompt";
 import { compactionBudget } from "./contextBudget";
 import { newToolSession, type ToolSession } from "./fileStateCache";
 import { liveToolResultFingerprints, pruneTrigger } from "./microcompact";
@@ -192,10 +193,11 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
     }
   };
 
-  const fullSubToolsFor = (baseWs: string, session: ToolSession, patchEdits: boolean, nativeVideo: string | undefined): ToolSet => {
+  const fullSubToolsFor = (baseWs: string, session: ToolSession, info: ModelInfo, nativeVideo: string | undefined): ToolSet => {
     const isolated = baseWs !== workspace;
     const all = buildTools({
-      patchEdits,
+      patchEdits: usesApplyPatch(info.apiModel),
+      sharpScreens: modelFamilyOf(info.provider, info.apiModel) === "anthropic",
       workspace: baseWs,
       planMode: toolOpts.planMode,
       gate: toolOpts.gate,
@@ -276,10 +278,9 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
       if (fork) {
         // A fork keeps the main agent's system prompt, so it keeps its file tools too.
         const session = { fileState: ctx.toolSession.fileState.clone(), visibleReads: new Set(ctx.toolSession.visibleReads) };
-        const own = fullSubToolsFor(baseWs, session, usesApplyPatch(model.apiModel), toolOpts.nativeVideo);
+        const own = fullSubToolsFor(baseWs, session, model, toolOpts.nativeVideo);
         return { tools: parentReq ? forkTools(parentReq.tools, own) : own, session };
       }
-      const patchEdits = usesApplyPatch(subModelInfo.apiModel);
       // The sub-agent may run on another model, which decides whether it watches whole videos.
       const nativeVideo = supportsVideo(subModelInfo) ? videoModelKey(subModelInfo) : undefined;
       const session = newToolSession();
@@ -301,7 +302,7 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
           session,
         };
       }
-      const all = fullSubToolsFor(baseWs, session, patchEdits, nativeVideo);
+      const all = fullSubToolsFor(baseWs, session, subModelInfo, nativeVideo);
       return { tools: def!.tools?.length ? pickSubTools(all, def!.tools) : withoutPanelTools(all), session };
     };
 

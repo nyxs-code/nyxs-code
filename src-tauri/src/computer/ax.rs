@@ -382,6 +382,7 @@ pub fn window_state(window: i64) -> Result<WindowState, String> {
         tree: out.lines.join("\n"),
         count,
         truncated: out.truncated,
+        page_missing: false,
     })
 }
 
@@ -459,6 +460,19 @@ pub fn invoke(window: i64, index: usize) -> Result<bool, String> {
         e if gone(e) => Err(ELEMENT_GONE.into()),
         e => Err(format!("Couldn't press it (AX error {}).", e.0)),
     }
+}
+
+/// Whether control `index` says it has the keyboard.
+pub fn focused(window: i64, index: usize) -> bool {
+    element(window, index)
+        .ok()
+        .and_then(|el| boolean(&*attr(&el, "AXFocused").ok()?))
+        .unwrap_or(false)
+}
+
+/// Nothing scrolls through Accessibility here: scrolling needs the window in front.
+pub fn scroll(_: i64, _: Option<usize>, _: i32, _: i32) -> Result<Option<bool>, String> {
+    Ok(None)
 }
 
 #[cfg(test)]

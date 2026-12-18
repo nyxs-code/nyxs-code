@@ -1858,6 +1858,13 @@ const t: Translations = {
     customSearchDesc: "Eine Webadresse mit %s an der Stelle der Suchbegriffe.",
     autoSaveTitle: "Automatisch speichern",
     autoSaveDesc: "Änderungen im Dateien-Bereich werden nach einer Pause gespeichert. Aus: speichern mit Speichern oder Strg+S.",
+    computerActClick: "Klickt",
+    computerActMove: "Bewegt den Mauszeiger",
+    computerActDrag: "Zieht",
+    computerActScroll: "Scrollt",
+    computerActType: "Tippt",
+    computerActKey: "Drückt Tasten",
+    computerActFill: "Füllt ein Feld aus",
   },
   slashCommands: {
     goal: "Ein Ziel setzen: Der Agent arbeitet weiter, bis es erreicht ist",

@@ -1834,6 +1834,13 @@ export interface Translations {
     customSearchDesc: string;
     autoSaveTitle: string;
     autoSaveDesc: string;
+    computerActClick: string;
+    computerActMove: string;
+    computerActDrag: string;
+    computerActScroll: string;
+    computerActType: string;
+    computerActKey: string;
+    computerActFill: string;
   };
   slashCommands: {
     goal: string;

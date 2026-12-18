@@ -208,7 +208,8 @@ export async function handleVideoMcp(message: Json, chat?: string): Promise<Json
   }
 }
 
-type McpHandler = (message: Json, chat?: string) => Promise<Json>;
+/** `claude`: the agent asking runs on one of Claude's models (Claude Code). */
+type McpHandler = (message: Json, chat?: string, claude?: boolean) => Promise<Json>;
 
 /** Puts each tool call to `server` through the chat's permission check when the agent calling
  *  doesn't ask the user itself (see gatedTurnFor); for the servers that don't check their calls
@@ -249,8 +250,8 @@ export function hostedMcpHandler(name: string): McpHandler | undefined {
 /** Ends a tool's result with what the project's room has for the session, for the agents that
  *  can't be written to during their turn (roomMailForToolResult answers null for the rest). */
 function withRoomNews(handler: McpHandler): McpHandler {
-  return async (message, chat) => {
-    const answer = await handler(message, chat);
+  return async (message, chat, claude) => {
+    const answer = await handler(message, chat, claude);
     const asking = chat ?? (message.method === "tools/call" ? gatedTurnFor((message.params ?? {}) as Json, chat)?.chatKey : undefined);
     const content = (answer.result as { content?: unknown } | undefined)?.content;
     if (message.method !== "tools/call" || !asking || !Array.isArray(content)) return answer;

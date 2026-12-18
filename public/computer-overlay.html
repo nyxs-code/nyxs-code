@@ -6,8 +6,9 @@
 <!--
   The frame Nyxs shows around each display while its agent uses the computer: the glowing
   rainbow edge of Louis Studios' "Neon Hello" (studios.lou15.com), its frame alone, without the
-  word. The shader, colours, light profile, turn, breathing, pulse and grain are the component's,
-  number for number; on a black screen it is the same picture. The glow gathers where the agent
+  word. The shader, colours, turn, breathing, pulse and grain are the component's, number for
+  number. Its light is weaker and reaches less far in: the component's covered the windows under
+  it, so here it is a thin, soft border (the user asked for it, twice). The glow gathers where the agent
   acts (Nyxs calls nyxsPointer), as the component's gathers under the pointer.
 
   The window is click-through and kept out of screenshots; Nyxs calls nyxsShow / nyxsHide to
@@ -27,7 +28,7 @@
   .stage { position: fixed; inset: 0; opacity: 0; transition: opacity 0.6s ease; }
   .stage.on { opacity: 1; }
   .stage.off { display: none; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; opacity: 0.72; }
 
   /* Without WebGL: the component's own fallback frame, four colour strips fading inward under a
      white-hot rim, breathing. */
@@ -50,11 +51,20 @@
     animation: turn 1.5s linear infinite;
   }
   .muted { color: rgba(255, 255, 255, 0.6); }
+
+  /* What the agent is doing, beside the pointer for a moment. */
+  .act {
+    position: absolute; left: 0; top: 0; padding: 4px 9px; border-radius: 8px;
+    font-size: 12px; line-height: 16px; color: #fff; white-space: nowrap;
+    background: rgba(18, 19, 23, 0.86); border: 0.5px solid rgba(255, 255, 255, 0.14);
+    opacity: 0; transition: opacity 0.2s ease-out;
+  }
+  .act.on { opacity: 1; transition-duration: 0.12s; }
   kbd { font: inherit; font-size: 12px; padding: 0 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); }
 
   @media (prefers-reduced-motion: reduce) {
     .dot, .fallback { animation: none; }
-    .stage { transition: none; }
+    .stage, .act { transition: none; }
   }
 </style>
 </head>
@@ -62,9 +72,10 @@
   <div class="stage" id="stage">
     <canvas id="frame" aria-hidden="true"></canvas>
     <div class="pill"><span class="dot"></span><span id="text"></span></div>
+    <div class="act" id="act" aria-hidden="true"></div>
   </div>
   <script>
-    // ---- The component's frame, unchanged ----
+    // ---- The component's frame ----
 
     // Per perimeter stop (clockwise from the top left corner, 16 stops) the light of the bright
     // inner edge and of the wide falloff, and the falloff in reference px (736 x 414): edge gain,
@@ -73,7 +84,11 @@
     const FRAME_NEAR = [[0.258,0.071,1.701],[0.376,0.343,1.939],[0.241,0.847,1.322],[0.373,1.388,2.261],[0.32,0.848,1.213],[0.372,1.192,1.557],[0.223,0.909,1.847],[0.353,0.3,2.404],[0.496,0.172,1.566],[1.198,0.305,0.463],[1.073,0.968,0.174],[1.354,1.019,0.291],[0.785,0.586,0.096],[1.285,1.079,0.231],[1.212,0.433,0.642],[0.722,0.151,1.718]];
     // prettier-ignore
     const FRAME_FAR = [[0.61,0.242,1.219],[0.246,0.279,1.033],[0.155,0.503,1.166],[0.257,1.041,1.446],[0.284,0.949,1.3],[0.166,0.304,0.828],[0.133,0.289,0.87],[0.2,0.202,0.986],[0.453,0.166,1.063],[0.649,0.21,0.29],[0.931,0.304,0.113],[1.476,0.533,0.126],[1.217,0.456,0.14],[0.974,0.189,0.256],[0.989,0.303,0.53],[0.713,0.23,0.645]];
-    const FRAME_PROFILE = [3.3614, 5.07, 1.3328, 24.0, 0.1, 63.0];
+    // The component's are 3.3614 over 5.07 px, 1.3328 over 24 and 0.1 over 63: here the light is a
+    // thin, soft line at the edge and nothing washes over the middle.
+    const FRAME_PROFILE = [1.05, 1.9, 0.38, 3.8, 0, 63.0];
+    // The px above grow with the screen up to this (a 1920 x 1080 one), so a big one keeps it thin.
+    const FRAME_MAX_SCALE = 2.6;
     const FRAME_REF_AREA = 736 * 414;
     // prettier-ignore
     const FRAME_COLORS = ["#8e42e9", "#6769e8", "#47abe1", "#68def3", "#67cae3", "#59aeda", "#419be2", "#5d57ee", "#8e41e3", "#c75976", "#d1a036", "#eab748", "#d59531", "#d99c59", "#d875a1", "#b64ad7"];
@@ -186,7 +201,7 @@ void main() {
         canvas.width = Math.round(W * scale);
         canvas.height = Math.round(H * scale);
         gl.viewport(0, 0, canvas.width, canvas.height);
-        const fk = Math.sqrt((W * H) / FRAME_REF_AREA);
+        const fk = Math.min(FRAME_MAX_SCALE, Math.sqrt((W * H) / FRAME_REF_AREA));
         const P = FRAME_PROFILE;
         gl.uniform4f(u("uProf"), P[0], P[1] * fk, P[2], P[3] * fk);
         gl.uniform2f(u("uProf2"), P[4], P[5] * fk);
@@ -232,6 +247,7 @@ void main() {
       canvas.remove();
       const box = document.createElement("div");
       box.className = "fallback";
+      box.style.filter = "opacity(0.5)";
       const q = Math.floor(FRAME_COLORS.length / 4);
       const seq = (a, b, rev) => {
         const out = [];
@@ -244,15 +260,15 @@ void main() {
         const fade = `linear-gradient(${inward}, #000 0%, rgba(0,0,0,0.7) 3%, rgba(0,0,0,0.34) 12%, rgba(0,0,0,0.13) 28%, transparent 60%)`;
         const el = document.createElement("div");
         Object.assign(el.style, { backgroundImage: `linear-gradient(${along}, ${cols.join(", ")})`, webkitMaskImage: fade, maskImage: fade });
-        if (side === "top") Object.assign(el.style, { left: 0, right: 0, top: 0, height: "60%" });
-        if (side === "bottom") Object.assign(el.style, { left: 0, right: 0, bottom: 0, height: "60%" });
-        if (side === "left") Object.assign(el.style, { top: 0, bottom: 0, left: 0, width: "60%" });
-        if (side === "right") Object.assign(el.style, { top: 0, bottom: 0, right: 0, width: "60%" });
+        if (side === "top") Object.assign(el.style, { left: 0, right: 0, top: 0, height: "5%" });
+        if (side === "bottom") Object.assign(el.style, { left: 0, right: 0, bottom: 0, height: "5%" });
+        if (side === "left") Object.assign(el.style, { top: 0, bottom: 0, left: 0, width: "5%" });
+        if (side === "right") Object.assign(el.style, { top: 0, bottom: 0, right: 0, width: "5%" });
         return el;
       };
       box.append(strip("top", seq(0, q)), strip("right", seq(q, 2 * q)), strip("bottom", seq(2 * q, 3 * q, true)), strip("left", seq(3 * q, 4 * q, true)));
       const rim = document.createElement("div");
-      Object.assign(rim.style, { inset: 0, boxShadow: "inset 0 0 3px 1px rgba(255,255,255,0.75), inset 0 0 14px 2px rgba(255,255,255,0.18)", mixBlendMode: "normal" });
+      Object.assign(rim.style, { inset: 0, boxShadow: "inset 0 0 3px 1px rgba(255,255,255,0.35)", mixBlendMode: "normal" });
       box.append(rim);
       stage.prepend(box);
     }
@@ -313,16 +329,36 @@ void main() {
         }
       });
     };
-    // Where the agent acted on this display, as fractions of it; null when it acted elsewhere.
-    window.nyxsPointer = (fx, fy) => {
+    const act = document.getElementById("act");
+    const ACT_MS = 1500;
+    let actTimer = 0;
+    const sayNothing = () => act.classList.remove("on");
+    // Below and to the right of the pointer, or on its other side where the screen ends.
+    const say = (what) => {
+      clearTimeout(actTimer);
+      if (!what) return sayNothing();
+      act.textContent = what;
+      const x = pointer.fx * innerWidth, y = pointer.fy * innerHeight;
+      const { offsetWidth: w, offsetHeight: h } = act;
+      const left = x + 18 + w > innerWidth ? x - 10 - w : x + 18;
+      const top = y + 18 + h > innerHeight ? y - 10 - h : y + 18;
+      act.style.transform = `translate(${Math.max(0, Math.round(left))}px, ${Math.max(0, Math.round(top))}px)`;
+      act.classList.add("on");
+      actTimer = setTimeout(sayNothing, ACT_MS);
+    };
+    // Where the agent acted on this display, as fractions of it, and what it did there; null
+    // when it acted elsewhere.
+    window.nyxsPointer = (fx, fy, what) => {
       if (typeof fx !== "number" || typeof fy !== "number") {
         pointer.on = 0;
+        say("");
         return;
       }
       pointer.fx = Math.min(1, Math.max(0, fx));
       pointer.fy = Math.min(1, Math.max(0, fy));
       pointer.on = 1;
       pointer.at = performance.now();
+      say(what);
     };
     // Matches FADE_OUT in overlay.rs: once faded out, the frame stops drawing altogether.
     const FADE_MS = 600;

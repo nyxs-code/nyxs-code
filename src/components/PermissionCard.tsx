@@ -14,7 +14,9 @@ import {
 } from "@/lib/permissions";
 import { parseMcpToolName } from "@/lib/mcp";
 import { usePermissionKeys } from "@/lib/permissionKeys";
+import { describeComputerCall } from "@/lib/toolDetail";
 import { cn } from "@/lib/utils";
+import { isComputerTool } from "@/tools/Computer/actions";
 
 export interface PermissionDecision {
   allow: boolean;
@@ -78,8 +80,11 @@ export function PermissionCard({
   // What the agent says the command is for.
   const described = isCommand ? (input as { description?: unknown } | null)?.description : undefined;
   const purpose = typeof described === "string" && described.trim() !== key.trim() ? described.trim() : "";
-  // For the rest, what it acts on (an address, a connector's arguments): the title names the tool.
-  const detail = mcp ? label : key || (label !== toolName ? label : "");
+  // For the rest, what it acts on (an address, a connector's arguments, a batch's steps on the
+  // desktop): the title names the tool.
+  const detail = isComputerTool(toolName)
+    ? describeComputerCall((input ?? {}) as Record<string, unknown>)
+    : mcp ? label : key || (label !== toolName ? label : "");
   const lines = key.split("\n");
   const long = lines.length > COLLAPSED_LINES;
   const [expanded, setExpanded] = useState(false);

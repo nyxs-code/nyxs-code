@@ -1858,6 +1858,13 @@ const t: Translations = {
     customSearchDesc: "एक वेब पता जिसमें खोज शब्दों की जगह %s हो।",
     autoSaveTitle: "अपने-आप सहेजें",
     autoSaveDesc: "फ़ाइल पैनल के बदलाव रुकने पर अपने-आप सहेजे जाते हैं। बंद होने पर सहेजें या Ctrl+S से सहेजें।",
+    computerActClick: "क्लिक कर रहा है",
+    computerActMove: "पॉइंटर ले जा रहा है",
+    computerActDrag: "खींच रहा है",
+    computerActScroll: "स्क्रॉल कर रहा है",
+    computerActType: "टाइप कर रहा है",
+    computerActKey: "कुंजियाँ दबा रहा है",
+    computerActFill: "फ़ील्ड भर रहा है",
   },
   slashCommands: {
     goal: "लक्ष्य तय करें: पूरा होने तक एजेंट काम करता रहता है",

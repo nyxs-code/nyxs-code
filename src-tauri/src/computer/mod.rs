@@ -16,10 +16,12 @@
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
+mod background;
 mod compact;
 mod control;
 #[cfg(any(target_os = "macos", test))]
 mod keymap;
+mod messages;
 mod overlay;
 pub mod permissions;
 mod teach;
@@ -29,6 +31,12 @@ pub mod uia;
 /// the screen; small text is what `zoom` is for.
 const MAX_W: u32 = 1280;
 const MAX_H: u32 = 800;
+/// The larger screenshot for Claude's models (`sharp`): they read a picture in patches of this
+/// many pixels a side, up to these limits, and shrink a bigger one themselves. Other models may
+/// shrink it sooner, which would throw off the coordinates they answer with, so they get the box.
+const PATCH: u32 = 28;
+const SHARP_SIDE: u32 = 1568;
+const SHARP_PATCHES: u32 = 1568;
 /// A zoomed region may be enlarged up to this much, so a small one is still legible to the model.
 const MAX_ZOOM_UPSCALE: f64 = 2.0;
 const JPEG_QUALITY: u8 = 75;
@@ -47,6 +55,32 @@ pub struct Display {
     /// The size its screenshots have, the space the model's coordinates are in.
     pub shot_width: u32,
     pub shot_height: u32,
+}
+
+impl Display {
+    /// The same display with the size its screenshots have for the model that asks.
+    fn sized(mut self, sharp: bool) -> Self {
+        if sharp {
+            (self.shot_width, self.shot_height) = fit_sharp(self.width, self.height);
+        }
+        self
+    }
+
+    fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x
+            && y >= self.y
+            && x < self.x + self.width as i32
+            && y < self.y + self.height as i32
+    }
+}
+
+/// A picture of one window alone.
+#[derive(Serialize)]
+pub struct WindowShot {
+    /// Base64 JPEG.
+    pub data: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Serialize)]
@@ -158,6 +192,47 @@ impl Action {
             _ => None,
         }
     }
+
+    /// What the frame says the agent is doing (a key of `computer_set_label`'s `actions`).
+    fn says(&self) -> &'static str {
+        match self {
+            Action::Move { .. } => "move",
+            Action::Click { .. } | Action::Down { .. } | Action::Up { .. } => "click",
+            Action::Drag { .. } => "drag",
+            Action::Scroll { .. } => "scroll",
+            Action::Type { .. } => "type",
+            Action::Key { .. } | Action::HoldKey { .. } => "key",
+        }
+    }
+
+    /// The same action with its points in the coordinates of display `d`, from those of the
+    /// larger screenshot (`sharp`) the model saw.
+    fn unsharpened(mut self, d: &Display) -> Self {
+        let (w, h) = fit_sharp(d.width, d.height);
+        let sx = d.shot_width as f64 / w as f64;
+        let sy = d.shot_height as f64 / h as f64;
+        match &mut self {
+            Action::Move { x, y } => {
+                *x *= sx;
+                *y *= sy;
+            }
+            Action::Click { x, y, .. }
+            | Action::Down { x, y, .. }
+            | Action::Up { x, y, .. }
+            | Action::Scroll { x, y, .. } => {
+                *x = x.map(|v| v * sx);
+                *y = y.map(|v| v * sy);
+            }
+            Action::Drag { from, to, .. } => {
+                for p in [from, to] {
+                    p[0] *= sx;
+                    p[1] *= sy;
+                }
+            }
+            Action::Type { .. } | Action::Key { .. } | Action::HoldKey { .. } => {}
+        }
+        self
+    }
 }
 
 /// The size a display's screenshots have: the whole display scaled down to fit the box,
@@ -172,8 +247,37 @@ pub(crate) fn fit(width: u32, height: u32) -> (u32, u32) {
     )
 }
 
+/// `fit` for the larger screenshot: the biggest size of the same shape within Claude's limits.
+pub(crate) fn fit_sharp(width: u32, height: u32) -> (u32, u32) {
+    let fits = |(w, h): (u32, u32)| {
+        w.max(h) <= SHARP_SIDE && w.div_ceil(PATCH) * h.div_ceil(PATCH) <= SHARP_PATCHES
+    };
+    if fits((width, height)) {
+        return (width, height);
+    }
+    let at = |w: u32| {
+        let h = (w as f64 * height as f64 / width as f64).round() as u32;
+        (w, h.max(1))
+    };
+    // The widest that fits is between `low`, which does, and `high`, which doesn't.
+    let (mut low, mut high) = (1, width);
+    while low + 1 < high {
+        let mid = (low + high) / 2;
+        if fits(at(mid)) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    at(low)
+}
+
 /// The size a zoomed region of `w`×`h` physical pixels is sent at.
-pub(crate) fn fit_zoom(w: u32, h: u32) -> (u32, u32) {
+pub(crate) fn fit_zoom(w: u32, h: u32, sharp: bool) -> (u32, u32) {
+    if sharp {
+        let up = |v: u32| (v as f64 * MAX_ZOOM_UPSCALE).round() as u32;
+        return fit_sharp(up(w), up(h));
+    }
     let s = (MAX_W as f64 / w as f64)
         .min(MAX_H as f64 / h as f64)
         .min(MAX_ZOOM_UPSCALE);
@@ -195,9 +299,16 @@ pub(crate) fn to_screen(d: &Display, x: f64, y: f64) -> (i32, i32) {
     )
 }
 
+/// A desktop coordinate as an absolute mouse input gives it: in 65536ths of the desktop, which
+/// starts at `origin` and is `size` wide or tall. The middle of the pixel, so rounding keeps it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn absolute(v: i32, origin: i32, size: i32) -> i32 {
+    ((((v - origin) as i64) * 65536 + 32768) / size.max(1) as i64) as i32
+}
+
 /// A desktop pixel to screenshot coordinates of `d`, when it falls on that display.
 pub(crate) fn to_shot(d: &Display, x: i32, y: i32) -> Option<[i32; 2]> {
-    if x < d.x || y < d.y || x >= d.x + d.width as i32 || y >= d.y + d.height as i32 {
+    if !d.contains(x, y) {
         return None;
     }
     let sx = d.shot_width as f64 / d.width as f64;
@@ -248,6 +359,51 @@ fn pick(displays: &[Display], index: usize) -> Result<Display, String> {
     })
 }
 
+/// The display that shows most of `r`: the one a window is on. None for a window on no display
+/// (a minimized one on Windows).
+fn display_of(displays: &[Display], r: &teach::Rect) -> Option<usize> {
+    let shared = |d: &Display| {
+        let w = (r.x + r.w).min(d.x + d.width as i32) - r.x.max(d.x);
+        let h = (r.y + r.h).min(d.y + d.height as i32) - r.y.max(d.y);
+        w.max(0) as i64 * h.max(0) as i64
+    };
+    displays
+        .iter()
+        .map(|d| (shared(d), d.index))
+        .filter(|(area, _)| *area > 0)
+        // The first of two that show as much of it.
+        .max_by_key(|(area, index)| (*area, std::cmp::Reverse(*index)))
+        .map(|(_, index)| index)
+}
+
+/// A BGRA buffer as the base64 JPEG the model gets.
+fn jpeg_base64(pixels: &[u8], width: u32, height: u32) -> Result<String, String> {
+    use base64::Engine;
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, JPEG_QUALITY)
+        .encode(
+            pixels,
+            width as u16,
+            height as u16,
+            jpeg_encoder::ColorType::Bgra,
+        )
+        .map_err(|e| format!("Couldn't encode the screenshot: {e}"))?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(jpeg))
+}
+
+/// Tells the frames what the agent is about to do and where: at desktop point `at`, or where
+/// the mouse is.
+fn announce(app: &AppHandle, displays: &[Display], says: &str, at: Option<(i32, i32)>) {
+    let Some((x, y)) = at.or_else(imp::cursor) else {
+        return;
+    };
+    if let Some(d) = displays.iter().find(|d| d.contains(x, y)) {
+        let fx = (x - d.x) as f64 / d.width.max(1) as f64;
+        let fy = (y - d.y) as f64 / d.height.max(1) as f64;
+        overlay::point(app, d.index, fx, fy, says);
+    }
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -257,17 +413,26 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The whole display, or with `region` ([x1, y1, x2, y2] in its screenshot coordinates) that
-/// part of it at a higher resolution. `chat` is the session asking, for the lock.
+/// part of it at a higher resolution. Without `display`, the one window `window` is on, else the
+/// main one. `sharp` asks for the larger picture Claude's models read; the calls that take its
+/// coordinates say so too. `chat` is the session asking, for the lock.
 #[tauri::command]
 pub async fn computer_screenshot(
     app: AppHandle,
     chat: Option<String>,
     display: Option<usize>,
+    window: Option<i64>,
     region: Option<[f64; 4]>,
+    sharp: Option<bool>,
 ) -> Result<Shot, String> {
     blocking(move || {
         overlay::begin(&app, chat.as_deref())?;
-        imp::screenshot(display.unwrap_or(0), region)
+        let on_window = || -> Option<usize> {
+            let rect = imp::window_rect(window?)?;
+            display_of(&imp::displays().ok()?, &rect)
+        };
+        let index = display.or_else(on_window).unwrap_or(0);
+        imp::screenshot(index, region, sharp.unwrap_or(false))
     })
     .await
 }
@@ -278,38 +443,32 @@ pub async fn computer_act(
     chat: Option<String>,
     display: Option<usize>,
     action: Action,
+    sharp: Option<bool>,
 ) -> Result<(), String> {
     blocking(move || {
         overlay::begin(&app, chat.as_deref())?;
         let index = display.unwrap_or(0);
-        // The frame's glow gathers where the agent acts.
-        if let Some((x, y)) = action.point() {
-            if let Some(d) = imp::displays()
-                .ok()
-                .and_then(|ds| ds.into_iter().find(|d| d.index == index))
-            {
-                overlay::point(
-                    &app,
-                    index,
-                    x / d.shot_width.max(1) as f64,
-                    y / d.shot_height.max(1) as f64,
-                );
-            }
-        }
+        let displays = imp::displays().unwrap_or_default();
+        let on = displays.iter().find(|d| d.index == index);
+        let action = match on {
+            Some(d) if sharp.unwrap_or(false) => action.unsharpened(d),
+            _ => action,
+        };
         let token = control::token();
         imp::guard(index, &action)?;
+        let at = action.point().zip(on).map(|((x, y), d)| to_screen(d, x, y));
+        announce(&app, &displays, action.says(), at);
         imp::act(index, action, &token)
     })
     .await
 }
 
+/// The open windows. Listing them takes nothing from the user, so it shows no frame: what comes
+/// next may be in the background.
 #[tauri::command]
-pub async fn computer_windows(
-    app: AppHandle,
-    chat: Option<String>,
-) -> Result<Vec<WindowInfo>, String> {
+pub async fn computer_windows(chat: Option<String>) -> Result<Vec<WindowInfo>, String> {
     blocking(move || {
-        overlay::begin(&app, chat.as_deref())?;
+        overlay::begin_background(chat.as_deref())?;
         imp::windows()
     })
     .await
@@ -325,24 +484,59 @@ pub async fn computer_focus(app: AppHandle, chat: Option<String>, id: i64) -> Re
     .await
 }
 
+/// Takes the computer for an action on window `id`, or only that window when it's done in the
+/// background: the mouse and keyboard stay the user's, with no frame, and Nyxs' window stays
+/// where it is.
+fn start_on_window(
+    app: &AppHandle,
+    chat: Option<&str>,
+    id: i64,
+    in_background: bool,
+) -> Result<(), String> {
+    if in_background {
+        overlay::begin_background(chat)?;
+    } else {
+        overlay::begin(app, chat)?;
+    }
+    imp::guard_window(id)?;
+    background::claim(id, chat.unwrap_or(""))
+}
+
 /// A window's controls, numbered for `computer_element`.
 #[tauri::command]
 pub async fn computer_window_state(
     app: AppHandle,
     chat: Option<String>,
     id: i64,
+    background: Option<bool>,
 ) -> Result<uia::WindowState, String> {
     blocking(move || {
-        overlay::begin(&app, chat.as_deref())?;
-        imp::guard_window(id)?;
+        start_on_window(&app, chat.as_deref(), id, background.unwrap_or(false))?;
         uia::window_state(id)
     })
     .await
 }
 
-/// Acts on control `index` of window `window`'s latest read: "click", "double_click",
-/// "right_click" or "set_value" (with `text`). Answers what it did.
+/// A picture of window `id` alone, whatever covers it, without touching it.
 #[tauri::command]
+pub async fn computer_window_shot(
+    chat: Option<String>,
+    id: i64,
+    sharp: Option<bool>,
+) -> Result<WindowShot, String> {
+    blocking(move || {
+        overlay::begin_background(chat.as_deref())?;
+        imp::guard_window(id)?;
+        imp::window_shot(id, sharp.unwrap_or(false))
+    })
+    .await
+}
+
+/// Acts on control `index` of window `window`'s latest read: "click", "double_click",
+/// "right_click" or "set_value" (with `text`). With `background`, without the mouse, the keyboard
+/// or bringing the window forward. Answers what it did.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn computer_element(
     app: AppHandle,
     chat: Option<String>,
@@ -350,15 +544,136 @@ pub async fn computer_element(
     index: usize,
     action: String,
     text: Option<String>,
+    background: Option<bool>,
 ) -> Result<String, String> {
     blocking(move || {
-        overlay::begin(&app, chat.as_deref())?;
+        let in_background = background.unwrap_or(false);
+        start_on_window(&app, chat.as_deref(), window, in_background)?;
         let token = control::token();
-        imp::guard_window(window)?;
-        act_on_element(&Desktop { token: &token }, window, index, &action, text)
+        let desk = Desktop { token: &token };
+        if in_background {
+            let before = messages::front();
+            return act_in_background(&desk, window, index, &action, text)
+                .map(|done| with_front(done, window, before));
+        }
+        if let Some(at) = uia::bounds(window, index)?.center() {
+            let says = if action == "set_value" {
+                "fill"
+            } else {
+                "click"
+            };
+            announce(&app, &imp::displays().unwrap_or_default(), says, Some(at));
+        }
+        act_on_element(&desk, window, index, &action, text)
     })
     .await
 }
+
+/// Types, presses keys or scrolls in window `window` in the background: in control `index` of its
+/// latest read, or without one where the last click there was (the window itself, to scroll).
+#[tauri::command]
+pub async fn computer_act_in_window(
+    chat: Option<String>,
+    window: i64,
+    index: Option<usize>,
+    action: Action,
+) -> Result<String, String> {
+    blocking(move || {
+        overlay::begin_background(chat.as_deref())?;
+        imp::guard_window(window)?;
+        background::claim(window, chat.as_deref().unwrap_or(""))?;
+        act_in_window(window, index, action)
+    })
+    .await
+}
+
+/// Clicks control `index`, at `at`, to type into it from behind. In a web page it is looked at
+/// whether it took the focus: a page that moved since it was read would take the click, and then
+/// the text, somewhere else, so it is found again and clicked once more. Answers whether it has it;
+/// only pages say so from behind.
+fn focus_behind(window: i64, index: usize, at: (i32, i32)) -> Result<bool, String> {
+    use std::time::Duration;
+    messages::click_to_type(window, at)?;
+    if !messages::shows_page(window) {
+        std::thread::sleep(Duration::from_millis(60));
+        return Ok(true);
+    }
+    let took_it = || {
+        (0..8).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            uia::focused(window, index)
+        })
+    };
+    if took_it() {
+        return Ok(true);
+    }
+    if let Some(at) = uia::bounds(window, index)?.center() {
+        messages::click_to_type(window, at)?;
+    }
+    Ok(took_it())
+}
+
+fn act_in_window(window: i64, index: Option<usize>, action: Action) -> Result<String, String> {
+    let at = match index {
+        Some(index) => Some(uia::bounds(window, index)?.center().ok_or(format!(
+            "Element {index} isn't on screen: scroll it into view and read the window again."
+        ))?),
+        None => None,
+    };
+    // A page says which part of it scrolls to the wheel, and not always to UI Automation: there the
+    // page itself moved instead of the list asked for.
+    let through_uia = |dx: i32, dy: i32| {
+        if index.is_some() && messages::shows_page(window) {
+            return Ok(None);
+        }
+        uia::scroll(window, index, dx, dy)
+    };
+    let before = messages::front();
+    let done = match action {
+        Action::Type { text } => {
+            let sure = match index.zip(at) {
+                Some((index, at)) => focus_behind(window, index, at)?,
+                None => true,
+            };
+            messages::type_text(window, &text)?;
+            if sure {
+                "Typed the text in the background.".to_string()
+            } else {
+                "Typed the text in the background, but that control doesn't say it has the focus: check in the picture that the text is there before going on.".to_string()
+            }
+        }
+        Action::Key { keys } => {
+            messages::press_keys(window, at, &keys)?;
+            format!("Pressed {keys} in the background.")
+        }
+        Action::Scroll { dx, dy, .. } => match through_uia(dx, dy)? {
+            Some(true) => {
+                "Scrolled in the background. Read the window again: what is in view changed."
+                    .to_string()
+            }
+            Some(false) => "It is already at the end in that direction.".to_string(),
+            None => {
+                messages::scroll_wheel(window, at, dx, dy)?;
+                "Turned the wheel over it in the background. Read the window again to see what is in view.".to_string()
+            }
+        },
+        _ => return Err(format!("That action {}", messages::IN_FRONT)),
+    };
+    Ok(with_front(done, window, before))
+}
+
+/// What an action in the background did, and whether the app took the front by itself.
+fn with_front(done: String, window: i64, before: i64) -> String {
+    if messages::came_forward(window, before) {
+        format!("{done} The app brought its window to the front by itself.")
+    } else {
+        done
+    }
+}
+
+/// How long a press through UI Automation or Accessibility is waited for. Some apps answer it
+/// only once the dialog it opened is closed, and the agent is the one who has to close it.
+const PRESS_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
 
 /// What acting on a window's control needs from the desktop, so the decisions in
 /// `act_on_element` can be tested without touching the real one.
@@ -370,6 +685,8 @@ pub(crate) trait ElementDesk {
     /// open menu), and not on another window covering it.
     fn lands_on(&self, window: i64, x: i32, y: i32) -> bool;
     fn click(&self, x: i32, y: i32, button: &str, count: u32) -> Result<(), String>;
+    /// Clicks at a desktop point of `window` without the mouse. False when its app takes none.
+    fn click_behind(&self, window: i64, x: i32, y: i32, count: u32) -> Result<bool, String>;
     fn invoke(&self, window: i64, index: usize) -> Result<bool, String>;
     fn set_value(&self, window: i64, index: usize, text: &str) -> Result<bool, String>;
     /// Selects what the focused field holds and types `text` over it.
@@ -393,8 +710,16 @@ impl ElementDesk for Desktop<'_> {
     fn click(&self, x: i32, y: i32, button: &str, count: u32) -> Result<(), String> {
         imp::click_screen(x, y, button, count)
     }
+    fn click_behind(&self, window: i64, x: i32, y: i32, count: u32) -> Result<bool, String> {
+        messages::click(window, x, y, count)
+    }
     fn invoke(&self, window: i64, index: usize) -> Result<bool, String> {
-        uia::invoke(window, index)
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(uia::invoke(window, index));
+        });
+        // No answer yet: it was pressed, and the next look at the window says what it did.
+        rx.recv_timeout(PRESS_WAIT).unwrap_or(Ok(true))
     }
     fn set_value(&self, window: i64, index: usize, text: &str) -> Result<bool, String> {
         uia::set_value(window, index, text)
@@ -480,6 +805,49 @@ pub(crate) fn act_on_element(
     }
 }
 
+/// `act_on_element` while the user goes on with their own work: through UI Automation or
+/// Accessibility, or else messages to the app, never the mouse, the keyboard or the focus.
+pub(crate) fn act_in_background(
+    desk: &impl ElementDesk,
+    window: i64,
+    index: usize,
+    action: &str,
+    text: Option<String>,
+) -> Result<String, String> {
+    use messages::IN_FRONT;
+    match action {
+        "click" | "double_click" => {
+            let twice = action == "double_click";
+            if !twice && desk.invoke(window, index)? {
+                return Ok(format!("Pressed element {index} in the background."));
+            }
+            let (x, y) = desk.center(window, index)?.ok_or(format!(
+                "Element {index} isn't on screen: scroll it into view and read the window again."
+            ))?;
+            if desk.click_behind(window, x, y, if twice { 2 } else { 1 })? {
+                return Ok(format!("Clicked element {index} in the background. Look at the picture for whether the app took it."));
+            }
+            Err(format!(
+                "Element {index} takes no press of its own and its app no clicks from behind, so this {IN_FRONT}"
+            ))
+        }
+        "set_value" => {
+            if desk.set_value(window, index, &text.unwrap_or_default())? {
+                return Ok(format!(
+                    "Set element {index} to the text in the background."
+                ));
+            }
+            Err(format!(
+                "Element {index} takes no value directly. Type into it with type and background, which adds to what it holds; replacing it {IN_FRONT}"
+            ))
+        }
+        "right_click" => Err(format!(
+            "A right click's menu would open over what the user is doing, so it {IN_FRONT}"
+        )),
+        other => Err(format!("A {other} {IN_FRONT}")),
+    }
+}
+
 /// Teach mode: rings control `index` of window `window`'s latest read (or the point `point` of
 /// display `display`'s screenshot) with a guide balloon saying `text`, and waits for the user to
 /// do the step and press Next ("next") or End ("end"); "gone" when the turn stopped
@@ -496,9 +864,14 @@ pub async fn computer_teach_step(
     text: String,
     next: String,
     end: String,
+    sharp: Option<bool>,
 ) -> Result<String, String> {
     blocking(move || {
-        let displays = imp::displays()?;
+        let sharp = sharp.unwrap_or(false);
+        let displays: Vec<Display> = imp::displays()?
+            .into_iter()
+            .map(|d| d.sized(sharp))
+            .collect();
         let (target, on) = teach_target(&app, &displays, window, index, display, point)?;
         overlay::teach_begin(&app, chat.as_deref())?;
         let scale = units_per_css_px(&app, &target);
@@ -533,7 +906,7 @@ fn teach_target(
     let containing = |x: i32, y: i32| {
         displays
             .iter()
-            .find(|d| x >= d.x && y >= d.y && x < d.x + d.width as i32 && y < d.y + d.height as i32)
+            .find(|d| d.contains(x, y))
             .or_else(|| displays.iter().find(|d| d.primary))
             .or(displays.first())
             .map(rect_of)
@@ -578,22 +951,27 @@ fn units_per_css_px(app: &AppHandle, r: &teach::Rect) -> f64 {
         .map_or(1.0, |m| m.scale_factor())
 }
 
-/// The frame's label in the app's language.
+/// The frame's texts in the app's language: its label, and what it says of each kind of action
+/// (the keys are `Action::says`'s, and "fill" for a field).
 #[tauri::command]
-pub fn computer_set_label(label: String) {
-    overlay::set_label(label);
+pub fn computer_set_label(
+    label: String,
+    actions: Option<std::collections::HashMap<String, String>>,
+) {
+    overlay::set_label(label, actions.unwrap_or_default());
 }
 
 /// A session's turn ended: its hold on the computer and the frame go.
 #[tauri::command]
 pub fn computer_release(chat: Option<String>) {
+    background::release(chat.as_deref().unwrap_or(""));
     overlay::release(Some(chat.as_deref().unwrap_or("")));
 }
 
 /// The user's own screen, for a demonstration they record (`demos.rs`): without the overlay and
 /// the lock that mark the agent at work.
 pub(crate) fn user_screenshot(display: usize) -> Result<Shot, String> {
-    imp::screenshot(display, None)
+    imp::screenshot(display, None, false)
 }
 
 /// The desktop's windows, the one in front marked `focused`, for a demonstration.
@@ -619,8 +997,17 @@ mod imp {
     pub fn displays() -> Result<Vec<Display>, String> {
         Err(UNSUPPORTED.into())
     }
-    pub fn screenshot(_: usize, _: Option<[f64; 4]>) -> Result<Shot, String> {
+    pub fn screenshot(_: usize, _: Option<[f64; 4]>, _: bool) -> Result<Shot, String> {
         Err(UNSUPPORTED.into())
+    }
+    pub fn window_shot(_: i64, _: bool) -> Result<WindowShot, String> {
+        Err(UNSUPPORTED.into())
+    }
+    pub fn window_rect(_: i64) -> Option<teach::Rect> {
+        None
+    }
+    pub fn cursor() -> Option<(i32, i32)> {
+        None
     }
     pub fn act(_: usize, _: Action, _: &control::StopToken) -> Result<(), String> {
         Err(UNSUPPORTED.into())
@@ -653,7 +1040,6 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use base64::Engine;
     use std::mem::{size_of, zeroed};
     use std::ptr::{null, null_mut};
     use std::thread::sleep;
@@ -664,8 +1050,9 @@ mod imp {
         CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, EnumDisplayMonitors,
         GetDC, GetDIBits, GetMonitorInfoW, ReleaseDC, SelectObject, SetBrushOrgEx,
         SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT,
-        DIB_RGB_COLORS, HALFTONE, HDC, HMONITOR, MONITORINFO, SRCCOPY,
+        DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HMONITOR, MONITORINFO, SRCCOPY,
     };
+    use windows_sys::Win32::Storage::Xps::PrintWindow;
     use windows_sys::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
         PROCESS_QUERY_LIMITED_INFORMATION,
@@ -674,9 +1061,10 @@ mod imp {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindow,
         GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-        GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetCursorPos,
-        SetForegroundWindow, ShowWindow, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER, MONITORINFOF_PRIMARY,
-        SM_SWAPBUTTON, SW_RESTORE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible,
+        SetCursorPos, SetForegroundWindow, ShowWindow, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER,
+        MONITORINFOF_PRIMARY, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_RESTORE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     const BLOCKED: &str = "Windows didn't take the input. A window running as administrator ignores input from Nyxs unless Nyxs runs as administrator too, and the lock screen or a UAC prompt takes none.";
@@ -742,46 +1130,118 @@ mod imp {
                 SRCCOPY | CAPTUREBLT,
             );
             SelectObject(mem, old);
-            let mut info: BITMAPINFO = zeroed();
-            info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-            info.bmiHeader.biWidth = out_w;
-            info.bmiHeader.biHeight = -out_h;
-            info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
-            info.bmiHeader.biCompression = BI_RGB;
-            let mut buf = vec![0u8; out_w as usize * out_h as usize * 4];
-            let lines = if ok != 0 {
-                GetDIBits(
-                    mem,
-                    bmp,
-                    0,
-                    out_h as u32,
-                    buf.as_mut_ptr().cast(),
-                    &mut info,
-                    DIB_RGB_COLORS,
-                )
-            } else {
-                0
-            };
+            let pixels = (ok != 0)
+                .then(|| bitmap_pixels(mem, bmp, out_w, out_h))
+                .flatten();
             DeleteObject(bmp);
             DeleteDC(mem);
             ReleaseDC(null_mut(), screen);
-            if lines == 0 {
-                return Err(
-                    "Windows didn't let Nyxs capture the screen (it may be locked).".into(),
-                );
-            }
-            Ok(buf)
+            pixels.ok_or_else(|| {
+                "Windows didn't let Nyxs capture the screen (it may be locked).".into()
+            })
         }
     }
 
-    fn cursor() -> Option<(i32, i32)> {
+    /// The BGRA pixels of a `w`×`h` bitmap that no device context has selected.
+    unsafe fn bitmap_pixels(dc: HDC, bmp: HBITMAP, w: i32, h: i32) -> Option<Vec<u8>> {
+        let mut info: BITMAPINFO = zeroed();
+        info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = w;
+        info.bmiHeader.biHeight = -h;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        let mut buf = vec![0u8; w as usize * h as usize * 4];
+        let lines = GetDIBits(
+            dc,
+            bmp,
+            0,
+            h as u32,
+            buf.as_mut_ptr().cast(),
+            &mut info,
+            DIB_RGB_COLORS,
+        );
+        (lines != 0).then_some(buf)
+    }
+
+    pub fn window_rect(id: i64) -> Option<teach::Rect> {
+        let mut r: RECT = unsafe { zeroed() };
+        (unsafe { GetWindowRect(id as HWND, &mut r) } != 0).then_some(teach::Rect {
+            x: r.left,
+            y: r.top,
+            w: r.right - r.left,
+            h: r.bottom - r.top,
+        })
+    }
+
+    /// PW_RENDERFULLCONTENT: what a window draws on the GPU (browsers, Electron) too.
+    const FULL_CONTENT: u32 = 2;
+
+    /// Has the window draw itself, so it comes out whole under other windows, and shrinks it to
+    /// the size the model gets.
+    pub fn window_shot(id: i64, sharp: bool) -> Result<WindowShot, String> {
+        let h = id as HWND;
+        if unsafe { IsIconic(h) } != 0 {
+            return Err("That window is minimized, so there is no picture of it. focus_window brings it back.".into());
+        }
+        // Asked to draw, it would keep Nyxs waiting.
+        if unsafe { IsHungAppWindow(h) } != 0 {
+            return Err("That window's app isn't responding, so there is no picture of it.".into());
+        }
+        let r = window_rect(id)
+            .filter(|r| r.w > 0 && r.h > 0)
+            .ok_or("That window has no size to picture; list the windows again.")?;
+        let size = if sharp { fit_sharp } else { fit };
+        let (ow, oh) = size(r.w as u32, r.h as u32);
+        let pixels = unsafe {
+            let screen = GetDC(null_mut());
+            if screen.is_null() {
+                return Err("Couldn't open the screen to capture the window.".into());
+            }
+            let full = CreateCompatibleDC(screen);
+            let full_bmp = CreateCompatibleBitmap(screen, r.w, r.h);
+            let full_old = SelectObject(full, full_bmp);
+            let small = CreateCompatibleDC(screen);
+            let small_bmp = CreateCompatibleBitmap(screen, ow as i32, oh as i32);
+            let small_old = SelectObject(small, small_bmp);
+            SetStretchBltMode(small, HALFTONE);
+            SetBrushOrgEx(small, 0, 0, null_mut());
+            let drawn = PrintWindow(h, full, FULL_CONTENT) != 0
+                && StretchBlt(
+                    small, 0, 0, ow as i32, oh as i32, full, 0, 0, r.w, r.h, SRCCOPY,
+                ) != 0;
+            SelectObject(small, small_old);
+            SelectObject(full, full_old);
+            let pixels = drawn
+                .then(|| bitmap_pixels(small, small_bmp, ow as i32, oh as i32))
+                .flatten();
+            DeleteObject(small_bmp);
+            DeleteObject(full_bmp);
+            DeleteDC(small);
+            DeleteDC(full);
+            ReleaseDC(null_mut(), screen);
+            pixels
+        };
+        let pixels = pixels.ok_or("Windows didn't give a picture of that window.")?;
+        Ok(WindowShot {
+            data: jpeg_base64(&pixels, ow, oh)?,
+            width: ow,
+            height: oh,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn nudge(x: i32, y: i32) {
+        send(&[move_input(x, y)]).unwrap();
+    }
+
+    pub fn cursor() -> Option<(i32, i32)> {
         let mut p = POINT { x: 0, y: 0 };
         (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x, p.y))
     }
 
-    pub fn screenshot(index: usize, region: Option<[f64; 4]>) -> Result<Shot, String> {
-        let displays = displays()?;
+    pub fn screenshot(index: usize, region: Option<[f64; 4]>, sharp: bool) -> Result<Shot, String> {
+        let displays: Vec<Display> = displays()?.into_iter().map(|d| d.sized(sharp)).collect();
         let d = pick(&displays, index)?;
         let (sx, sy, sw, sh, ow, oh) = match region {
             None => (
@@ -799,22 +1259,18 @@ mod imp {
                 if w < 4 || h < 4 {
                     return Err("The zoom region is too small: give two opposite corners at least a few pixels apart.".into());
                 }
-                let (ow, oh) = fit_zoom(w as u32, h as u32);
+                let (ow, oh) = fit_zoom(w as u32, h as u32, sharp);
                 (ax, ay, w, h, ow, oh)
             }
         };
         let pixels = capture(sx, sy, sw, sh, ow as i32, oh as i32)?;
-        let mut jpeg = Vec::new();
-        jpeg_encoder::Encoder::new(&mut jpeg, JPEG_QUALITY)
-            .encode(&pixels, ow as u16, oh as u16, jpeg_encoder::ColorType::Bgra)
-            .map_err(|e| format!("Couldn't encode the screenshot: {e}"))?;
         let cursor = if region.is_none() {
             cursor().and_then(|(x, y)| to_shot(&d, x, y))
         } else {
             None
         };
         Ok(Shot {
-            data: base64::engine::general_purpose::STANDARD.encode(jpeg),
+            data: jpeg_base64(&pixels, ow, oh)?,
             width: ow,
             height: oh,
             display: d,
@@ -856,7 +1312,21 @@ mod imp {
         }
     }
 
-    fn is_extended(vk: u16) -> bool {
+    /// The pointer's move to a desktop point, as an input to send in the same go as the buttons
+    /// or the wheel that act there: nothing the user does with the mouse comes in between, which
+    /// took a click somewhere else.
+    fn move_input(x: i32, y: i32) -> INPUT {
+        let metric = |m| unsafe { GetSystemMetrics(m) };
+        let mut input = mouse(
+            MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+            0,
+        );
+        input.Anonymous.mi.dx = absolute(x, metric(SM_XVIRTUALSCREEN), metric(SM_CXVIRTUALSCREEN));
+        input.Anonymous.mi.dy = absolute(y, metric(SM_YVIRTUALSCREEN), metric(SM_CYVIRTUALSCREEN));
+        input
+    }
+
+    pub(super) fn is_extended(vk: u16) -> bool {
         matches!(
             vk,
             VK_RCONTROL
@@ -1098,21 +1568,26 @@ mod imp {
         }
     }
 
-    fn move_to(d: &Display, x: f64, y: f64) -> Result<(), String> {
-        let (sx, sy) = to_screen(d, x, y);
-        if unsafe { SetCursorPos(sx, sy) } == 0 {
+    /// Takes the pointer to a desktop point. Answers the move to send again with what acts there.
+    fn move_to_point(x: i32, y: i32) -> Result<INPUT, String> {
+        if unsafe { SetCursorPos(x, y) } == 0 {
             return Err(BLOCKED.into());
         }
         // A tiny real move after the jump, so apps that track hover see the pointer arrive.
         send(&[mouse(MOUSEEVENTF_MOVE, 0)])?;
         sleep(Duration::from_millis(30));
-        Ok(())
+        Ok(move_input(x, y))
     }
 
-    fn maybe_move(d: &Display, x: Option<f64>, y: Option<f64>) -> Result<(), String> {
+    fn move_to(d: &Display, x: f64, y: f64) -> Result<INPUT, String> {
+        let (x, y) = to_screen(d, x, y);
+        move_to_point(x, y)
+    }
+
+    fn maybe_move(d: &Display, x: Option<f64>, y: Option<f64>) -> Result<Vec<INPUT>, String> {
         match (x, y) {
-            (Some(x), Some(y)) => move_to(d, x, y),
-            (None, None) => Ok(()),
+            (Some(x), Some(y)) => Ok(vec![move_to(d, x, y)?]),
+            (None, None) => Ok(Vec::new()),
             _ => Err("Give both x and y, or neither to act where the pointer is.".into()),
         }
     }
@@ -1166,7 +1641,7 @@ mod imp {
         };
         let d = d.as_ref();
         match action {
-            Action::Move { x, y } => move_to(d.unwrap(), x, y),
+            Action::Move { x, y } => move_to(d.unwrap(), x, y).map(|_| ()),
             Action::Click {
                 x,
                 y,
@@ -1174,10 +1649,10 @@ mod imp {
                 count,
                 modifiers: mods,
             } => {
-                maybe_move(d.unwrap(), x, y)?;
+                let mut seq = maybe_move(d.unwrap(), x, y)?;
                 let (down, up) = buttons(&button)?;
                 let held = modifiers(&mods)?;
-                let mut seq = press_all(&held);
+                seq.extend(press_all(&held));
                 for _ in 0..count.unwrap_or(1).clamp(1, 3) {
                     seq.extend([mouse(down, 0), mouse(up, 0)]);
                 }
@@ -1185,9 +1660,10 @@ mod imp {
                 send(&seq)
             }
             Action::Down { x, y, button } => {
-                maybe_move(d.unwrap(), x, y)?;
+                let mut seq = maybe_move(d.unwrap(), x, y)?;
                 let b = control::MouseButton::parse(button.as_deref())?;
-                send(&[mouse(flags_of(b).0, 0)])?;
+                seq.push(mouse(flags_of(b).0, 0));
+                send(&seq)?;
                 // Held until its up, or until the control goes.
                 control::held()
                     .lock()
@@ -1196,21 +1672,23 @@ mod imp {
                 Ok(())
             }
             Action::Up { x, y, button } => {
-                maybe_move(d.unwrap(), x, y)?;
+                let mut seq = maybe_move(d.unwrap(), x, y)?;
                 let b = control::MouseButton::parse(button.as_deref())?;
                 control::held()
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .release_button(b);
-                send(&[mouse(flags_of(b).1, 0)])
+                seq.push(mouse(flags_of(b).1, 0));
+                send(&seq)
             }
             Action::Drag { from, to, button } => {
                 let d = d.unwrap();
                 let (down, up) = buttons(&button)?;
-                move_to(d, from[0], from[1])?;
-                send(&[mouse(down, 0)])?;
+                let start = move_to(d, from[0], from[1])?;
+                send(&[start, mouse(down, 0)])?;
                 // In steps: a jump straight to the end doesn't start a drag in most apps.
                 const STEPS: u32 = 12;
+                let mut last = to_screen(d, from[0], from[1]);
                 let moved = token
                     .run(1..=STEPS, |i| {
                         let t = i as f64 / STEPS as f64;
@@ -1219,13 +1697,13 @@ mod imp {
                             from[0] + (to[0] - from[0]) * t,
                             from[1] + (to[1] - from[1]) * t,
                         );
-                        unsafe { SetCursorPos(sx, sy) };
-                        send(&[mouse(MOUSEEVENTF_MOVE, 0)])?;
+                        last = (sx, sy);
+                        send(&[move_input(sx, sy)])?;
                         token.sleep(Duration::from_millis(15))
                     })
                     .and_then(|_| token.sleep(Duration::from_millis(50)));
                 // Released however the drag went: a stop or an error must not leave it pressed.
-                let released = send(&[mouse(up, 0)]);
+                let released = send(&[move_input(last.0, last.1), mouse(up, 0)]);
                 moved.and(released)
             }
             Action::Scroll {
@@ -1235,9 +1713,9 @@ mod imp {
                 dy,
                 modifiers: mods,
             } => {
-                maybe_move(d.unwrap(), x, y)?;
+                let mut seq = maybe_move(d.unwrap(), x, y)?;
                 let held = modifiers(&mods)?;
-                let mut seq = press_all(&held);
+                seq.extend(press_all(&held));
                 for _ in 0..dy.unsigned_abs().min(50) {
                     seq.push(mouse(MOUSEEVENTF_WHEEL, if dy > 0 { -120 } else { 120 }));
                 }
@@ -1376,6 +1854,11 @@ mod imp {
         }
     }
 
+    /// Whether two windows are the same one, or one is a popup or dialog of the other.
+    pub(super) fn same_app_window(a: i64, b: i64) -> bool {
+        root_owner(a as HWND) == root_owner(b as HWND)
+    }
+
     pub fn lands_on(window: i64, x: i32, y: i32) -> bool {
         window_at(x, y).is_some_and(|h| root_owner(h) == root_owner(window as HWND))
     }
@@ -1468,13 +1951,8 @@ mod imp {
         if pid_at(x, y) == Some(std::process::id()) {
             return Err("Nyxs' own window covers that element. Focus its app first.".into());
         }
-        if unsafe { SetCursorPos(x, y) } == 0 {
-            return Err(BLOCKED.into());
-        }
-        send(&[mouse(MOUSEEVENTF_MOVE, 0)])?;
-        sleep(Duration::from_millis(30));
         let (down, up) = buttons(&Some(button.to_string()))?;
-        let mut seq = Vec::new();
+        let mut seq = vec![move_to_point(x, y)?];
         for _ in 0..count.clamp(1, 3) {
             seq.extend([mouse(down, 0), mouse(up, 0)]);
         }
@@ -1535,8 +2013,54 @@ mod tests {
 
     #[test]
     fn zoom_enlarges_small_regions_up_to_twice() {
-        assert_eq!(fit_zoom(200, 100), (400, 200));
-        assert_eq!(fit_zoom(1920, 1080), (1280, 720));
+        assert_eq!(fit_zoom(200, 100, false), (400, 200));
+        assert_eq!(fit_zoom(1920, 1080, false), (1280, 720));
+        assert_eq!(fit_zoom(200, 100, true), (400, 200));
+        assert_eq!(fit_zoom(1920, 1080, true), (1456, 819));
+    }
+
+    #[test]
+    fn the_sharp_screenshot_fills_what_claude_reads_without_shrinking_it() {
+        assert_eq!(fit_sharp(1920, 1080), (1456, 819));
+        assert_eq!(fit_sharp(1024, 768), (1024, 768));
+        for (w, h) in [
+            (1920, 1080),
+            (1080, 1920),
+            (2560, 1600),
+            (3440, 1440),
+            (3840, 2160),
+        ] {
+            let (sw, sh) = fit_sharp(w, h);
+            assert!(sw.max(sh) <= SHARP_SIDE);
+            assert!(sw.div_ceil(PATCH) * sh.div_ceil(PATCH) <= SHARP_PATCHES);
+            assert!((sw as f64 / sh as f64 - w as f64 / h as f64).abs() < 0.01);
+            let (fw, fh) = fit(w, h);
+            assert!(sw * sh > fw * fh, "{w}x{h}: {sw}x{sh}");
+        }
+    }
+
+    #[test]
+    fn a_point_of_the_sharp_screenshot_is_the_same_place_of_the_screen() {
+        let d = make_display(0, true, 0, 0, 1920, 1080);
+        let sharp = d.clone().sized(true);
+        let drag: Action =
+            serde_json::from_str(r#"{"kind":"drag","from":[0,0],"to":[1092,614.25]}"#).unwrap();
+        let (x, y) = drag.unsharpened(&d).point().unwrap();
+        assert_eq!(to_screen(&d, x, y), to_screen(&sharp, 1092.0, 614.25));
+        assert_eq!(to_screen(&d, x, y), (1440, 810));
+        let here: Action = serde_json::from_str(r#"{"kind":"click"}"#).unwrap();
+        assert_eq!(here.unsharpened(&d).point(), None);
+    }
+
+    #[test]
+    fn a_window_is_on_the_display_that_shows_most_of_it() {
+        let displays = order_displays(vec![(0, 0, 1920, 1080, true), (1920, 0, 2560, 1440, false)]);
+        let on = |x, y, w, h| display_of(&displays, &teach::Rect { x, y, w, h });
+        assert_eq!(on(100, 100, 800, 600), Some(0));
+        assert_eq!(on(1800, 100, 800, 600), Some(1));
+        assert_eq!(on(1520, 100, 800, 600), Some(0));
+        // Where Windows keeps a minimized window.
+        assert_eq!(on(-32000, -32000, 160, 28), None);
     }
 
     #[test]
@@ -1548,6 +2072,20 @@ mod tests {
         assert_eq!(to_screen(&d, 5000.0, 5000.0), (1920 + 3837, -200 + 2157));
         assert_eq!(to_shot(&d, 1920 + 1920, -200 + 1080), Some([640, 360]));
         assert_eq!(to_shot(&d, 0, 0), None);
+    }
+
+    #[test]
+    fn an_absolute_input_lands_on_its_pixel() {
+        // One display, and three with the main one in the middle.
+        for (origin, size) in [(0, 1920), (-2560, 6400), (-1080, 2520)] {
+            for v in [origin, origin + 1, 0, 361, origin + size - 1] {
+                let sent = absolute(v, origin, size) as i64;
+                assert!((0..=65535).contains(&sent));
+                // As Windows turns it back, whether it divides by 65536 or 65535.
+                assert_eq!((sent * size as i64 / 65536) as i32 + origin, v);
+                assert_eq!((sent * size as i64 / 65535) as i32 + origin, v);
+            }
+        }
     }
 
     #[test]
@@ -1575,6 +2113,8 @@ mod tests {
         center: Option<(i32, i32)>,
         covered: bool,
         takes_value: bool,
+        takes_press: bool,
+        takes_clicks: bool,
         log: std::cell::RefCell<Vec<String>>,
     }
 
@@ -1585,6 +2125,8 @@ mod tests {
                 center: Some((100, 200)),
                 covered: false,
                 takes_value: false,
+                takes_press: true,
+                takes_clicks: true,
                 log: Default::default(),
             }
         }
@@ -1610,8 +2152,18 @@ mod tests {
             Ok(())
         }
         fn invoke(&self, _: i64, index: usize) -> Result<bool, String> {
-            self.log.borrow_mut().push(format!("invoke {index}"));
-            Ok(true)
+            if self.takes_press {
+                self.log.borrow_mut().push(format!("invoke {index}"));
+            }
+            Ok(self.takes_press)
+        }
+        fn click_behind(&self, _: i64, x: i32, y: i32, count: u32) -> Result<bool, String> {
+            if self.takes_clicks {
+                self.log
+                    .borrow_mut()
+                    .push(format!("message x{count} at {x},{y}"));
+            }
+            Ok(self.takes_clicks)
         }
         fn set_value(&self, _: i64, index: usize, text: &str) -> Result<bool, String> {
             if self.takes_value {
@@ -1674,6 +2226,39 @@ mod tests {
     }
 
     #[test]
+    fn in_the_background_nothing_touches_the_mouse_or_the_focus() {
+        let mut desk = FakeDesk::new();
+        desk.takes_value = true;
+        assert!(act_in_background(&desk, 1, 4, "click", None).is_ok());
+        assert!(act_in_background(&desk, 1, 4, "set_value", Some("hi".into())).is_ok());
+        assert_eq!(desk.did(), vec!["invoke 4", "set 4 to hi"]);
+        desk.takes_value = false;
+        for action in ["set_value", "right_click"] {
+            let err = act_in_background(&desk, 1, 4, action, Some("hi".into())).unwrap_err();
+            assert!(err.contains("without background"), "{err}");
+        }
+        assert_eq!(desk.did().len(), 2);
+    }
+
+    #[test]
+    fn what_takes_no_press_is_clicked_with_messages_when_its_app_takes_them() {
+        let mut desk = FakeDesk::new();
+        desk.takes_press = false;
+        assert!(act_in_background(&desk, 1, 4, "click", None).is_ok());
+        assert!(act_in_background(&desk, 1, 4, "double_click", None).is_ok());
+        assert_eq!(
+            desk.did(),
+            vec!["message x1 at 100,200", "message x2 at 100,200"]
+        );
+        desk.takes_clicks = false;
+        let err = act_in_background(&desk, 1, 4, "click", None).unwrap_err();
+        assert!(err.contains("without background"), "{err}");
+        desk.center = None;
+        let err = act_in_background(&desk, 1, 4, "double_click", None).unwrap_err();
+        assert!(err.contains("isn't on screen"), "{err}");
+    }
+
+    #[test]
     fn types_over_a_field_that_takes_no_value() {
         let desk = FakeDesk::new();
         assert!(act_on_element(&desk, 1, 4, "set_value", Some("hi".into()))
@@ -1707,12 +2292,29 @@ mod tests {
 
 #[cfg(all(test, windows))]
 mod live {
+    /// Sends the pointer to where it already is, so nothing moves on screen, and checks that it
+    /// stayed: an absolute move that is off by a display would show. Up to a pixel is let go: the
+    /// tests' process, unlike the app, isn't told the displays' scales.
+    #[test]
+    #[ignore]
+    fn an_absolute_move_lands_where_it_says() {
+        let same = (0..5).any(|_| {
+            let before = super::imp::cursor().unwrap();
+            super::imp::nudge(before.0, before.1);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let after = super::imp::cursor().unwrap();
+            println!("{before:?} -> {after:?}");
+            (before.0 - after.0).abs() <= 1 && (before.1 - after.1).abs() <= 1
+        });
+        assert!(same);
+    }
+
     /// Takes a real screenshot and lists the windows: `cargo test --lib computer::live -- --ignored`.
     #[test]
     #[ignore]
     fn captures_the_screen_and_lists_windows() {
         use base64::Engine;
-        let shot = super::imp::screenshot(0, None).unwrap();
+        let shot = super::imp::screenshot(0, None, false).unwrap();
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(&shot.data)
             .unwrap();
@@ -1734,7 +2336,10 @@ mod live {
         );
         let token = super::control::token();
         super::imp::act(0, super::Action::Move { x: cx, y: cy }, &token).unwrap();
-        let moved = super::imp::screenshot(0, None).unwrap().cursor.unwrap();
+        let moved = super::imp::screenshot(0, None, false)
+            .unwrap()
+            .cursor
+            .unwrap();
         assert!(
             (moved[0] - cx as i32).abs() <= 1 && (moved[1] - cy as i32).abs() <= 1,
             "{moved:?}"

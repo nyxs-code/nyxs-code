@@ -342,6 +342,8 @@ pub fn run() {
             computer::computer_windows,
             computer::computer_focus,
             computer::computer_window_state,
+            computer::computer_window_shot,
+            computer::computer_act_in_window,
             computer::computer_element,
             computer::computer_set_label,
             computer::computer_release,

@@ -32,6 +32,8 @@ export interface BuildToolsOptions {
   allowPdf?: boolean;
   allowImages?: boolean;
   nativeToolImages?: boolean;
+  /** The model is one of Claude's, which read larger screenshots of the desktop whole. */
+  sharpScreens?: boolean;
   /** The model's `videoModelKey` when it watches whole videos (`supportsVideo`); unset otherwise. */
   nativeVideo?: string;
   pathScope?: AgentPathScope;
@@ -67,6 +69,7 @@ export function createToolContext(toolOptions: BuildToolsOptions) {
     allowPdf = false,
     allowImages = false,
     nativeToolImages = true,
+    sharpScreens = false,
     nativeVideo,
     pathScope,
     session = newToolSession(),
@@ -195,6 +198,7 @@ export function createToolContext(toolOptions: BuildToolsOptions) {
     allowPdf,
     allowImages,
     nativeToolImages,
+    sharpScreens,
     nativeVideo,
     pathScope,
     session,

@@ -6,8 +6,9 @@ import { invoke } from "@/lib/ipc";
 import { abortChatTurn } from "@/lib/turnAborts";
 import type { ToolContext } from "@/tools/context";
 import { checkGate } from "@/tools/gate";
-import { COMPUTER_ACTIONS, COMPUTER_LOOK_ACTIONS } from "./actions";
+import { COMPUTER_ACTIONS, COMPUTER_BATCH_ACTIONS, COMPUTER_LOOK_ACTIONS } from "./actions";
 import { controlsSource, getComputerDescription, shortcutModifier } from "./prompt";
+import { systemShortcut } from "./shortcuts";
 
 interface Display {
   index: number;
@@ -29,6 +30,12 @@ interface Shot {
   cursor: [number, number] | null;
 }
 
+interface WindowShot {
+  data: string;
+  width: number;
+  height: number;
+}
+
 interface WindowInfo {
   id: number;
   title: string;
@@ -47,6 +54,8 @@ interface WindowState {
   tree: string;
   count: number;
   truncated: boolean;
+  /** It shows a web page, and nothing of it could be read. */
+  pageMissing?: boolean;
 }
 
 /** What the Rust side (`computer_act`) takes, coordinates in screenshot space. */
@@ -67,6 +76,25 @@ export type ComputerOutput =
 
 const point = z.tuple([z.number(), z.number()]);
 
+/** A batch's steps take the fields a call of their own does, described there. */
+const batchStepSchema = z.object({
+  action: z.enum(COMPUTER_BATCH_ACTIONS),
+  coordinate: point.optional(),
+  start_coordinate: point.optional(),
+  text: z.string().optional(),
+  scroll_direction: z.enum(["up", "down", "left", "right"]).optional(),
+  scroll_amount: z.number().optional(),
+  duration: z.number().optional(),
+  window_id: z.number().optional(),
+  element_index: z.number().int().min(0).optional(),
+  button: z.enum(["left", "right"]).optional(),
+  click_count: z.number().int().min(1).max(2).optional(),
+  display: z.number().int().min(0).optional(),
+  background: z.boolean().optional(),
+});
+
+const MAX_BATCH = 20;
+
 export const computerInputSchema = z.object({
   action: z.enum(COMPUTER_ACTIONS),
   coordinate: point.optional().describe("[x, y] in the latest screenshot's pixels."),
@@ -76,17 +104,22 @@ export const computerInputSchema = z.object({
   scroll_direction: z.enum(["up", "down", "left", "right"]).optional(),
   scroll_amount: z.number().optional().describe("Wheel clicks to scroll (default 3)."),
   duration: z.number().optional().describe("Seconds, for wait and hold_key."),
-  window_id: z.number().optional().describe("focus_window, get_window_state, click_element, set_value, teach_step: the window_id from list_windows."),
-  element_index: z.number().int().min(0).optional().describe("click_element, set_value, teach_step: the [number] from get_window_state."),
+  window_id: z.number().optional().describe("focus_window, get_window_state, click_element, set_value, teach_step, and anything with background: the window_id from list_windows."),
+  element_index: z.number().int().min(0).optional().describe("click_element, set_value, teach_step, and type, key and scroll with background: the [number] from get_window_state."),
   button: z.enum(["left", "right"]).optional().describe("click_element: which button (default left)."),
   click_count: z.number().int().min(1).max(2).optional().describe("click_element: 2 for a double click."),
-  display: z.number().int().min(0).optional().describe("Which monitor (0 = main). Default 0."),
+  display: z.number().int().min(0).optional().describe("Which monitor (0 = main). Default: the one of the latest screenshot."),
+  background: z.boolean().optional().describe("get_window_state, click_element, set_value, type, key, scroll: work on window_id without bringing it to the front or using the user's mouse and keyboard."),
+  actions: z.array(batchStepSchema).min(1).max(MAX_BATCH).optional().describe("batch: the actions to run in order, each with the fields it takes on its own."),
 });
 
 export type ComputerInput = z.infer<typeof computerInputSchema>;
 
 /** How long the screen gets to settle before the screenshot that follows an action. */
 const SETTLE_MS = 500;
+/** The same between two steps of a batch, which nobody looks at: enough for a menu or a field to
+ *  take the next one. */
+const STEP_SETTLE_MS = 120;
 const MAX_WAIT_S = 30;
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -98,27 +131,68 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 /** The chats whose agents used the computer this turn: their hold is let go when the turn ends. */
 const holders = new Set<string>();
 
+/** What each chat's calls running now are stopped with. The CLI agents' calls bring no signal of
+ *  their own, and a batch waiting between two steps would go on after its turn ended. */
+const running = new Map<string, Set<AbortController>>();
+
+function stopCalls(chat: string): void {
+  for (const c of running.get(chat) ?? []) c.abort();
+}
+
+/** Runs a chat's call with a signal that its own, Esc and the end of its turn abort. */
+async function stoppable<T>(chat: string, own: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  if (own?.aborted) stop();
+  own?.addEventListener("abort", stop, { once: true });
+  const calls = running.get(chat) ?? new Set();
+  running.set(chat, calls.add(controller));
+  try {
+    return await run(controller.signal);
+  } finally {
+    own?.removeEventListener("abort", stop);
+    calls.delete(controller);
+    if (calls.size === 0) running.delete(chat);
+  }
+}
+
 /** A chat's turn ended: if its agent held the computer, the frame goes and others may take it. */
 export function releaseComputer(chat: string): void {
+  stopCalls(chat);
   if (!holders.delete(chat)) return;
   void invoke("computer_release", { chat }).catch(() => undefined);
 }
 
+/** The display of each chat's latest screenshot: the one its coordinates are of. */
+const lastDisplay = new Map<string, number>();
+
 let lastLabel = "";
 let listening = false;
 
-/** Before acting: the frame's label in the app's language, and Esc ending the turn of whoever
+/** Before acting: the frame's texts in the app's language, and Esc ending the turn of whoever
  *  held the computer (Rust stops the frame and the actions; the turn itself ends here). */
 async function prepareControl(): Promise<void> {
-  const label = getTranslations(getLanguage()).codeSettings.computerUseOverlay;
+  const t = getTranslations(getLanguage()).codeSettings;
+  const label = t.computerUseOverlay;
   if (label !== lastLabel) {
     lastLabel = label;
-    await invoke("computer_set_label", { label }).catch(() => undefined);
+    // The keys are the ones `Action::says` gives in src-tauri/src/computer/mod.rs.
+    const actions = {
+      click: t.computerActClick,
+      move: t.computerActMove,
+      drag: t.computerActDrag,
+      scroll: t.computerActScroll,
+      type: t.computerActType,
+      key: t.computerActKey,
+      fill: t.computerActFill,
+    };
+    await invoke("computer_set_label", { label, actions }).catch(() => undefined);
   }
   if (listening) return;
   listening = true;
   void listen<string>("computer-stop", ({ payload }) => {
     holders.delete(payload);
+    stopCalls(payload);
     if (payload) abortChatTurn(payload);
   }).catch(() => {
     listening = false;
@@ -156,7 +230,8 @@ function describeWindowState(s: WindowState): string {
   return [
     `Controls of window ${s.windowId} "${s.title}" (${s.count}${s.truncated ? ", cut short: the window has more" : ""}). Act on one with click_element or set_value and its [number]; the numbers hold until the window changes, then read it again.`,
     s.tree,
-  ].join("\n");
+    s.pageMissing ? "[These are only the window's own controls: the web page in it gave none. It may still be loading: wait a moment and read the window again before going by coordinates.]" : "",
+  ].filter(Boolean).join("\n");
 }
 
 /** The model's call to what Rust does, or why the call can't be done. */
@@ -208,30 +283,160 @@ export function toNativeAction(input: Pick<ComputerInput, "action" | "coordinate
 export interface ComputerRunOptions {
   /** The model sees images: actions answer with a screenshot. */
   allowImages: boolean;
+  /** Screenshots as large as Claude's models read them whole. Other models may shrink one that
+   *  size, and then their coordinates would be off. */
+  sharp?: boolean;
   /** The chat whose agent acts, for the one-session lock and for Esc to stop its turn. */
   chat?: string;
   signal?: AbortSignal;
 }
 
+/** What to show the model after an action: the window it acted on, alone when it was in the
+ *  background, else the display. */
+interface Where {
+  display?: number;
+  window?: number;
+  background?: boolean;
+}
+
+/** What an action did, and where to look next. */
+interface Done extends Where {
+  lead: string;
+  /** Nothing moved that needs a moment to settle (a wait has had its own). */
+  settled?: boolean;
+}
+
+type Step = Omit<ComputerInput, "region" | "actions">;
+
+/** What can be done in a window in the background besides its controls' own actions. */
+const BEHIND = new Set<string>(["type", "key", "scroll"]);
+
+/** Does one action that isn't only a look. Throws what went wrong, for the model. */
+async function perform(input: Step, chat: string | null, sharp: boolean, signal: AbortSignal): Promise<Done> {
+  const { action, display, window_id: window, element_index: index } = input;
+  if (signal.aborted) throw new Error("Stopped before acting.");
+  switch (action) {
+    case "focus_window":
+      if (window === undefined) throw new Error(needs(action, "window_id"));
+      await invoke("computer_focus", { chat, id: window });
+      return { lead: `Window ${window} is in front.`, display, window };
+    case "click_element":
+    case "set_value": {
+      if (window === undefined) throw new Error(needs(action, "window_id"));
+      if (index === undefined) throw new Error(needs(action, "element_index"));
+      if (action === "set_value" && input.text === undefined) throw new Error("set_value needs text.");
+      const background = input.background === true;
+      const lead = await invoke<string>("computer_element", {
+        chat,
+        window,
+        index,
+        action: action === "set_value" ? "set_value" : input.button === "right" ? "right_click" : input.click_count === 2 ? "double_click" : "click",
+        text: input.text ?? null,
+        background,
+      });
+      return { lead, display, window, background };
+    }
+    case "wait": {
+      const s = Math.min(MAX_WAIT_S, Math.max(0, input.duration ?? 1));
+      await sleep(s * 1000, signal);
+      return { lead: `Waited ${s}s.`, display, settled: true };
+    }
+    default: {
+      // Never with the user's mouse or keyboard when the model asked for them to be left alone.
+      if (input.background && !BEHIND.has(action)) {
+        throw new Error(`${action} can't be done in the background: use click_element, set_value, type, key or scroll with window_id, or make the call without background.`);
+      }
+      if ((action === "key" || action === "hold_key") && systemShortcut(input.text ?? "") === "microphone") {
+        throw new Error(`"${input.text}" turns on the microphone, so it is never pressed. Type the text instead, or ask the user to press it.`);
+      }
+      const native = toNativeAction(input);
+      if (typeof native === "string") throw new Error(native);
+      if (input.background) {
+        if (window === undefined) throw new Error(needs(action, "window_id"));
+        const lead = await invoke<string>("computer_act_in_window", { chat, window, index: index ?? null, action: native });
+        return { lead, display, window, background: true };
+      }
+      await invoke("computer_act", { chat, display: display ?? lastDisplay.get(chat ?? "") ?? null, action: native, sharp });
+      return { lead: `Done: ${action}.`, display };
+    }
+  }
+}
+
+const needs = (action: string, field: "window_id" | "element_index") =>
+  `${action} needs ${field} (from ${field === "window_id" ? "list_windows" : "get_window_state"}).`;
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Runs a batch's steps in order up to the first that fails, then looks once. */
+async function runBatch(
+  steps: Step[],
+  chat: string | null,
+  sharp: boolean,
+  signal: AbortSignal,
+  look: (lead: string, at: Where) => Promise<ComputerOutput>,
+): Promise<ComputerOutput> {
+  const done: string[] = [];
+  let last: Done = { lead: "", settled: true };
+  for (const [i, step] of steps.entries()) {
+    try {
+      if (i > 0 && !last.settled) await sleep(STEP_SETTLE_MS, signal);
+      last = await perform(step, chat, sharp, signal);
+      done.push(`${i + 1}. ${last.lead}`);
+    } catch (e) {
+      const left = steps.length - i - 1;
+      const report = [...done, `${i + 1}. ${step.action} failed: ${messageOf(e)}`, left > 0 ? `The ${left} after it ${left === 1 ? "wasn't" : "weren't"} done.` : ""].filter(Boolean).join("\n");
+      if (signal.aborted) return { kind: "error", message: report };
+      // Where it stopped matters to go on from there; after the user's Esc no look is given.
+      return look(report, last).catch(() => ({ kind: "error", message: report }));
+    }
+  }
+  if (!last.settled) await sleep(SETTLE_MS, signal);
+  return look(done.join("\n"), last);
+}
+
 /** Runs one Computer call: shared by the built-in tool and the MCP server for CLI agents. */
-export async function runComputer(input: ComputerInput, opts: ComputerRunOptions): Promise<ComputerOutput> {
+export function runComputer(input: ComputerInput, opts: ComputerRunOptions): Promise<ComputerOutput> {
+  return stoppable(opts.chat ?? "", opts.signal, (signal) => runCall(input, opts, signal));
+}
+
+async function runCall(input: ComputerInput, opts: ComputerRunOptions, signal: AbortSignal): Promise<ComputerOutput> {
   const { action, display } = input;
-  const { allowImages, signal } = opts;
+  const { allowImages, sharp = false } = opts;
   const chat = opts.chat ?? null;
+  const chatKey = opts.chat ?? "";
   if (opts.chat) holders.add(opts.chat);
   await prepareControl();
-  const screenshot = (region: ComputerInput["region"] | null) =>
-    invoke<Shot>("computer_screenshot", { chat, display: display ?? null, region: region ?? null });
-  const look = async (lead: string): Promise<ComputerOutput> => {
+  /** Without a display it's the one `window` is on, else the one of the latest screenshot. */
+  const screenshot = async (region: ComputerInput["region"] | null, at: Where = { display }): Promise<Shot> => {
+    const latest = at.display === undefined && at.window === undefined ? lastDisplay.get(chatKey) : undefined;
+    const take = (on: number | undefined) =>
+      invoke<Shot>("computer_screenshot", { chat, display: on ?? null, window: at.window ?? null, region: region ?? null, sharp });
+    const shot = await take(at.display ?? latest).catch((e: unknown) => {
+      // The latest one was unplugged since.
+      if (latest === undefined || !/There is no display/.test(messageOf(e))) throw e;
+      return take(undefined);
+    });
+    lastDisplay.set(chatKey, shot.display.index);
+    return shot;
+  };
+  const look = async (lead: string, at: Where = { display }): Promise<ComputerOutput> => {
     if (!allowImages) {
       return { kind: "text", text: `${lead}\n[The current model can't see images, so no screenshot. Use get_window_state to read windows as text.]`.trim() };
     }
-    return shotOutput(await screenshot(null), lead, false);
+    if (at.background && at.window !== undefined) return lookAtWindow(lead, at.window);
+    return shotOutput(await screenshot(null, at), lead, false);
   };
-  const needsWindow = (): string | null =>
-    input.window_id === undefined ? `${action} needs window_id (from list_windows).` : null;
-  const needsElement = (): string | null =>
-    needsWindow() ?? (input.element_index === undefined ? `${action} needs element_index (from get_window_state).` : null);
+  /** A window worked on in the background, by itself. What was done stands without its picture (a
+   *  minimized window has none). */
+  const lookAtWindow = async (lead: string, id: number): Promise<ComputerOutput> => {
+    try {
+      const shot = await invoke<WindowShot>("computer_window_shot", { chat, id, sharp });
+      const note = `Picture of window ${id} alone, ${shot.width}×${shot.height}. Its pixels aren't screen coordinates: act on its controls by number, not by coordinate.`;
+      return { kind: "shot", text: `${lead}\n${note}`, data: shot.data, mediaType: "image/jpeg" };
+    } catch (e) {
+      return { kind: "text", text: `${lead}\n[No picture: ${messageOf(e)}]` };
+    }
+  };
   try {
     switch (action) {
       case "screenshot":
@@ -255,54 +460,26 @@ export async function runComputer(input: ComputerInput, opts: ComputerRunOptions
       }
       case "list_windows":
         return { kind: "text", text: describeWindows(await invoke<WindowInfo[]>("computer_windows", { chat })) };
-      case "focus_window": {
-        const missing = needsWindow();
-        if (missing) return { kind: "error", message: missing };
-        await invoke("computer_focus", { chat, id: input.window_id });
-        await sleep(SETTLE_MS, signal);
-        return await look(`Window ${input.window_id} is in front.`);
-      }
       case "get_window_state": {
-        const missing = needsWindow();
-        if (missing) return { kind: "error", message: missing };
-        const state = await invoke<WindowState>("computer_window_state", { chat, id: input.window_id });
-        return await look(describeWindowState(state));
-      }
-      case "click_element":
-      case "set_value": {
-        const missing = needsElement();
-        if (missing) return { kind: "error", message: missing };
-        if (action === "set_value" && input.text === undefined) return { kind: "error", message: "set_value needs text." };
-        const elementAction =
-          action === "set_value" ? "set_value" : input.button === "right" ? "right_click" : input.click_count === 2 ? "double_click" : "click";
-        const done = await invoke<string>("computer_element", {
-          chat,
-          window: input.window_id,
-          index: input.element_index,
-          action: elementAction,
-          text: input.text ?? null,
-        });
-        await sleep(SETTLE_MS, signal);
-        return await look(done);
+        const window = input.window_id;
+        if (window === undefined) return { kind: "error", message: needs(action, "window_id") };
+        const background = input.background === true;
+        const state = await invoke<WindowState>("computer_window_state", { chat, id: window, background });
+        return await look(describeWindowState(state), { display, window, background });
       }
       case "teach_step":
-        return await teachStep(input, chat, signal, look);
-      case "wait": {
-        const s = Math.min(MAX_WAIT_S, Math.max(0, input.duration ?? 1));
-        await sleep(s * 1000, signal);
-        return await look(`Waited ${s}s.`);
-      }
+        return await teachStep(input, chat, sharp, signal, look);
+      case "batch":
+        if (!input.actions?.length) return { kind: "error", message: "batch needs actions: the list of actions to run." };
+        return await runBatch(input.actions, chat, sharp, signal, look);
       default: {
-        const native = toNativeAction(input);
-        if (typeof native === "string") return { kind: "error", message: native };
-        if (signal?.aborted) return { kind: "error", message: "Stopped before acting." };
-        await invoke("computer_act", { chat, display: display ?? null, action: native });
-        await sleep(SETTLE_MS, signal);
-        return await look(`Done: ${action}.`);
+        const done = await perform(input, chat, sharp, signal);
+        if (!done.settled) await sleep(SETTLE_MS, signal);
+        return await look(done.lead, done);
       }
     }
   } catch (e) {
-    return { kind: "error", message: e instanceof Error ? e.message : String(e) };
+    return { kind: "error", message: messageOf(e) };
   }
 }
 
@@ -317,6 +494,7 @@ const TEACH_ANSWERS: Record<string, string> = {
 async function teachStep(
   input: ComputerInput,
   chat: string | null,
+  sharp: boolean,
   signal: AbortSignal | undefined,
   look: (lead: string) => Promise<ComputerOutput>,
 ): Promise<ComputerOutput> {
@@ -334,11 +512,12 @@ async function teachStep(
       chat,
       window: onControl ? input.window_id : null,
       index: onControl ? input.element_index : null,
-      display: input.display ?? null,
+      display: input.display ?? lastDisplay.get(chat ?? "") ?? null,
       point: onControl ? null : input.coordinate,
       text: input.text.trim(),
       next: t.computerTeachNext,
       end: t.computerTeachEnd,
+      sharp,
     });
     return await look(TEACH_ANSWERS[answer] ?? TEACH_ANSWERS.gone);
   } finally {
@@ -352,7 +531,7 @@ export function computerPlanModeMessage(action: string): string {
 }
 
 export function createComputerTool(ctx: ToolContext) {
-  const { allowImages, nativeToolImages, sessionKey, gate, planMode } = ctx;
+  const { allowImages, nativeToolImages, sharpScreens, sessionKey, gate, planMode } = ctx;
   return tool({
     description: getComputerDescription(),
     inputSchema: computerInputSchema,
@@ -361,7 +540,7 @@ export function createComputerTool(ctx: ToolContext) {
       if (planMode && !COMPUTER_LOOK_ACTIONS.has(input.action)) return { kind: "error", message: computerPlanModeMessage(input.action) };
       const denied = await checkGate(gate, "Computer", input);
       if (denied) return { kind: "error", message: denied };
-      return runComputer(input, { allowImages, chat: sessionKey, signal: abortSignal });
+      return runComputer(input, { allowImages, sharp: sharpScreens, chat: sessionKey, signal: abortSignal });
     },
     toModelOutput: ({ output }) => computerModelOutput(output, nativeToolImages),
   });

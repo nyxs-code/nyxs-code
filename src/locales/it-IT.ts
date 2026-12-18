@@ -1858,6 +1858,13 @@ const t: Translations = {
     customSearchDesc: "Un indirizzo web con %s al posto delle parole cercate.",
     autoSaveTitle: "Salvataggio automatico",
     autoSaveDesc: "Le modifiche nel pannello File si salvano da sole dopo una pausa. Disattivato, salvi con Salva o Ctrl+S.",
+    computerActClick: "Clic in corso",
+    computerActMove: "Spostamento del puntatore",
+    computerActDrag: "Trascinamento",
+    computerActScroll: "Scorrimento",
+    computerActType: "Scrittura",
+    computerActKey: "Pressione dei tasti",
+    computerActFill: "Compilazione di un campo",
   },
   slashCommands: {
     goal: "Fissa un obiettivo: l’agente continua finché non lo raggiunge",

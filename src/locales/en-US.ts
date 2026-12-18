@@ -1858,6 +1858,13 @@ const t: Translations = {
     customSearchDesc: "A web address with %s where the search words go.",
     autoSaveTitle: "Auto save",
     autoSaveDesc: "Edits in the Files panel save on their own after a pause. Off, you save with Save or Ctrl+S.",
+    computerActClick: "Clicking",
+    computerActMove: "Moving the pointer",
+    computerActDrag: "Dragging",
+    computerActScroll: "Scrolling",
+    computerActType: "Typing",
+    computerActKey: "Pressing keys",
+    computerActFill: "Filling in a field",
   },
   slashCommands: {
     goal: "Set a goal: the agent keeps working until it’s met",

@@ -8,7 +8,6 @@
 
 use super::keymap::{self, CharKeys};
 use super::*;
-use base64::Engine;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::AnyThread;
@@ -109,7 +108,7 @@ pub fn displays() -> Result<Vec<Display>, String> {
     Ok(display_list()?.into_iter().map(|(d, _, _)| d).collect())
 }
 
-fn cursor() -> Option<(i32, i32)> {
+pub fn cursor() -> Option<(i32, i32)> {
     let ev = CGEvent::new(None)?;
     let p = CGEvent::location(Some(&ev));
     Some((p.x.round() as i32, p.y.round() as i32))
@@ -144,7 +143,8 @@ fn ns_error(e: *mut NSError) -> String {
     }
 }
 
-fn shareable_content() -> Result<Retained<SCShareableContent>, String> {
+/// What can be captured: the windows on screen, or with `all` those of other Spaces too.
+fn shareable_content(all: bool) -> Result<Retained<SCShareableContent>, String> {
     let (tx, rx) = mpsc::channel();
     let block = RcBlock::new(move |content: *mut SCShareableContent, err: *mut NSError| {
         // The handler gives the content at +0: retain it to keep it past the block.
@@ -159,7 +159,7 @@ fn shareable_content() -> Result<Retained<SCShareableContent>, String> {
     });
     unsafe {
         SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
-            false, true, &block,
+            false, !all, &block,
         )
     };
     wait(rx)
@@ -173,7 +173,7 @@ fn capture_image(
     px_w: u32,
     px_h: u32,
 ) -> Result<CFRetained<CGImage>, String> {
-    let content = shareable_content()?;
+    let content = shareable_content(false)?;
     let display = unsafe { content.displays() }
         .iter()
         .find(|s| unsafe { s.displayID() } == id)
@@ -200,6 +200,16 @@ fn capture_image(
             &excluded,
         )
     };
+    capture_filtered(&filter, source, px_w, px_h)
+}
+
+/// Captures what `filter` lets through (`source` is a part of it, in points) at `px_w`×`px_h`.
+fn capture_filtered(
+    filter: &SCContentFilter,
+    source: Option<CGRect>,
+    px_w: u32,
+    px_h: u32,
+) -> Result<CFRetained<CGImage>, String> {
     let config = unsafe { SCStreamConfiguration::new() };
     unsafe {
         config.setWidth(px_w as usize);
@@ -220,7 +230,7 @@ fn capture_image(
     });
     unsafe {
         SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
-            &filter,
+            filter,
             &config,
             Some(&block),
         )
@@ -260,7 +270,8 @@ fn to_bgra(image: &CGImage, w: u32, h: u32) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-pub fn screenshot(index: usize, region: Option<[f64; 4]>) -> Result<Shot, String> {
+/// Screenshots need the Screen Recording permission and ScreenCaptureKit's one-shot capture.
+fn require_capture() -> Result<(), String> {
     if !CGPreflightScreenCaptureAccess() {
         return Err(SCREEN_PERMISSION.into());
     }
@@ -272,8 +283,52 @@ pub fn screenshot(index: usize, region: Option<[f64; 4]>) -> Result<Shot, String
     if !NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(sonoma) {
         return Err("The Computer tool's screenshots need macOS 14 or later.".into());
     }
+    Ok(())
+}
+
+pub fn window_rect(id: i64) -> Option<teach::Rect> {
+    let r = window_info(id)?.bounds;
+    Some(teach::Rect {
+        x: r.origin.x.round() as i32,
+        y: r.origin.y.round() as i32,
+        w: r.size.width.round() as i32,
+        h: r.size.height.round() as i32,
+    })
+}
+
+/// A window on its own, whole under other windows or on another Space.
+pub fn window_shot(id: i64, sharp: bool) -> Result<WindowShot, String> {
+    require_capture()?;
+    let content = shareable_content(true)?;
+    let window = unsafe { content.windows() }
+        .iter()
+        .find(|w| unsafe { w.windowID() } as i64 == id)
+        .ok_or(GONE)?;
+    let r = window_rect(id).filter(|r| r.w > 0 && r.h > 0).ok_or(GONE)?;
     let list = display_list()?;
     let displays: Vec<Display> = list.iter().map(|(d, _, _)| d.clone()).collect();
+    let scale = display_of(&displays, &r).map_or(1.0, |i| list[i].2);
+    let px = |v: i32| ((v as f64 * scale).round() as u32).max(1);
+    let size = if sharp { fit_sharp } else { fit };
+    let (w, h) = size(px(r.w), px(r.h));
+    let filter = unsafe {
+        SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window)
+    };
+    let image = capture_filtered(&filter, None, px(r.w), px(r.h))?;
+    Ok(WindowShot {
+        data: jpeg_base64(&to_bgra(&image, w, h)?, w, h)?,
+        width: w,
+        height: h,
+    })
+}
+
+pub fn screenshot(index: usize, region: Option<[f64; 4]>, sharp: bool) -> Result<Shot, String> {
+    require_capture()?;
+    let list = display_list()?;
+    let displays: Vec<Display> = list
+        .iter()
+        .map(|(d, _, _)| d.clone().sized(sharp))
+        .collect();
     let d = pick(&displays, index)?;
     let (id, scale) = (list[index].1, list[index].2);
     let px = |v: f64| ((v * scale).round() as u32).max(1);
@@ -304,23 +359,19 @@ pub fn screenshot(index: usize, region: Option<[f64; 4]>) -> Result<Shot, String
             };
             let (cw, ch) = (px(w as f64), px(h as f64));
             // Sized from the region's real pixels, so a zoom shows all the detail there is.
-            let (ow, oh) = fit_zoom(cw, ch);
+            let (ow, oh) = fit_zoom(cw, ch, sharp);
             (Some(rect), cw, ch, ow, oh)
         }
     };
     let image = capture_image(id, source, cap_w, cap_h)?;
     let pixels = to_bgra(&image, ow, oh)?;
-    let mut jpeg = Vec::new();
-    jpeg_encoder::Encoder::new(&mut jpeg, JPEG_QUALITY)
-        .encode(&pixels, ow as u16, oh as u16, jpeg_encoder::ColorType::Bgra)
-        .map_err(|e| format!("Couldn't encode the screenshot: {e}"))?;
     let cursor = if region.is_none() {
         cursor().and_then(|(x, y)| to_shot(&d, x, y))
     } else {
         None
     };
     Ok(Shot {
-        data: base64::engine::general_purpose::STANDARD.encode(jpeg),
+        data: jpeg_base64(&pixels, ow, oh)?,
         width: ow,
         height: oh,
         display: d,
@@ -798,15 +849,21 @@ fn move_to(src: &CGEventSource, d: &Display, x: f64, y: f64) -> Result<(), Strin
     move_to_point(src, sx, sy)
 }
 
+/// Moves to the point given, if any. Answers where to act: there, even if the user moves the mouse
+/// meanwhile (each event carries its place), or where the pointer is.
 fn maybe_move(
     src: &CGEventSource,
     d: &Display,
     x: Option<f64>,
     y: Option<f64>,
-) -> Result<(), String> {
+) -> Result<CGPoint, String> {
     match (x, y) {
-        (Some(x), Some(y)) => move_to(src, d, x, y),
-        (None, None) => Ok(()),
+        (Some(x), Some(y)) => {
+            move_to(src, d, x, y)?;
+            let (sx, sy) = to_screen(d, x, y);
+            Ok(point(sx, sy))
+        }
+        (None, None) => here(),
         _ => Err("Give both x and y, or neither to act where the pointer is.".into()),
     }
 }
@@ -816,15 +873,15 @@ fn here() -> Result<CGPoint, String> {
     Ok(point(x, y))
 }
 
-/// Clicks `count` times where the pointer is. The click count field is what makes macOS see a
+/// Clicks `count` times at `at`. The click count field is what makes macOS see a
 /// double or triple click; the events alone would be separate single clicks.
-fn click_here(
+fn click_at(
     src: &CGEventSource,
+    at: CGPoint,
     b: &Button,
     count: u32,
     flags: CGEventFlags,
 ) -> Result<(), String> {
-    let at = here()?;
     for n in 1..=count.clamp(1, 3) {
         let down = mouse_event(src, b.down, at, b.button, flags)?;
         let up = mouse_event(src, b.up, at, b.button, flags)?;
@@ -875,7 +932,13 @@ fn type_text(src: &CGEventSource, text: &str, token: &control::StopToken) -> Res
     })
 }
 
-fn scroll(src: &CGEventSource, dx: i32, dy: i32, flags: CGEventFlags) -> Result<(), String> {
+fn scroll(
+    src: &CGEventSource,
+    at: CGPoint,
+    dx: i32,
+    dy: i32,
+    flags: CGEventFlags,
+) -> Result<(), String> {
     // Line units, one event per wheel click. Wheel 1 is vertical (positive = up), wheel 2
     // horizontal (positive = left), the opposite of the action's signs.
     let mut steps: Vec<(i32, i32)> = Vec::new();
@@ -884,6 +947,7 @@ fn scroll(src: &CGEventSource, dx: i32, dy: i32, flags: CGEventFlags) -> Result<
     for (v, h) in steps {
         let ev = CGEvent::new_scroll_wheel_event2(Some(src), CGScrollEventUnit::Line, 2, v, h, 0)
             .ok_or("macOS didn't create the scroll event.")?;
+        CGEvent::set_location(Some(&ev), at);
         if !flags.is_empty() {
             CGEvent::set_flags(Some(&ev), flags);
         }
@@ -907,19 +971,19 @@ pub fn act(index: usize, action: Action, token: &control::StopToken) -> Result<(
             count,
             modifiers: mods,
         } => {
-            maybe_move(src, &display()?, x, y)?;
+            let at = maybe_move(src, &display()?, x, y)?;
             let b = buttons(&button)?;
             let held = modifiers(&mods)?;
             press_all(src, &held)?;
-            let clicked = click_here(src, &b, count.unwrap_or(1), mods_of(&held));
+            let clicked = click_at(src, at, &b, count.unwrap_or(1), mods_of(&held));
             release_all(src, &held)?;
             clicked
         }
         Action::Down { x, y, button } => {
-            maybe_move(src, &display()?, x, y)?;
+            let at = maybe_move(src, &display()?, x, y)?;
             let which = control::MouseButton::parse(button.as_deref())?;
             let b = button_of(which);
-            post(&mouse_event(src, b.down, here()?, b.button, NO_FLAGS)?);
+            post(&mouse_event(src, b.down, at, b.button, NO_FLAGS)?);
             // Held until its up, or until the control goes.
             control::held()
                 .lock()
@@ -928,14 +992,14 @@ pub fn act(index: usize, action: Action, token: &control::StopToken) -> Result<(
             Ok(())
         }
         Action::Up { x, y, button } => {
-            maybe_move(src, &display()?, x, y)?;
+            let at = maybe_move(src, &display()?, x, y)?;
             let which = control::MouseButton::parse(button.as_deref())?;
             let b = button_of(which);
             control::held()
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .release_button(which);
-            post(&mouse_event(src, b.up, here()?, b.button, NO_FLAGS)?);
+            post(&mouse_event(src, b.up, at, b.button, NO_FLAGS)?);
             Ok(())
         }
         Action::Drag { from, to, button } => {
@@ -977,10 +1041,10 @@ pub fn act(index: usize, action: Action, token: &control::StopToken) -> Result<(
             dy,
             modifiers: mods,
         } => {
-            maybe_move(src, &display()?, x, y)?;
+            let at = maybe_move(src, &display()?, x, y)?;
             let held = modifiers(&mods)?;
             press_all(src, &held)?;
-            let scrolled = scroll(src, dx, dy, mods_of(&held));
+            let scrolled = scroll(src, at, dx, dy, mods_of(&held));
             release_all(src, &held)?;
             scrolled
         }
@@ -1214,7 +1278,7 @@ pub fn click_screen(x: i32, y: i32, button_name: &str, count: u32) -> Result<(),
     require_input_access()?;
     let src = source()?;
     move_to_point(&src, x, y)?;
-    click_here(&src, &button(button_name)?, count, NO_FLAGS)
+    click_at(&src, point(x, y), &button(button_name)?, count, NO_FLAGS)
 }
 
 fn ax_attr(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {

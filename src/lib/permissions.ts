@@ -3,7 +3,8 @@ import { getMergedSnapshot } from "./settingsRuntime";
 import { classifyCommand, analyzeCommand, commandName, commandsInside, isAutoApprovableReadOnly, isCommandWrapper, normalizeCommandSegment } from "./bashSafety";
 import { browserToolFor } from "./browserTools";
 import { matchGlob } from "./diagnostics";
-import { COMPUTER_LOOK_ACTIONS, isComputerTool } from "@/tools/Computer/actions";
+import { COMPUTER_LOOK_ACTIONS, computerBatchSteps, isComputerTool } from "@/tools/Computer/actions";
+import { systemShortcut } from "@/tools/Computer/shortcuts";
 import { autoApproveReadOnly } from "./featureSettings";
 import { isProjectTool, sessionToolFor } from "./sessionTools";
 import { roomPostAsks } from "./room/roomTools";
@@ -284,6 +285,13 @@ export function checkPermission(
     if (rule.behavior === "deny" && ruleMatches(rule, toolName, key, input)) return "deny";
   }
 
+  // A batch on the desktop may do what each of its steps may: the strictest answer is the batch's.
+  const steps = isComputerTool(toolName) ? computerBatchSteps(input) : [];
+  if (steps.length > 0) {
+    const verdicts = steps.map((step) => checkPermission(toolName, step, mode, rules));
+    return verdicts.includes("deny") ? "deny" : verdicts.includes("ask") ? "ask" : "allow";
+  }
+
   if (isProtectedConfigTarget(toolName, input)) return mode === "plan" && !isCommandTool(toolName) ? "deny" : "ask";
 
   if (isCommandTool(toolName) && mode !== "skip") {
@@ -370,6 +378,8 @@ export function checkPermission(
   if (isComputerTool(toolName)) {
     if (COMPUTER_LOOK_ACTIONS.has(key)) return "allow";
     if (mode === "plan") return "deny";
+    // Locking the computer or recording its screen isn't work in an app: Auto asks for it too.
+    if (mode === "auto" && (key === "key" || key === "hold_key") && systemShortcut(String((input as { text?: unknown }).text ?? ""))) return "ask";
     return mode === "skip" || mode === "auto" ? "allow" : "ask";
   }
 

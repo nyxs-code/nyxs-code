@@ -22,8 +22,9 @@ const INSTRUCTIONS =
 let schema: Json | null = null;
 const inputSchema = (): Json => (schema ??= z.toJSONSchema(computerInputSchema, { io: "input", unrepresentable: "any" }) as Json);
 
-/** Answers one JSON-RPC message for the computer MCP server, from the agent of `chat`. */
-export async function handleComputerMcp(message: Json, chat?: string): Promise<Json> {
+/** Answers one JSON-RPC message for the computer MCP server, from the agent of `chat`. `claude`:
+ *  it runs on one of Claude's models, which read larger screenshots whole. */
+export async function handleComputerMcp(message: Json, chat?: string, claude = false): Promise<Json> {
   const { id, method } = message;
   const params = (message.params ?? {}) as Json;
   if (id === undefined || id === null) return { jsonrpc: "2.0", id: 0, result: {} };
@@ -69,7 +70,7 @@ export async function handleComputerMcp(message: Json, chat?: string): Promise<J
         return refuse(`Permission denied by the user for this ${parsed.data.action} action.`);
       }
       // The CLI agents' models all see images.
-      const out = await runComputer(parsed.data, { allowImages: true, chat: asking });
+      const out = await runComputer(parsed.data, { allowImages: true, sharp: claude, chat: asking });
       if (out.kind === "error") return reply({ content: [{ type: "text", text: out.message }], isError: true });
       if (out.kind === "text") return reply({ content: [{ type: "text", text: out.text }] });
       return reply({
