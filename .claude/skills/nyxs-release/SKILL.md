@@ -27,27 +27,28 @@ the repo didn't match.
    another one is active.
 4. `git fetch origin` and make sure `main` isn't behind (`git rev-list --left-right --count origin/main...HEAD`).
 
-## Checks: `npm run ci:local` before the push
+## Checks: the pre-push hook runs them
 
-**The check is one command: `npm run ci:local`** (`scripts/ci-local.mjs`, rule in `NYXS.md`). It
+**`git push` is the check**: its pre-push hook (`.githooks/`) runs `scripts/ci-local.mjs` on the
+commits being pushed, and a failure stops the push (rule in `NYXS.md`). Don't run
+`npm run ci:local` by hand first: that did everything twice. It
 runs the steps of `.github/workflows/ci.yml` for the areas the change touches, stopping at the
 first failure: fmt, lint, types and build on this PC, and vitest plus the Linux side of Rust in
 Docker on Ubuntu 22.04, as CI runs them (it starts Docker Desktop when it isn't running). That
 Linux pass is what catches tests that pass on Windows and fail on CI (directory order, ports,
-timing). Run it once the work is committed and before `git push`; it must pass.
+timing). It takes minutes: run the push in the background and read its result.
 
-- **A failure is fixed and then `ci:local` runs again, until it passes.** Never push a fix on the
-  strength of the run that failed (v0.9.8: Linux clippy failed, the fix was pushed untested). After
-  something was already pushed it compares against `origin/main` and finds nothing to check:
+- **After a failure: fix it, run that step or test alone, commit and push again**, which checks
+  everything once more. Never skip that check (v0.9.8: Linux clippy failed, the fix was pushed
+  untested). Run by hand after something was already pushed, the script compares against `origin/main` and finds nothing to check:
   run `node scripts/ci-local.mjs --all` then.
-- The pre-push hook (`.githooks/`, enabled by `npm install`) runs it again on the commits being
-  pushed. Check it's on before relying on it: `git config core.hooksPath` must print
-  `.githooks` (in v0.9.8 it was empty and the push ran nothing). Never push with `--no-verify`.
-- Flags: `--all` (every area), `--e2e` (also Playwright), `--no-linux` (vitest on Windows, no
+- **Check the hook is on before pushing:** `git config core.hooksPath` must print `.githooks` (in
+  v0.9.8 it was empty and the push ran nothing). If it isn't, `npm run prepare` turns it on. Never push with `--no-verify`.
+- Flags, when run by hand: `--all` (every area), `--e2e` (also Playwright), `--no-linux` (vitest on Windows, no
   Docker). Read its header for the rest.
-- **Use `--e2e` when a change touches a Rust command's shape** (its arguments, a raw body instead
+- **Run `npm run test:e2e` once before the push when a change touches a Rust command's shape** (its arguments, a raw body instead
   of JSON, a new command replacing an old one): the e2e mocks (`e2e/backend.ts` and mocks inside
-  specs) answer the old shape and fail only on CI. Without the flag, ci:local doesn't run them
+  specs) answer the old shape and fail only on CI. The hook doesn't run them
   (v0.9.8 follow-up: raw-byte saves and a new rewind command broke 13 e2e tests on CI).
 - Don't add other long local runs on top (full suites by hand, `--repeat-each`, benchmarks): it
   already is the CI run, and every paid CI run that fails costs a fix commit and another run.
@@ -104,14 +105,13 @@ Fix failures before releasing.
      (version files, `changelog.ts`, `changelogI18n/`) for the release commit. For "the rest",
      filter `git status --porcelain | cut -c4-` against the release files. Many small diffs that
      only touch comments are a cleanup: say so in that commit's message.
-   - Before the push: the update card's unit test and its audit (see `nyxs-update-card`), then
-     `npm run ci:local` on the committed work (section above). A red CI run costs a fix commit
-     and another paid run.
+   - Before the push: the update card's unit test and its audit (see `nyxs-update-card`).
+     The rest is checked by the push itself (section above).
 2. `node scripts/set-version.mjs X.Y.Z`, then `node scripts/readme-badges.mjs` (the README's
    badges are files in `docs/assets/readme/badges/`: shields.io was too slow for GitHub's image
    proxy and they showed broken; rerun it if one wasn't fetched), then commit them together with the changelog as
    `Release vX.Y.Z: <3-5 highlights, comma separated>`.
-3. `npm run ci:local` passes, then `git push origin main` (its pre-push hook checks again).
+3. `git push origin main`: its pre-push hook runs the checks, and a failure stops the push.
 4. **Wait for CI on that commit** (`gh run list --workflow CI --limit 1`, then
    `gh run watch <id> --exit-status`, ≈6 min). If it fails, fix and push before tagging: a tag
    on a red commit publishes a release CI never approved, and its fixes only ship in the next one.

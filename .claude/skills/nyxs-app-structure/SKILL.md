@@ -118,7 +118,7 @@ brings one of them back.
 - `node node_modules/typescript/bin/tsc -p tsconfig.app.json --noEmit` (what CI runs; plain
   `npx tsc -p .` checks nothing)
 - `npx oxlint src`
-- `npx vitest run`
+- `npx vitest run <tests of what you touched>`, not the whole suite (rule in `NYXS.md`)
 - A look at the running app (`npm run tauri dev`). The built-in browser can't get past the login
   page on its own: the page gets Tauri's API, its permission check denies the calls, and the
   sign-in fallback that reads localStorage never runs.

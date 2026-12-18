@@ -133,7 +133,9 @@ fallback text. Keep it short and specific (what failed and the path or cause).
 - Before finishing a change in `src-tauri/`:
   - `cargo fmt` (CI's `cargo fmt --check` fails both Rust jobs otherwise)
   - `cargo clippy --all-targets --locked` with no warnings
-  - `cargo test --lib` all green (CI runs both on Windows, Linux and macOS and fails on any)
+  - `cargo test --lib <module>::` green for the modules you touched; the whole suite runs once,
+    in the pre-push hook (rule in `NYXS.md`). CI runs clippy and every test on
+    Windows, Linux and macOS and fails on any
   - Code under `cfg(target_os = "macos")`: `powershell -File scripts/check-macos.ps1` runs clippy
     for macOS from Windows (nothing is linked, so no Mac or SDK is needed)
 - Files mix CRLF and LF. Edit with tools that keep each line's ending; check

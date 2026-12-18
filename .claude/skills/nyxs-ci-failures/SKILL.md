@@ -53,8 +53,9 @@ see the memory notes), never the whole workflow.
 Every push to `main` starts a full CI run (paid) and cancels the one before. Batch the fixes and
 push once; while a release waits for CI, keep new work in local commits unless it must ship.
 
-Before pushing the fix, run `npm run ci:local` (`scripts/ci-local.mjs`): the same CI steps for
+Pushing the fix checks it: the pre-push hook runs `scripts/ci-local.mjs`, the same CI steps for
 the areas touched, with vitest and the Linux side of Rust in Docker on Ubuntu 22.04, which is
-where a failure seen only on CI usually reproduces. The pre-push hook runs it too; never skip it
-with `--no-verify`. If it fails, fix it and run it again until it passes; only then push. When
-the work is already pushed, it finds no changes against `origin/main`: use `--all`.
+where a failure seen only on CI usually reproduces. Don't run it by hand first, and never skip it
+with `--no-verify`. If it fails, the push stops: fix it, run that test alone and push again. To
+reproduce a failure of work already pushed, run `npm run ci:local -- --all` (without `--all` it
+finds no changes against `origin/main`).

@@ -64,6 +64,24 @@ menu item, setting or view added, renamed or removed) also updates every picture
 in the same task. How to find and update them: skill `nyxs-site-pictures`. If it can't be done
 then, the final message says so and lists the pictures left out of date.
 
+### Per change, only the tests it affects; the full suites only when pushing to GitHub
+
+Running everything after each change slowed the work down too much (the user, 2026-12-18).
+
+- **While working**, run only what covers the files you touched:
+  - Web: `npx vitest run <test files or folder>`. For a module others import,
+    `npx vitest related --run <your source files>`; if that brings in a large part of the suite,
+    run the tests of the module and of its direct users. Not `--changed`: it also counts what
+    other sessions have uncommitted in this checkout.
+  - Rust: `cargo test --lib <module>::`.
+  - E2E: only the spec of the flow you changed, and only when the change can break it.
+- **Don't repeat a run that passed** when nothing it covers has changed since. After a failure, run
+  that test alone until it passes, then its file. A change to docs, comments or skills runs none.
+- **The full suites run only when the changes are pushed to GitHub**: the pre-push hook runs them
+  (next section), so don't run them by hand too. Never at the end of a task, before a commit or "to be sure", whatever the change
+  touches (dependencies and configuration too: run the tests closest to it). With no push, finish
+  with the affected tests and say in the final message that the full suites weren't run.
+
 ### Tests must pass on Linux and macOS too, and CI is checked before the push
 
 CI runs the web and e2e jobs on Ubuntu and Rust on Ubuntu, macOS and Windows; every run costs
@@ -74,11 +92,13 @@ money. Tests written on this Windows PC have failed only there, so:
   again (another test can get it); no real network (fake `fetch`, local fixtures) and no fixed
   sleeps waiting for something async: wait for the event itself. Paths through `path.join`, not
   `\`; line endings normalized before comparing text.
-- **Before a push: `npm run ci:local`** (`scripts/ci-local.mjs`), the same steps as CI for the
+- **The push checks itself:** the pre-push hook (`.githooks/`, on after `npm install`) runs
+  `scripts/ci-local.mjs` on the commits being pushed, and a failure stops the push: the same steps as CI for the
   areas the change touches, stopping at the first failure: fmt, lint, types and build here, and
   vitest and the Linux side of Rust in Docker on Ubuntu 22.04, as CI runs them (it starts Docker
-  Desktop when it isn't running). The pre-push hook (`.githooks/`, on after `npm install`) runs
-  it on the commits being pushed. Never push with `--no-verify` to skip it.
+  Desktop when it isn't running). Don't run `npm run ci:local` before it: that did everything
+  twice. Only when `git config core.hooksPath` doesn't print `.githooks` (the hook is off), run it
+  by hand. Never push with `--no-verify` to skip it.
 - **One job red, the rest green:** read its log; a flaky test gets `gh run rerun <id> --failed`
   (only that job), and its fix goes with the next real change, not a push of its own.
 
