@@ -1,4 +1,16 @@
 {
+ "0.9.14": {
+  "improved": [
+   "Sur une machine distante Linux ou macOS, les commandes en arrière-plan et les agents de programmation continuent quand la connexion tombe : Nyxs se reconnecte seul et reprend leur sortie là où elle s'était arrêtée.",
+   "Les panneaux d'un dossier distant le relisent après une reconnexion, ils n'affichent donc plus son ancien contenu.",
+   "La dictée en direct dure jusqu'à dix minutes, pauses comprises."
+  ],
+  "fixed": [
+   "La dictée ne s'arrête plus quand tu marques une pause : si le service ferme la connexion, Nyxs en ouvre une autre et garde ce que tu as dit entre-temps.",
+   "Ce que tu tapes vite dans le terminal arrive dans l'ordre de la frappe.",
+   "Revenir en arrière ne supprime plus un fichier d'une machine distante qui ne répondait pas au moment de sa sauvegarde."
+  ]
+ },
  "0.9.13": {
   "added": [
    "Paramètres › Capacités › Voix permet de choisir le micro et les haut-parleurs, partagés par la dictée, les appels vocaux et les extraits de voix, et de fixer la langue de dictée parmi 30 ou de la laisser automatique.",

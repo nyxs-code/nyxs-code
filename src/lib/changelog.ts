@@ -13,6 +13,175 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.14",
+    "date": "December 18, 2026",
+    "improved": [
+      "On a remote Linux or macOS machine, background commands and coding agents keep running when the connection drops: Nyxs connects again by itself and goes on with their output from where it stopped.",
+      "The panels of a remote folder read it again after a reconnection, so they don't keep showing what it had before.",
+      "Live dictation lasts up to ten minutes, pauses included."
+    ],
+    "fixed": [
+      "Dictation no longer stops when you pause: if the service closes the connection, Nyxs opens another one and keeps what you said meanwhile.",
+      "What you type fast in the terminal arrives in the order you typed it.",
+      "Rewinding no longer deletes a file of a remote machine that didn't answer when the file was backed up."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Pause while you dictate",
+            "es-ES": "Haz pausas al dictar",
+            "fr-FR": "Fais des pauses en dictant",
+            "de-DE": "Pausen beim Diktieren",
+            "it-IT": "Fai pause mentre detti",
+            "pt-BR": "Faça pausas ao ditar",
+            "id-ID": "Jeda saat mendikte",
+            "ja-JP": "間をおいて話せます",
+            "ko-KR": "쉬어 가며 받아쓰기",
+            "hi-IN": "बोलते हुए रुकें"
+          },
+          "desc": {
+            "en-US": "Dictation goes on after a silence, and for up to ten minutes.",
+            "es-ES": "El dictado sigue después de un silencio, hasta diez minutos.",
+            "fr-FR": "La dictée continue après un silence, jusqu'à dix minutes.",
+            "de-DE": "Das Diktat läuft nach einer Stille weiter, bis zu zehn Minuten.",
+            "it-IT": "La dettatura continua dopo un silenzio, fino a dieci minuti.",
+            "pt-BR": "O ditado continua depois de um silêncio, por até dez minutos.",
+            "id-ID": "Dikte berlanjut setelah hening, hingga sepuluh menit.",
+            "ja-JP": "黙っても止まらず、最長10分まで続けられます。",
+            "ko-KR": "말을 멈춰도 끊기지 않고 최대 10분까지 이어져요.",
+            "hi-IN": "चुप रहने पर भी डिक्टेशन चलता रहता है, दस मिनट तक।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "Let me think…",
+              "es-ES": "Déjame pensar…",
+              "fr-FR": "Laisse-moi réfléchir…",
+              "de-DE": "Lass mich überlegen…",
+              "it-IT": "Fammi pensare…",
+              "pt-BR": "Deixe-me pensar…",
+              "id-ID": "Sebentar, saya pikir…",
+              "ja-JP": "ちょっと考えさせて…",
+              "ko-KR": "잠깐 생각해 볼게…",
+              "hi-IN": "सोचने दो…"
+            },
+            "voice": true
+          }
+        },
+        {
+          "title": {
+            "en-US": "SSH that survives a cut",
+            "es-ES": "SSH a prueba de cortes",
+            "fr-FR": "SSH résiste aux coupures",
+            "de-DE": "SSH übersteht Abbrüche",
+            "it-IT": "SSH a prova di cadute",
+            "pt-BR": "SSH à prova de quedas",
+            "id-ID": "SSH tahan putus",
+            "ja-JP": "切れても続くSSH",
+            "ko-KR": "끊겨도 이어지는 SSH",
+            "hi-IN": "कटने पर भी चलता SSH"
+          },
+          "desc": {
+            "en-US": "Background commands keep running, and Nyxs connects again by itself.",
+            "es-ES": "Los comandos en segundo plano siguen, y Nyxs se reconecta solo.",
+            "fr-FR": "Les commandes en arrière-plan continuent et Nyxs se reconnecte seul.",
+            "de-DE": "Hintergrundbefehle laufen weiter, Nyxs verbindet sich selbst neu.",
+            "it-IT": "I comandi in background continuano e Nyxs si ricollega da solo.",
+            "pt-BR": "Os comandos em segundo plano continuam e o Nyxs reconecta sozinho.",
+            "id-ID": "Perintah latar belakang tetap jalan dan Nyxs tersambung lagi sendiri.",
+            "ja-JP": "バックグラウンドのコマンドは動き続け、自動で再接続します。",
+            "ko-KR": "백그라운드 명령은 계속 실행되고 Nyxs가 알아서 다시 연결해요.",
+            "hi-IN": "बैकग्राउंड कमांड चलते रहते हैं और Nyxs खुद फिर जुड़ता है।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "cmd",
+                "text": "npm run dev"
+              },
+              {
+                "kind": "out",
+                "text": "connection lost"
+              },
+              {
+                "kind": "ok",
+                "text": "reconnected"
+              },
+              {
+                "kind": "out",
+                "text": "still on :3000"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Two fixes in the terminal and on remote machines.",
+            "es-ES": "Dos arreglos en la terminal y en las máquinas remotas.",
+            "fr-FR": "Deux corrections : le terminal et les machines distantes.",
+            "de-DE": "Zwei Korrekturen: im Terminal und auf entfernten Rechnern.",
+            "it-IT": "Due correzioni: nel terminale e sulle macchine remote.",
+            "pt-BR": "Duas correções: no terminal e nas máquinas remotas.",
+            "id-ID": "Dua perbaikan: di terminal dan mesin jarak jauh.",
+            "ja-JP": "ターミナルとリモートマシンの修正が2つ。",
+            "ko-KR": "터미널과 원격 컴퓨터의 문제 두 가지를 고쳤어요.",
+            "hi-IN": "टर्मिनल और रिमोट मशीनों में दो सुधार।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "Fast typing in the terminal keeps its order",
+                  "es-ES": "Lo que tecleas rápido en la terminal llega en orden",
+                  "fr-FR": "Dans le terminal, la frappe rapide reste dans l'ordre",
+                  "de-DE": "Schnelles Tippen im Terminal bleibt in Reihenfolge",
+                  "it-IT": "Nel terminale, ciò che digiti in fretta resta in ordine",
+                  "pt-BR": "No terminal, o que você digita rápido chega em ordem",
+                  "id-ID": "Ketikan cepat di terminal tetap berurutan",
+                  "ja-JP": "ターミナルで速く打っても順番どおり",
+                  "ko-KR": "터미널에 빨리 입력해도 순서가 유지돼요",
+                  "hi-IN": "टर्मिनल में तेज़ टाइपिंग क्रम में रहती है"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Remote folders refresh after reconnecting",
+                  "es-ES": "Las carpetas remotas se actualizan al reconectar",
+                  "fr-FR": "Les dossiers distants se mettent à jour à la reconnexion",
+                  "de-DE": "Entfernte Ordner aktualisieren sich nach dem Verbinden",
+                  "it-IT": "Le cartelle remote si aggiornano alla riconnessione",
+                  "pt-BR": "As pastas remotas se atualizam ao reconectar",
+                  "id-ID": "Folder jarak jauh diperbarui setelah tersambung",
+                  "ja-JP": "再接続するとリモートフォルダーを更新",
+                  "ko-KR": "다시 연결되면 원격 폴더가 새로 고쳐져요",
+                  "hi-IN": "फिर जुड़ने पर रिमोट फ़ोल्डर अपडेट होते हैं"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.13",
     "date": "December 17, 2026",
     "added": [

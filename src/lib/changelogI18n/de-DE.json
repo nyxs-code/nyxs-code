@@ -1,4 +1,16 @@
 {
+ "0.9.14": {
+  "improved": [
+   "Auf einem entfernten Linux- oder macOS-Rechner laufen Hintergrundbefehle und Coding-Agenten weiter, wenn die Verbindung abbricht: Nyxs verbindet sich selbst neu und setzt ihre Ausgabe dort fort, wo sie aufgehört hat.",
+   "Die Ansichten eines entfernten Ordners lesen ihn nach einer neuen Verbindung erneut und zeigen so nicht weiter den alten Stand.",
+   "Das Live-Diktat dauert bis zu zehn Minuten, Pausen inbegriffen."
+  ],
+  "fixed": [
+   "Das Diktat stoppt nicht mehr, wenn du eine Pause machst: Schließt der Dienst die Verbindung, öffnet Nyxs eine neue und behält, was du inzwischen gesagt hast.",
+   "Was du schnell im Terminal tippst, kommt in der getippten Reihenfolge an.",
+   "Das Zurückspulen löscht keine Datei eines entfernten Rechners mehr, der beim Sichern der Datei nicht geantwortet hat."
+  ]
+ },
  "0.9.13": {
   "added": [
    "Unter Einstellungen › Funktionen › Stimme lassen sich Mikrofon und Lautsprecher wählen, die Diktat, Sprachanrufe und Stimmproben teilen, und die Diktiersprache auf eine von 30 festlegen oder automatisch lassen.",

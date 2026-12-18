@@ -1,4 +1,16 @@
 {
+ "0.9.14": {
+  "improved": [
+   "Di mesin jarak jauh Linux atau macOS, perintah latar belakang dan agen pemrograman tetap berjalan saat koneksi putus: Nyxs tersambung lagi sendiri dan melanjutkan keluarannya dari titik terakhir.",
+   "Panel folder jarak jauh membacanya lagi setelah tersambung kembali, jadi tidak terus menampilkan isi yang lama.",
+   "Dikte langsung berlangsung hingga sepuluh menit, termasuk jeda."
+  ],
+  "fixed": [
+   "Dikte tidak lagi berhenti saat Anda jeda: jika layanan menutup koneksi, Nyxs membuka yang baru dan menyimpan ucapan Anda selama itu.",
+   "Yang Anda ketik cepat di terminal tiba sesuai urutan ketikan.",
+   "Memutar balik tidak lagi menghapus file di mesin jarak jauh yang tidak menjawab saat file itu dicadangkan."
+  ]
+ },
  "0.9.13": {
   "added": [
    "Pengaturan › Kemampuan › Suara kini bisa memilih mikrofon dan speaker, yang dipakai bersama oleh dikte, panggilan suara, dan contoh suara, serta menetapkan bahasa dikte ke salah satu dari 30 bahasa atau membiarkannya otomatis.",

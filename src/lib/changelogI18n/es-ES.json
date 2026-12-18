@@ -1,4 +1,16 @@
 {
+ "0.9.14": {
+  "improved": [
+   "En una máquina remota con Linux o macOS, los comandos en segundo plano y los agentes de programación siguen en marcha si se corta la conexión: Nyxs se reconecta solo y continúa con su salida donde se quedó.",
+   "Los paneles de una carpeta remota la leen de nuevo tras una reconexión, así no se quedan mostrando lo que había antes.",
+   "El dictado en vivo dura hasta diez minutos, pausas incluidas."
+  ],
+  "fixed": [
+   "El dictado ya no se detiene al hacer una pausa: si el servicio cierra la conexión, Nyxs abre otra y conserva lo que dijiste entretanto.",
+   "Lo que escribes rápido en la terminal llega en el orden en que lo tecleaste.",
+   "Rebobinar ya no borra un archivo de una máquina remota que no respondió cuando se hacía la copia del archivo."
+  ]
+ },
  "0.9.13": {
   "added": [
    "Ajustes › Capacidades › Voz permite elegir el micrófono y los altavoces, que comparten el dictado, las llamadas de voz y las muestras de voces, y fijar el idioma del dictado en uno de 30 o dejarlo automático.",

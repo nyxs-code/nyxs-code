@@ -1,4 +1,16 @@
 {
+ "0.9.14": {
+  "improved": [
+   "Su una macchina remota Linux o macOS, i comandi in background e gli agenti di programmazione continuano se cade la connessione: Nyxs si ricollega da solo e riprende il loro output da dove si era fermato.",
+   "I pannelli di una cartella remota la rileggono dopo una riconnessione, così non restano fermi a ciò che c'era prima.",
+   "La dettatura dal vivo dura fino a dieci minuti, pause comprese."
+  ],
+  "fixed": [
+   "La dettatura non si ferma più quando fai una pausa: se il servizio chiude la connessione, Nyxs ne apre un'altra e conserva ciò che hai detto nel frattempo.",
+   "Ciò che digiti in fretta nel terminale arriva nell'ordine in cui l'hai scritto.",
+   "Il riavvolgimento non elimina più un file di una macchina remota che non rispondeva durante la copia del file."
+  ]
+ },
  "0.9.13": {
   "added": [
    "Impostazioni › Funzionalità › Voce permette di scegliere il microfono e gli altoparlanti, condivisi da dettatura, chiamate vocali e campioni delle voci, e di fissare la lingua della dettatura su una di 30 o lasciarla automatica.",

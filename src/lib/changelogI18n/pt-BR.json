@@ -1,4 +1,16 @@
 {
+ "0.9.14": {
+  "improved": [
+   "Em uma máquina remota com Linux ou macOS, os comandos em segundo plano e os agentes de programação continuam quando a conexão cai: o Nyxs reconecta sozinho e segue com a saída deles de onde parou.",
+   "Os painéis de uma pasta remota a leem de novo após uma reconexão, então não ficam mostrando o que havia antes.",
+   "O ditado ao vivo dura até dez minutos, pausas incluídas."
+  ],
+  "fixed": [
+   "O ditado não para mais quando você faz uma pausa: se o serviço fecha a conexão, o Nyxs abre outra e mantém o que você disse nesse meio-tempo.",
+   "O que você digita rápido no terminal chega na ordem em que foi digitado.",
+   "Retroceder não apaga mais um arquivo de uma máquina remota que não respondeu quando o arquivo era copiado."
+  ]
+ },
  "0.9.13": {
   "added": [
    "Configurações › Recursos › Voz permite escolher o microfone e os alto-falantes, compartilhados pelo ditado, pelas chamadas de voz e pelas amostras de vozes, e fixar o idioma do ditado em um de 30 ou deixá-lo automático.",
