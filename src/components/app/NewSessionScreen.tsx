@@ -11,10 +11,11 @@ import { NEW_VOICE_CHAT, useCallIn } from "@/lib/claudeVoice/call";
 import { onComposerTyping, prewarmNewChat } from "@/lib/claudeCodePrewarm";
 import { pendingEnvironment } from "@/lib/environments";
 import { sessionWorktreeOn } from "@/lib/sessionWorktree";
+import type { ProviderId } from "@/lib/models";
 import type { AppScope } from "@/lib/app/appScope";
 
 /** A new session with no messages yet: drifting glyphs behind the empty screen. */
-export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSession, tApp, chatWidth, chatInputProps, tChat, draftTopBar, usesClaudeCode, settings, setSettings, openCloudSettings, addGithubToken }: Pick<AppScope, "settings" | "setSettings" | "artifactStart" | "workspace" | "lastHere" | "resumeSession" | "tApp" | "chatWidth" | "chatInputProps" | "tChat" | "draftTopBar" | "usesClaudeCode"> & { openCloudSettings: () => void; addGithubToken: () => void }) {
+export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSession, tApp, chatWidth, chatInputProps, tChat, draftTopBar, usesClaudeCode, settings, setSettings, connectProvider, addGithubToken }: Pick<AppScope, "settings" | "setSettings" | "artifactStart" | "workspace" | "lastHere" | "resumeSession" | "tApp" | "chatWidth" | "chatInputProps" | "tChat" | "draftTopBar" | "usesClaudeCode"> & { connectProvider: (id: ProviderId) => void; addGithubToken: () => void }) {
   const draftKey = newSessionDraft(workspace);
   const { selectedModel, effort, permissionMode } = chatInputProps;
   const cloud = useCloudPlace(workspace);
@@ -54,7 +55,7 @@ export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSes
       </div>
       <div className="relative px-4 pb-2 pt-2 shrink-0">
         <div className={cn("relative mx-auto", chatWidth)}>
-          <CloudStartNotices workspace={workspace} place={cloud} model={selectedModel} settings={settings} setSettings={setSettings} onOpenCloudSettings={openCloudSettings} onAddGithubToken={addGithubToken}>
+          <CloudStartNotices workspace={workspace} place={cloud} model={selectedModel} settings={settings} setSettings={setSettings} onConnectProvider={connectProvider} onAddGithubToken={addGithubToken}>
             {(covered) => (
               <ClaudeChatInput
                 {...chatInputProps}

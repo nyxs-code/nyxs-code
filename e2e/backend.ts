@@ -15,6 +15,8 @@ export interface E2ESeed {
   repo?: FakeRepo;
   /** Claude Code is installed and signed in, and `claude` runs the fake turn below. */
   claudeCode?: boolean;
+  /** Codex is installed and signed in on this computer. */
+  codex?: boolean;
 }
 
 export interface FakeRepo {
@@ -578,7 +580,7 @@ const handlers: Record<string, Handler> = {
   fs_watch_start: () => null,
   fs_watch_stop: () => null,
   claude_code_status: (_a, s) =>
-    s.seed.claudeCode ? { installed: true, version: "2.1.400", loggedIn: true, path: "C:/e2e/bin/claude.exe" } : { installed: false },
+    s.seed.claudeCode ? { installed: true, version: "2.1.400", loggedIn: true, path: "C:/e2e/bin/claude.exe", auth: { email: "yolanda@example.com" } } : { installed: false },
   claude_code_start: ({ request, onEvent }, s) => {
     const runId = String((request as Record<string, unknown>).runId);
     s.claudeRuns.set(runId, { channel: onEvent as ClaudeChannel, pending: new Map() });
@@ -610,7 +612,20 @@ const handlers: Record<string, Handler> = {
     s.claudeRuns.delete(String(runId));
     return true;
   },
-  agent_cli_status: () => ({ installed: false }),
+  agent_cli_status: ({ cli }, s) =>
+    cli === "codex" && s.seed.codex
+      ? { installed: true, path: null, version: "0.179.0", loggedIn: true, account: { email: "yolanda@example.com", name: null, plan: "Plus" } }
+      : { installed: false },
+  // Codex's own sign-in in the cloud computer (codex_cloud.rs): the browser takes a moment.
+  codex_cloud_status: (_a, s) => s.secrets.has("e2e:codexCloud"),
+  codex_cloud_login_start: () => ({ signedIn: false, url: "https://auth.openai.com/oauth/authorize?e2e" }),
+  codex_cloud_login_wait: async (_a, s) => {
+    await new Promise((r) => setTimeout(r, 2500));
+    s.secrets.set("e2e:codexCloud", "in");
+    return { ok: true, cancelled: false, detail: "" };
+  },
+  codex_cloud_login_cancel: () => null,
+  codex_cloud_logout: (_a, s) => void s.secrets.delete("e2e:codexCloud"),
   // This computer in the account's cloud (cloud_device.rs): what the fake server "seals" is only
   // encoded (src/lib/cloud/__tests__/fakeAccount.ts).
   device_name: () => "PC-E2E",
@@ -653,7 +668,7 @@ const handlers: Record<string, Handler> = {
 };
 
 export function createBackend(seed: Partial<E2ESeed>) {
-  const fullSeed: E2ESeed = { files: seed.files ?? {}, secrets: seed.secrets ?? {}, repo: seed.repo, claudeCode: seed.claudeCode };
+  const fullSeed: E2ESeed = { files: seed.files ?? {}, secrets: seed.secrets ?? {}, repo: seed.repo, claudeCode: seed.claudeCode, codex: seed.codex };
   const state: E2EState = {
     seed: fullSeed,
     files: new Map(Object.entries(fullSeed.files).map(([p, c]) => [norm(p), c])),

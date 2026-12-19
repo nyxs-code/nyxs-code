@@ -10,8 +10,6 @@ const world = vi.hoisted(() => ({
   loggedOut: 0,
   /** The login GitHub is connected as. */
   github: null as string | null,
-  /** Ends the sign-in to Claude Code under way. */
-  claude: null as ((out: object) => void) | null,
 }));
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: (url: string, init: object) => world.server.fetch(url, init) }));
@@ -20,8 +18,6 @@ vi.mock("@/lib/ipc", async (original) => ({
   invoke: async (cmd: string, args: Record<string, string>) => {
     if (cmd === "device_name") return "Trabajo";
     if (cmd.startsWith("cloud_")) return world.server.command(cmd, args);
-    if (cmd === "claude_code_setup_token") return new Promise((done) => (world.claude = done));
-    if (cmd === "claude_code_setup_token_cancel") world.claude?.({ outcome: "cancelled" });
     return null;
   },
 }));
@@ -66,6 +62,7 @@ const click = async (el: HTMLElement) => {
   await settle();
 };
 const openAccount = vi.fn();
+const openProviders = vi.fn();
 
 function App({ keys }: { keys: Record<string, string> }) {
   const [settings, setSettings] = useState(() => {
@@ -76,7 +73,7 @@ function App({ keys }: { keys: Record<string, string> }) {
   useCloudSync(settings, setSettings);
   return (
     <>
-      <CloudSettingsSection settings={settings} onOpenAccount={openAccount} />
+      <CloudSettingsSection settings={settings} onOpenAccount={openAccount} onOpenProviders={openProviders} />
       <NewDeviceDialog onOpenAccount={openAccount} />
     </>
   );
@@ -101,7 +98,6 @@ beforeEach(() => {
   world.server = new FakeAccount();
   world.loggedOut = 0;
   world.github = null;
-  world.claude = null;
   openAccount.mockClear();
   resetKeySync();
 });
@@ -114,7 +110,7 @@ describe("an account without the cloud computer", () => {
       await show({ openai: "sk-1" });
       expect(screen.getByText(c.intro)).toBeTruthy();
       expect(screen.getByRole("switch", { name: "OpenAI" })).toBeTruthy();
-      for (const text of [c.pcTitle, c.devicesHeading, c.keysIntro]) expect(screen.queryByText(text)).toBeNull();
+      for (const text of [c.pcTitle, c.devicesHeading, c.providersElsewhere]) expect(screen.queryByText(text)).toBeNull();
       expect(server().requests.some((r) => r.includes("/machine"))).toBe(false);
       expect(searchSettings("ordenador en la nube", getTranslations("es-ES"))).toEqual([]);
       cleanup();
@@ -280,7 +276,6 @@ describe("your computers", () => {
     await click(button("Confirmar"));
     expect(server().me?.status).toBe("approved");
     expect(screen.queryByText("Escribe el código")).toBeNull();
-    expect(row("OpenAI").textContent).toContain("En la nube y en este equipo");
   });
 
   it("sends another code after a minute, and says what each one has left", async () => {
@@ -365,78 +360,8 @@ describe("your computers", () => {
   });
 });
 
-describe("provider keys", () => {
-  const choose = async (provider: string, option: string) => {
-    fireEvent.click(button(provider));
-    await click(screen.getByRole("menuitemradio", { name: new RegExp(option) }));
-  };
-
-  it("goes to the cloud, to every computer and back, saying where it is", async () => {
-    await show({ openai: "sk-1" });
-    expect(row("OpenAI").textContent).toContain("No sale de aquí");
-    await choose("OpenAI", "También en la nube");
-    expect(server().secrets.get(OPENAI)).toMatchObject({ devices: false });
-    expect(row("OpenAI").textContent).toContain("En la nube y en este equipo");
-    await choose("OpenAI", "En todos tus equipos");
-    server().add("Casa", "approved", { syncedAt: new Date(Date.now() + 1000).toISOString() });
-    await settle();
-    expect(row("OpenAI").textContent).toContain("En la nube, Casa y Trabajo");
-    await choose("OpenAI", "También en la nube");
-    expect(row("OpenAI").textContent).toContain("En la nube y en este equipo. Copia sin actualizar en Casa.");
-    await choose("OpenAI", "Solo en este equipo");
-    await click(button("Cancelar", screen.getByRole("alertdialog")));
-    expect(server().secrets.has(OPENAI)).toBe(true);
-    await choose("OpenAI", "Solo en este equipo");
-    await click(button("Dejar solo aquí", screen.getByRole("alertdialog")));
-    expect(server().secrets.has(OPENAI)).toBe(false);
-    expect(row("OpenAI").textContent).toContain("No sale de aquí");
-  });
-
-  it("says from where it's deleted", async () => {
-    await show({ openai: "sk-1" });
-    await choose("OpenAI", "En todos tus equipos");
-    server().add("Casa", "approved", { syncedAt: new Date(Date.now() + 1000).toISOString() });
-    await settle();
-    await choose("OpenAI", "Solo en este equipo");
-    expect(screen.getByRole("alertdialog").textContent).toContain("Se borra de: la nube y Casa. Este equipo la conserva.");
-  });
-
-  it("asks before this computer's key replaces the others'", async () => {
-    server().put(OPENAI, "sk-shared", true);
-    await show({ openai: "sk-own" });
-    expect(row("OpenAI").textContent).toContain("En la nube. Este equipo usa otra clave.");
-    expect(button("OpenAI").textContent).toBe("Solo en este equipo");
-    await choose("OpenAI", "En todos tus equipos");
-    expect(server().secrets.get(OPENAI)?.value).toBe("sk-shared");
-    await click(button("Cambiarla", screen.getByRole("alertdialog")));
-    expect(server().secrets.get(OPENAI)?.value).toBe("sk-own");
-  });
-
-  it("offers every computer only for a key that means the same in all of them", async () => {
-    await show({ openai: "sk-1", custom: "ck-1", ollama: "local" });
-    fireEvent.click(button("OpenAI"));
-    expect(screen.getAllByRole("menuitemradio")).toHaveLength(3);
-    fireEvent.click(button("OpenAI"));
-    fireEvent.click(button(getTranslations("es-ES").settings.customProviderName));
-    expect(screen.getAllByRole("menuitemradio")).toHaveLength(2);
-    expect(within(row("Ollama")).queryByRole("button")).toBeNull();
-  });
-
-  it("can't share from a computer that waits for approval", async () => {
-    server().add("Casa");
-    server().put(OPENAI, "sk-casa", true);
-    await show({ openai: "sk-own" });
-    expect(button("OpenAI").textContent).toBe("Solo en este equipo");
-    await choose("OpenAI", "En todos tus equipos");
-    await choose("OpenAI", "También en la nube").catch(() => undefined);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(server().puts).toEqual([]);
-  });
-});
-
-describe("GitHub and Claude Code", () => {
+describe("GitHub", () => {
   const GITHUB = "GITHUB_TOKEN";
-  const CLAUDE = "CLAUDE_CODE_OAUTH_TOKEN";
   const group = (title: string) => screen.getByText(title, { selector: "h3" }).closest("section")!;
   const connected = (token = "gho_1") => {
     world.github = "octocat";
@@ -544,95 +469,17 @@ describe("GitHub and Claude Code", () => {
     expect(row(c.ownToken).textContent).toContain(c.cloudUsesThis);
   });
 
-  it("connects Claude Code in the browser, here and in the cloud, and says so before", async () => {
-    await show();
-    expect(row("Claude Code").textContent).toContain("se guarda en este equipo y en la nube");
-    await click(button(c.connect, row("Claude Code")));
-    expect(row("Claude Code").textContent).toContain(c.claudeWaiting);
-    server().kept.set("claude", "sk-ant-oat01-1");
-    world.claude!({ outcome: "connected" });
-    await settle();
-    expect(row("Claude Code").textContent).toContain("En la nube y en este equipo");
-    expect(button("Claude Code").textContent).toBe("También en la nube");
-    expect(server().secrets.get(CLAUDE)).toMatchObject({ value: "sk-ant-oat01-1", devices: false });
-    await choose("Claude Code", "En todos tus equipos");
-    expect(server().secrets.get(CLAUDE)).toMatchObject({ value: "sk-ant-oat01-1", devices: true });
-    await click(button("Desconectar", row("Claude Code")));
-    expect(server().kept.has("claude")).toBe(false);
-    expect(server().secrets.has(CLAUDE)).toBe(true);
-    await click(button(c.useHere, row("Claude Code")));
-    expect(server().kept.get("claude")).toBe("sk-ant-oat01-1");
-  });
-
-  it("leaves as it was one that was already connected only here", async () => {
-    server().kept.set("claude", "sk-ant-oat01-1");
-    await show();
-    expect(button("Claude Code").textContent).toBe("Solo en este equipo");
-    expect(server().puts).toEqual([]);
-  });
-
-  it("stays connected here when the cloud doesn't take it, and tries again", async () => {
-    await show();
-    await click(button(c.connect, row("Claude Code")));
-    server().kept.set("claude", "sk-ant-oat01-1");
-    server().refuses = "too_many_secrets";
-    world.claude!({ outcome: "connected" });
-    await settle();
-    expect(row("Claude Code").textContent).toContain(c.claudeNotSent);
-    expect(screen.getByRole("alert").textContent).toContain("too_many_secrets");
-    expect(server().secrets.has(CLAUDE)).toBe(false);
-    server().refuses = null;
-    await click(button("Reintentar", row("Claude Code")));
-    expect(server().secrets.get(CLAUDE)).toMatchObject({ devices: false });
-    expect(row("Claude Code").textContent).toContain("En la nube y en este equipo");
-  });
-
-  it("goes by itself when there was no connection", async () => {
-    await show();
-    await click(button(c.connect, row("Claude Code")));
-    server().kept.set("claude", "sk-ant-oat01-1");
-    server().down = true;
-    world.claude!({ outcome: "connected" });
-    await settle();
-    expect(row("Claude Code").textContent).toContain(c.claudeNotSent);
-    expect(button("Desconectar", row("Claude Code"))).toBeTruthy();
-    server().down = false;
-    await settle();
-    expect(server().secrets.get(CLAUDE)).toMatchObject({ devices: false });
-    expect(row("Claude Code").textContent).toContain("En la nube y en este equipo");
-  });
-
-  it("can be called off", async () => {
-    await show();
-    await click(button(c.connect, row("Claude Code")));
-    await click(button("Cancelar", row("Claude Code")));
-    expect(row("Claude Code").textContent).toContain(c.claudeConnectDesc);
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it.each([
-    [{ outcome: "notInstalled" }, c.claudeNotInstalled],
-    [{ outcome: "failed", detail: "" }, c.claudeFailed],
-    [{ outcome: "failed", detail: "OAuth error: Invalid code" }, "No se pudo conectar: OAuth error: Invalid code"],
-  ])("leaves the field to paste one when it can't (%o)", async (out, said) => {
-    await show();
-    await click(button(c.connect, row("Claude Code")));
-    world.claude!(out);
-    await settle();
-    expect(screen.getByRole("alert").textContent).toBe(said);
-    fireEvent.change(screen.getByLabelText(`Claude Code: ${c.tokenPlaceholder}`), { target: { value: "sk-ant-oat01-2" } });
-    await click(button(c.saveToCloud));
-    expect(server().secrets.get(CLAUDE)).toMatchObject({ value: "sk-ant-oat01-2", devices: false });
-    expect(screen.queryByRole("alert")).toBeNull();
-    // As connecting does: here too.
-    expect(server().kept.get("claude")).toBe("sk-ant-oat01-2");
-    expect(row("Claude Code").textContent).toContain("En la nube y en este equipo");
+  it("sends to Providers for what works in the cloud", async () => {
+    await show({ openai: "sk-1" });
+    expect(screen.queryByRole("button", { name: "OpenAI" })).toBeNull();
+    await click(button(c.openProviders));
+    expect(openProviders).toHaveBeenCalledOnce();
   });
 
   it("is found in the search as it's shown", async () => {
     await show();
     const found = (q: string) => searchSettings(q, getTranslations("es-ES")).map((r) => JSON.stringify(r)).join();
-    expect(found("setup-token")).toContain(c.agentsHeading);
+    expect(found("setup-token")).toContain(getTranslations("es-ES").settings.providers);
     expect(found("agentes y github")).not.toContain(c.accountsHeading);
   });
 });

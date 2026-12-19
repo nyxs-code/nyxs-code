@@ -325,7 +325,7 @@ export function CodeSettingsSection({
       </PaneGroup>
 
       <div ref={cloud}>
-        {providerSettings && <CloudSettingsSection settings={providerSettings} onOpenAccount={() => onOpenSection?.("cuenta")} />}
+        {providerSettings && <CloudSettingsSection settings={providerSettings} onOpenAccount={() => onOpenSection?.("cuenta")} onOpenProviders={() => onOpenSection?.("providers")} />}
       </div>
 
       <div className="mt-8">

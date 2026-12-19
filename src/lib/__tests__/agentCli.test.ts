@@ -18,6 +18,8 @@ const fake = vi.hoisted(() => ({
   /** The kept-alive runs Rust would list after a reload. */
   alive: [] as string[],
   attached: [] as string[],
+  /** Codex is signed in to ChatGPT where it runs. */
+  chatgpt: false,
   /** The project as a shadow snapshot sees it now. */
   tree: "t0",
   /** Answers each JSON-RPC request the client sends to the fake Grok agent. */
@@ -31,6 +33,7 @@ vi.mock("@tauri-apps/api/core", () => {
   return {
     Channel,
     invoke: async (cmd: string, args: Json) => {
+      if (cmd === "codex_chatgpt_signed_in") return fake.chatgpt;
       if (cmd === "agent_cli_start") {
         const request = args.request as Json;
         fake.starts.push(request);
@@ -893,10 +896,27 @@ describe("Codex CLI through its app-server", () => {
         appServer({ onTurn: () => note("turn/completed", { turn: { id: "tu1", status: "completed", items: [] } }) });
         await streamCodexCli({ model: codexModel, history: [userTurn("hi")], workspace: "/home/nyxs/app", planMode, permissionMode: planMode ? "plan" : "auto", effort: "high", onChunk: () => {}, onMessages: () => {} });
         expect(fake.starts[0].args).toEqual(expect.arrayContaining(['model_provider="nyxs"', 'model_providers.nyxs.env_key="OPENAI_API_KEY"']));
+        expect(fake.sent.find((m) => m.method === "thread/start")?.params).toMatchObject({ modelProvider: "nyxs" });
         // Planning, each command is asked about: nothing else would stop one that writes.
         expect(fake.sent.find((m) => m.method === "thread/start")?.params).toMatchObject({ approvalPolicy: planMode ? "untrusted" : "never", sandbox: "danger-full-access", developerInstructions: expect.stringMatching(/^You are "there"\.\nNot here\./) });
       }
     } finally {
+      codexRunsInCloud(false);
+    }
+  });
+
+  it("in a cloud computer signed in to ChatGPT it works on the plan", async () => {
+    codexRunsInCloud(true);
+    fake.chatgpt = true;
+    try {
+      fake.starts.length = fake.sent.length = 0;
+      appServer({ onTurn: () => note("turn/completed", { turn: { id: "tu1", status: "completed", items: [] } }) });
+      await streamCodexCli({ model: codexModel, history: [userTurn("hi")], workspace: "/home/nyxs/app", planMode: false, permissionMode: "auto", effort: "high", onChunk: () => {}, onMessages: () => {} });
+      expect(fake.starts[0].args).toContain('model_provider="openai"');
+      expect(fake.starts[0].args).not.toContain('model_provider="nyxs"');
+      expect(fake.sent.find((m) => m.method === "thread/start")?.params).toMatchObject({ modelProvider: "openai" });
+    } finally {
+      fake.chatgpt = false;
       codexRunsInCloud(false);
     }
   });

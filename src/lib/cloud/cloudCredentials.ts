@@ -10,8 +10,9 @@ import type { Settings } from "@/lib/settings";
 export const providerCloudKey = (id: ProviderId): string => `${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
 
 /** What an agent CLI signs in with in the cloud. Claude Code: a long-lived token from `claude
- *  setup-token`, pasted in Settings › Nube. Codex: the OpenAI API key, because its ChatGPT
- *  sign-in renews itself and a copy in the cloud would sign this computer out. */
+ *  setup-token`, which Nyxs gets on connecting it. Codex: the OpenAI API key. Its ChatGPT sign-in
+ *  renews itself, so a copy in the cloud would sign this computer out: the cloud computer has one of
+ *  its own (`codexCloud.ts`), which isn't a credential that is sent. */
 export const CLI_CLOUD_KEYS = {
   "claude-code": "CLAUDE_CODE_OAUTH_TOKEN",
   "codex-cli": "OPENAI_API_KEY",

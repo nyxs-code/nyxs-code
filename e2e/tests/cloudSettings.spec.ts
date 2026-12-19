@@ -30,8 +30,8 @@ interface MachineInfo {
 }
 const FAKE = "../../src/lib/cloud/__tests__/fakeAccount.ts";
 
-// Settings › Code › Cloud environments: the account's cloud computer, its other computers and its
-// keys, against a server that follows the real one's rules (fakeAccount.ts). With NYXS_SHOTS=<folder>
+// Settings › Code › Cloud environments: the account's cloud computer, its other computers and
+// GitHub's sign-in; and Settings › Providers: where each one works. Against a server that follows the real one's rules (fakeAccount.ts). With NYXS_SHOTS=<folder>
 // it leaves a picture of each state there.
 
 const SHOTS = process.env.NYXS_SHOTS;
@@ -48,7 +48,7 @@ async function shot(page: Page, name: string, group?: string): Promise<void> {
 }
 
 /** Opens the app on that page as the computer `name`, in Spanish, with these providers' keys. */
-async function open(page: Page, app: () => Promise<void>, server: FakeAccount, name: string, keys: Record<string, string> = {}, theme = "light", more: { github?: boolean; claudeCode?: boolean } = {}): Promise<Locator> {
+async function open(page: Page, app: () => Promise<void>, server: FakeAccount, name: string, keys: Record<string, string> = {}, theme = "light", more: { github?: boolean; claudeCode?: boolean; codex?: boolean; section?: "nube" | "providers" } = {}): Promise<Locator> {
   await page.setViewportSize({ width: 1408, height: 1054 });
   await app();
   await page.route("https://api.nyxs.dev/api/cloud/**", async (route) => {
@@ -59,9 +59,10 @@ async function open(page: Page, app: () => Promise<void>, server: FakeAccount, n
   });
   await page.addInitScript(
     ({ uid, keys, more }) => {
-      const seed = (window as unknown as { __E2E_SEED__: { secrets: Record<string, string>; claudeCode?: boolean } }).__E2E_SEED__;
+      const seed = (window as unknown as { __E2E_SEED__: { secrets: Record<string, string>; claudeCode?: boolean; codex?: boolean } }).__E2E_SEED__;
       const { secrets } = seed;
       if (more.claudeCode !== undefined) seed.claudeCode = more.claudeCode;
+      if (more.codex) seed.codex = true;
       if (more.github) secrets["mcp-oauth:gh"] = "gho_e2e";
       delete secrets[`provider:${uid}:deepseek`];
       for (const [id, key] of Object.entries(keys)) secrets[`provider:${uid}:${id}`] = key;
@@ -69,19 +70,19 @@ async function open(page: Page, app: () => Promise<void>, server: FakeAccount, n
     { uid: USER.uid, keys, more },
   );
   await page.evaluate(
-    ({ uid, name, theme, github }) => {
+    ({ uid, name, theme, github, section }) => {
       if (github) localStorage.setItem(`optimicer.mcp.v1::${uid}`, JSON.stringify([{ id: "gh", name: "GitHub", url: "https://api.githubcopilot.com/mcp/", oauth: true, enabled: true }]));
       localStorage.setItem("nyxs.language.v1", "es-ES");
       localStorage.setItem("nyxs.deviceName.v1", name);
       localStorage.setItem("nyxs.theme.v1", theme);
       localStorage.setItem(`nyxs.theme.v1::${uid}`, theme);
-      sessionStorage.setItem("nyxs.onboarding.openSettings", "nube");
+      sessionStorage.setItem("nyxs.onboarding.openSettings", section);
     },
-    { uid: USER.uid, name, theme, github: more.github === true },
+    { uid: USER.uid, name, theme, github: more.github === true, section: more.section ?? "nube" },
   );
   await page.reload();
   const pane = page.locator("[data-settings-pane]");
-  await expect(pane.getByText("Entornos en la nube")).toBeVisible({ timeout: 30_000 });
+  await expect(pane.getByText(more.section === "providers" ? "Agentes de programación" : "Entornos en la nube")).toBeVisible({ timeout: 30_000 });
   return pane;
 }
 
@@ -138,28 +139,15 @@ test("the cloud computer in each of its states", async ({ page, app }) => {
   expect(server.requests).not.toContain("DELETE /machine");
 });
 
-test("keys shared between the account's computers", async ({ page, app }) => {
+test("the account's other computers", async ({ page, app }) => {
   test.setTimeout(120_000);
-  const pane = await open(page, app, server, "Trabajo", { openai: "sk-openai", groq: "gk-groq", anthropic: "sk-ant", custom: "ck", ollama: "local" });
-  await expect(row(pane, "OpenAI")).toContainText("No sale de aquí");
-  await shot(page, "20-claves", "Claves de proveedores");
-  await pane.getByRole("button", { name: "OpenAI", exact: true }).click();
-  await expect(page.getByRole("menuitemradio")).toHaveCount(3);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ajustes-21-menu.png` });
-  await page.getByRole("menuitemradio", { name: "En todos tus equipos" }).click();
-  await expect(row(pane, "OpenAI")).toContainText("En la nube y en este equipo");
-  await choose(page, pane, "Groq", "También en la nube");
-  await expect(row(pane, "Groq")).toContainText("En la nube y en este equipo");
-  expect(server.secrets.get(OPENAI)).toMatchObject({ value: "sk-openai", devices: true });
-
+  const pane = await open(page, app, server, "Trabajo");
   // Another two sign in: one waits, the other has everything.
-  const soon = new Date(Date.now() + 3_600_000).toISOString();
-  server.add("Casa", "approved", { platform: "macos", location: "Miami, Florida, US", syncedAt: soon });
+  server.add("Casa", "approved", { platform: "macos", location: "Miami, Florida, US" });
   server.add("Portátil", "pending", { platform: "linux", location: "Madrid, Madrid, ES" });
   await expect(ask(page)).toContainText("Portátil, con Linux, acaba de entrar en tu cuenta desde Madrid, España.", { timeout: 30_000 });
   await shot(page, "22-es-tuyo");
   await ask(page).getByRole("button", { name: "Más tarde" }).click();
-  await expect(row(pane, "OpenAI")).toContainText("En la nube, Casa y Trabajo");
   await shot(page, "23-tus-equipos", "Tus equipos");
   await row(pane, "Casa").getByRole("button", { name: "Quitar" }).click();
   await shot(page, "24-quitar");
@@ -169,18 +157,46 @@ test("keys shared between the account's computers", async ({ page, app }) => {
   await page.keyboard.press("Escape");
   await row(pane, "Portátil").getByRole("button", { name: "Aprobar" }).click();
   await expect(row(pane, "Portátil")).toContainText("visto");
+});
 
-  await choose(page, pane, "OpenAI", "También en la nube");
-  await expect(row(pane, "OpenAI")).toContainText("Copia sin actualizar en Casa");
-  await shot(page, "26-solo-nube", "Claves de proveedores");
-  await choose(page, pane, "OpenAI", "En todos tus equipos");
-  await expect(row(pane, "OpenAI")).toContainText("En la nube, Casa y Trabajo");
-  await choose(page, pane, "OpenAI", "Solo en este equipo");
-  await expect(ask(page)).toContainText("Se borra de: la nube y Casa. Este equipo la conserva.");
-  await shot(page, "27-solo-aqui");
-  await ask(page).getByRole("button", { name: "Dejar solo aquí" }).click();
-  await expect(row(pane, "OpenAI")).toContainText("No sale de aquí");
-  expect(server.secrets.has(OPENAI)).toBe(false);
+test("a provider is connected once, here and in the cloud", async ({ page, app }) => {
+  test.setTimeout(120_000);
+  const pane = await open(page, app, server, "Trabajo", { groq: "gk-groq", ollama: "local", "claude-code": "subscription", "codex-cli": "connected" }, "dark", { claudeCode: true, codex: true, section: "providers" });
+  const back = () => pane.getByRole("button", { name: "Proveedores", exact: true }).last().click();
+  await expect(row(pane, "Claude Code")).toContainText("Falta conectar la nube");
+  await expect(row(pane, "Groq")).toContainText("Solo este equipo");
+  await shot(page, "20-proveedores");
+
+  // Claude Code and Codex, in the browser.
+  await row(pane, "Claude Code").getByRole("button", { name: "Conectar la nube" }).click();
+  await expect(row(pane, "Nube y proyectos")).toContainText("Termina en el navegador…");
+  await shot(page, "21-claude-conectando");
+  await expect(row(pane, "Nube y proyectos")).toContainText("usan tu suscripción. Hasta el", { timeout: 15_000 });
+  expect(server.secrets.get("CLAUDE_CODE_OAUTH_TOKEN")).toMatchObject({ value: "sk-ant-oat01-e2e", devices: false });
+  await shot(page, "26-claude-conectado");
+  await back();
+  await row(pane, "Codex CLI").getByRole("button", { name: "Conectar la nube" }).click();
+  await expect(row(pane, "Nube y proyectos")).toContainText("Apruébalo en el navegador.");
+  await shot(page, "27-codex-conectando");
+  await expect(row(pane, "Nube")).toContainText("usan tu plan de ChatGPT", { timeout: 15_000 });
+  await shot(page, "28-codex-conectado");
+  await back();
+
+  // A key goes with what it's pasted.
+  const add = row(pane, "OpenAI");
+  await add.scrollIntoViewIfNeeded();
+  await add.getByRole("button", { name: "Conectar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "OpenAI" });
+  await dialog.getByPlaceholder("OpenAI Clave API").fill("sk-openai");
+  await shot(page, "29-clave");
+  await dialog.getByRole("button", { name: "Conectar", exact: true }).click();
+  await expect(pane.getByRole("switch", { name: "Nube y proyectos" })).toBeChecked();
+  expect(server.secrets.get(OPENAI)).toMatchObject({ value: "sk-openai", devices: false });
+  await pane.getByRole("switch", { name: "Tus otros equipos" }).click();
+  await expect.poll(() => server.secrets.get(OPENAI)?.devices).toBe(true);
+  await back();
+  await expect(row(pane, "OpenAI")).toContainText("Este equipo, nube y proyectos");
+  await shot(page, "70-todo-conectado");
 });
 
 test("a computer that waits to be approved", async ({ page, app }) => {
@@ -223,71 +239,58 @@ test("a computer that waits to be approved", async ({ page, app }) => {
   await pane.getByRole("button", { name: "Enviar código" }).click();
   await code.fill("042317");
   await code.press("Enter");
-  await expect(row(pane, "OpenAI")).toContainText("En la nube y en este equipo");
+  await expect(pane.getByRole("button", { name: "Enviar código" })).toHaveCount(0);
   await shot(page, "32-aprobado", "Tus equipos");
+  await pane.getByRole("button", { name: "Abrir Proveedores" }).click();
+  await expect(row(pane, "OpenAI")).toContainText("Este equipo, nube y proyectos");
 });
 
 test("a computer that had another key, and one that was removed", async ({ page, app }) => {
   test.setTimeout(120_000);
   server.put(OPENAI, "sk-shared", true);
-  const pane = await open(page, app, server, "Trabajo", { openai: "sk-own" }, "dark");
-  await expect(row(pane, "OpenAI")).toContainText("En la nube. Este equipo usa otra clave.");
-  await shot(page, "40-otra-clave", "Claves de proveedores");
-  await choose(page, pane, "OpenAI", "En todos tus equipos");
+  const pane = await open(page, app, server, "Trabajo", { openai: "sk-own" }, "dark", { section: "providers" });
+  await row(pane, "OpenAI").getByRole("button").click();
+  await expect(row(pane, "Nube y proyectos")).toContainText("La nube usa otra clave.");
+  await shot(page, "40-otra-clave");
+  await pane.getByRole("button", { name: "Usar la de este equipo" }).click();
   await shot(page, "41-cambiar-la-de-todos");
   await ask(page).getByRole("button", { name: "Cancelar" }).click();
   expect(server.secrets.get(OPENAI)?.value).toBe("sk-shared");
   server.devices.find((d) => d.name === "Trabajo")!.status = "revoked";
+  await page.evaluate(() => sessionStorage.setItem("nyxs.onboarding.openSettings", "nube"));
+  await page.reload();
   await expect(row(devices(pane), "Trabajo")).toContainText("Se quitó de tu cuenta", { timeout: 30_000 });
   await shot(page, "42-quitado", "Tus equipos");
 });
 
-test("GitHub and Claude Code, connected once", async ({ page, app }) => {
+test("GitHub, connected once", async ({ page, app }) => {
   test.setTimeout(120_000);
   const GITHUB = "GITHUB_TOKEN";
-  const pane = await open(page, app, server, "Trabajo", {}, "light", { github: true, claudeCode: true });
+  const pane = await open(page, app, server, "Trabajo", {}, "light", { github: true });
   await expect(row(pane, "Conectado en este equipo como octocat")).toContainText("No sale de aquí");
   await expect(row(pane, "Falta un token para la nube").getByRole("button", { name: "Añadir token" })).toBeVisible();
-  await shot(page, "60-github-y-claude", "Agentes");
+  await shot(page, "60-github", "GitHub");
   expect(server.puts).toEqual([]);
   await choose(page, pane, "GitHub", "En todos tus equipos");
   await expect(row(pane, "Conectado en este equipo como octocat")).toContainText("En la nube y en este equipo");
   await expect(pane.getByText("Falta un token para la nube")).toHaveCount(0);
   expect(server.secrets.get(GITHUB)).toMatchObject({ value: "gho_e2e", devices: true });
-  await row(pane, "Claude Code").getByRole("button", { name: "Conectar", exact: true }).click();
-  await expect(row(pane, "Claude Code")).toContainText("Termina en el navegador…");
-  await shot(page, "61-claude-conectando", "Agentes");
-  await expect(row(pane, "Claude Code")).toContainText("En la nube y en este equipo", { timeout: 15_000 });
-  await expect(pane.getByRole("button", { name: "Claude Code", exact: true })).toHaveText("También en la nube");
-  await shot(page, "62-conectados", "Agentes");
+  await shot(page, "62-github-conectado", "GitHub");
 });
 
-test("a token pasted before, GitHub not connected and no Claude Code", async ({ page, app }) => {
+test("a token pasted before, with GitHub not connected", async ({ page, app }) => {
   test.setTimeout(120_000);
-  const pane = await open(page, app, server, "Trabajo", {}, "dark", { claudeCode: false });
+  const pane = await open(page, app, server, "Trabajo", {}, "dark");
   await expect(row(pane, "Cuenta de GitHub")).toContainText("Para elegir tus repositorios");
-  await shot(page, "63-sin-conectar", "Agentes");
-  await row(pane, "Claude Code").getByRole("button", { name: "Conectar", exact: true }).click();
-  await expect(pane.getByText("Claude Code no está instalado en este equipo.")).toBeVisible();
+  await shot(page, "63-sin-conectar", "GitHub");
   await pane.getByRole("button", { name: "Añadir token" }).click();
   await expect(pane.getByLabel("GitHub: Pega el token")).toBeVisible();
-  await shot(page, "64-pegar-tokens", "Agentes");
+  await shot(page, "64-pegar-tokens", "GitHub");
   await pane.getByLabel("GitHub: Pega el token").fill("ghp_pasted");
   await page.keyboard.press("Enter");
   await expect(row(pane, "Token de GitHub")).toContainText("En la nube");
   expect(server.secrets.get("GITHUB_TOKEN")).toMatchObject({ value: "ghp_pasted", devices: false });
-  await shot(page, "65-token-pegado", "Agentes");
-});
-
-test("Claude Code, when the cloud doesn't take it", async ({ page, app }) => {
-  const pane = await open(page, app, server, "Trabajo", {}, "dark", { claudeCode: true });
-  server.refuses = "too_many_secrets";
-  await row(pane, "Claude Code").getByRole("button", { name: "Conectar", exact: true }).click();
-  await expect(row(pane, "Claude Code")).toContainText("Conectado en este equipo, pero la nube aún no lo tiene.", { timeout: 15_000 });
-  await shot(page, "66-claude-sin-subir", "Agentes");
-  server.refuses = null;
-  await row(pane, "Claude Code").getByRole("button", { name: "Reintentar" }).click();
-  await expect(row(pane, "Claude Code")).toContainText("En la nube y en este equipo");
+  await shot(page, "65-token-pegado", "GitHub");
 });
 
 for (const [name, status, text] of [

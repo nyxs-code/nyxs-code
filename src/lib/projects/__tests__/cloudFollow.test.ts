@@ -31,7 +31,11 @@ class FakeCloudError extends Error {
   }
 }
 vi.mock("@/lib/cloud/cloudApi", () => ({ ...api, CloudError: FakeCloudError }));
+const lacks = vi.hoisted(() => ({ credential: false }));
+vi.mock("@/lib/cloud/keySync", () => ({ cloudSyncState: () => ({}) }));
+vi.mock("@/lib/cloud/places", () => ({ lacksCredential: () => lacks.credential, placeNotes: () => ({}) }));
 vi.mock("@/lib/models", () => ({
+  PROVIDERS: { anthropic: { name: "Anthropic" } },
   getActiveModels: () => [
     { id: "anthropic:opus", apiModel: "opus", name: "Opus", provider: "anthropic", description: "" },
     { id: "ollama:qwen", apiModel: "qwen", name: "Qwen", provider: "ollama", description: "" },
@@ -117,6 +121,16 @@ describe("cloud threads", () => {
     const local = await cloud.start("coord", project, { title: "x", instructions: "y", model: "Qwen" });
     expect(local).toMatchObject({ error: expect.stringContaining("can't reach") });
     expect(api.createCloudThread).not.toHaveBeenCalled();
+  });
+
+  it("doesn't start one that would have nothing to sign in with", async () => {
+    lacks.credential = true;
+    try {
+      expect(await harness().cloud.start("coord", project, { title: "Fix login", instructions: "Fix it" })).toEqual({ error: expect.stringContaining("Anthropic isn't connected in the cloud") });
+      expect(api.createCloudThread).not.toHaveBeenCalled();
+    } finally {
+      lacks.credential = false;
+    }
   });
 
   it("sends a follow-up to the cloud instead of a local turn, and stops it", async () => {

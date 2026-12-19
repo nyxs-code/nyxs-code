@@ -159,7 +159,7 @@ export function CliAccountsPanel({
     >
 
       {accounts === null && !error ? (
-        <p className="py-2 text-[12px] text-text-400 inline-flex items-center gap-1.5">
+        <p className="flex items-center gap-1.5 py-2 text-[12px] text-text-400">
           <Loader2 className="w-3 h-3 animate-spin" /> {tr.chatInput.usageLoading}
         </p>
       ) : (

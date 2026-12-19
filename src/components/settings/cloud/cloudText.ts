@@ -25,6 +25,9 @@ export function timeLeft(locale: string, seconds: number): string {
   return new Intl.NumberFormat(locale, { style: "unit", unit: unit as string, unitDisplay: "long" }).format(n as number);
 }
 
+/** "18 Dec 2027", in the language's way. */
+export const longDate = (locale: string, at: number): string => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(at);
+
 /** An email with most of its name hidden: `y•••••@example.com`. */
 export function maskedEmail(email: string): string {
   const at = email.lastIndexOf("@");

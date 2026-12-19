@@ -84,7 +84,7 @@ import { isCloudPath } from "@/lib/remote";
 import { cloudPicksOf } from "@/lib/cloud/cloudPane";
 import { failureText, keysQuestion } from "@/lib/cloud/cloudTexts";
 import { offerGithubToken } from "@/lib/cloud/cloudMoves";
-import { GITHUB_TOKEN_SETTING } from "@/components/settings/settingsNav";
+import { GITHUB_TOKEN_SETTING, PROVIDER_PAGE } from "@/components/settings/settingsNav";
 import { newSessionDraft, returnToDraft } from "@/components/ui/chat-input/storage";
 import type { CloudSendEnv } from "@/lib/cloud/cloudSend";
 import { CloudChatPane } from "@/components/cloud/CloudChatPane";
@@ -1077,7 +1077,7 @@ export default function App() {
           <NewSessionScreen
             artifactStart={artifactStart} workspace={workspace} lastHere={lastHere} resumeSession={resumeSession} tApp={tApp} chatWidth={chatWidth}
             chatInputProps={chatInputProps} tChat={tChat} draftTopBar={draftTopBar} usesClaudeCode={usesClaudeCode} settings={settings} setSettings={setSettings}
-            openCloudSettings={() => navigate(navSnapshot({ settingsOpen: true, settingsSection: "nube" }))} addGithubToken={addGithubToken}
+            connectProvider={(id) => navigate(navSnapshot({ settingsOpen: true, settingsSection: PROVIDER_PAGE + id }))} addGithubToken={addGithubToken}
           />
         ))}
       </main>

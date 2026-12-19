@@ -51,20 +51,25 @@ const TOOL_TIMEOUT_SEC = 3600;
 
 let inCloud = false;
 let cloudNote = "";
-/** Codex inside an account's cloud computer (src/host). It has no sign-in there: its own servers as
- *  a provider that takes the key from its environment (`OPENAI_API_KEY`), so the key is never on
- *  disk. And no sandbox of its own, which a container doesn't let it make: the container is one.
- *  `note`: what its agent is told of the computer. */
+/** Codex inside an account's cloud computer (src/host). On the user's ChatGPT plan when it's signed
+ *  in there. Without that, its own servers as a provider that takes the key from its environment
+ *  (`OPENAI_API_KEY`), so the key is never on disk. And no sandbox of its own, which a container
+ *  doesn't let it make: the container is one. `note`: what its agent is told of the computer. */
 export function codexRunsInCloud(on = true, note = ""): void {
   inCloud = on;
   cloudNote = on ? note : "";
 }
-const CLOUD_ARGS = ["model_provider=\"nyxs\"", "model_providers.nyxs.name=\"OpenAI\"", "model_providers.nyxs.env_key=\"OPENAI_API_KEY\"", "model_providers.nyxs.wire_api=\"responses\""].flatMap((c) => ["-c", c]);
+const ON_PLAN = "openai";
+const ON_KEY = "nyxs";
+/** The provider on the key is always declared: a thread begun on it names it. */
+const CLOUD_ARGS = ["model_providers.nyxs.name=\"OpenAI\"", "model_providers.nyxs.env_key=\"OPENAI_API_KEY\"", "model_providers.nyxs.wire_api=\"responses\""].flatMap((c) => ["-c", c]);
 
 /** Opens the app-server and does its handshake: `initialize`, then the `initialized` notification. */
-async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) => (line: CliLine) => void, args: string[] = []): Promise<{ rpc: Rpc; proc: CliProcess }> {
+async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) => (line: CliLine) => void, args: string[] = []): Promise<{ rpc: Rpc; proc: CliProcess; provider?: string }> {
+  // Asked each time: the user can sign in there between two turns.
+  const provider = !inCloud ? undefined : (await invoke<boolean>("codex_chatgpt_signed_in").catch(() => false)) ? ON_PLAN : ON_KEY;
   const rpc = new Rpc(LABEL, { bare: true });
-  const proc = await startCliProcess("codex", ["app-server", ...(inCloud ? CLOUD_ARGS : []), ...args], cwd, onLine(rpc));
+  const proc = await startCliProcess("codex", ["app-server", ...(provider ? [...CLOUD_ARGS, "-c", `model_provider="${provider}"`] : []), ...args], cwd, onLine(rpc));
   rpc.proc = proc;
   void proc.exited.then((code) => {
     const tail = proc.stderrTail.slice(-5).join("\n").trim();
@@ -72,7 +77,7 @@ async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) 
   });
   await rpc.request("initialize", { clientInfo: { name: "nyxs", title: "Nyxs", version: await appVersion() } }, STARTUP_TIMEOUT_MS);
   rpc.notify("initialized", {});
-  return { rpc, proc };
+  return { rpc, proc, provider };
 }
 
 /** The chat's permission mode as Codex's own approval policy and sandbox. Whatever Codex then
@@ -436,7 +441,8 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
     const config = await mcpConfig(t.workspace, t.chatKey, !!t.gate);
     for (const name of Object.keys((config?.mcp_servers ?? {}) as Json)) hostedNames.add(name);
     const model = t.model.apiModel !== AGENT_CLI_DEFAULT_MODEL ? t.model.apiModel : null;
-    const threadParams: Json = { cwd: proc.cwd, model, ...policy, ...(config ? { config } : {}), ...(instructions ? { developerInstructions: instructions } : {}) };
+    // Named in the request too: a thread resumed would otherwise stay on the one it began with.
+    const threadParams: Json = { cwd: proc.cwd, model, ...(server.provider ? { modelProvider: server.provider } : {}), ...policy, ...(config ? { config } : {}), ...(instructions ? { developerInstructions: instructions } : {}) };
     let since = resume.since;
     if (resume.sessionId) {
       const resumed = await rpc.request("thread/resume", { ...threadParams, threadId: resume.sessionId, excludeTurns: true }, STARTUP_TIMEOUT_MS).catch(() => null);

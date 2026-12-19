@@ -1,11 +1,13 @@
 import type { ChatMessage } from "@/components/Message";
 import type { Chat } from "@/lib/chatStore";
-import { getActiveModels, getModel } from "@/lib/models";
+import { getActiveModels, getModel, PROVIDERS } from "@/lib/models";
 import type { Settings } from "@/lib/settings";
 import { resolveEffort, resolveSessionModel } from "@/lib/sessionModels";
 import { attributedMessage } from "@/lib/sessionBridge";
 import { cloudThreadEvents, createCloudThread, followCloudThread, sendCloudMessage, stopCloudThread, CloudError, type CloudThread } from "@/lib/cloud/cloudApi";
 import { cloudSupport, sanitizedCloudSettings } from "@/lib/cloud/cloudCredentials";
+import { cloudSyncState } from "@/lib/cloud/keySync";
+import { lacksCredential, placeNotes } from "@/lib/cloud/places";
 import { applyCloudEvents, threadStatusOfCloud, type CloudEffect } from "./cloudThreads";
 import { noteProjectRole } from "./projectDirectory";
 import { threadDefaultEffort, threadDefaultModel } from "./projectModelDefaults";
@@ -174,6 +176,15 @@ export function createCloudThreads(h: CloudHelpers) {
           support.reason === "local"
             ? `${model.name} runs on this computer's network, which the Nyxs cloud can't reach. Pick another model or run the thread here ("where": "local").`
             : `${model.name}'s agent isn't available in the Nyxs cloud yet (only Claude Code and Codex are). Pick another model or run the thread here ("where": "local").`,
+      };
+    }
+    if (lacksCredential(model.provider, settings, cloudSyncState(), placeNotes(), true)) {
+      const name = PROVIDERS[model.provider].name;
+      return {
+        error:
+          model.provider === "codex-cli"
+            ? `${model.name} needs the user's OpenAI API key in the cloud: a project's threads there can't use Codex's ChatGPT plan yet. Ask the user to connect OpenAI in Settings › Providers with the cloud on, pick another model, or run the thread here ("where": "local").`
+            : `${name} isn't connected in the cloud. Ask the user to turn on "Cloud and projects" for it in Settings › Providers, pick another model, or run the thread here ("where": "local").`,
       };
     }
     const effort = (req.effort ? resolveEffort(req.effort) : undefined) ?? threadDefaultEffort(project) ?? h.live(coordinatorId)?.effort;

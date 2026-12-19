@@ -39,9 +39,23 @@ export interface PlacedKey {
   token?: boolean;
 }
 
-/** The control of where each key is, with what it asks before a change that takes it from somewhere.
- *  Render the returned element once. */
-export function useKeyPlaces(sync: CloudSyncState): [(k: PlacedKey) => ReactNode, ReactNode] {
+export interface KeyPlaces {
+  /** Where the user has it. One this computer doesn't have, or of which it has another, is `here`. */
+  place: (k: PlacedKey) => KeyPlace;
+  busy: string | null;
+  /** This computer can share with the others. */
+  approved: boolean;
+  /** Puts it there, asking before it's taken from somewhere or replaces another. */
+  put: (k: PlacedKey, to: KeyPlace) => Promise<void>;
+  /** Deletes from the cloud one this computer doesn't have, asking first. */
+  forget: (k: PlacedKey) => Promise<void>;
+  /** Takes again one that was taken off this computer. */
+  take: (key: string) => Promise<void>;
+}
+
+/** The control of where each key is, with what it asks before a change that takes it from somewhere,
+ *  the element to render once for that, and what the control does, for one drawn another way. */
+export function useKeyPlaces(sync: CloudSyncState): [(k: PlacedKey) => ReactNode, ReactNode, KeyPlaces] {
   const c = useTranslations().cloud;
   const locale = getLanguage();
   const [busy, setBusy] = useState<string | null>(null);
@@ -74,6 +88,20 @@ export function useKeyPlaces(sync: CloudSyncState): [(k: PlacedKey) => ReactNode
     if (ok) await run(key, () => shareCloudKey(key, "here"));
   };
 
+  // A computer that waits for approval has none of the shared keys: this one is its own.
+  const placeOf = (k: PlacedKey): KeyPlace => {
+    const item = sync.items?.find((i) => i.key === k.key);
+    return !k.here || (item?.devices && !approved) || (k.token && isAnothers(sync, k.key)) ? "here" : keyPlace(sync, k.key);
+  };
+  const places: KeyPlaces = {
+    place: placeOf,
+    busy,
+    approved,
+    put: (k, to) => choose(k, sync.items?.find((i) => i.key === k.key), placeOf(k), to),
+    forget,
+    take: (key) => run(key, () => takeKeyHere(key)),
+  };
+
   const control = (k: PlacedKey): ReactNode => {
     if (busy === k.key) return <Loader2 className="size-4 animate-spin text-text-400" />;
     const item = sync.items?.find((i) => i.key === k.key);
@@ -81,10 +109,9 @@ export function useKeyPlaces(sync: CloudSyncState): [(k: PlacedKey) => ReactNode
       if (!item) return null;
       if (!item.devices) return <button type="button" className={paneButtonClass} onClick={() => void forget(k)}>{c.remove}</button>;
       if (!approved || !sync.ledger.declined.includes(k.key)) return null;
-      return <button type="button" className={paneButtonClass} onClick={() => void run(k.key, () => takeKeyHere(k.key))}>{c.useHere}</button>;
+      return <button type="button" className={paneButtonClass} onClick={() => void places.take(k.key)}>{c.useHere}</button>;
     }
-    // A computer that waits for approval has none of the shared keys: this one is its own.
-    const place = (item?.devices && !approved) || (k.token && isAnothers(sync, k.key)) ? "here" : keyPlace(sync, k.key);
+    const place = placeOf(k);
     const locked = approved ? undefined : c.approveFirst;
     const options: SettingSelectOption<KeyPlace>[] = [
       { id: "here", label: c.placeHere, description: c.placeHereDesc },
@@ -93,5 +120,5 @@ export function useKeyPlaces(sync: CloudSyncState): [(k: PlacedKey) => ReactNode
     ];
     return <SettingSelect<KeyPlace> pane value={place} ariaLabel={k.name} options={options} onChange={(to) => void choose(k, item, place, to)} />;
   };
-  return [control, confirmElement];
+  return [control, confirmElement, places];
 }

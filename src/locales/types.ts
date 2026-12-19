@@ -3090,6 +3090,7 @@ export interface Translations {
     voiceScopeRefused: string;
     voiceLoginKeptCopy: string;
     voiceLoginUnsaved: string;
+    codexPortTaken: string;
   };
   filePath: {
     open: string;
@@ -4144,7 +4145,6 @@ export interface Translations {
     copiedTitle: string;
     copiedMessage: string;
     signOutAll: string;
-    keysIntro: string;
     placeHere: string;
     placeHereDesc: string;
     placeCloud: string;
@@ -4174,9 +4174,7 @@ export interface Translations {
     panelOfflineDesc: string;
     justNow: string;
     seenNow: string;
-    agentsHeading: string;
     connect: string;
-    useToken: string;
     ownToken: string;
     ownTokenDesc: string;
     saveToCloud: string;
@@ -4184,7 +4182,6 @@ export interface Translations {
     cloudUsesAnother: string;
     githubConnectDesc: string;
     githubRenews: string;
-    claudeConnectDesc: string;
     claudeWaiting: string;
     claudeNotInstalled: string;
     claudeFailed: string;
@@ -4204,6 +4201,44 @@ export interface Translations {
     tokenHelp: string;
     createToken: string;
     claudeNotSent: string;
+    whereWorks: string;
+    cloudAndProjects: string;
+    cloudOnlyRow: string;
+    otherDevices: string;
+    reachAll: string;
+    reachCloud: string;
+    reachCloudOnly: string;
+    reachHere: string;
+    reachMissing: string;
+    reachExpiring: string;
+    connectCloud: string;
+    renew: string;
+    notConnectedHere: string;
+    hereWithKey: string;
+    keyInCloud: string;
+    keyNotInCloud: string;
+    cloudUsesOtherKey: string;
+    useThisKey: string;
+    planInCloud: string;
+    planUntil: string;
+    planNotInCloud: string;
+    otherDevicesDesc: string;
+    onDevices: string;
+    codexInCloud: string;
+    codexOnKey: string;
+    codexNotInCloud: string;
+    codexInBrowser: string;
+    codexWaking: string;
+    codexUsePlan: string;
+    codexOutTitle: string;
+    codexOutMessage: string;
+    codexOutConfirm: string;
+    alsoInCloud: string;
+    storedEncrypted: string;
+    storedHere: string;
+    pasteKey: string;
+    providersElsewhere: string;
+    openProviders: string;
   };
   /** Projects: a coordinator conversation with threads (src/lib/projects). */
   github: {
@@ -6124,5 +6159,6 @@ export interface Translations {
     keysAsk: string;
     keysInCommits: string;
     uploadAnyway: string;
+    agentNotInCloud: string;
   };
 }

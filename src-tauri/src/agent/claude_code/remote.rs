@@ -61,7 +61,7 @@ kill "$w" 2>/dev/null
 exit $c"#;
 
 /// What runs `script` on the machine. Through `sh`, whatever the user's login shell is.
-fn on_machine(script: &str, ps: bool) -> String {
+pub(in crate::agent) fn on_machine(script: &str, ps: bool) -> String {
     if ps {
         format!("{REMOTE_CLI_PATH_PS}\n{script}")
     } else {
@@ -74,7 +74,12 @@ fn is_windows(host: &str) -> Result<bool, String> {
     Ok(crate::remote::info(host).map_err(String::from)?.os == "windows")
 }
 
-fn run(host: &str, script: &str, ps: bool, timeout_ms: u64) -> Result<procs::ExecResult, String> {
+pub(in crate::agent) fn run(
+    host: &str,
+    script: &str,
+    ps: bool,
+    timeout_ms: u64,
+) -> Result<procs::ExecResult, String> {
     let command = on_machine(script, ps);
     procs::exec(
         host,
@@ -214,7 +219,9 @@ pub async fn claude_code_remote_update(host: String) -> Result<RemoteClaudeOutco
     .map_err(|e| e.to_string())?
 }
 
+/// A sign-in under way on a machine, of Claude Code or another CLI.
 struct Login {
+    host: String,
     handle: RemoteHandle,
     stdin: Mutex<Option<RemoteStdin>>,
     readers: Mutex<Vec<std::thread::JoinHandle<()>>>,
@@ -223,16 +230,17 @@ struct Login {
     tunneled_port: Option<u16>,
 }
 
+/// By machine; another CLI's (`codex_cloud.rs`), by a key of its own.
 static LOGINS: OnceLock<Mutex<HashMap<String, Arc<Login>>>> = OnceLock::new();
 
 fn logins() -> &'static Mutex<HashMap<String, Arc<Login>>> {
     LOGINS.get_or_init(Default::default)
 }
 
-fn close_login(host: &str, login: &Login) {
+fn close_login(login: &Login) {
     login.handle.kill();
     if let Some(port) = login.tunneled_port {
-        tunnel::close(host, port);
+        tunnel::close(&login.host, port);
     }
 }
 
@@ -290,10 +298,12 @@ fn login_links(output: &str) -> (Option<String>, Option<String>) {
     )
 }
 
-/// The port of a link's `redirect_uri=http://localhost:<port>/...`.
-fn callback_port(url: &str) -> Option<u16> {
-    const REDIRECT: &str = "redirect_uri=http%3A%2F%2Flocalhost%3A";
-    let at = url.find(REDIRECT)? + REDIRECT.len();
+/// The port of a link's `redirect_uri=http://localhost:<port>/...`, or `127.0.0.1`.
+pub(in crate::agent) fn callback_port(url: &str) -> Option<u16> {
+    let at = ["localhost", "127.0.0.1"].iter().find_map(|host| {
+        let redirect = format!("redirect_uri=http%3A%2F%2F{host}%3A");
+        url.find(&redirect).map(|at| at + redirect.len())
+    })?;
     let digits: String = url[at..].chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
 }
@@ -321,14 +331,57 @@ pub struct RemoteLoginLinks {
     automatic: bool,
 }
 
-fn start_login(host: &str) -> Result<RemoteLoginLinks, String> {
-    cancel_login(host);
-    let ps = is_windows(host)?;
-    let command = on_machine(if ps { "claude auth login" } else { LOGIN_POSIX }, ps);
+/// A sign-in command running on a machine, before its link has been opened.
+pub(in crate::agent) struct Started {
+    host: String,
+    pub(in crate::agent) handle: RemoteHandle,
+    stdin: Option<RemoteStdin>,
+    readers: Vec<std::thread::JoinHandle<()>>,
+    output: Arc<Mutex<String>>,
+}
+
+impl Started {
+    pub(in crate::agent) fn printed(&self) -> String {
+        self.output
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Opens the tunnel the browser comes back through. None when this PC can't listen on that very
+    /// port, which is the one in the link.
+    pub(in crate::agent) fn tunnel(&self, port: u16) -> Option<u16> {
+        match tunnel::forward(&self.host, port) {
+            Ok(local) if local == port => Some(port),
+            Ok(_) => {
+                tunnel::close(&self.host, port);
+                None
+            }
+            Err(_) => None,
+        }
+    }
+
+    /// From here on `wait_login` and `cancel_login` know it by `key`.
+    pub(in crate::agent) fn keep(self, key: &str, tunneled_port: Option<u16>) {
+        logins().lock().unwrap_or_else(|e| e.into_inner()).insert(
+            key.to_string(),
+            Arc::new(Login {
+                host: self.host,
+                handle: self.handle,
+                stdin: Mutex::new(self.stdin),
+                readers: Mutex::new(self.readers),
+                output: self.output,
+                tunneled_port,
+            }),
+        );
+    }
+}
+
+pub(in crate::agent) fn spawn_login(host: &str, command: &str) -> Result<Started, String> {
     let mut child = procs::spawn(
         host,
         Spawn {
-            command: Some(&command),
+            command: Some(command),
             argv: None,
             cwd: None,
             env: None,
@@ -346,13 +399,26 @@ fn start_login(host: &str) -> Result<RemoteLoginLinks, String> {
     if let Some(err) = child.stderr.take() {
         readers.push(collect(err, output.clone()));
     }
-    let handle = child.handle();
-    let printed = || output.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Ok(Started {
+        host: host.to_string(),
+        handle: child.handle(),
+        stdin: child.stdin.take(),
+        readers,
+        output,
+    })
+}
 
+fn start_login(host: &str) -> Result<RemoteLoginLinks, String> {
+    cancel_login(host);
+    let ps = is_windows(host)?;
+    let login = spawn_login(
+        host,
+        &on_machine(if ps { "claude auth login" } else { LOGIN_POSIX }, ps),
+    )?;
     let started = Instant::now();
     let mut manual_at = None;
     let (automatic, manual) = loop {
-        let (automatic, manual) = login_links(&printed());
+        let (automatic, manual) = login_links(&login.printed());
         if manual.is_some() && manual_at.is_none() {
             manual_at = Some(Instant::now());
         }
@@ -360,45 +426,26 @@ fn start_login(host: &str) -> Result<RemoteLoginLinks, String> {
         if automatic.is_some() && manual.is_some() || settled {
             break (automatic, manual);
         }
-        if handle.try_wait().is_some() || started.elapsed() > LINK_TIMEOUT {
-            handle.kill();
-            return Err(login_failure(&printed()));
+        if login.handle.try_wait().is_some() || started.elapsed() > LINK_TIMEOUT {
+            login.handle.kill();
+            return Err(login_failure(&login.printed()));
         }
         std::thread::sleep(Duration::from_millis(100));
     };
     let Some(manual_url) = manual else {
-        handle.kill();
+        login.handle.kill();
         return Err("Claude Code printed no sign-in link.".to_string());
     };
 
     let tunneled = automatic
         .as_deref()
         .and_then(callback_port)
-        .and_then(|port| {
-            match tunnel::forward(host, port) {
-                Ok(local) if local == port => Some(port),
-                // Taken here: the browser would come back to the wrong port.
-                Ok(_) => {
-                    tunnel::close(host, port);
-                    None
-                }
-                Err(_) => None,
-            }
-        });
+        .and_then(|port| login.tunnel(port));
     let url = match (&automatic, tunneled) {
         (Some(url), Some(_)) => url.clone(),
         _ => manual_url.clone(),
     };
-    logins().lock().unwrap_or_else(|e| e.into_inner()).insert(
-        host.to_string(),
-        Arc::new(Login {
-            handle,
-            stdin: Mutex::new(child.stdin.take()),
-            readers: Mutex::new(readers),
-            output,
-            tunneled_port: tunneled,
-        }),
-    );
+    login.keep(host, tunneled);
     Ok(RemoteLoginLinks {
         url,
         manual_url,
@@ -423,7 +470,8 @@ pub struct RemoteLoginEnd {
     detail: String,
 }
 
-fn wait_login(host: &str) -> RemoteLoginEnd {
+/// Waits for the sign-in of `key`. `failure`: what one that failed said, out of all it printed.
+pub(in crate::agent) fn wait_login(key: &str, failure: fn(&str) -> String) -> RemoteLoginEnd {
     let cancelled = RemoteLoginEnd {
         ok: false,
         cancelled: true,
@@ -433,7 +481,7 @@ fn wait_login(host: &str) -> RemoteLoginEnd {
         logins()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(host)
+            .get(key)
             .cloned()
     };
     let Some(login) = current() else {
@@ -456,8 +504,8 @@ fn wait_login(host: &str) -> RemoteLoginEnd {
     logins()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .remove(host);
-    close_login(host, &login);
+        .remove(key);
+    close_login(&login);
     // Its pipes close with the exit, so these end now and the output is whole.
     for reader in login
         .readers
@@ -474,7 +522,7 @@ fn wait_login(host: &str) -> RemoteLoginEnd {
         detail: if code == Some(0) {
             String::new()
         } else {
-            login_failure(&output)
+            failure(&output)
         },
     }
 }
@@ -482,7 +530,7 @@ fn wait_login(host: &str) -> RemoteLoginEnd {
 /// Waits until the sign-in started on the machine ends.
 #[tauri::command]
 pub async fn claude_code_remote_login_wait(host: String) -> Result<RemoteLoginEnd, String> {
-    tauri::async_runtime::spawn_blocking(move || wait_login(&host))
+    tauri::async_runtime::spawn_blocking(move || wait_login(&host, login_failure))
         .await
         .map_err(|e| e.to_string())
 }
@@ -509,13 +557,13 @@ pub fn claude_code_remote_login_code(host: String, code: String) -> Result<(), S
         .map_err(|e| format!("Couldn't send the code: {e}"))
 }
 
-fn cancel_login(host: &str) {
+pub(in crate::agent) fn cancel_login(key: &str) {
     let login = logins()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .remove(host);
+        .remove(key);
     if let Some(login) = login {
-        close_login(host, &login);
+        close_login(&login);
     }
 }
 
@@ -673,7 +721,7 @@ mod tests {
         assert!(answer.starts_with("HTTP/1.1"), "{answer}");
 
         claude_code_remote_login_code(host.clone(), "not#real".into()).unwrap();
-        let end = wait_login(&host);
+        let end = wait_login(&host, login_failure);
         println!("end: ok={} detail={}", end.ok, end.detail);
         assert!(!end.ok && !end.cancelled);
         assert!(end.detail.contains("code"), "{}", end.detail);
@@ -694,7 +742,7 @@ mod tests {
         let links = start_login(&host).unwrap();
         let port = callback_port(&links.url).unwrap();
         cancel_login(&host);
-        assert!(wait_login(&host).cancelled);
+        assert!(wait_login(&host, login_failure).cancelled);
         std::thread::sleep(Duration::from_secs(1));
         // The brackets keep pgrep from matching the shell running this very line.
         let left = run(&host, "pgrep -fc '[a]uth login' || true", false, 10_000).unwrap();

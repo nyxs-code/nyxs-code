@@ -4,6 +4,7 @@ import { getLanguage, useTranslations } from "@/lib/i18n";
 import { useConfirm } from "@/lib/useConfirm";
 import { cloudUnavailable } from "@/lib/cloud/devices";
 import { DISK_WARN, machineMoving, machineView, readMachine, restartMachine, wakeMachine, wipeMachine, type MachineInfo, type MachineView } from "@/lib/cloud/machine";
+import { notePlaces, placeNotes } from "@/lib/cloud/places";
 import { PaneGroup, PaneRow, paneButtonClass } from "../settingsControls";
 import { cloudErrorText, joined } from "./cloudText";
 
@@ -39,6 +40,8 @@ export function MachineGroup() {
     if (!alive.current) return;
     setMachine(m);
     setError(null);
+    // Its sign-ins went with its disk.
+    if (m.state === "new" && placeNotes().codex === "in") notePlaces({ codex: "out" });
     setAsked((a) => {
       if (!a || Date.now() - a.at > ASKED_MS) return null;
       if (a.what === "wipe") return m.state === "new" ? null : a;

@@ -78,7 +78,7 @@ afterEach(() => {
 function NewSession({ workspace = WS as string | null, model = "anthropic:claude-sonnet-5-5", onSelect = () => {} }) {
   const place = useCloudPlace(workspace);
   return (
-    <CloudStartNotices workspace={workspace} place={place} model={model} settings={settings} setSettings={() => {}} onOpenCloudSettings={() => {}} onAddGithubToken={addToken}>
+    <CloudStartNotices workspace={workspace} place={place} model={model} settings={settings} setSettings={() => {}} onConnectProvider={() => {}} onAddGithubToken={addToken}>
       {() => <WorkspaceChips workspace={workspace} recentWorkspaces={[WS]} onSelect={onSelect} cloud={place} />}
     </CloudStartNotices>
   );

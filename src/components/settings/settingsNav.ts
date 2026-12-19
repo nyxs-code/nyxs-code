@@ -18,6 +18,9 @@ export const NAV: { items: { id: SectionId; badge?: string }[] }[] = [
 /** Opens Settings on the field of the cloud's GitHub token. */
 export const GITHUB_TOKEN_SETTING = "nube-github";
 
+/** Opens Settings on an agent's page, by its provider id after this. */
+export const PROVIDER_PAGE = "provider:";
+
 /** Section ids from before the menu was regrouped, still used by links and saved navigation,
  *  and where their settings live now. */
 export const LEGACY_SECTIONS: Record<string, { section: SectionId; anchor?: string }> = {
@@ -34,6 +37,7 @@ export const LEGACY_SECTIONS: Record<string, { section: SectionId; anchor?: stri
 
 export function resolveSection(id: string): { section: SectionId; anchor?: string } {
   if (NAV.some((g) => g.items.some((it) => it.id === id))) return { section: id as SectionId };
+  if (id.startsWith(PROVIDER_PAGE)) return { section: "providers", anchor: id };
   return LEGACY_SECTIONS[id] ?? { section: "providers" };
 }
 

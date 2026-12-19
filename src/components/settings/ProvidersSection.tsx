@@ -7,16 +7,26 @@ import { refreshProviderModels } from "@/lib/refreshModels";
 import { agentCliDefaultEnabled, agentCliOf, fetchAgentCliModels, AGENT_CLI_CONNECTED } from "@/lib/agentCli";
 import { syncAntigravityMcp } from "@/lib/mcpBridge";
 import { CLAUDE_CODE_CONNECTED, CLAUDE_CODE_DEFAULT_ENABLED, CLAUDE_CODE_MODELS, fetchClaudeCodeModels } from "@/lib/claudeCode";
-import { localizedError, useTranslations } from "@/lib/i18n";
+import { getLanguage, localizedError, useTranslations } from "@/lib/i18n";
 import { forgetModelsRead, markModelsRead, modelsAreFresh } from "@/lib/modelsFreshness";
 import { ProviderApiKeyModal, ProviderIcon } from "./ProviderApiKeyModal";
-import { AgentDetail, AgentRow } from "./AgentProviders";
+import { AgentDetail, AgentRow, type AgentPlace } from "./AgentProviders";
 import { AgentCliConnectModal } from "./AgentCliConnect";
 import { ChevronLeft } from "@/components/artifacts/design/claudeIcons";
 import { ChevronRight } from "@/components/artifacts/design/claudeIconsBasic";
 import { ModelsGroup, ProviderDetailHeader } from "./ProviderDetail";
 import { PaneGroup, PaneRow, paneButtonClass, paneFieldClass, paneIconButtonClass } from "./settingsControls";
-import { fold } from "./settingsNav";
+import { fold, PROVIDER_PAGE } from "./settingsNav";
+import { longDate } from "./cloud/cloudText";
+import { PlacesGroup } from "./cloud/PlacesGroup";
+import { getCurrentUserId } from "@/lib/auth";
+import { cloudSupport } from "@/lib/cloud/cloudCredentials";
+import { lookAtCodex } from "@/lib/cloud/codexCloud";
+import { forgetClaude } from "@/lib/cloud/keptKeys";
+import { syncNow } from "@/lib/cloud/keySync";
+import { claudeEnds, reachOf, usePlaceNotes } from "@/lib/cloud/places";
+import { useCloudSyncState } from "@/lib/cloud/useCloudSync";
+import { consumePendingHighlight, onSettingHighlight } from "@/lib/settingsHighlight";
 import { useSavedField } from "./useSaveOnLeave";
 
 const isAgent = (id: ProviderId) => id === "claude-code" || !!agentCliOf(id);
@@ -46,12 +56,63 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
   const [keyFor, setKeyFor] = useState<ProviderId | null>(null);
   const [query, setQuery] = useState("");
   const [showAllAgents, setShowAllAgents] = useState(false);
+  /** The provider whose cloud is connected as soon as its page opens. */
+  const [autoCloud, setAutoCloud] = useState<ProviderId | null>(null);
+  /** The key being pasted goes to the cloud too, unless the user turns it off. */
+  const [toCloud, setToCloud] = useState(true);
   const p = t.providersPane;
+  const c = tr.cloud;
+  const sync = useCloudSyncState();
+  const notes = usePlaceNotes();
 
   const isConnected = (id: ProviderId) => !!settings[id].apiKey.trim();
-  const connected = ORDER.filter(isConnected);
+  const reach = (id: ProviderId) => reachOf(id, isConnected(id), settings, sync, notes);
+  // One that only the cloud has is listed with them: it's in use, and can be taken out there.
+  const listed = (id: ProviderId) => isConnected(id) || reach(id) === "cloudOnly";
+  const connected = ORDER.filter(listed);
   // The Nyxs provider comes with the account: without access there is nothing to add.
-  const available = ORDER.filter((id) => !isConnected(id) && id !== "nyxs");
+  const available = ORDER.filter((id) => !listed(id) && id !== "nyxs");
+
+  /** Where a provider works, for its row. Null without the cloud: the row is as it always was. */
+  const placeOf = (id: ProviderId): AgentPlace | null => {
+    switch (reach(id)) {
+      case "all":
+        return { text: c.reachAll };
+      case "cloud":
+        return { text: c.reachCloud };
+      case "cloudOnly":
+        return { text: c.reachCloudOnly };
+      case "here":
+        return { text: c.reachHere };
+      case "missing":
+        return { text: c.reachMissing, action: { label: c.connectCloud, run: () => openWithCloud(id) } };
+      case "expiring":
+        return { text: c.reachExpiring.replace("{date}", longDate(getLanguage(), claudeEnds(sync, notes) ?? 0)), action: { label: c.renew, run: () => setSelected(id) } };
+      default:
+        return null;
+    }
+  };
+  function openWithCloud(id: ProviderId) {
+    setSelected(id);
+    setAutoCloud(id);
+  }
+  // Opened on a provider, from a notice that says the cloud is missing it.
+  useEffect(() => {
+    const stops = AGENTS.map((id) => {
+      const page = PROVIDER_PAGE + id;
+      const open = () => {
+        consumePendingHighlight(page);
+        setSelected(id);
+      };
+      if (consumePendingHighlight(page)) open();
+      return onSettingHighlight(page, open);
+    });
+    return () => stops.forEach((stop) => stop());
+  }, []);
+  const codexHere = isConnected("codex-cli") && sync.available === true;
+  useEffect(() => {
+    if (codexHere) void lookAtCodex();
+  }, [codexHere]);
   // The page shown: none is the list.
   const current = selected === "nyxs" && !isConnected("nyxs") ? null : selected;
 
@@ -96,11 +157,16 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
 
   const openConnect = (id: ProviderId) => {
     setConnecting(id);
+    setToCloud(true);
     setConnectKey("");
     setConnectWorkspace(settings[id].workspaceId ?? "");
     setConnectBaseUrl(settings[id].baseUrl ?? PROVIDERS[id].defaultBaseUrl ?? "");
     setErrors((e) => ({ ...e, [id]: undefined }));
   };
+
+  /** Whether the key being pasted can go to the cloud, at the address written with it. */
+  const cloudOffered = (id: ProviderId) =>
+    sync.available === true && cloudSupport(id, { ...settings, [id]: { ...settings[id], baseUrl: connectBaseUrl.trim() || undefined } }).ok;
 
   const saveConnect = (id: ProviderId) => {
     const key = connectKey.trim() || (PROVIDERS[id].local ? "local" : "");
@@ -109,6 +175,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
     if (PROVIDERS[id].kind === "openai-compatible") patch.baseUrl = connectBaseUrl.trim() || PROVIDERS[id].defaultBaseUrl;
     if (id === "anthropic") patch.workspaceId = connectWorkspace.trim() || undefined;
     update(id, patch);
+    setAutoCloud(cloudOffered(id) && toCloud ? id : null);
     setConnecting(null);
     setConnectKey("");
     setConnectWorkspace("");
@@ -119,8 +186,12 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
   const disconnect = (id: ProviderId) => {
     update(id, { apiKey: "", models: [], enabled: [] });
     setSelected(id);
+    setAutoCloud(null);
     // Connected again, its list is read again.
     forgetModelsRead(id);
+    const uid = getCurrentUserId();
+    // The sign-in shared with the cloud leaves this computer; the cloud keeps its own.
+    if (id === "claude-code" && uid && sync.kept.CLAUDE_CODE_OAUTH_TOKEN?.digest) void forgetClaude(uid).then(syncNow, () => undefined);
     if (agentCliOf(id) === "antigravity") void syncAntigravityMcp({ browser: false, chatTools: false, video: false, notes: false }).catch(() => undefined);
   };
 
@@ -151,6 +222,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
         if (cli === "antigravity") void syncAntigravityMcp({ browser: true, chatTools: true, video: true, notes: true }).catch(() => undefined);
       }
       markModelsRead(id);
+      setAutoCloud(id);
     } catch (err) {
       setErrors((e) => ({ ...e, [id]: localizedError(err) }));
     } finally {
@@ -244,7 +316,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
       id,
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="size-1.5 shrink-0 rounded-full bg-green-500" aria-hidden />
-        <span className="truncate">{[kindOf(id), modelsOf(id)].filter(Boolean).join(" · ")}</span>
+        <span className="truncate">{[placeOf(id)?.text, kindOf(id), isConnected(id) && modelsOf(id)].filter(Boolean).join(" · ")}</span>
       </span>,
       manageButton(id),
     );
@@ -271,6 +343,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
       on={isConnected(id)}
       busy={!!loading[id]}
       detail={modelsOf(id)}
+      place={placeOf(id)}
       onManage={() => setSelected(id)}
       onConnect={() => {
         void connectAgent(id);
@@ -294,8 +367,26 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
       onDisconnect={() => disconnect(id)}
       onToggleModel={(modelId) => toggleModel(id, modelId)}
       onReloadModels={() => void reloadModels(id)}
+      places={(who, signedIn) => placesGroup(id, who, signedIn)}
     />
   );
+
+  /** Where it works, only for the accounts with the cloud. The agents' page gives who is signed in. */
+  const placesGroup = (id: ProviderId, who?: string, signedIn: boolean | null = true) => {
+    if (id === "nyxs" || sync.available !== true || (!isConnected(id) && reach(id) !== "cloudOnly")) return null;
+    return (
+      <PlacesGroup
+        key={id}
+        id={id}
+        settings={settings}
+        sync={sync}
+        on={isConnected(id)}
+        who={who}
+        auto={autoCloud === id && signedIn !== false}
+        onAutoDone={() => setAutoCloud(null)}
+      />
+    );
+  };
 
   const detail = (id: ProviderId) => {
     if (isAgent(id)) return agentDetail(id);
@@ -315,6 +406,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
           )}
         </ProviderDetailHeader>
         {!on && errors[id] && <p className="text-[13px] text-red-400 break-words">{errors[id]}</p>}
+        {placesGroup(id)}
         {on && id === "anthropic" && (
           // An organization-scoped key isn't bound to a workspace, so it names one here.
           <PaneGroup>
@@ -417,6 +509,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
           onWorkspaceIdChange={setConnectWorkspace}
           workspaceId={connectWorkspace}
           onRevealToggle={() => setReveal((r) => ({ ...r, [connecting]: !r[connecting] }))}
+          cloud={cloudOffered(connecting) ? { on: toCloud, onChange: setToCloud } : undefined}
           onSave={() => saveConnect(connecting)}
           onClose={() => {
             setConnecting(null);

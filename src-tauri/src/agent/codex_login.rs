@@ -51,12 +51,26 @@ pub(crate) fn codex_access_expiry_ms(auth: &Value) -> Option<i64> {
 /// Whether Codex would renew this sign-in soon: a ChatGPT one, renewable, whose access token
 /// has less than `RENEW_WITHIN_MS` left.
 fn renewal_due(auth: &Value, now_ms: i64) -> bool {
-    let renewable = auth
-        .get("tokens")
+    chatgpt(auth) && codex_access_expiry_ms(auth).is_some_and(|exp| exp - now_ms < RENEW_WITHIN_MS)
+}
+
+/// Whether Codex is signed in with ChatGPT where this runs, and not with an API key.
+fn chatgpt(auth: &Value) -> bool {
+    auth.get("tokens")
         .and_then(|t| t.get("refresh_token"))
         .and_then(Value::as_str)
-        .is_some_and(|t| !t.is_empty());
-    renewable && codex_access_expiry_ms(auth).is_some_and(|exp| exp - now_ms < RENEW_WITHIN_MS)
+        .is_some_and(|t| !t.is_empty())
+}
+
+/// The same, of this computer's sign-in. In the cloud computer it decides whether Codex works on
+/// the user's plan or on their API key (`src/lib/codexCli.ts`).
+#[tauri::command(async)]
+pub fn codex_chatgpt_signed_in() -> bool {
+    codex_home()
+        .ok()
+        .and_then(|home| fs::read(home.join("auth.json")).ok())
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .is_some_and(|auth| chatgpt(&auth))
 }
 
 fn now_ms() -> i64 {
@@ -192,6 +206,10 @@ mod tests {
         // Nothing to renew with, an API key, or a token that isn't a JWT.
         assert!(!renewal_due(&auth(now_s - day, ""), now));
         assert!(!renewal_due(&json!({ "OPENAI_API_KEY": "sk-x" }), now));
+        assert!(!chatgpt(
+            &json!({ "OPENAI_API_KEY": "sk-x", "tokens": null })
+        ));
+        assert!(chatgpt(&json!({ "tokens": { "refresh_token": "r" } })));
         assert!(!renewal_due(
             &json!({ "tokens": { "access_token": "opaque", "refresh_token": "rt" } }),
             now

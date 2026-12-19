@@ -6,6 +6,7 @@ import { agentCliOf } from "@/lib/agentCli";
 import { isMultiAccountCli, type MultiAccountCli } from "@/lib/cliAccounts";
 import { useTranslations } from "@/lib/i18n";
 import { useAgentCliPlanUsage, useAgentCliStatus } from "@/lib/useAgentCliStatus";
+import { claudeCodeAccount } from "@/lib/claudeCodeCli";
 import { useClaudeCodeStatus, useClaudePlanUsage } from "@/lib/useClaudeCodeStatus";
 import { ClaudeCodeAccount, ClaudeCodeCompaction, ClaudeCodeConnectors } from "./ClaudeCodeConnect";
 import { ClaudeCodeSandbox } from "./ClaudeCodeSandbox";
@@ -31,6 +32,8 @@ interface AgentState {
   installed: boolean | null;
   version: string | null;
   signedIn: boolean | null;
+  /** The account it's signed in with, when the CLI says. */
+  who?: string;
   onInstall: () => void;
   installing: boolean;
   cancelInstall: () => void;
@@ -47,6 +50,7 @@ function ClaudeCodeState({ children }: { children: (state: AgentState) => ReactN
     installed: phase === "checking" || phase === "error" ? null : !!status?.installed,
     version: status?.version ?? null,
     signedIn: status ? !!status.loggedIn : null,
+    who: (status && claudeCodeAccount(status).who) || undefined,
     onInstall: () => void open("install"),
     installing: waiting === "install",
     recheck: () => void check(),
@@ -59,6 +63,7 @@ function CliState({ id, children }: { id: ProviderId; children: (state: AgentSta
     installed: status ? status.installed : null,
     version: status?.version ?? null,
     signedIn: status ? status.loggedIn : null,
+    who: status?.account?.email ?? status?.account?.name ?? undefined,
     onInstall: () => void open("install"),
     installing: waiting === "install",
     cancelInstall,
@@ -71,6 +76,13 @@ function WithState({ id, children }: { id: ProviderId; children: (state: AgentSt
   return id === "claude-code" ? <ClaudeCodeState>{children}</ClaudeCodeState> : <CliState id={id}>{children}</CliState>;
 }
 
+/** Where a provider works (this computer, the cloud, its projects), for its row. With an `action`,
+ *  something is missing there. */
+export interface AgentPlace {
+  text: string;
+  action?: { label: string; run: () => void };
+}
+
 /** An agent in Settings › Providers' list: its icon, name and state, and the one step it needs:
  *  Manage (connected), Connect, or Install when its CLI isn't on this computer. */
 export function AgentRow({
@@ -78,6 +90,7 @@ export function AgentRow({
   on,
   busy,
   detail,
+  place,
   onManage,
   onConnect,
 }: {
@@ -86,6 +99,8 @@ export function AgentRow({
   busy: boolean;
   /** What a connected agent says under its name (its models). */
   detail?: string;
+  /** Null without the cloud. */
+  place?: AgentPlace | null;
   onManage: () => void;
   onConnect: () => void;
 }) {
@@ -96,10 +111,10 @@ export function AgentRow({
     <WithState id={id}>
       {(state) => {
         const missing = state.installed === false && !on;
-        const desc = on ? (
+        const desc = on || place ? (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="size-1.5 shrink-0 rounded-full bg-green-500" aria-hidden />
-            <span className="truncate">{[t.providerConnected, state.version && `v${state.version}`, detail].filter(Boolean).join(" · ")}</span>
+            <span className={`size-1.5 shrink-0 rounded-full ${place?.action ? "bg-warning" : "bg-green-500"}`} aria-hidden />
+            <span className="truncate">{(place ? [place.text, on && detail] : [t.providerConnected, state.version && `v${state.version}`, detail]).filter(Boolean).join(" · ")}</span>
           </span>
         ) : missing ? (
           state.installing ? t.agents.installingHint.replace("{name}", name) : t.agents.installToEnable.replace("{name}", name)
@@ -125,9 +140,12 @@ export function AgentRow({
             ) : busy ? (
               <Loader2 className="size-4 animate-spin text-text-400" aria-label={tr.models.loading} />
             ) : on ? (
-              <button type="button" className={paneButtonClass} onClick={onManage} aria-label={t.agents.details.replace("{name}", name)}>
-                {t.providersPane.manage}
-              </button>
+              <>
+                {place?.action && <button type="button" className={paneButtonClass} onClick={place.action.run}>{place.action.label}</button>}
+                <button type="button" className={paneButtonClass} onClick={onManage} aria-label={t.agents.details.replace("{name}", name)}>
+                  {t.providersPane.manage}
+                </button>
+              </>
             ) : missing ? (
               <button type="button" className={paneButtonClass} onClick={state.onInstall}>
                 {t.providersPane.install}
@@ -184,6 +202,7 @@ export function AgentDetail({
   onDisconnect,
   onToggleModel,
   onReloadModels,
+  places,
 }: {
   id: ProviderId;
   on: boolean;
@@ -200,6 +219,8 @@ export function AgentDetail({
   onToggleModel: (modelId: string) => void;
   /** The account in use changed, or the CLI was just signed in: its models are read again. */
   onReloadModels: () => void;
+  /** Where it works, given the account it's signed in with here and whether it is. */
+  places?: (who: string | undefined, signedIn: boolean | null) => ReactNode;
 }) {
   const tr = useTranslations();
   const t = tr.settings;
@@ -245,6 +266,7 @@ export function AgentDetail({
             </ProviderDetailHeader>
 
             <div>
+              {places?.(state.who, state.signedIn)}
               {!missing &&
                 (multi && state.installed ? (
                   <AccountsFor

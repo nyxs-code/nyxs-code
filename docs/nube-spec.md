@@ -255,7 +255,7 @@ App ◀──── SSE ────────── server-rs ◀────
   `src/lib/cloud/sessionEvents.ts`: las dos direcciones juntas, con pruebas de que un turno
   grabado y vuelto a leer da el mismo `ChatMessage` que en local.
 - **Modelos**: los proveedores con clave de API, Claude Code con `CLAUDE_CODE_OAUTH_TOKEN` y Codex
-  con `OPENAI_API_KEY`. Los locales (Ollama, LM Studio, red local) no.
+  con el plan de ChatGPT si tiene la sesión iniciada allí, o con `OPENAI_API_KEY`. Los locales (Ollama, LM Studio, red local) no.
 - **Permisos**: las herramientas no preguntan (el contenedor es el sandbox). Las reglas de denegar y
   el modo plan siguen valiendo.
 
@@ -571,10 +571,7 @@ a propósito: también le serviría a quien robe la sesión.
   renuevan solas (el inicio de sesión normal de Claude Code, Codex con la cuenta de ChatGPT) no:
   una copia en otro sitio cerraría la del original. Cada una de esas se inicia en cada equipo. Los
   proveedores locales (Ollama, LM Studio, URLs de la red local) tampoco.
-- **Tú eliges.** Cada proveedor tiene su interruptor «En todos tus equipos» en Ajustes ›
-  Proveedores, apagado de inicio. Apagarlo deja de sincronizar y no borra nada: cada PC conserva su
-  copia, y la pantalla lo dice. Para borrar está «Quitar de todos los equipos», en Ajustes › Nube,
-  que también quita la clave de la nube.
+- **Tú eliges.** Está en la página de cada proveedor; ver «Conectar una vez».
 - **Equipos.** Un PC nuevo no recibe claves hasta que se aprueba desde otro ya aprobado (aviso «¿Es
   tuyo este equipo?», con su nombre, sistema y lugar) o con un código de 6 cifras enviado al correo
   de la cuenta. Ajustes › Nube lista los equipos y deja quitar uno.
@@ -709,11 +706,46 @@ Al abrir Nyxs, cada 5 minutos y tras cada cambio. Primero se sube lo pendiente y
   reloj atrasado no lo hace perder.
 - La clave privada (`cloud-device:<cuenta>`) solo la lee Rust (`src-tauri/src/cloud_device.rs`).
 
+### Conectar una vez
+
+Decidido por el usuario el 2026-12-18: conectar un proveedor en Ajustes › Proveedores lo deja
+funcionando en este equipo, en la nube y en los proyectos. **La nube va encendida por defecto**; antes
+había que elegirla clave por clave en Ajustes › Nube, que ya no tiene las claves ni los agentes. Las
+claves que ya estaban solo en el equipo no suben por su cuenta. Sin la nube, Proveedores no cambia.
+
+- **«Dónde funciona»** (`settings/cloud/PlacesGroup.tsx`), en la página de cada proveedor: este equipo,
+  «Nube y proyectos» y «Tus otros equipos», que sigue apagado de inicio. La lista lo resume en una
+  línea (`reachOf`, `src/lib/cloud/places.ts`) y señala lo que falta o caduca con su botón.
+- **Clave de API:** el diálogo lleva «Usar también en la nube y en proyectos», encendido.
+- **Claude Code:** al conectarlo, o con «Conectar la nube», se saca el token de `claude setup-token`. Dura
+  un año: este equipo recuerda cuándo lo sacó y ofrece renovarlo el último mes. Si el usuario apaga la
+  nube no se le vuelve a señalar. En un PC que recibe el token, el proveedor queda conectado
+  (`receivedAgent.ts`).
+- **Lo que falta se dice antes de empezar** (`lacksCredential`): el aviso de una sesión nueva abre la
+  página del proveedor, y el coordinador de un proyecto no lanza un hilo que no podría entrar.
+
+### Codex con ChatGPT
+
+Codex inicia sesión aparte dentro del ordenador de la nube (`src-tauri/src/agent/codex_cloud.rs`): la
+de un PC se renueva sola y cada renovación gasta el token, así que copiarla cerraría una de las dos. Dos
+sesiones independientes conviven (probado el 2026-12-18: renovar o cerrar una no toca la otra).
+
+- El navegador es el del PC. Un túnel lleva su respuesta al puerto 1455 de allí, que tiene que ser el
+  mismo en el PC: si está ocupado, se dice cuál.
+- La sesión vive en `~/.codex/auth.json` de ese disco, no en las claves sincronizadas, y el agente que
+  trabaja allí puede leerla. «Borrar todo» se la lleva.
+- `codexCli.ts` pregunta en cada turno (`codex_chatgpt_signed_in`): con sesión usa el proveedor `openai`;
+  sin ella, `nyxs`, que toma la clave del entorno. El proveedor va también en `thread/start` y
+  `thread/resume`, porque un hilo retomado seguiría con el suyo.
+- Solo ese ordenador sabe si la sesión está iniciada, y mirar no lo despierta: se recuerda lo último visto.
+- **Los hilos de Proyectos no la ven**: cada uno corre en su contenedor. Usan `OPENAI_API_KEY` hasta la
+  fase 6.
+
 ### GitHub y Claude Code
 
-Se conectan una vez y el usuario elige dónde sirven, como con las demás claves. Conectar GitHub no sube
-nada: el permiso es elegir «También en la nube» o «En todos tus equipos». Conectar Claude Code aquí sí lo deja
-en «También en la nube», y la fila lo dice antes; si no sube, sigue conectado en el equipo y se reintenta.
+GitHub sigue en Ajustes › Nube: conectarlo no sube nada, y el permiso es elegir «También en la nube» o «En
+todos tus equipos». Claude Code se conecta en Proveedores; si su token no sube, sigue conectado en el equipo
+y se reintenta.
 
 - **El valor no pasa por la interfaz.** Lo guarda y lo manda Rust (`src-tauri/src/cloud_keys.rs`), solo al
   servidor de Nyxs. Lo que baja en `GET /secrets/values` llega a la interfaz con la huella en vez del

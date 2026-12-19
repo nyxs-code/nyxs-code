@@ -70,6 +70,15 @@ impl CmdError {
         .with("detail", detail)
     }
 
+    /// Signing in to Codex in the cloud comes back to a port of this PC that something else has.
+    pub fn codex_port_taken(port: u16) -> Self {
+        Self::new(
+            "codexPortTaken",
+            format!("Another program is using port {port}, which the sign-in comes back to"),
+        )
+        .with("port", port)
+    }
+
     // ── Voice calls with Claude (the `user:voice` scope on the Claude Code login)
 
     /// No Claude Code login with a refresh token to add voice calls to.

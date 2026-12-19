@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { setCarrying, useCarrying, type CloudPlace } from "@/lib/cloud/cloudPlace";
 import { cloudSupport } from "@/lib/cloud/cloudCredentials";
 import { cloudHasGithub, shareKey } from "@/lib/cloud/keySync";
+import { lacksCredential, usePlaceNotes } from "@/lib/cloud/places";
 import { isGithub, useRepoIsPublic } from "@/lib/cloud/repoAccess";
 import { useCloudSyncState } from "@/lib/cloud/useCloudSync";
 import { useTranslations } from "@/lib/i18n";
@@ -19,8 +20,8 @@ interface Props {
   model: string;
   settings: Settings;
   setSettings: Dispatch<SetStateAction<Settings>>;
-  /** Settings › the cloud, for what isn't an API key. */
-  onOpenCloudSettings: () => void;
+  /** Opens the provider's page in Settings, to connect its cloud. */
+  onConnectProvider: (id: ProviderId) => void;
   /** Settings, on the field of the cloud's GitHub token. */
   onAddGithubToken: () => void;
   /** The message box. `covered`: there is a notice over it, and the mascot stands on that one. */
@@ -30,17 +31,17 @@ interface Props {
 /** What to know before sending a session to the cloud: what it won't see of this folder, and
  *  whether it can use the chosen model. Nothing is uploaded from here: that is when the message goes,
  *  and only if the user asked for it. */
-export function CloudStartNotices({ workspace, place, model, settings, setSettings, onOpenCloudSettings, onAddGithubToken, children }: Props) {
+export function CloudStartNotices({ workspace, place, model, settings, setSettings, onConnectProvider, onAddGithubToken, children }: Props) {
   const { cloudSessions: t, cloud: tc } = useTranslations();
   const carrying = useCarrying(workspace);
   const sync = useCloudSyncState();
-  const { items } = sync;
   const [adding, setAdding] = useState<ProviderId | null>(null);
   const { start } = place;
   const provider = getModel(model, settings)?.provider;
   const support = provider && cloudSupport(provider, settings);
   const name = provider ? PROVIDERS[provider].name : "";
-  const lacksKey = !!support?.ok && !!items && !items.some((i) => i.key === support.key);
+  const notes = usePlaceNotes();
+  const lacksKey = !!provider && lacksCredential(provider, settings, sync, notes);
   const count = (one: string, many: string, n: number) => (n === 1 ? one : many.replace("{n}", String(n)));
 
   const github = !!start && isGithub(start.url);
@@ -53,8 +54,8 @@ export function CloudStartNotices({ workspace, place, model, settings, setSettin
     if (!place.chosen) return null;
     if (provider && support && !support.ok) return <CloudNotice icon={TriangleAlert} iconClass="text-warning" text={t.notInCloud} values={{ provider: name }} />;
     if (provider && lacksKey) {
-      const add = () => (isApiKey(provider) ? setAdding(provider) : onOpenCloudSettings());
-      return <CloudNotice icon={TriangleAlert} iconClass="text-warning" text={t.noKey} values={{ provider: name }} action={<Button onClick={add}>{t.addKey}</Button>} />;
+      const add = () => (isApiKey(provider) ? setAdding(provider) : onConnectProvider(provider));
+      return <CloudNotice icon={TriangleAlert} iconClass="text-warning" text={isApiKey(provider) ? t.noKey : t.agentNotInCloud} values={{ provider: name }} action={<Button onClick={add}>{isApiKey(provider) ? t.addKey : tc.connect}</Button>} />;
     }
     // A folder of that computer is there already, with what it has.
     if (!start) return null;
@@ -131,6 +132,7 @@ function AddKey({ provider, settings, setSettings, onClose }: { provider: Provid
       onRevealToggle={() => setReveal((r) => !r)}
       onSave={save}
       onClose={onClose}
+      cloud={{ on: true }}
     />
   );
 }

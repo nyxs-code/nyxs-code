@@ -5,7 +5,7 @@
 mod args;
 mod install;
 mod probe;
-mod remote;
+pub(in crate::agent) mod remote;
 mod runs;
 mod sandbox;
 mod setup_token;

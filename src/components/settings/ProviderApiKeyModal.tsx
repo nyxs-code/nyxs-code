@@ -5,6 +5,7 @@ import { PROVIDERS, type ProviderId } from "@/lib/models";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTranslations } from "@/lib/i18n";
+import { SettingsToggle } from "./settingsControls";
 
 const PROVIDER_COLOR: Partial<Record<ProviderId, string>> = {
   anthropic: "#d97757",
@@ -85,6 +86,9 @@ interface ProviderApiKeyModalProps {
   onRevealToggle: () => void;
   onSave: () => void;
   onClose: () => void;
+  /** Whether the key goes to the user's cloud too. Without `onChange` there's nothing to choose: it
+   *  does. Missing: it's only for this computer. */
+  cloud?: { on: boolean; onChange?: (on: boolean) => void };
 }
 
 export function ProviderApiKeyModal({
@@ -100,8 +104,11 @@ export function ProviderApiKeyModal({
   onRevealToggle,
   onSave,
   onClose,
+  cloud,
 }: ProviderApiKeyModalProps) {
-  const t = useTranslations().settings;
+  const tr = useTranslations();
+  const t = tr.settings;
+  const c = tr.cloud;
   const provider = PROVIDERS[providerId];
   const displayName = providerId === "custom" ? customProviderLabel : provider.name;
   const isLocal = !!provider.local;
@@ -115,7 +122,7 @@ export function ProviderApiKeyModal({
         <DialogTitle className="text-base font-semibold truncate">{displayName}</DialogTitle>
       </DialogHeader>
       <div className="px-5 pt-4 pb-5 space-y-4">
-        <p className="text-[12px] text-text-400">{isLocal ? t.localNoKey : t.pasteApiKey}</p>
+        <p className="text-[12px] text-text-400">{isLocal ? t.localNoKey : cloud ? c.pasteKey : t.pasteApiKey}</p>
 
         {!isLocal && provider.keysUrl && (
           <a
@@ -192,6 +199,18 @@ export function ProviderApiKeyModal({
             />
           </div>
         )}
+
+        {cloud?.onChange ? (
+          <div className="flex items-center gap-6">
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] text-text-100">{c.alsoInCloud}</p>
+              <p className="mt-0.5 text-[12px] text-text-400">{cloud.on ? c.storedEncrypted : c.storedHere}</p>
+            </div>
+            <SettingsToggle label={c.alsoInCloud} checked={cloud.on} onChange={cloud.onChange} />
+          </div>
+        ) : cloud ? (
+          <p className="text-[12px] text-text-400">{c.storedEncrypted}</p>
+        ) : null}
 
         <div className="flex justify-end gap-2 pt-1">
           <Button onClick={onClose}>{t.cancel}</Button>

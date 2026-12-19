@@ -6,7 +6,7 @@ import { call, CloudError, inServerTime, putCloudSecrets } from "./cloudApi";
 import { canShareKey, cloudSupport, GITHUB_CLOUD_KEY, providerCloudKey, providerOfCloudKey } from "./cloudCredentials";
 import { askIfRemoved, callAsDevice, cloudUnavailable, devicePublicKey, forgetGrant, listDevices, openSealed, registerDevice, renewDeviceKey, withPass, type CloudDevice } from "./devices";
 import { deviceName, loadDeviceName, setDeviceName } from "./deviceName";
-import { canTakeKept, dropKept, isKept, KEPT_KEYS, keptHere, sendKept, takeKept, type KeptHere, type KeptKey } from "./keptKeys";
+import { canTakeKept, CLAUDE_CLOUD_KEY, dropKept, isKept, KEPT_KEYS, keptHere, sendKept, takeKept, type KeptHere, type KeptKey } from "./keptKeys";
 import { emptyLedger, expectArrival, forgetArrivals, keyDigest, ledgerAccounts, noteChange, onLedgerChange, readLedger, updateLedger, type KeyEntry, type Ledger, type PendingChange } from "./keyLedger";
 
 // Keeps the provider keys the user chose the same on all their computers (docs/nube-spec.md,
@@ -311,6 +311,11 @@ async function pullKept(uid: string, device: string, sealed: string, arrived: Ar
     else if ((mine.digest || !declined.includes(key)) && (await canTakeKept(key))) {
       follow(true, await takeKept(uid, key, device, sealed));
       changed = true;
+      if (key === CLAUDE_CLOUD_KEY && !mine.digest && binding) {
+        const to = binding;
+        // Without its CLI here there's nothing to connect, and it can still be done by hand.
+        void import("./receivedAgent").then((m) => m.connectReceivedClaude(to)).catch(() => undefined);
+      }
     }
   }
   for (const { key, deletedAt } of arrived.deleted) {

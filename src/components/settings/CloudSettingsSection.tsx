@@ -13,8 +13,7 @@ import { disconnectGithub, useGithubStatus } from "@/lib/githubAuth";
 import { ConnectGithubRow } from "@/components/projects/GithubConnect";
 import { MachineGroup } from "./cloud/MachineGroup";
 import { DevicesGroup } from "./cloud/DevicesGroup";
-import { KeysGroup } from "./cloud/KeysGroup";
-import { AgentsGroup, GithubGroup } from "./cloud/AccountGroups";
+import { GithubGroup } from "./cloud/AccountGroups";
 import { cloudErrorText } from "./cloud/cloudText";
 
 const buttonClass = paneButtonClass;
@@ -110,14 +109,14 @@ function TokenRow({ title, desc, stored, onSave, onRemove }: {
 const LOOK_MS = 15_000;
 
 /**
- * Settings › Nube: the account's cloud computer, its other computers and which of the user's
- * credentials each may use: provider keys, Claude Code's sign-in and GitHub's. What the cloud has is
- * read back from it (names only).
+ * Settings › Nube: the account's cloud computer, its other computers and GitHub's sign-in. Which
+ * providers work there is chosen with each one, in Settings › Providers. What the cloud has is read
+ * back from it (names only).
  *
  * While the account doesn't have the cloud computer, the page is the one for cloud threads: one
  * switch per provider.
  */
-export function CloudSettingsSection({ settings, onOpenAccount }: { settings: Settings; onOpenAccount: () => void }) {
+export function CloudSettingsSection({ settings, onOpenAccount, onOpenProviders }: { settings: Settings; onOpenAccount: () => void; onOpenProviders: () => void }) {
   const t = useTranslations();
   const c = t.cloud;
   const nameOf = (id: ProviderId) => (id === "custom" ? t.settings.customProviderName : PROVIDERS[id].name);
@@ -205,6 +204,11 @@ export function CloudSettingsSection({ settings, onOpenAccount }: { settings: Se
     <div>
       <PaneGroup title={t.codeSettings.cloudTitle}>
         <p className="py-3 text-[14px] leading-5 text-text-300">{hasComputer ? c.introSessions : c.intro}</p>
+        {hasComputer && (
+          <Row title={t.settings.providers} desc={c.providersElsewhere}>
+            <button type="button" className={buttonClass} onClick={onOpenProviders}>{c.openProviders}</button>
+          </Row>
+        )}
       </PaneGroup>
 
       {hasComputer ? <MachineGroup /> : <GithubAccountSection />}
@@ -216,8 +220,6 @@ export function CloudSettingsSection({ settings, onOpenAccount }: { settings: Se
           {hasComputer ? (
             <>
               <DevicesGroup sync={sync} onOpenAccount={onOpenAccount} />
-              <KeysGroup settings={settings} sync={sync} />
-              <AgentsGroup sync={sync} />
               <GithubGroup sync={sync} />
             </>
           ) : (
