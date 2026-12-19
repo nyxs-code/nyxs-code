@@ -60,6 +60,7 @@ describe("livePhaseOf", () => {
 describe("withTurnStatus", () => {
   it("lets retries and compaction override the stream, but never a wait on the person", () => {
     expect(withTurnStatus({ phase: "writing" }, { retrying: { rateLimited: true } })).toEqual({ phase: "retrying", rateLimited: true });
+    expect(withTurnStatus({ phase: "working" }, { retrying: { rateLimited: true, queued: true } })).toEqual({ phase: "retrying", rateLimited: true, queued: true });
     expect(withTurnStatus({ phase: "thinking" }, { compacting: "native" })).toEqual({ phase: "compacting", native: true });
     expect(withTurnStatus({ phase: "confirm" }, { compacting: "summary" })).toEqual({ phase: "confirm" });
     expect(withTurnStatus({ phase: "working" }, { wake: true })).toEqual({ phase: "working", wake: true });

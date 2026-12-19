@@ -7,6 +7,8 @@ import { publishBusyChats } from "@/lib/busyChats";
  *  when the next try goes (epoch ms) if the agent said. */
 export interface RetryState {
   rateLimited: boolean;
+  /** In line for the model rather than after a failure. */
+  queued?: boolean;
   at?: number;
 }
 

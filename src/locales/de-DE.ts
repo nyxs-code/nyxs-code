@@ -610,6 +610,7 @@ const t: Translations = {
     compactingLive: "Kontext wird komprimiert…",
     retryingLive: "Neuer Versuch…",
     rateLimitedLive: "Warte auf das Nutzungslimit…",
+    queuedLive: "In der Warteschlange…",
     retryIn: "nächster Versuch in {time}",
     toolStopped: "gestoppt",
     backgroundLive: "Hintergrundarbeit wird aufgenommen…",

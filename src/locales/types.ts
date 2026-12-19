@@ -624,6 +624,8 @@ export interface Translations {
     compactingLive: string;
     retryingLive: string;
     rateLimitedLive: string;
+    /** The request waits until the model has room for it. */
+    queuedLive: string;
     /** After the retry label, while the agent says when it tries again: "{time}" is the wait left. */
     retryIn: string;
     /** After a tool's name in the chat when a stop cut it off before it reported back. */

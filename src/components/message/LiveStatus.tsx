@@ -27,6 +27,7 @@ function usePhaseLabel(live: LiveTurn): string {
     case "compacting":
       return tMsg.compactingLive;
     case "retrying":
+      if (live.queued) return tMsg.queuedLive;
       return live.rateLimited ? tMsg.rateLimitedLive : tMsg.retryingLive;
     default:
       return live.wake ? tMsg.backgroundLive : tMsg.working;

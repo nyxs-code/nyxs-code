@@ -62,6 +62,7 @@ export type TurnRequestOptions = Pick<
   | "recallSession"
   | "onChunk"
   | "onUsage"
+  | "onRetrying"
   | "onSubagentEdit"
 > & {
   /** The messages a fork of the turn sees: the turn's history and its finished steps. */
@@ -121,7 +122,7 @@ export async function prepareTurnRequest(o: TurnRequestOptions, deps: AgentTurnD
   if (!model) throw new Error(`Unknown model: ${modelId}`);
   const { isTauri, buildModel } = deps;
 
-  const languageModel = buildModel(model, settings);
+  const languageModel = buildModel(model, settings, (waiting) => o.onRetrying?.(waiting ? { rateLimited: true, queued: true } : null));
   const toolsEnabled = isTauri && !!workspace;
 
   // What the request waits on starts here, all at once: each used to wait for the one before.
@@ -311,7 +312,8 @@ For a multi-dimension code review, or whenever the user asks to "use Workflow", 
         isTauri,
         workspace: workspace!,
         model,
-        languageModel,
+        // Its own there: a sub-agent in line for the model isn't the turn waiting.
+        languageModel: model.provider === "nyxs" ? buildModel(model, settings) : languageModel,
         settings,
         buildModel,
         mainSystem,

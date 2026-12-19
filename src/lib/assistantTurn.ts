@@ -492,7 +492,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
         }),
       onRetrying: (retry) =>
         env.patchTurnSide(chatId, {
-          retrying: retry ? { rateLimited: retry.rateLimited, ...(retry.waitMs ? { at: Date.now() + retry.waitMs } : {}) } : undefined,
+          retrying: retry ? { rateLimited: retry.rateLimited, ...(retry.queued ? { queued: true } : {}), ...(retry.waitMs ? { at: Date.now() + retry.waitMs } : {}) } : undefined,
         }),
       onPrPublished: (change) => {
         if (publishedPrOpened(change)) linkPrUrl(change.url, "tool", change.branch);

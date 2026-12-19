@@ -610,6 +610,7 @@ const t: Translations = {
     compactingLive: "컨텍스트 압축 중…",
     retryingLive: "다시 시도하는 중…",
     rateLimitedLive: "사용 한도를 기다리는 중…",
+    queuedLive: "대기열에서 기다리는 중…",
     retryIn: "{time} 후 다시 시도",
     toolStopped: "중지됨",
     backgroundLive: "백그라운드 작업 이어가는 중…",

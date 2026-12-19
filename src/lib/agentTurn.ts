@@ -119,9 +119,9 @@ export interface StreamChatOptions {
   onNativeCompacted?: (c: { preTokens?: number }) => void;
   /** `native`: Claude Code compacting its own session, rather than Nyxs summarising the chat. */
   onCompacting?: (active: boolean, native?: boolean) => void;
-  /** A request failed and will be sent again (in `waitMs`, when the agent says); null once it's
-   *  going again. */
-  onRetrying?: (retry: { rateLimited: boolean; waitMs?: number } | null) => void;
+  /** A request failed and will be sent again (in `waitMs`, when the agent says), or is `queued`
+   *  until the server has room for it; null once it's going again. */
+  onRetrying?: (retry: { rateLimited: boolean; waitMs?: number; queued?: boolean } | null) => void;
   /** Claude Code is being made ready on this machine; null once it is. */
   onRemoteSetup?: (host: string | null) => void;
   /** A subagent edited a file: its line counts, for the turn's changes card. */
@@ -150,7 +150,7 @@ export interface OutputLimitHit {
 
 export interface AgentTurnDeps {
   isTauri: boolean;
-  buildModel: (model: ModelInfo, settings: Settings) => LanguageModel;
+  buildModel: (model: ModelInfo, settings: Settings, onWaiting?: (waiting: boolean) => void) => LanguageModel;
   maxSteps?: number;
   extraTools?: ToolSet;
 }

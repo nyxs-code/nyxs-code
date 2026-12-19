@@ -13,6 +13,8 @@ export interface LiveTurn {
   native?: boolean;
   /** Retrying: waiting out the usage limit rather than an error. */
   rateLimited?: boolean;
+  /** Retrying: in line until the model has room, rather than after a failure. */
+  queued?: boolean;
   /** Retrying: when the next try goes (epoch ms), if the agent said. */
   retryAt?: number;
   /** The turn started because background work finished. */
@@ -22,7 +24,7 @@ export interface LiveTurn {
 /** What the turn is doing that its stream doesn't say. */
 export interface TurnStatus {
   compacting?: "summary" | "native";
-  retrying?: { rateLimited: boolean; at?: number };
+  retrying?: { rateLimited: boolean; queued?: boolean; at?: number };
   wake?: boolean;
 }
 
@@ -31,8 +33,8 @@ export interface TurnStatus {
 export function withTurnStatus(live: { phase: LivePhase; tool?: string }, status?: TurnStatus): Omit<LiveTurn, "startedAt" | "tokens"> {
   if (!status || live.phase === "ask" || live.phase === "confirm") return live;
   if (status.retrying) {
-    const { rateLimited, at } = status.retrying;
-    return { phase: "retrying", rateLimited, ...(at ? { retryAt: at } : {}) };
+    const { rateLimited, queued, at } = status.retrying;
+    return { phase: "retrying", rateLimited, ...(queued ? { queued } : {}), ...(at ? { retryAt: at } : {}) };
   }
   if (status.compacting) return { phase: "compacting", native: status.compacting === "native" };
   if (status.wake && live.phase === "working") return { ...live, wake: true };

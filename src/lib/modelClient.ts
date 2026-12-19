@@ -4,6 +4,7 @@ import { type Settings } from "./settings";
 import { normalizeBaseUrl } from "./providerModels";
 import { type EffortLevel, effortRank } from "./effort";
 import { NYXS_BASE_URL, withNyxsSession } from "./nyxsProvider";
+import { withNyxsQueue } from "./nyxsQueue";
 import {
   claudeViaGateway,
   isOpenRouter,
@@ -93,8 +94,9 @@ function lazyModel(provider: string, modelId: string, create: () => Promise<Lang
 }
 
 /** A provider that can't be used until it is set up in Settings. The chat words it in the
- *  user's language (`missingKeyMessage` in assistantTurn.ts); `message` is only for logs. */
-export function buildModel(model: ModelInfo, settings: Settings) {
+ *  user's language (`missingKeyMessage` in assistantTurn.ts); `message` is only for logs.
+ *  `onWaiting`: the model's requests wait for room on the server (nyxsQueue.ts), or no longer do. */
+export function buildModel(model: ModelInfo, settings: Settings, onWaiting?: (waiting: boolean) => void) {
   const provider = PROVIDERS[model.provider];
   const cfg = settings[model.provider];
   const apiKey = cfg?.apiKey?.trim() || (provider.local ? "local" : "");
@@ -147,7 +149,7 @@ export function buildModel(model: ModelInfo, settings: Settings) {
       const rawBaseUrl = nyxs ? NYXS_BASE_URL : cfg?.baseUrl || provider.defaultBaseUrl || "";
       const baseURL = rawBaseUrl ? normalizeBaseUrl(rawBaseUrl) : "";
       const openRouter = isOpenRouter(provider.id, baseURL);
-      const accounted = openRouter ? withUsageAccounting(safeFetch) : nyxs ? withNyxsSession(safeFetch) : safeFetch;
+      const accounted = openRouter ? withUsageAccounting(safeFetch) : nyxs ? withNyxsQueue(withNyxsSession(safeFetch), onWaiting) : safeFetch;
       const baseFetch = claudeViaGateway(provider.id, model.apiModel) ? withCacheControlOnContent(accounted) : accounted;
       return lazyModel(`${provider.id}.chat`, model.apiModel, async () => {
         const { createOpenAICompatible } = await loadSdk("openai-compatible");

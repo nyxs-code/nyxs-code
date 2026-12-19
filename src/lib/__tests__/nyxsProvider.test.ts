@@ -127,4 +127,18 @@ describe("the Nyxs provider", () => {
   it("doesn't go to the cloud, which has no session to use it with", () => {
     expect(cloudSupport("nyxs").ok).toBe(false);
   });
+
+  it("waits for room on the server however many times it's turned down, instead of failing", async () => {
+    const model = { id: NYXS_MODEL_ID, apiModel: "m", name: "m", description: "", provider: "nyxs" as const };
+    const full = async () => Response.json({ error: { code: "nyxs_busy", message: "Too many Nyxs requests" } }, { status: 429, headers: { "retry-after": "0.01" } });
+    for (let n = 0; n < 8; n++) fetchMock.mockImplementationOnce(full);
+    fetchMock.mockImplementation(async () =>
+      Response.json({ id: "1", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content: "in" }, finish_reason: "stop" }], usage: {} }),
+    );
+    const onWaiting = vi.fn();
+    const { text } = await generateText({ model: buildModel(model, withNyxs(empty(), model), onWaiting), prompt: "hi", maxRetries: 0 });
+    expect(text).toBe("in");
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+    expect(onWaiting.mock.calls).toEqual([[true], [false]]);
+  });
 });

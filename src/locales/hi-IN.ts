@@ -610,6 +610,7 @@ const t: Translations = {
     compactingLive: "संदर्भ संक्षिप्त हो रहा है…",
     retryingLive: "फिर से कोशिश…",
     rateLimitedLive: "उपयोग सीमा की प्रतीक्षा…",
+    queuedLive: "कतार में प्रतीक्षा…",
     retryIn: "{time} में फिर कोशिश",
     toolStopped: "रोका गया",
     backgroundLive: "बैकग्राउंड काम फिर शुरू…",
