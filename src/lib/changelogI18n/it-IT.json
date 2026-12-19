@@ -1,4 +1,19 @@
 {
+ "0.9.18": {
+  "added": [
+   "Inizia una sessione senza aprire una cartella: scegli «Inizia da zero» al posto della cartella, oppure scrivi e basta. Nyxs dà alla sessione una cartella tutta sua e la barra laterale riunisce queste sessioni in «Nessuna cartella»."
+  ],
+  "improved": [
+   "Con il modello Nyxs, una richiesta che supera il limite di richieste contemporanee del tuo account aspetta il suo turno e prosegue da sola, invece di finire in errore. La chat dice che è in coda.",
+   "«Nuova sessione» torna all'ultima cartella scelta, non al progetto della sessione aperta.",
+   "Quello che avevi scritto per una nuova sessione resta quando ne cambi la cartella.",
+   "Ogni gruppo della barra laterale ha un suo pulsante per iniziare lì una sessione."
+  ],
+  "fixed": [
+   "Le attività in background di Claude Code restano nel pannello quando la finestra si ricarica, con il loro tempo, il pulsante per fermarle e l'avviso alla fine.",
+   "Ricaricare la finestra mentre Claude Code rispondeva dopo un'attività in background non cancella più la risposta precedente."
+  ]
+ },
  "0.9.17": {
   "added": [
    "In una chiamata vocale, la voce di Claude può guardare da sola il codice del tuo progetto: chiedi come funziona qualcosa o dove si trova, e cerca e legge i file senza aprire una sessione. Legge soltanto, e rispetta le tue regole dei permessi."

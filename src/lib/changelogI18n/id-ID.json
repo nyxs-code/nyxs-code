@@ -1,4 +1,19 @@
 {
+ "0.9.18": {
+  "added": [
+   "Mulai sesi tanpa membuka folder: pilih \"Mulai dari awal\" di tempat folder, atau langsung tulis saja. Nyxs memberi sesi itu foldernya sendiri, dan bilah samping mengumpulkan sesi seperti ini di \"Tanpa folder\"."
+  ],
+  "improved": [
+   "Dengan model Nyxs, permintaan yang melebihi batas permintaan bersamaan akun Anda menunggu giliran lalu lanjut sendiri, tidak lagi berakhir dengan galat. Chat memberi tahu bahwa permintaan sedang mengantre.",
+   "\"Sesi baru\" kembali ke folder yang terakhir Anda pilih, bukan ke proyek sesi yang sedang terbuka.",
+   "Yang sudah Anda tulis untuk sesi baru tetap ada saat Anda mengganti foldernya.",
+   "Setiap grup di bilah samping punya tombolnya sendiri untuk memulai sesi di sana."
+  ],
+  "fixed": [
+   "Tugas latar belakang Claude Code tetap ada di panel saat jendela dimuat ulang, lengkap dengan waktunya, tombol berhentinya, dan pemberitahuan saat selesai.",
+   "Memuat ulang jendela saat Claude Code menjawab setelah tugas latar belakang tidak lagi menghapus jawaban sebelumnya."
+  ]
+ },
  "0.9.17": {
   "added": [
    "Dalam panggilan suara, suara Claude kini bisa melihat sendiri kode proyek Anda: tanyakan cara kerja sesuatu atau letaknya, lalu ia mencari dan membaca file tanpa membuka sesi. Ia hanya membaca, dan mengikuti aturan izin Anda."

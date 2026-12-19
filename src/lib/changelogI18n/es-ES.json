@@ -1,4 +1,19 @@
 {
+ "0.9.18": {
+  "added": [
+   "Empieza una sesión sin abrir una carpeta: elige «Empezar desde cero» donde va la carpeta, o escribe directamente. Nyxs le da a la sesión una carpeta propia, y la barra lateral reúne estas sesiones en «Sin carpeta»."
+  ],
+  "improved": [
+   "Con el modelo de Nyxs, una petición que supera el límite de peticiones a la vez de tu cuenta espera su turno y sigue sola, en vez de acabar en error. El chat dice que está esperando en la cola.",
+   "«Nueva sesión» vuelve a la última carpeta que elegiste, no al proyecto de la sesión que tienes abierta.",
+   "Lo que habías escrito para una sesión nueva se conserva al cambiarle la carpeta.",
+   "Cada grupo de la barra lateral tiene su propio botón para empezar una sesión ahí."
+  ],
+  "fixed": [
+   "Las tareas en segundo plano de Claude Code siguen en el panel al recargar la ventana, con su tiempo, su botón de parar y el aviso al terminar.",
+   "Recargar la ventana mientras Claude Code respondía tras una tarea en segundo plano ya no borra la respuesta anterior."
+  ]
+ },
  "0.9.17": {
   "added": [
    "En una llamada de voz, la voz de Claude puede mirar el código de tu proyecto por sí misma: pregunta cómo funciona algo o dónde está, y busca y lee los archivos sin abrir una sesión. Solo lee, y respeta tus reglas de permisos."

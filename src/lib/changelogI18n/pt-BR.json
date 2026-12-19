@@ -1,4 +1,19 @@
 {
+ "0.9.18": {
+  "added": [
+   "Comece uma sessão sem abrir uma pasta: escolha \"Começar do zero\" no lugar da pasta, ou simplesmente escreva. O Nyxs dá à sessão uma pasta própria, e a barra lateral reúne essas sessões em \"Sem pasta\"."
+  ],
+  "improved": [
+   "Com o modelo do Nyxs, um pedido acima do limite de pedidos simultâneos da sua conta espera a vez e continua sozinho, em vez de terminar em erro. O chat avisa que ele está na fila.",
+   "\"Nova sessão\" volta à última pasta que você escolheu, e não ao projeto da sessão aberta.",
+   "O que você tinha escrito para uma nova sessão continua lá quando você troca a pasta dela.",
+   "Cada grupo da barra lateral tem seu próprio botão para começar uma sessão ali."
+  ],
+  "fixed": [
+   "As tarefas em segundo plano do Claude Code continuam no painel quando a janela recarrega, com o tempo, o botão de parar e o aviso quando terminam.",
+   "Recarregar a janela enquanto o Claude Code respondia após uma tarefa em segundo plano não apaga mais a resposta anterior."
+  ]
+ },
  "0.9.17": {
   "added": [
    "Em uma chamada de voz, a voz do Claude pode consultar sozinha o código do seu projeto: pergunte como algo funciona ou onde está, e ela procura e lê os arquivos sem abrir uma sessão. Ela só lê, e respeita suas regras de permissão."

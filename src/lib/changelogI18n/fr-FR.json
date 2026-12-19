@@ -1,4 +1,19 @@
 {
+ "0.9.18": {
+  "added": [
+   "Commence une session sans ouvrir de dossier : choisis « Partir de zéro » à la place du dossier, ou écris directement. Nyxs donne à la session son propre dossier, et la barre latérale réunit ces sessions sous « Sans dossier »."
+  ],
+  "improved": [
+   "Avec le modèle Nyxs, une demande qui dépasse la limite de demandes simultanées de ton compte attend son tour et continue toute seule, au lieu de finir en erreur. Le chat indique qu'elle est dans la file d'attente.",
+   "« Nouvelle session » revient au dernier dossier choisi, et non au projet de la session ouverte.",
+   "Ce que tu avais écrit pour une nouvelle session reste quand tu changes son dossier.",
+   "Chaque groupe de la barre latérale a son propre bouton pour y commencer une session."
+  ],
+  "fixed": [
+   "Les tâches en arrière-plan de Claude Code restent dans le panneau quand la fenêtre se recharge, avec leur durée, leur bouton d'arrêt et l'avis de fin.",
+   "Recharger la fenêtre pendant que Claude Code répondait après une tâche en arrière-plan n'efface plus la réponse précédente."
+  ]
+ },
  "0.9.17": {
   "added": [
    "Pendant un appel vocal, la voix de Claude peut consulter elle-même le code de ton projet : demande comment quelque chose marche ou où ça se trouve, et elle cherche et lit les fichiers sans ouvrir de session. Elle ne fait que lire, et respecte tes règles d'autorisation."

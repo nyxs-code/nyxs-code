@@ -13,6 +13,258 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.18",
+    "date": "December 19, 2026",
+    "added": [
+      "Start a session without opening a folder: choose \"Start from scratch\" where the folder goes, or just write. Nyxs gives the session a folder of its own, and the sidebar keeps these sessions together under \"No folder\"."
+    ],
+    "improved": [
+      "With the Nyxs model, a request over your account's limit of requests at once waits its turn and goes on by itself, instead of ending with an error. The chat says it's waiting in the queue.",
+      "\"New session\" goes back to the folder you last chose, not to the project of the session you have open.",
+      "What you had written for a new session stays when you change its folder.",
+      "Every group in the sidebar has its own button to start a session there."
+    ],
+    "fixed": [
+      "Claude Code's background tasks stay in the panel when the window reloads, with their time, their stop button and the notice when they finish.",
+      "Reloading the window while Claude Code answered after a background task no longer deletes the reply before it."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Start without a folder",
+            "es-ES": "Empieza sin carpeta",
+            "fr-FR": "Commence sans dossier",
+            "de-DE": "Ohne Ordner loslegen",
+            "it-IT": "Inizia senza cartella",
+            "pt-BR": "Comece sem pasta",
+            "id-ID": "Mulai tanpa folder",
+            "ja-JP": "フォルダーなしで開始",
+            "ko-KR": "폴더 없이 시작",
+            "hi-IN": "बिना फ़ोल्डर शुरू करें"
+          },
+          "desc": {
+            "en-US": "Just write what you need: the session gets a folder of its own.",
+            "es-ES": "Escribe lo que necesitas y ya: la sesión tiene su propia carpeta.",
+            "fr-FR": "Écris ce qu'il te faut : la session a son propre dossier.",
+            "de-DE": "Schreib einfach los: Die Sitzung bekommt ihren eigenen Ordner.",
+            "it-IT": "Scrivi ciò che ti serve: la sessione ha una cartella sua.",
+            "pt-BR": "É só escrever: a sessão ganha uma pasta própria.",
+            "id-ID": "Tulis saja kebutuhan Anda: sesi mendapat foldernya sendiri.",
+            "ja-JP": "書くだけでOK。セッション専用のフォルダーが用意されます。",
+            "ko-KR": "그냥 쓰기만 하세요. 세션마다 전용 폴더가 생겨요.",
+            "hi-IN": "बस लिखें: सेशन को अपना फ़ोल्डर मिलता है।"
+          },
+          "scene": {
+            "kind": "reactions",
+            "steps": [
+              {
+                "pose": "code",
+                "text": {
+                  "en-US": "make me a budget",
+                  "es-ES": "hazme un presupuesto",
+                  "fr-FR": "fais-moi un budget",
+                  "de-DE": "mach mir ein Budget",
+                  "it-IT": "fammi un budget",
+                  "pt-BR": "faça um orçamento",
+                  "id-ID": "buatkan anggaran",
+                  "ja-JP": "予算表を作って",
+                  "ko-KR": "예산표 만들어 줘",
+                  "hi-IN": "बजट बना दो"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "text": {
+                  "en-US": "that was quick!",
+                  "es-ES": "¡qué rápido!",
+                  "fr-FR": "c'était rapide !",
+                  "de-DE": "das ging schnell!",
+                  "it-IT": "che velocità!",
+                  "pt-BR": "que rápido!",
+                  "id-ID": "cepat sekali!",
+                  "ja-JP": "早い!",
+                  "ko-KR": "정말 빠르다!",
+                  "hi-IN": "कितना तेज़!"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "It waits its turn",
+            "es-ES": "Espera su turno",
+            "fr-FR": "Il attend son tour",
+            "de-DE": "Es wartet, bis es geht",
+            "it-IT": "Aspetta il suo turno",
+            "pt-BR": "Espera a sua vez",
+            "id-ID": "Menunggu giliran",
+            "ja-JP": "順番を待ちます",
+            "ko-KR": "차례를 기다려요",
+            "hi-IN": "अपनी बारी का इंतज़ार"
+          },
+          "desc": {
+            "en-US": "Too many requests at once to the Nyxs model? They queue up instead of failing.",
+            "es-ES": "¿Demasiadas peticiones a la vez al modelo de Nyxs? Hacen cola en vez de fallar.",
+            "fr-FR": "Trop de demandes à la fois au modèle Nyxs ? Elles font la queue, sans erreur.",
+            "de-DE": "Zu viele Anfragen ans Nyxs-Modell? Sie stellen sich an, statt zu scheitern.",
+            "it-IT": "Troppe richieste insieme al modello Nyxs? Si mettono in coda, senza errori.",
+            "pt-BR": "Pedidos demais ao modelo do Nyxs? Eles entram na fila em vez de falhar.",
+            "id-ID": "Terlalu banyak permintaan ke model Nyxs? Semuanya antre, tidak gagal.",
+            "ja-JP": "Nyxsモデルへのリクエストが多いときは、エラーにせず順番を待ちます。",
+            "ko-KR": "Nyxs 모델 요청이 몰려도 실패하지 않고 차례를 기다려요.",
+            "hi-IN": "Nyxs मॉडल पर ज़्यादा अनुरोध? वे विफल नहीं, कतार में लगते हैं।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "sleep",
+                "label": {
+                  "en-US": "In the queue…",
+                  "es-ES": "En la cola…",
+                  "fr-FR": "En attente…",
+                  "de-DE": "Wartet…",
+                  "it-IT": "In coda…",
+                  "pt-BR": "Na fila…",
+                  "id-ID": "Mengantre…",
+                  "ja-JP": "順番待ち中…",
+                  "ko-KR": "대기 중…",
+                  "hi-IN": "कतार में…"
+                }
+              },
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "My turn",
+                  "es-ES": "Me toca",
+                  "fr-FR": "À mon tour",
+                  "de-DE": "Bin dran",
+                  "it-IT": "Tocca a me",
+                  "pt-BR": "Minha vez",
+                  "id-ID": "Giliranku",
+                  "ja-JP": "出番です",
+                  "ko-KR": "내 차례",
+                  "hi-IN": "मेरी बारी"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Tasks survive a reload",
+            "es-ES": "Las tareas siguen ahí",
+            "fr-FR": "Les tâches restent là",
+            "de-DE": "Aufgaben laufen weiter",
+            "it-IT": "Le attività restano",
+            "pt-BR": "As tarefas continuam",
+            "id-ID": "Tugas tetap berjalan",
+            "ja-JP": "再読み込みしても継続",
+            "ko-KR": "새로고침해도 계속",
+            "hi-IN": "रीलोड पर भी काम जारी"
+          },
+          "desc": {
+            "en-US": "Reload the window and Claude Code's background tasks are still in the panel.",
+            "es-ES": "Recarga la ventana: las tareas en segundo plano de Claude Code siguen en el panel.",
+            "fr-FR": "Recharge la fenêtre : les tâches de fond de Claude Code restent dans le panneau.",
+            "de-DE": "Fenster neu geladen? Claude Codes Hintergrundaufgaben bleiben im Bereich.",
+            "it-IT": "Ricarica la finestra: le attività in background di Claude Code restano lì.",
+            "pt-BR": "Recarregue a janela: as tarefas em segundo plano do Claude Code continuam lá.",
+            "id-ID": "Muat ulang jendela: tugas latar belakang Claude Code tetap ada di panel.",
+            "ja-JP": "再読み込み後も、Claude Codeのバックグラウンドタスクがパネルに残ります。",
+            "ko-KR": "창을 새로고침해도 Claude Code의 백그라운드 작업이 패널에 남아요.",
+            "hi-IN": "विंडो रीलोड करें: Claude Code के बैकग्राउंड काम पैनल में बने रहते हैं।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "cmd",
+                "text": "npm test"
+              },
+              {
+                "kind": "out",
+                "text": "running in background"
+              },
+              {
+                "kind": "out",
+                "text": "window reloaded"
+              },
+              {
+                "kind": "ok",
+                "text": "still running, 42 s"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E mais",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "New sessions start where you left off.",
+            "es-ES": "Las sesiones nuevas empiezan donde lo dejaste.",
+            "fr-FR": "Les nouvelles sessions partent d'où tu t'es arrêté.",
+            "de-DE": "Neue Sitzungen starten dort, wo du warst.",
+            "it-IT": "Le nuove sessioni partono da dove eri rimasto.",
+            "pt-BR": "Sessões novas começam de onde você parou.",
+            "id-ID": "Sesi baru dimulai dari pilihan terakhir Anda.",
+            "ja-JP": "新しいセッションは前回の続きから始まります。",
+            "ko-KR": "새 세션은 마지막에 고른 곳에서 시작해요.",
+            "hi-IN": "नए सेशन वहीं से शुरू होते हैं जहाँ आप थे।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "New session goes back to your last folder",
+                  "es-ES": "Nueva sesión vuelve a tu última carpeta",
+                  "fr-FR": "Nouvelle session rouvre ton dernier dossier",
+                  "de-DE": "Neue Sitzung nimmt deinen letzten Ordner",
+                  "it-IT": "Nuova sessione torna all'ultima cartella",
+                  "pt-BR": "Nova sessão volta à sua última pasta",
+                  "id-ID": "Sesi baru kembali ke folder terakhir Anda",
+                  "ja-JP": "新しいセッションは前回のフォルダーで開始",
+                  "ko-KR": "새 세션은 마지막 폴더에서 열려요",
+                  "hi-IN": "नया सत्र आपके पिछले फ़ोल्डर में खुलता है"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Change folder and keep what you wrote",
+                  "es-ES": "Cambia de carpeta sin perder lo escrito",
+                  "fr-FR": "Change de dossier sans perdre ton texte",
+                  "de-DE": "Ordner wechseln, ohne den Text zu verlieren",
+                  "it-IT": "Cambia cartella senza perdere il testo",
+                  "pt-BR": "Troque de pasta sem perder o texto",
+                  "id-ID": "Ganti folder tanpa kehilangan tulisan Anda",
+                  "ja-JP": "フォルダーを変えても書いた内容はそのまま",
+                  "ko-KR": "폴더를 바꿔도 쓴 내용은 그대로예요",
+                  "hi-IN": "फ़ोल्डर बदलें, लिखा हुआ बना रहेगा"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.17",
     "date": "December 19, 2026",
     "added": [

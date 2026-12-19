@@ -1,4 +1,19 @@
 {
+ "0.9.18": {
+  "added": [
+   "Starte eine Sitzung, ohne einen Ordner zu öffnen: Wähle an der Stelle des Ordners „Von Grund auf neu“ oder schreib einfach los. Nyxs gibt der Sitzung einen eigenen Ordner, und die Seitenleiste sammelt diese Sitzungen unter „Kein Ordner“."
+  ],
+  "improved": [
+   "Beim Nyxs-Modell wartet eine Anfrage, die das Limit gleichzeitiger Anfragen deines Kontos überschreitet, bis sie an der Reihe ist, und läuft dann von selbst weiter, statt mit einem Fehler zu enden. Der Chat zeigt, dass sie in der Warteschlange ist.",
+   "„Neue Sitzung“ kehrt zum zuletzt gewählten Ordner zurück, nicht zum Projekt der geöffneten Sitzung.",
+   "Was du für eine neue Sitzung geschrieben hast, bleibt stehen, wenn du ihren Ordner wechselst.",
+   "Jede Gruppe in der Seitenleiste hat einen eigenen Knopf, um dort eine Sitzung zu starten."
+  ],
+  "fixed": [
+   "Hintergrundaufgaben von Claude Code bleiben beim Neuladen des Fensters im Bereich, mit ihrer Zeit, ihrem Stopp-Knopf und der Meldung am Ende.",
+   "Das Fenster neu zu laden, während Claude Code nach einer Hintergrundaufgabe antwortet, löscht nicht mehr die Antwort davor."
+  ]
+ },
  "0.9.17": {
   "added": [
    "In einem Sprachanruf kann Claudes Stimme selbst im Code deines Projekts nachsehen: Frag, wie etwas funktioniert oder wo es steht, und sie durchsucht und liest die Dateien, ohne eine Sitzung zu starten. Sie liest nur und hält sich an deine Berechtigungsregeln."
