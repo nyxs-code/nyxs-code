@@ -1,4 +1,18 @@
 {
+ "0.9.16": {
+  "improved": [
+   "Ajustes, los diálogos y los paneles se abren en cuanto haces clic: la primera vez, Ajustes tarda 39 milisegundos en vez de 330.",
+   "Deshacer enseña mucho antes qué va a cambiar cuando los comandos cambiaron muchos archivos: un tercio de segundo con 200 archivos, en vez de más de cinco segundos.",
+   "Los comandos que ejecuta el agente esperan menos: anotar los archivos del proyecto antes y después de cada uno tarda cerca de un tercio cuando nada ha cambiado.",
+   "La barra de Git, el selector de ramas y la búsqueda de la pull request de una rama lanzan muchos menos procesos de git.",
+   "Las páginas web largas, los resultados de búsqueda y los subtítulos de vídeos ya no congelan la ventana mientras el agente los lee."
+  ],
+  "fixed": [
+   "Los agentes propios de `.nyxs/agents` y las reglas de `.nyxs/rules` ya se cargan: Nyxs los ignoraba.",
+   "Si cambias un archivo justo después de que el agente lo edite, el agente lo vuelve a leer antes de su siguiente edición en vez de escribir encima de tu cambio.",
+   "Un mensaje de una sesión a otra llega aunque esa sesión no esté cargada en la ventana, y no empieza un segundo turno si ya está trabajando en otro Nyxs."
+  ]
+ },
  "0.9.15": {
   "added": [
    "El uso del ordenador puede trabajar en una ventana detrás de la tuya: el agente la lee, pulsa sus botones y rellena sus campos mientras conservas el ratón, el teclado y la ventana de delante. En Windows también escribe, pulsa teclas y se desplaza en ella.",

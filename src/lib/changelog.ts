@@ -13,6 +13,235 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.16",
+    "date": "December 18, 2026",
+    "improved": [
+      "Settings, dialogs and panels open as soon as you click: the first time, Settings takes 39 milliseconds instead of 330.",
+      "Undo shows what it will change much sooner when commands changed many files: a third of a second for 200 files, instead of over five seconds.",
+      "Commands the agent runs wait less: noting the project's files before and after each one takes about a third of the time when nothing has changed.",
+      "The Git bar, the branch picker and the search for a branch's pull request start far fewer git processes.",
+      "Long web pages, search results and video captions no longer freeze the window while the agent reads them."
+    ],
+    "fixed": [
+      "Custom agents in `.nyxs/agents` and rules in `.nyxs/rules` are loaded now: Nyxs was ignoring them.",
+      "If you change a file right after the agent edits it, the agent reads it again before its next edit instead of writing over your change.",
+      "A message from one session to another arrives even if that session isn't loaded in the window, and doesn't start a second turn when it is already at work in another Nyxs."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Opens on the click",
+            "es-ES": "Se abre al hacer clic",
+            "fr-FR": "S'ouvre au clic",
+            "de-DE": "Öffnet beim Klick",
+            "it-IT": "Si apre al clic",
+            "pt-BR": "Abre no clique",
+            "id-ID": "Terbuka saat diklik",
+            "ja-JP": "クリックですぐ開く",
+            "ko-KR": "클릭하면 바로 열려요",
+            "hi-IN": "क्लिक करते ही खुले"
+          },
+          "desc": {
+            "en-US": "Settings, dialogs and panels appear at once, also the first time.",
+            "es-ES": "Ajustes, diálogos y paneles aparecen al momento, también la primera vez.",
+            "fr-FR": "Réglages, dialogues et panneaux s'affichent aussitôt, même la première fois.",
+            "de-DE": "Einstellungen, Dialoge und Bereiche sind sofort da, auch beim ersten Mal.",
+            "it-IT": "Impostazioni, finestre e pannelli appaiono subito, anche la prima volta.",
+            "pt-BR": "Configurações, diálogos e painéis aparecem na hora, até na primeira vez.",
+            "id-ID": "Pengaturan, dialog, dan panel langsung muncul, juga saat pertama.",
+            "ja-JP": "設定もダイアログもパネルも、初回からすぐに表示されます。",
+            "ko-KR": "설정, 대화상자, 패널이 처음부터 바로 나타나요.",
+            "hi-IN": "सेटिंग, डायलॉग और पैनल पहली बार में भी तुरंत दिखते हैं।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "surprised",
+                "label": {
+                  "en-US": "Already open",
+                  "es-ES": "Ya está abierto",
+                  "fr-FR": "Déjà ouvert",
+                  "de-DE": "Schon offen",
+                  "it-IT": "Già aperto",
+                  "pt-BR": "Já abriu",
+                  "id-ID": "Sudah terbuka",
+                  "ja-JP": "もう開いた",
+                  "ko-KR": "벌써 열렸어요",
+                  "hi-IN": "खुल भी गया"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "No waiting",
+                  "es-ES": "Sin esperas",
+                  "fr-FR": "Sans attendre",
+                  "de-DE": "Ohne Warten",
+                  "it-IT": "Senza attese",
+                  "pt-BR": "Sem espera",
+                  "id-ID": "Tanpa menunggu",
+                  "ja-JP": "待ち時間なし",
+                  "ko-KR": "기다림 없이",
+                  "hi-IN": "बिना इंतज़ार"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Undo without the wait",
+            "es-ES": "Deshacer sin esperas",
+            "fr-FR": "Annuler sans attendre",
+            "de-DE": "Rückgängig ohne Warten",
+            "it-IT": "Annulla senza attese",
+            "pt-BR": "Desfazer sem esperar",
+            "id-ID": "Urungkan tanpa menunggu",
+            "ja-JP": "待たずに元に戻す",
+            "ko-KR": "기다림 없는 되돌리기",
+            "hi-IN": "बिना इंतज़ार पूर्ववत"
+          },
+          "desc": {
+            "en-US": "See what it will change at once, even when a command touched 200 files.",
+            "es-ES": "Ve al momento qué va a cambiar, aunque un comando tocara 200 archivos.",
+            "fr-FR": "Vois aussitôt ce qui va changer, même après une commande sur 200 fichiers.",
+            "de-DE": "Sieh sofort, was sich ändert, auch wenn ein Befehl 200 Dateien änderte.",
+            "it-IT": "Vedi subito cosa cambierà, anche se un comando ha toccato 200 file.",
+            "pt-BR": "Veja na hora o que vai mudar, mesmo se um comando mexeu em 200 arquivos.",
+            "id-ID": "Langsung lihat yang akan berubah, meski perintah mengubah 200 file.",
+            "ja-JP": "コマンドが200ファイルを変えても、変更内容をすぐ確認できます。",
+            "ko-KR": "명령이 파일 200개를 바꿔도 무엇이 바뀔지 바로 보여요.",
+            "hi-IN": "कमांड ने 200 फ़ाइलें बदली हों, तब भी बदलाव तुरंत देखें।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "cmd",
+                "text": "npm run codegen"
+              },
+              {
+                "kind": "out",
+                "text": "200 files changed"
+              },
+              {
+                "kind": "ok",
+                "text": "ready to undo in 0.3 s"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Your agents, now loaded",
+            "es-ES": "Tus agentes ya se cargan",
+            "fr-FR": "Tes agents sont chargés",
+            "de-DE": "Deine Agenten sind dabei",
+            "it-IT": "I tuoi agenti, caricati",
+            "pt-BR": "Seus agentes já carregam",
+            "id-ID": "Agen Anda kini dimuat",
+            "ja-JP": "自作エージェントに対応",
+            "ko-KR": "내 에이전트를 불러와요",
+            "hi-IN": "आपके एजेंट अब लोड होते हैं"
+          },
+          "desc": {
+            "en-US": "Nyxs now loads the agents and rules you keep as files.",
+            "es-ES": "Nyxs ya carga los agentes y las reglas que guardas en archivos.",
+            "fr-FR": "Nyxs charge enfin les agents et règles que tu gardes en fichiers.",
+            "de-DE": "Nyxs lädt jetzt die Agenten und Regeln aus deinen Dateien.",
+            "it-IT": "Nyxs ora carica gli agenti e le regole che tieni nei file.",
+            "pt-BR": "O Nyxs agora carrega os agentes e regras que você guarda em arquivos.",
+            "id-ID": "Nyxs kini memuat agen dan aturan yang Anda simpan sebagai file.",
+            "ja-JP": "ファイルに保存したエージェントとルールを読み込みます。",
+            "ko-KR": "파일로 저장한 에이전트와 규칙을 이제 불러와요.",
+            "hi-IN": "Nyxs अब फ़ाइलों में रखे आपके एजेंट और नियम लोड करता है।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "add",
+                "text": ".nyxs/agents/reviewer.md"
+              },
+              {
+                "kind": "add",
+                "text": ".nyxs/rules/testing.md"
+              },
+              {
+                "kind": "ok",
+                "text": "loaded"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E mais",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Less work for your PC, and more care with your own changes.",
+            "es-ES": "Menos trabajo para tu PC y más cuidado con tus propios cambios.",
+            "fr-FR": "Moins de travail pour ton PC et plus de soin pour tes changements.",
+            "de-DE": "Weniger Arbeit für deinen PC, mehr Vorsicht bei deinen Änderungen.",
+            "it-IT": "Meno lavoro per il tuo PC e più attenzione alle tue modifiche.",
+            "pt-BR": "Menos trabalho para o seu PC e mais cuidado com as suas mudanças.",
+            "id-ID": "PC Anda bekerja lebih ringan, dan perubahan Anda lebih terjaga.",
+            "ja-JP": "PCの負担を減らし、あなたの変更もより丁寧に扱います。",
+            "ko-KR": "PC 부담은 줄고, 내가 바꾼 내용은 더 조심히 다뤄요.",
+            "hi-IN": "PC पर कम बोझ, और आपके बदलावों का ज़्यादा ध्यान।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "The Git bar starts far fewer processes",
+                  "es-ES": "La barra de Git lanza muchos menos procesos",
+                  "fr-FR": "La barre Git lance bien moins de processus",
+                  "de-DE": "Die Git-Leiste startet viel weniger Prozesse",
+                  "it-IT": "La barra Git avvia molti meno processi",
+                  "pt-BR": "A barra do Git inicia bem menos processos",
+                  "id-ID": "Bilah Git menjalankan jauh lebih sedikit proses",
+                  "ja-JP": "Gitバーが起動するプロセスが大幅減",
+                  "ko-KR": "Git 바가 실행하는 프로세스가 훨씬 줄었어요",
+                  "hi-IN": "Git बार बहुत कम प्रोसेस चलाता है"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "The agent no longer writes over a change you just made",
+                  "es-ES": "El agente ya no pisa un cambio que acabas de hacer",
+                  "fr-FR": "L'agent n'écrase plus ce que tu viens de changer",
+                  "de-DE": "Der Agent überschreibt deine letzte Änderung nicht mehr",
+                  "it-IT": "L'agente non sovrascrive più ciò che hai appena cambiato",
+                  "pt-BR": "O agente não apaga mais o que você acabou de mudar",
+                  "id-ID": "Agen tidak lagi menimpa perubahan yang baru Anda buat",
+                  "ja-JP": "直前のあなたの変更を上書きしなくなりました",
+                  "ko-KR": "방금 바꾼 내용을 에이전트가 덮어쓰지 않아요",
+                  "hi-IN": "एजेंट अब आपका ताज़ा बदलाव नहीं मिटाता"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.15",
     "date": "December 18, 2026",
     "added": [

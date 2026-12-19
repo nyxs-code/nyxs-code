@@ -1,4 +1,18 @@
 {
+ "0.9.16": {
+  "improved": [
+   "Configurações, diálogos e painéis abrem assim que você clica: na primeira vez, as configurações levam 39 milissegundos em vez de 330.",
+   "Desfazer mostra bem antes o que vai mudar quando comandos alteraram muitos arquivos: um terço de segundo para 200 arquivos, em vez de mais de cinco segundos.",
+   "Os comandos que o agente executa esperam menos: registrar os arquivos do projeto antes e depois de cada um leva cerca de um terço do tempo quando nada mudou.",
+   "A barra do Git, o seletor de branches e a busca da pull request de uma branch iniciam bem menos processos do git.",
+   "Páginas web longas, resultados de busca e legendas de vídeos não travam mais a janela enquanto o agente os lê."
+  ],
+  "fixed": [
+   "Os agentes personalizados em `.nyxs/agents` e as regras em `.nyxs/rules` agora são carregados: o Nyxs os ignorava.",
+   "Se você muda um arquivo logo depois que o agente o edita, o agente o lê de novo antes da próxima edição em vez de escrever por cima da sua mudança.",
+   "Uma mensagem de uma sessão para outra chega mesmo que essa sessão não esteja carregada na janela, e não inicia um segundo turno se ela já estiver trabalhando em outro Nyxs."
+  ]
+ },
  "0.9.15": {
   "added": [
    "O uso do computador pode trabalhar numa janela atrás da sua: o agente a lê, pressiona os botões e preenche os campos enquanto você continua com o mouse, o teclado e a janela da frente. No Windows, ele também digita, pressiona teclas e rola a página ali.",

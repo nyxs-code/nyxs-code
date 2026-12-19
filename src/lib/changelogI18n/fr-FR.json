@@ -1,4 +1,18 @@
 {
+ "0.9.16": {
+  "improved": [
+   "Les réglages, les dialogues et les panneaux s'ouvrent dès le clic : la première fois, les réglages prennent 39 millisecondes au lieu de 330.",
+   "Annuler montre bien plus tôt ce qui va changer quand des commandes ont modifié beaucoup de fichiers : un tiers de seconde pour 200 fichiers, au lieu de plus de cinq secondes.",
+   "Les commandes lancées par l'agent attendent moins : noter les fichiers du projet avant et après chacune prend environ un tiers du temps quand rien n'a changé.",
+   "La barre Git, le sélecteur de branches et la recherche de la pull request d'une branche lancent bien moins de processus git.",
+   "Les longues pages web, les résultats de recherche et les sous-titres de vidéos ne figent plus la fenêtre pendant que l'agent les lit."
+  ],
+  "fixed": [
+   "Les agents personnalisés de `.nyxs/agents` et les règles de `.nyxs/rules` sont désormais chargés : Nyxs les ignorait.",
+   "Si tu modifies un fichier juste après que l'agent l'a édité, l'agent le relit avant sa modification suivante au lieu d'écraser ton changement.",
+   "Un message d'une session à une autre arrive même si cette session n'est pas chargée dans la fenêtre, et ne lance pas un second tour si elle travaille déjà dans un autre Nyxs."
+  ]
+ },
  "0.9.15": {
   "added": [
    "L'utilisation de l'ordinateur peut se faire dans une fenêtre derrière la tienne : l'agent la lit, appuie sur ses boutons et remplit ses champs pendant que tu gardes ta souris, ton clavier et la fenêtre au premier plan. Sous Windows, il y tape aussi du texte, appuie sur des touches et fait défiler.",

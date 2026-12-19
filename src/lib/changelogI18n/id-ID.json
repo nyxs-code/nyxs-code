@@ -1,4 +1,18 @@
 {
+ "0.9.16": {
+  "improved": [
+   "Pengaturan, dialog, dan panel terbuka begitu Anda mengeklik: saat pertama, pengaturan butuh 39 milidetik, bukan 330.",
+   "Urungkan jauh lebih cepat menampilkan apa yang akan berubah ketika perintah mengubah banyak file: sepertiga detik untuk 200 file, bukan lebih dari lima detik.",
+   "Perintah yang dijalankan agen lebih sedikit menunggu: mencatat file proyek sebelum dan sesudah tiap perintah hanya butuh sekitar sepertiga waktu bila tidak ada yang berubah.",
+   "Bilah Git, pemilih branch, dan pencarian pull request sebuah branch menjalankan jauh lebih sedikit proses git.",
+   "Halaman web yang panjang, hasil pencarian, dan takarir video tidak lagi membekukan jendela saat agen membacanya."
+  ],
+  "fixed": [
+   "Agen kustom di `.nyxs/agents` dan aturan di `.nyxs/rules` kini dimuat: sebelumnya Nyxs mengabaikannya.",
+   "Jika Anda mengubah file tepat setelah agen mengeditnya, agen membacanya lagi sebelum pengeditan berikutnya, bukan menimpa perubahan Anda.",
+   "Pesan dari satu sesi ke sesi lain tetap sampai meski sesi itu tidak dimuat di jendela, dan tidak memulai giliran kedua jika sesi itu sudah bekerja di Nyxs lain."
+  ]
+ },
  "0.9.15": {
   "added": [
    "Penggunaan komputer bisa bekerja di jendela di belakang jendela Anda: agen membacanya, menekan tombolnya, dan mengisi kolomnya, sementara mouse, keyboard, dan jendela terdepan tetap milik Anda. Di Windows, agen juga mengetik, menekan tombol keyboard, dan menggulir di sana.",

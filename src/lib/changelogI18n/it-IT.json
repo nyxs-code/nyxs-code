@@ -1,4 +1,18 @@
 {
+ "0.9.16": {
+  "improved": [
+   "Impostazioni, finestre di dialogo e pannelli si aprono appena fai clic: la prima volta le impostazioni impiegano 39 millisecondi invece di 330.",
+   "Annulla mostra molto prima cosa cambierà quando i comandi hanno modificato molti file: un terzo di secondo per 200 file, invece di oltre cinque secondi.",
+   "I comandi eseguiti dall'agente aspettano meno: annotare i file del progetto prima e dopo ognuno richiede circa un terzo del tempo quando nulla è cambiato.",
+   "La barra Git, il selettore dei branch e la ricerca della pull request di un branch avviano molti meno processi git.",
+   "Le pagine web lunghe, i risultati di ricerca e i sottotitoli dei video non bloccano più la finestra mentre l'agente li legge."
+  ],
+  "fixed": [
+   "Gli agenti personalizzati in `.nyxs/agents` e le regole in `.nyxs/rules` ora vengono caricati: Nyxs li ignorava.",
+   "Se cambi un file subito dopo che l'agente lo ha modificato, l'agente lo rilegge prima della modifica successiva invece di sovrascrivere il tuo cambiamento.",
+   "Un messaggio da una sessione a un'altra arriva anche se quella sessione non è caricata nella finestra, e non avvia un secondo turno se sta già lavorando in un altro Nyxs."
+  ]
+ },
  "0.9.15": {
   "added": [
    "L'uso del computer può lavorare in una finestra dietro la tua: l'agente la legge, preme i suoi pulsanti e compila i suoi campi mentre tu tieni il mouse, la tastiera e la finestra in primo piano. Su Windows ci scrive anche, preme tasti e scorre.",
