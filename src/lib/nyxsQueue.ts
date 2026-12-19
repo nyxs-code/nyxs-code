@@ -1,6 +1,7 @@
-// The Nyxs server runs a few requests at once per account and turns the rest down with
-// `429 nyxs_busy`. Every chat and sub-agent of the app shares that room, so a request without any
-// waits here, in order of arrival, until one gets in: being out of room is never an error.
+// The Nyxs server runs a few requests at once per account and keeps the rest in a line of its own,
+// in order of arrival. It can't hold one for long without an answer, so past a while it says
+// `429 nyxs_busy` and keeps its place for a moment: the request goes straight back. Only when that
+// line is full too does a request wait here, in this app's own: being out of room is never an error.
 
 const BUSY_CODE = "nyxs_busy";
 /** Between two tries of the first in line, when the server doesn't say. Another window or computer
@@ -9,9 +10,9 @@ const RETRY_MS = 5_000;
 const MAX_RETRY_MS = 30_000;
 /** A request of this app that ended just before may take the server a moment to notice. */
 const FREED_RETRY_MS = 1_000;
-/** The server turns a request down within seconds. One still unanswered after this is in, and the
- *  next in line needn't wait for its answer. */
-const ADMITTED_MS = 10_000;
+/** With room the answer begins at once, and one the server's line has no place for is turned down
+ *  as fast. One still unanswered after this has its place there, and the next needn't wait for it. */
+const IN_LINE_MS = 2_000;
 
 interface Place {
   held: boolean;
@@ -67,8 +68,8 @@ function freed(): void {
   onFreed?.();
 }
 
-/** Until `ms` pass or a request of this app ends. */
-function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+/** Until `ms` pass or, with `orFreed`, a request of this app ends. */
+function pause(ms: number, signal: AbortSignal | undefined, orFreed: boolean): Promise<void> {
   if (signal?.aborted) return Promise.reject(abortReason(signal));
   return new Promise((resolve, reject) => {
     const end = (settle: () => void) => {
@@ -80,7 +81,7 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
     const go = () => end(resolve);
     const stop = () => end(() => reject(abortReason(signal!)));
     const timer = setTimeout(go, ms);
-    onFreed = go;
+    if (orFreed) onFreed = go;
     signal?.addEventListener("abort", stop, { once: true });
   });
 }
@@ -153,18 +154,25 @@ export function withNyxsQueue(base: typeof fetch, onWaiting?: (waiting: boolean)
         place = await reachHead(signal);
       }
       for (;;) {
-        const admitted = place && setTimeout(() => {
+        let inLine = false;
+        const unanswered = setTimeout(() => {
+          inLine = true;
           place?.leave();
-          mark(false);
-        }, ADMITTED_MS);
+          mark(true);
+        }, IN_LINE_MS);
         let res: Response;
         try {
           res = await base(input, init);
         } finally {
-          clearTimeout(admitted);
+          clearTimeout(unanswered);
         }
         if (!(await outOfRoom(res))) return tellingWhenDone(res);
         mark(true);
+        // Its place there is kept for less than the others of this app could take to let it by.
+        if (inLine) {
+          await pause(retryAfter(res), signal, false);
+          continue;
+        }
         if (!place?.held) {
           const queued = headTaken;
           place = await reachHead(signal, !!place);
@@ -174,7 +182,7 @@ export function withNyxsQueue(base: typeof fetch, onWaiting?: (waiting: boolean)
         // One ended since the last try and there's still no room: the server may not know yet.
         const wait = freedCount === seen ? retryAfter(res) : FREED_RETRY_MS;
         seen = freedCount;
-        await pause(wait, signal);
+        await pause(wait, signal, true);
       }
     } finally {
       place?.leave();

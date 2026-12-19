@@ -1,7 +1,58 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withNyxsQueue } from "@/lib/nyxsQueue";
 
-/** A server with room for `room` requests at once, as the Nyxs one: the rest get 429 at once. */
+/** One with room for one request and a line for the rest, as the Nyxs one: each waits up to 75 s
+ *  with no answer, gets 429, and finds its place if it's back within 30 s. */
+function serverWithLine() {
+  let running = 0;
+  const line: { name: string; arrived: number; enter: () => void }[] = [];
+  const kept = new Map<string, { arrived: number; until: number }>();
+  const started: string[] = [];
+  const ends = new Map<string, () => void>();
+  const advance = () => {
+    if (running || !line.length) return;
+    running++;
+    line.shift()!.enter();
+  };
+  const fetch = ((_url: unknown, init?: RequestInit) =>
+    new Promise<Response>((resolve, reject) => {
+      const name = String(init?.body);
+      const back = kept.get(name);
+      kept.delete(name);
+      const arrived = back && back.until > Date.now() ? back.arrived : Date.now();
+      const leave = () => {
+        clearTimeout(late);
+        const i = line.indexOf(me);
+        if (i >= 0) line.splice(i, 1);
+      };
+      const me = {
+        name,
+        arrived,
+        enter: () => {
+          leave();
+          started.push(name);
+          const body = new ReadableStream<Uint8Array>({
+            start(c) {
+              ends.set(name, () => { running--; c.close(); advance(); });
+            },
+          });
+          resolve(new Response(body));
+        },
+      };
+      const late = setTimeout(() => {
+        leave();
+        kept.set(name, { arrived, until: Date.now() + 30_000 });
+        resolve(Response.json({ error: { code: "nyxs_busy", message: "Busy" } }, { status: 429, headers: { "retry-after": "1" } }));
+      }, 75_000);
+      init?.signal?.addEventListener("abort", () => { leave(); reject(new DOMException("Aborted", "AbortError")); });
+      line.push(me);
+      line.sort((a, b) => a.arrived - b.arrived);
+      advance();
+    })) as typeof globalThis.fetch;
+  return { started, fetch, end: (name: string) => ends.get(name)!(), waiting: () => line.map((w) => w.name) };
+}
+
+/** A server with room for `room` requests at once and no line: the rest get 429 at once. */
 function server(room: number) {
   let running = 0;
   const started: string[] = [];
@@ -119,6 +170,63 @@ describe("the line for the Nyxs model", () => {
     expect(await (await second).text()).toBe("ok");
     answer(new Response("late"));
     expect(await (await first).text()).toBe("late");
+  });
+
+  it("says it waits soon after the server takes it into its line, and until it gets in", async () => {
+    const s = serverWithLine();
+    const onWaiting = vi.fn();
+    const f = withNyxsQueue(s.fetch, onWaiting);
+    await ask(f, "a");
+    const b = ask(f, "b");
+    await tick(1_900);
+    expect(onWaiting).not.toHaveBeenCalled();
+    await tick(200);
+    expect(onWaiting.mock.calls).toEqual([[true]]);
+    // Told to come back, it goes on waiting as far as the chat knows.
+    await tick(200_000);
+    expect(onWaiting.mock.calls).toEqual([[true]]);
+    s.end("a");
+    await tick(1_000);
+    expect((await b).ok).toBe(true);
+    expect(onWaiting.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("goes straight back to the server's line, however many of the app's are in it", async () => {
+    const s = serverWithLine();
+    const f = withNyxsQueue(s.fetch);
+    await ask(f, "first");
+    const names = Array.from({ length: 12 }, (_, i) => `r${i}`);
+    const all: Promise<Response>[] = [];
+    for (const n of names) {
+      all.push(ask(f, n));
+      await tick(100);
+    }
+    expect(s.waiting()).toEqual(names);
+    // Each was sent back twice at least, and none lost its place to another.
+    await tick(170_000);
+    expect(s.waiting()).toEqual(names);
+    for (const n of ["first", ...names]) {
+      s.end(n);
+      await tick(10);
+    }
+    expect(s.started).toEqual(["first", ...names]);
+    await Promise.all(all);
+  });
+
+  it("leaves the server's line when it's stopped, also between two tries", async () => {
+    const s = serverWithLine();
+    const onWaiting = vi.fn();
+    const f = withNyxsQueue(s.fetch, onWaiting);
+    await ask(f, "a");
+    for (const ms of [5_000, 75_500]) {
+      const stop = new AbortController();
+      const b = ask(f, "b", stop.signal).catch((e: Error) => e.name);
+      await tick(ms);
+      stop.abort();
+      expect(await b).toBe("AbortError");
+      expect(s.waiting()).toEqual([]);
+      expect(onWaiting).toHaveBeenLastCalledWith(false);
+    }
   });
 
   it("leaves any other answer as it is", async () => {
