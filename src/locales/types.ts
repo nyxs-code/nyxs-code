@@ -95,6 +95,7 @@ export interface Translations {
     pendingTaskGoesTo: string;
     pendingTaskCheck: string;
     pendingTaskCheckShown: string;
+    newSessionNoFolder: string;
   };
   app: {
     splitClosePane: string;
@@ -386,6 +387,7 @@ export interface Translations {
     voiceMicRefused: string;
     voiceMicBlocked: string;
     voiceMicOpenSettings: string;
+    startFromScratch: string;
   };
   views: {
     clearFinished: string;
@@ -687,10 +689,7 @@ export interface Translations {
   modals: {
     /** The close button of a dialog. */
     close: string;
-    openProjectTitle: string;
-    openProjectDesc: string;
     cancel: string;
-    openFolder: string;
     trustTitle: string;
     trustDesc: string;
     trustWorkspace: string;
@@ -6058,7 +6057,6 @@ export interface Translations {
   /** The sessions in the cloud (src/lib/cloud/): where they work, and what they say on screen. */
   cloudSessions: {
     name: string;
-    noFolder: string;
     noRemote: string;
     signIn: string;
     remoteHere: string;
@@ -6169,5 +6167,11 @@ export interface Translations {
     keysInCommits: string;
     uploadAnyway: string;
     agentNotInCloud: string;
+    startsFromScratch: string;
+    yourProjects: string;
+    cloudFolders: string;
+    allRepos: string;
+    useRepo: string;
+    openCloudFolder: string;
   };
 }

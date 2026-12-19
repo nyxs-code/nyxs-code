@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "“{action}” a envia para {session}",
     pendingTaskCheck: "Ver se ainda falta",
     pendingTaskCheckShown: "Verifique se esta tarefa ainda está pendente: {title}",
+    newSessionNoFolder: "Nova sessão sem pasta",
   },
   app: {
     splitClosePane: "Fechar painel",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "Você não permitiu o microfone. Clique nele de novo e o Nyxs vai pedir outra vez.",
     voiceMicBlocked: "O microfone está desativado para os aplicativos nas configurações de privacidade do sistema.",
     voiceMicOpenSettings: "Abrir configurações",
+    startFromScratch: "Começar do zero",
   },
   views: {
     clearFinished: "Limpar tarefas concluídas",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["Editando vídeo", "Vídeo editado"], ResolveTask: ["Encerrando uma tarefa pendente", "Encerrou uma tarefa pendente"], RoomPost: ["Escrevendo na sala", "Escreveu na sala"], RoomRead: ["Consultando a sala", "Consultou a sala"], GenerateImage: ["Gerando imagem", "Imagem gerada"] },
   modals: {
     close: "Fechar",
-    openProjectTitle: "Abrir uma pasta de projeto",
-    openProjectDesc: "Antes de começar a trabalhar você precisa abrir a pasta do seu projeto. O agente vai ler e escrever o código lá.",
     cancel: "Cancelar",
-    openFolder: "Abrir pasta",
     trustTitle: "Confiar neste espaço de trabalho?",
     trustDesc: "O Nyxs pode ler, escrever ou executar arquivos em {name}. Continue apenas se você confiar neste espaço de trabalho.",
     trustWorkspace: "Confiar no espaço de trabalho",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Nuvem do Nyxs",
-    noFolder: "Abra uma pasta para usá-la.",
     noRemote: "Esta pasta não tem um repositório remoto.",
     signIn: "Entre no Nyxs para usá-la.",
     remoteHere: "no seu repositório remoto",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "Seus commits não enviados têm arquivos que podem conter chaves, e eles iriam para {repo}.",
     uploadAnyway: "Enviar mesmo assim",
     agentNotInCloud: "{provider} ainda não está conectado na nuvem.",
+    startsFromScratch: "Esta pasta não tem repositório remoto: começa do zero.",
+    yourProjects: "Seus projetos",
+    cloudFolders: "Pastas na nuvem",
+    allRepos: "Todos os seus repositórios",
+    useRepo: "Usar {repo}",
+    openCloudFolder: "Abrir uma pasta da nuvem…",
   },
 };
 

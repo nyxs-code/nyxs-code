@@ -11,6 +11,7 @@ import { pendingEnvironment, registerSessionEnvironment, savedEnvironments } fro
 import { moveSessionFolders, newSessionKey } from "@/lib/sessionFolders";
 import { getModel, PROVIDERS, type ProviderId } from "@/lib/models";
 import { isRemotePath, noteUserAction } from "@/lib/remote";
+import { isFreshScratch, isScratchFolder, scratchTaken } from "@/lib/scratch";
 import { plannedSessionWorktree, worktreeSupported } from "@/lib/worktree";
 import { worktreeBaseOf } from "@/lib/worktreeBase";
 import { outgoingMessage } from "@/lib/outgoingMessage";
@@ -79,8 +80,8 @@ export interface SendEnv {
   /** Sends again with the app as it is by then (an expanded command, or after a folder was
    *  opened). Without `chatId`, to the chat open at that point. */
   resend: (payload: SendPayload, displayText?: string, chatId?: string | null) => Promise<void> | undefined;
-  /** Asks to open a project folder; the folder opened, or null if the user didn't. */
-  askForWorkspace: () => Promise<string | null>;
+  /** Makes and opens the folder of a session that starts without one; null when it couldn't. */
+  openScratch: () => Promise<string | null>;
   /** Puts a message the app didn't send back in the chat box, attachments and all. */
   refillInput: (payload: SendPayload) => void;
   openProviderSettings: () => void;
@@ -155,9 +156,9 @@ export async function sendMessage(
     }
   }
   if (!chatId && env.cloud && (await startInCloud(payload, displayText, workspace, env.cloud))) return;
-  if (!workspace) {
-    const picked = await env.askForWorkspace();
-    if (!picked) {
+  // Without a folder, or with that of another session that started without one.
+  if (!workspace || (!chatId && isScratchFolder(workspace) && !isFreshScratch(workspace))) {
+    if (!(await env.openScratch())) {
       if (!displayText) env.refillInput(payload);
       return;
     }
@@ -231,6 +232,7 @@ export async function sendMessage(
     // Started by /goal: the session gets its goal with its first message.
     const goal = takePendingGoal(payload.message);
     const chat: Chat = { id: chatId, title: clampTitle(titleText, 35) || "Imagen", workspace, messages: [userMsg], model: env.effectiveModel, permissionMode: env.permissionMode(), effort: env.effort(), worktree, worktreePending, environmentId, ...(goal && { goal }) };
+    scratchTaken(workspace);
     env.chatCreated?.(chatId);
     env.openNewChat(chat);
     void saveSession(workspace, chat, Date.now()).then(env.refreshSessions);

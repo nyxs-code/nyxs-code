@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "«{action}» la envía a {session}",
     pendingTaskCheck: "Comprobar si falta",
     pendingTaskCheckShown: "Comprueba si esta tarea sigue pendiente: {title}",
+    newSessionNoFolder: "Nueva sesión sin carpeta",
   },
   app: {
     splitClosePane: "Cerrar panel",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "No has permitido el micrófono. Vuelve a pulsarlo y Nyxs te lo pedirá otra vez.",
     voiceMicBlocked: "El micrófono está desactivado para las aplicaciones en la privacidad del sistema.",
     voiceMicOpenSettings: "Abrir configuración",
+    startFromScratch: "Empezar desde cero",
   },
   views: {
     clearFinished: "Borrar tareas finalizadas",
@@ -702,10 +704,7 @@ const t: Translations = {
   },
   modals: {
     close: "Cerrar",
-    openProjectTitle: "Abrir una carpeta de proyecto",
-    openProjectDesc: "Antes de empezar a trabajar necesitas abrir la carpeta de tu proyecto. El agente leerá y escribirá el código ahí.",
     cancel: "Cancelar",
-    openFolder: "Abrir carpeta",
     trustTitle: "¿Confiar en este espacio de trabajo?",
     trustDesc: "Nyxs puede leer, escribir o ejecutar archivos en {name}. Continúa solo si confías en este espacio de trabajo.",
     trustWorkspace: "Confiar en el espacio de trabajo",
@@ -6334,7 +6333,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Nube de Nyxs",
-    noFolder: "Abre una carpeta para usarla.",
     noRemote: "Esta carpeta no tiene un repositorio remoto.",
     signIn: "Inicia sesión en Nyxs para usarla.",
     remoteHere: "tu repositorio remoto",
@@ -6445,6 +6443,12 @@ const t: Translations = {
     keysInCommits: "Tus commits sin subir tienen archivos con posibles claves, y se subirían a {repo}.",
     uploadAnyway: "Subirlos igualmente",
     agentNotInCloud: "{provider} aún no está conectado en la nube.",
+    startsFromScratch: "Esta carpeta no tiene repositorio remoto: empieza desde cero.",
+    yourProjects: "Tus proyectos",
+    cloudFolders: "Carpetas de la nube",
+    allRepos: "Todos tus repositorios",
+    useRepo: "Usar {repo}",
+    openCloudFolder: "Abrir una carpeta de la nube…",
   },
 };
 

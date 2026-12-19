@@ -371,8 +371,8 @@ siga encendido, y se despierta uno nuevo para ellas en cuanto termina el borrado
 
 Al crear la sesión se clona su remoto en `~/projects/<nombre>` si no está, y la sesión trabaja en un
 worktree con la rama `nyxs/<tema>-<id>`. Nyxs **no** hace push ni abre PR solo: eso lo piden el usuario
-o el agente, como en local. Una carpeta sin remoto de git no puede ir a la nube, y una sesión puede
-empezar sin repositorio, en `~/projects/<tema>`.
+o el agente, como en local. Una carpeta sin remoto de git no puede ir a la nube. Una sesión puede
+empezar sin repositorio, en `~/projects/<tema>`, o desde uno que este PC no tiene, en su rama por defecto.
 
 Con una carpeta `cloud://` abierta en la app, la sesión empieza en esa carpeta, que el ordenador ya
 tiene. Va en `settings.folder`, como ruta absoluta (`/home/nyxs/projects/app`) y sin `repo`; el índice

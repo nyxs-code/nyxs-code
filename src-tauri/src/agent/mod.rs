@@ -136,6 +136,7 @@ mod project_hubs;
 #[cfg(windows)]
 mod ps_host;
 mod review;
+mod scratch;
 mod search;
 pub(crate) mod search_core;
 mod search_results;
@@ -182,6 +183,7 @@ pub use project_files::*;
 pub use project_hubs::*;
 pub use review::*;
 pub use scope::*;
+pub use scratch::*;
 pub use search::*;
 pub use search_results::*;
 pub use session_search::*;

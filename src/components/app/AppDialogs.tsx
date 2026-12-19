@@ -12,7 +12,6 @@ const HelpModal = lazyDialog(() => import("@/components/HelpModal").then((m) => 
 const ShortcutsModal = lazyDialog(() => import("@/components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })));
 const SessionSearchModal = lazyDialog(() => import("@/components/SessionSearchModal").then((m) => ({ default: m.SessionSearchModal })));
 const TrustWorkspaceModal = lazyDialog(() => import("@/components/TrustWorkspaceModal").then((m) => ({ default: m.TrustWorkspaceModal })));
-const OpenProjectModal = lazyDialog(() => import("@/components/OpenProjectModal").then((m) => ({ default: m.OpenProjectModal })));
 const ProjectOnboardingModal = lazyDialog(() => import("@/components/ProjectOnboardingModal").then((m) => ({ default: m.ProjectOnboardingModal })));
 const RewindDialog = lazyDialog(() => import("@/components/RewindDialog").then((m) => ({ default: m.RewindDialog })));
 
@@ -21,9 +20,9 @@ export function AppDialogs({
   settingsOpen, settings, workspace, closeSettings, setSettingsSection, setSettings, rules, deleteRule, clearRules, setWhatsNewOpen, settingsSection,
   manageModelsOpen, setManageModelsOpen, navigate, navSnapshot, doctorOpen, setDoctorOpen, permissionMode, effectiveModel, helpOpen, setHelpOpen,
   skillCommands, fileCommands, shortcutsOpen, setShortcutsOpen, sessionSearchOpen, setSessionSearchOpen, recentWorkspaces, resumeSession,
-  pendingOpenProject, respondOpenProject, pendingRewind, confirmRewind, cancelRewind, confirmElement, pendingTrust, respondTrust, pendingOnboarding,
+  pendingRewind, confirmRewind, cancelRewind, confirmElement, pendingTrust, respondTrust, pendingOnboarding,
   createProjectMemory, dismissProjectOnboarding,
-}: Pick<AppScope, "settingsOpen" | "settings" | "workspace" | "closeSettings" | "setSettingsSection" | "setSettings" | "rules" | "deleteRule" | "clearRules" | "setWhatsNewOpen" | "settingsSection" | "manageModelsOpen" | "setManageModelsOpen" | "navigate" | "navSnapshot" | "doctorOpen" | "setDoctorOpen" | "permissionMode" | "effectiveModel" | "helpOpen" | "setHelpOpen" | "skillCommands" | "fileCommands" | "shortcutsOpen" | "setShortcutsOpen" | "sessionSearchOpen" | "setSessionSearchOpen" | "recentWorkspaces" | "resumeSession" | "pendingOpenProject" | "respondOpenProject" | "pendingRewind" | "confirmRewind" | "cancelRewind" | "confirmElement" | "pendingTrust" | "respondTrust" | "pendingOnboarding" | "createProjectMemory" | "dismissProjectOnboarding">) {
+}: Pick<AppScope, "settingsOpen" | "settings" | "workspace" | "closeSettings" | "setSettingsSection" | "setSettings" | "rules" | "deleteRule" | "clearRules" | "setWhatsNewOpen" | "settingsSection" | "manageModelsOpen" | "setManageModelsOpen" | "navigate" | "navSnapshot" | "doctorOpen" | "setDoctorOpen" | "permissionMode" | "effectiveModel" | "helpOpen" | "setHelpOpen" | "skillCommands" | "fileCommands" | "shortcutsOpen" | "setShortcutsOpen" | "sessionSearchOpen" | "setSessionSearchOpen" | "recentWorkspaces" | "resumeSession" | "pendingRewind" | "confirmRewind" | "cancelRewind" | "confirmElement" | "pendingTrust" | "respondTrust" | "pendingOnboarding" | "createProjectMemory" | "dismissProjectOnboarding">) {
   return (
     <>
       <MountWhenOpened open={settingsOpen}>
@@ -88,13 +87,6 @@ export function AppDialogs({
       </Suspense>
 
       <Suspense fallback={null}>
-      {pendingOpenProject && (
-        <OpenProjectModal
-          onOpen={() => respondOpenProject(true)}
-          onCancel={() => respondOpenProject(false)}
-        />
-      )}
-
       {pendingRewind && (
         <RewindDialog
           prompt={pendingRewind.prompt}

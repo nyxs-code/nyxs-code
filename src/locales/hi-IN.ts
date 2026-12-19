@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "“{action}” इसे {session} में भेजता है",
     pendingTaskCheck: "देखें कि बाकी है या नहीं",
     pendingTaskCheckShown: "देखो कि यह काम अब भी बाकी है या नहीं: {title}",
+    newSessionNoFolder: "बिना फ़ोल्डर का नया सेशन",
   },
   app: {
     splitClosePane: "पैन बंद करें",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "आपने माइक्रोफ़ोन की अनुमति नहीं दी। इसे फिर दबाएँ, Nyxs दोबारा पूछेगा।",
     voiceMicBlocked: "सिस्टम की गोपनीयता सेटिंग्स में ऐप्स के लिए माइक्रोफ़ोन बंद है।",
     voiceMicOpenSettings: "सेटिंग्स खोलें",
+    startFromScratch: "शुरू से बनाएँ",
   },
   views: {
     clearFinished: "पूरे हुए कार्य हटाएँ",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["वीडियो संपादित हो रहा है", "वीडियो संपादित"], ResolveTask: ["बाकी काम बंद कर रहा है", "बाकी काम बंद किया"], RoomPost: ["रूम में लिख रहा है", "रूम में लिखा"], RoomRead: ["रूम देख रहा है", "रूम देखा"], GenerateImage: ["छवि बनाई जा रही है", "छवि बनाई गई"] },
   modals: {
     close: "बंद करें",
-    openProjectTitle: "प्रोजेक्ट फ़ोल्डर खोलें",
-    openProjectDesc: "काम शुरू करने से पहले आपको अपना प्रोजेक्ट फ़ोल्डर खोलना होगा। एजेंट वहाँ कोड पढ़ेगा और लिखेगा।",
     cancel: "रद्द करें",
-    openFolder: "फ़ोल्डर खोलें",
     trustTitle: "इस वर्कस्पेस पर भरोसा करें?",
     trustDesc: "Nyxs {name} में फ़ाइलें पढ़, लिख या चला सकता है। केवल तभी जारी रखें जब आप इस वर्कस्पेस पर भरोसा करते हों।",
     trustWorkspace: "वर्कस्पेस पर भरोसा करें",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Nyxs क्लाउड",
-    noFolder: "इसे इस्तेमाल करने के लिए कोई फ़ोल्डर खोलें।",
     noRemote: "इस फ़ोल्डर की कोई रिमोट रिपॉज़िटरी नहीं है।",
     signIn: "इसे इस्तेमाल करने के लिए Nyxs में साइन इन करें।",
     remoteHere: "आपकी रिमोट रिपॉज़िटरी",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "आपके जिन कमिट को पुश नहीं किया गया, उनमें ऐसी फ़ाइलें हैं जिनमें कुंजियाँ हो सकती हैं, और वे {repo} पर चली जाएँगी।",
     uploadAnyway: "फिर भी अपलोड करें",
     agentNotInCloud: "{provider} अभी क्लाउड में कनेक्ट नहीं है।",
+    startsFromScratch: "इस फ़ोल्डर की कोई रिमोट रिपॉज़िटरी नहीं है: शुरू से बनेगा।",
+    yourProjects: "आपके प्रोजेक्ट",
+    cloudFolders: "क्लाउड के फ़ोल्डर",
+    allRepos: "आपकी सभी रिपॉज़िटरी",
+    useRepo: "{repo} इस्तेमाल करें",
+    openCloudFolder: "क्लाउड का फ़ोल्डर खोलें…",
   },
 };
 

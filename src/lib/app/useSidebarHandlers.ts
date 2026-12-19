@@ -3,6 +3,8 @@ import { openSideChatFor } from "@/lib/sideChat";
 import { SKILL_FROM_SESSION_PROMPT } from "@/lib/skillFromSession";
 import { startRoutineDraft } from "@/lib/scheduledTasks";
 import { textPayload } from "@/lib/chatMessages";
+import { setCloudChosen, setCloudRepo } from "@/lib/cloud/cloudPlace";
+import { rememberNewSessionFolder } from "@/lib/newSessionFolder";
 import * as sessionActions from "@/lib/sessionActions";
 import { useStableHandlers } from "@/lib/stableProps";
 import type { SidebarHandlers } from "@/components/app/handlerTypes";
@@ -10,15 +12,15 @@ import type { AppScope } from "./appScope";
 
 /** What the sidebar and its sessions' menus do. */
 export function useSidebarHandlers({
-  setSessionSearchOpen, navigate, navSnapshot, newChat, setActiveId, navToCode, deleteChat, renameChat, renameSavedSession, resumeSession, sessions,
+  setSessionSearchOpen, navigate, navSnapshot, showNewSession, newSession, setActiveId, navToCode, deleteChat, renameChat, renameSavedSession, resumeSession, sessions,
   sessionActionsEnv, chats, workspace, setSection, turnDoneRef, t, handleSendRef, effectiveModel, uncommittedFilesOf, setHelpOpen, setShortcutsOpen,
-  refreshSessions, ensureWorkspaceActive, forgetWorkspace,
-}: Pick<AppScope, "setSessionSearchOpen" | "navigate" | "navSnapshot" | "newChat" | "setActiveId" | "navToCode" | "deleteChat" | "renameChat" | "renameSavedSession" | "resumeSession" | "sessions" | "sessionActionsEnv" | "chats" | "workspace" | "setSection" | "turnDoneRef" | "t" | "handleSendRef" | "effectiveModel" | "uncommittedFilesOf" | "setHelpOpen" | "setShortcutsOpen" | "refreshSessions" | "ensureWorkspaceActive" | "forgetWorkspace">) {
+  refreshSessions, ensureWorkspaceActive, leaveWorkspace, forgetWorkspace,
+}: Pick<AppScope, "setSessionSearchOpen" | "navigate" | "navSnapshot" | "showNewSession" | "newSession" | "setActiveId" | "navToCode" | "deleteChat" | "renameChat" | "renameSavedSession" | "resumeSession" | "sessions" | "sessionActionsEnv" | "chats" | "workspace" | "setSection" | "turnDoneRef" | "t" | "handleSendRef" | "effectiveModel" | "uncommittedFilesOf" | "setHelpOpen" | "setShortcutsOpen" | "refreshSessions" | "ensureWorkspaceActive" | "leaveWorkspace" | "forgetWorkspace">) {
   "use no memo"; // App isn't compiled either: what it memoizes, it memoizes by hand.
   const sidebarHandlers = useStableHandlers<SidebarHandlers>({
     onOpenSearch: () => setSessionSearchOpen(true),
     onSectionChange: (s) => navigate(navSnapshot({ section: s, settingsOpen: false, settingsSection: undefined })),
-    onNewChat: newChat,
+    onNewChat: newSession,
     onSelectChat: (id) => {
       setActiveId(id);
       navToCode();
@@ -81,10 +83,14 @@ export function useSidebarHandlers({
     onOpenPrivacy: () => navigate(navSnapshot({ settingsOpen: true, settingsSection: "privacidad" })),
     // "View all" in the organize menu: every session, archived ones included, on their own page.
     onOpenArchived: () => { refreshSessions(); navigate(navSnapshot({ section: "sessions", settingsOpen: false, settingsSection: undefined })); },
-    onNewSessionIn: (ws) => {
-      void ensureWorkspaceActive(ws).then((ok) => {
+    onNewSessionIn: (ws, repo) => {
+      void (ws ? ensureWorkspaceActive(ws) : leaveWorkspace()).then((ok) => {
         if (!ok) return;
-        newChat();
+        rememberNewSessionFolder(ws);
+        setCloudRepo(repo ?? null);
+        // This PC has no folder of it.
+        if (repo) setCloudChosen(true);
+        showNewSession();
         navToCode();
       });
     },

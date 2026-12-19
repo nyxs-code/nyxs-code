@@ -6,7 +6,7 @@
 //   npm run test:e2e-native -- --no-build
 
 import type { ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { APP_EXE, SERVER_PORT, build } from "./build.mjs";
@@ -141,6 +141,8 @@ async function main() {
       {
         name: "the Files panel reads the edited file from disk",
         run: async () => {
+          // With no view open, the title bar's button lists them.
+          await s.click(await s.button("Show side panel"));
           await s.click(await s.button("Files"));
           // The file's row in the panel's tree (the panel is the one with the "Filter…" box; the
           // chat lists the file too): a button whose name label is notes.txt, next to its icon.
@@ -155,6 +157,26 @@ async function main() {
           );
           await s.click(row);
           await s.waitForText("greeting: hola", 30_000);
+        },
+      },
+      {
+        name: "a session started without a folder works in one of its own",
+        run: async () => {
+          await s.click(await s.button("New session"));
+          const chip = await s.waitFor<ElementRef>("the folder's button", `return document.querySelector('[data-fold="folder"]')?.closest("button")`);
+          await s.click(chip);
+          await s.click(await s.button("Start from scratch"));
+          await s.waitFor("no folder", `return document.querySelector('[data-fold="folder"]')?.textContent === "Start from scratch"`);
+          server.queue({ tools: [{ name: "Bash", args: { command: "echo made > made.txt", description: "Make a file" } }] }, { text: "Scratch turn done." });
+          const box = await s.waitFor<ElementRef>("the composer", `return document.querySelector('textarea[aria-label="Type your coding request…"]')`);
+          await s.type(box, `Make a file${ENTER}`);
+          await s.answerCard("Allow once");
+          await s.waitForText("Scratch turn done.", 60_000);
+          const folders = readdirSync(dataDir, { recursive: true, encoding: "utf8" }).filter((f) => /scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/.test(f));
+          if (folders.length !== 1) throw new Error(`the session has ${folders.length} folders of its own`);
+          if (!folders.some((f) => existsSync(path.join(dataDir, f, "made.txt")))) throw new Error(`made.txt isn't in ${folders.join(", ")}`);
+          if (existsSync(path.join(project, "made.txt"))) throw new Error("the session worked in the open project");
+          await s.waitForText("No folder");
         },
       },
     ];

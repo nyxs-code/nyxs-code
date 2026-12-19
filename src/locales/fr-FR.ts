@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "« {action} » l’envoie à {session}",
     pendingTaskCheck: "Vérifier si c’est à faire",
     pendingTaskCheckShown: "Vérifie si cette tâche reste à faire : {title}",
+    newSessionNoFolder: "Nouvelle session sans dossier",
   },
   app: {
     splitClosePane: "Fermer le panneau",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "Vous n'avez pas autorisé le micro. Appuyez à nouveau et Nyxs vous le redemandera.",
     voiceMicBlocked: "Le micro est désactivé pour les applications dans les réglages de confidentialité du système.",
     voiceMicOpenSettings: "Ouvrir les réglages",
+    startFromScratch: "Partir de zéro",
   },
   views: {
     clearFinished: "Effacer les tâches terminées",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["Modification de la vidéo", "Vidéo modifiée"], ResolveTask: ["Clôture une tâche en attente", "A clôturé une tâche en attente"], RoomPost: ["Écrit dans le salon", "A écrit dans le salon"], RoomRead: ["Consulte le salon", "A consulté le salon"], GenerateImage: ["Génération de l'image", "Image générée"] },
   modals: {
     close: "Fermer",
-    openProjectTitle: "Ouvrir un dossier de projet",
-    openProjectDesc: "Avant de commencer à travailler, vous devez ouvrir le dossier de votre projet. L'agent y lira et écrira le code.",
     cancel: "Annuler",
-    openFolder: "Ouvrir le dossier",
     trustTitle: "Faire confiance à cet espace de travail ?",
     trustDesc: "Nyxs peut lire, écrire ou exécuter des fichiers dans {name}. Ne continuez que si vous faites confiance à cet espace de travail.",
     trustWorkspace: "Faire confiance à l'espace de travail",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Cloud de Nyxs",
-    noFolder: "Ouvrez un dossier pour l'utiliser.",
     noRemote: "Ce dossier n'a pas de dépôt distant.",
     signIn: "Connectez-vous à Nyxs pour l'utiliser.",
     remoteHere: "votre dépôt distant",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "Vos commits non envoyés contiennent des fichiers pouvant contenir des clés, et ils iraient vers {repo}.",
     uploadAnyway: "Envoyer quand même",
     agentNotInCloud: "{provider} n’est pas encore connecté dans le cloud.",
+    startsFromScratch: "Ce dossier n'a pas de dépôt distant : la session part de zéro.",
+    yourProjects: "Vos projets",
+    cloudFolders: "Dossiers dans le cloud",
+    allRepos: "Tous vos dépôts",
+    useRepo: "Utiliser {repo}",
+    openCloudFolder: "Ouvrir un dossier du cloud…",
   },
 };
 

@@ -8,9 +8,9 @@ import type { AppScope } from "./appScope";
 
 /** What the keyboard shortcuts do. */
 export function useShortcutActions({
-  busy, stop, newChat, navigate, navSnapshot, settingsOpen, setShortcutsOpen, setFindOpen, setSessionSearchOpen, setSidebarOpen, togglePanelOf,
+  busy, stop, newSession, navigate, navSnapshot, settingsOpen, setShortcutsOpen, setFindOpen, setSessionSearchOpen, setSidebarOpen, togglePanelOf,
   toggleViewOf, patchViews, currentViews, workDir, goBack, goForward, activeId, orderedSessions, resumeSession, sessions,
-}: Pick<AppScope, "busy" | "stop" | "newChat" | "navigate" | "navSnapshot" | "settingsOpen" | "setShortcutsOpen" | "setFindOpen" | "setSessionSearchOpen" | "setSidebarOpen" | "togglePanelOf" | "currentViews" | "workDir" | "toggleViewOf" | "patchViews" | "goBack" | "goForward" | "activeId" | "orderedSessions" | "resumeSession" | "sessions">) {
+}: Pick<AppScope, "busy" | "stop" | "newSession" | "navigate" | "navSnapshot" | "settingsOpen" | "setShortcutsOpen" | "setFindOpen" | "setSessionSearchOpen" | "setSidebarOpen" | "togglePanelOf" | "currentViews" | "workDir" | "toggleViewOf" | "patchViews" | "goBack" | "goForward" | "activeId" | "orderedSessions" | "resumeSession" | "sessions">) {
   "use no memo"; // App isn't compiled either: what it memoizes, it memoizes by hand.
   const shortcutsRef = useRef<AppShortcutActions | null>(null);
   useAppShortcuts(shortcutsRef);
@@ -18,7 +18,7 @@ export function useShortcutActions({
     shortcutsRef.current = {
       streaming: busy,
       stop,
-      newChat,
+      newChat: newSession,
       toggleSettings: () => navigate(navSnapshot({ settingsOpen: !settingsOpen, settingsSection: undefined })),
       toggleShortcuts: () => setShortcutsOpen((o) => !o),
       openFind: () => setFindOpen(true),

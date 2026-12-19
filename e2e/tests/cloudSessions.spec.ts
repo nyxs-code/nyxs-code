@@ -211,11 +211,11 @@ async function secondPc(browser: Browser, baseURL: string, like: Page): Promise<
   return page;
 }
 
-test("says why the cloud can't be chosen, and what its model lacks", async ({ page, app }) => {
+test("says what the cloud does without a repository, and what its model lacks", async ({ page, app }) => {
   test.setTimeout(120_000);
   await open(page, app, server, "Casa", { start: null });
   await machineChip(page).click();
-  await expect(page.getByText("Esta carpeta no tiene un repositorio remoto.")).toBeVisible();
+  await expect(page.getByText("Esta carpeta no tiene repositorio remoto: empieza desde cero.")).toBeVisible();
   await shot(page, "2e-sin-remoto");
   await page.evaluate((start) => localStorage.setItem("e2e:cloudStart", JSON.stringify(start)), { ...START, unsent: 0 });
   // The app writes these as it closes: set again as it opens.

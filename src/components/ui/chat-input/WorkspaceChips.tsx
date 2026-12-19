@@ -1,20 +1,22 @@
 import React, { useState } from "react";
 import { Cloud, Server } from "lucide-react";
-import type { CloudPlace } from "@/lib/cloud/cloudPlace";
+import { setCloudRepo, type CloudPlace } from "@/lib/cloud/cloudPlace";
 import { useTranslations } from "@/lib/i18n";
 import { CLOUD_HOST, machineLabel, remoteHostOf } from "@/lib/remote";
+import { CloudRepoSelector } from "./CloudRepoSelector";
 import { MachineSelector } from "./MachineSelector";
 import { RemoteFolderDialog } from "./RemoteFolderDialog";
 import { WorkspaceSelector } from "./WorkspaceSelector";
 import { WorktreeToggle } from "./WorktreeToggle";
 
-/** The composer's "where": the machine (this computer or one over SSH), its folder and the
- *  worktree switch. The folder list shows the chosen machine's folders, and "Choose folder"
- *  opens that machine's picker. */
+/** The composer's "where": the machine (this computer, the cloud or one over SSH), what the session
+ *  works on there and the worktree switch. This computer and an SSH one show their folders, and
+ *  "Choose folder" opens that machine's picker; the cloud shows repositories. */
 export const WorkspaceChips: React.FC<{
     workspace?: string | null;
     recentWorkspaces: string[];
-    onSelect?: (path: string) => void;
+    /** Null: without a folder. */
+    onSelect?: (path: string | null) => void;
     onClose?: (path: string) => void;
     onPick?: () => void;
     cloud?: CloudPlace;
@@ -28,17 +30,29 @@ export const WorkspaceChips: React.FC<{
                 workspace={workspace}
                 recentWorkspaces={recentWorkspaces}
                 onSelect={onSelect}
-                onPickLocal={onPick}
                 onPickRemote={(h, start) => setPicker({ host: h, start: start ?? null })}
                 cloud={cloud}
             />
-            <WorkspaceSelector
-                workspace={workspace}
-                recentWorkspaces={sameMachine}
-                onSelect={onSelect}
-                onClose={onClose}
-                onPick={host ? () => setPicker({ host, start: workspace ?? null }) : onPick}
-            />
+            {cloud?.chosen ? (
+                <CloudRepoSelector
+                    workspace={workspace}
+                    recentWorkspaces={recentWorkspaces}
+                    onSelect={onSelect}
+                    onPickFolder={() => setPicker({ host: CLOUD_HOST, start: host === CLOUD_HOST ? (workspace ?? null) : null })}
+                />
+            ) : (
+                <WorkspaceSelector
+                    workspace={workspace}
+                    recentWorkspaces={sameMachine}
+                    onSelect={(path) => {
+                        if (!path) setCloudRepo(null);
+                        onSelect?.(path);
+                    }}
+                    onClose={onClose}
+                    onPick={host ? () => setPicker({ host, start: workspace ?? null }) : onPick}
+                    scratch={!host}
+                />
+            )}
             {/* In the cloud each session always works in a branch of its own. */}
             {!host && !cloud?.chosen && <WorktreeToggle workspace={workspace} />}
             {picker && (

@@ -37,9 +37,9 @@ vi.mock("@/components/customize/usePluginActions", () => ({
 const { PlusMenu } = await import("@/components/ui/chat-input/PlusMenu");
 const { sessionFolders, resetSessionFoldersForTests } = await import("@/lib/sessionFolders");
 
-function setup(workspace: string | null = "E:\\app") {
+function setup(workspace: string | null = "E:\\app", inCloud = false) {
   const props = { onPickFiles: vi.fn(), onRecordSkill: vi.fn(), onSlashCommands: vi.fn() };
-  render(<PlusMenu sessionKey="chat-1" workspace={workspace} {...props} />);
+  render(<PlusMenu sessionKey="chat-1" workspace={workspace} inCloud={inCloud} {...props} />);
   return props;
 }
 
@@ -84,11 +84,15 @@ describe("the composer's + menu", () => {
     await waitFor(() => expect(sessionFolders("chat-1")).toEqual(["D:\\docs"]));
   });
 
-  it("offers no folder to a session on another machine or without a project", async () => {
+  it.each([
+    ["on another machine", "ssh://vps/home/me/app", false, false],
+    ["in the cloud", null, true, false],
+    ["without a project", null, false, true],
+  ])("offers a folder of this PC only to a session that works here: %s", async (_what, workspace, inCloud, offered) => {
     const user = userEvent.setup();
-    setup("ssh://vps/home/me/app");
+    setup(workspace, inCloud);
     await user.click(screen.getByRole("button", { name: "Add files and more" }));
-    expect(screen.queryByRole("menuitem", { name: "Add folder" })).toBeNull();
+    expect(!!screen.queryByRole("menuitem", { name: "Add folder" })).toBe(offered);
   });
 
   it("turns Nyxs' tools and the installed plugins on and off from the Plugins submenu", async () => {

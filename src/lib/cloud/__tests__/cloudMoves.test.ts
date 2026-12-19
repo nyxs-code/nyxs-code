@@ -9,6 +9,7 @@ import type { CloudStart } from "@/lib/cloud/cloudPlace";
 import type { SessionSummary } from "@/lib/sessionStorage";
 import { FakeCloud } from "./fakeCloud";
 
+const SCRATCH = "C:/home/.nyxs/scratch/scratch-2026-12-19-3fa2b1";
 const back = vi.hoisted(() => ({
   cloud: null as unknown as FakeCloud,
   files: new Map<string, string>(),
@@ -33,6 +34,7 @@ vi.mock("@/lib/ipc", async (load) => ({
     if (cmd === "cloud_repo_unsent_secrets") return back.keys;
     if (cmd === "cloud_repo_bring") return { branch: args.branch, base: `origin/${args.branch as string}` };
     if (cmd === "cloud_repo_clone") return `${args.parent as string}/app`;
+    if (cmd === "nyxs_scratch_new") return SCRATCH;
     if (cmd === "nyxs_chat_image_bytes") return new Uint8Array([1, 2, 3]).buffer;
     if (cmd === "nyxs_generated_image_save") return "C:\\Users\\Ana López\\pic (1).png";
     return null;
@@ -313,6 +315,8 @@ describe("bringing to this computer", () => {
     await hand({ branch: undefined, sha: undefined });
     await until(() => expect(back.saved.size).toBe(1));
     expect(back.trees).toEqual([]);
+    // Not in the project that is open: it has none.
+    expect([...back.saved.values()][0].workspace).toBe(SCRATCH);
   });
 
   it("knows the repository of a folder that was there already from its conversation", async () => {

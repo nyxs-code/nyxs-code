@@ -65,7 +65,7 @@ export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSes
                 mascot={covered ? undefined : "intro"}
                 topBar={draftTopBar}
                 draftKey={draftKey}
-                voiceChatId={usesClaudeCode && workspace && (!inCloud || calling) ? NEW_VOICE_CHAT : undefined}
+                voiceChatId={usesClaudeCode && (!inCloud || calling) ? NEW_VOICE_CHAT : undefined}
               />
             )}
           </CloudStartNotices>

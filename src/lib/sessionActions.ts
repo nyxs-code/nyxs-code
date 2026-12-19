@@ -7,7 +7,9 @@ import { closeClaudeCodeChat } from "@/lib/claudeCode";
 import { warnUncommittedArchive } from "@/lib/featureSettings";
 import { showDeletedNotice } from "@/lib/deletedNotices";
 import type { FileHistoryState } from "@/lib/fileHistory";
+import { invoke } from "@/lib/ipc";
 import { isCloudPath } from "@/lib/remote";
+import { isScratchFolder } from "@/lib/scratch";
 import { newChatId } from "@/lib/sendMessage";
 import { carryMarks, forgetSessions, marksOf, restoreMarks } from "@/lib/sessionMarks";
 import { sessionHandoff, sessionMarkdown, type SessionCopy } from "@/lib/sessionExport";
@@ -274,6 +276,8 @@ export async function moveSession(id: string, to: string, env: SessionActionsEnv
   await saveSession(to, moved, Date.now());
   carryMarks(id, newId);
   const wasActive = env.activeId === id;
+  // What it made in a folder of its own stays there, though nothing is listed of it any more.
+  if (isScratchFolder(from)) await invoke("nyxs_scratch_keep", { workspace: from });
   await deleteSession(id, false, env);
   return { id: newId, workspace: to, wasActive };
 }

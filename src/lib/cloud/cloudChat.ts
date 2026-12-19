@@ -47,7 +47,7 @@ export function cloudSummaryOf(row: CloudSessionRow, folderOf: (key: string) => 
     modifiedAt: Date.parse(row.updatedAt),
     messageCount: Math.max(1, row.lastSeq),
     archived: row.archived,
-    cloud: { ...(row.repo && !workspace ? { project: { key: key!, name: repoName(row.repo.url) } } : {}), ...(row.readOnly === "moved" ? { gone: true } : {}) },
+    cloud: { ...(row.repo && !workspace ? { project: { key: key!, name: repoName(row.repo.url), url: row.repo.url } } : {}), ...(row.readOnly === "moved" ? { gone: true } : {}) },
     ...(workspace ? { workspace } : {}),
   };
 }

@@ -33,7 +33,7 @@ const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v), removeItem: (k: string) => void storage.delete(k) });
 
 const { cloudMessage, sendToCloudSession, startInCloud, cloudSessionSettings, refusedInCloud, wipBranch } = await import("@/lib/cloud/cloudSend");
-const { setCloudChosen, setCarrying, isCarrying, resetCloudPlace } = await import("@/lib/cloud/cloudPlace");
+const { setCloudChosen, setCloudRepo, setCarrying, isCarrying, resetCloudPlace } = await import("@/lib/cloud/cloudPlace");
 const { CloudSessions } = await import("@/lib/cloud/cloudSessions");
 const { cloudSessionsApi } = await import("@/lib/cloud/cloudSessionsApi");
 const { cloudSessions, setCloudSessions, isCloudSession } = await import("@/lib/cloud/cloudAccount");
@@ -201,6 +201,33 @@ describe("starting a session in the cloud", () => {
     expect(await refusedInCloud("settings", WS, env)).toBe(false);
     setCloudChosen(false);
     expect(await refusedInCloud("goal", WS, env)).toBe(false);
+  });
+});
+
+describe("without a folder", () => {
+  it("starts from scratch, with no repository and without looking at any folder", async () => {
+    for (const none of [null, "C:/home/.nyxs/scratch/scratch-2026-12-19-3fa2b1"]) {
+      back.cloud.sessions.clear();
+      expect(await startInCloud(payload("Compara precios"), undefined, none, { ...env, newId: () => `new-${none}` })).toBe(true);
+      const [made] = back.cloud.sessions.values();
+      expect(made.row).toMatchObject({ title: "Compara precios", repo: null });
+      expect(made.settings).not.toHaveProperty("folder");
+    }
+    expect(back.calls.filter((c) => c.cmd.startsWith("cloud_repo"))).toEqual([]);
+  });
+
+  it("starts from the chosen repository's default branch when this PC doesn't have it", async () => {
+    setCloudRepo("https://github.com/acme/api");
+    await startInCloud(payload("hola"), undefined, null, env);
+    expect(back.cloud.sessions.get("new-one")!.row.repo).toEqual({ url: "https://github.com/acme/api" });
+    // An open folder goes before it.
+    await startInCloud(payload("hola"), undefined, WS, { ...env, newId: () => "other" });
+    expect(back.cloud.sessions.get("other")!.row.repo).toMatchObject({ url: "https://github.com/acme/app" });
+  });
+
+  it("works here when that is what was chosen", async () => {
+    setCloudChosen(false);
+    expect(await startInCloud(payload("hola"), undefined, null, env)).toBe(false);
   });
 });
 

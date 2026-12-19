@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Check, Folder, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
+import { Check, Folder, FolderOpen, Layers, Plus, Settings2, SquarePen, X } from "lucide-react";
+import { chosenFolder } from "@/lib/scratch";
 import { workspaceName } from "@/lib/workspace";
 import { useTranslations } from "@/lib/i18n";
 import { applyEnvironment, savedEnvironments, setPendingEnvironment, usePendingEnvironment, useSavedEnvironments, type SavedEnvironment } from "@/lib/environments";
@@ -10,10 +11,14 @@ import { useBranchPicker } from "@/components/branch/useBranchPicker";
 export const WorkspaceSelector: React.FC<{
     workspace?: string | null;
     recentWorkspaces: string[];
-    onSelect?: (path: string) => void;
+    /** Null: without a folder. */
+    onSelect?: (path: string | null) => void;
     onClose?: (path: string) => void;
     onPick?: () => void;
-}> = ({ workspace, recentWorkspaces, onSelect, onClose, onPick }) => {
+    /** A session can start without a folder: not on another machine. */
+    scratch?: boolean;
+}> = ({ workspace: openFolder, recentWorkspaces, onSelect, onClose, onPick, scratch = true }) => {
+    const workspace = chosenFolder(openFolder);
     const t = useTranslations().chatInput;
     const te = useTranslations().environments;
     const [open, setOpen] = useState(false);
@@ -67,15 +72,29 @@ export const WorkspaceSelector: React.FC<{
     return (
         <div className="relative" ref={ref}>
             <button
-                onClick={() => (items.length === 0 && environments.length === 0 ? onPick?.() : setOpen((o) => !o))}
+                onClick={() => (!scratch && items.length === 0 && environments.length === 0 ? onPick?.() : setOpen((o) => !o))}
                 className={`inline-flex items-center gap-1.5 max-w-[220px] h-6 px-1.5 rounded-[5px] text-[12px] transition-colors ${open ? "bg-bg-200 text-text-100" : "text-text-300 hover:text-text-100 hover:bg-bg-200"}`}
                 type="button"
             >
-                {current ? <Layers className="w-3.5 h-3.5 shrink-0 text-accent" /> : <Folder className="w-3.5 h-3.5 shrink-0" />}
-                <span data-fold="folder" className="truncate">{current ? current.name : workspace ? workspaceName(workspace) : t.chooseFolder}</span>
+                {current ? <Layers className="w-3.5 h-3.5 shrink-0 text-accent" /> : workspace || !scratch ? <Folder className="w-3.5 h-3.5 shrink-0" /> : <SquarePen className="w-3.5 h-3.5 shrink-0" />}
+                <span data-fold="folder" className="truncate">{current ? current.name : workspace ? workspaceName(workspace) : scratch ? t.startFromScratch : t.chooseFolder}</span>
             </button>
             {open && (
                 <div data-mod-menu data-composer-menu role="menu" className="absolute bottom-full left-0 mb-2 w-72 bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-50 p-1">
+                    {scratch && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => { setPendingEnvironment(null); onSelect?.(null); setOpen(false); }}
+                                className="w-full text-left px-2 py-0.5 rounded-[5px] flex items-center gap-2 transition-colors hover:bg-bg-200 dark:hover:bg-[#30302E]"
+                            >
+                                <SquarePen className={`w-3.5 h-3.5 shrink-0 ${workspace ? "text-text-400" : "text-accent"}`} />
+                                <span className="flex-1 text-[13px] leading-5 text-text-100">{t.startFromScratch}</span>
+                                {!workspace && <Check className="w-4 h-4 text-accent shrink-0" />}
+                            </button>
+                            {(environments.length > 0 || items.length > 0) && <div className="my-1 h-px bg-bg-300 dark:bg-[#30302E]" />}
+                        </>
+                    )}
                     {environments.length > 0 && (
                         <>
                             <div className="px-2 pt-0.5 pb-1 text-[12px] text-text-400">{te.title}</div>
@@ -131,7 +150,7 @@ export const WorkspaceSelector: React.FC<{
                             </div>
                         );
                     })}
-                    {items.length > 0 && <div className="my-1 h-px bg-bg-300 dark:bg-[#30302E]" />}
+                    {(items.length > 0 || scratch) && <div className="my-1 h-px bg-bg-300 dark:bg-[#30302E]" />}
                     <button
                         onClick={() => { setPendingEnvironment(null); onPick?.(); setOpen(false); }}
                         className="w-full text-left px-2 py-0.5 rounded-[5px] flex items-center gap-2 transition-colors hover:bg-bg-200 dark:hover:bg-[#30302E]"

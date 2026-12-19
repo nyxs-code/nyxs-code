@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Cloud, Laptop, Loader2, Plus, Server, X } from "lucide-react";
 import { openSignIn } from "@/lib/auth";
-import { setCloudChosen, type CloudPlace } from "@/lib/cloud/cloudPlace";
+import { setCloudChosen, setCloudRepo, useCloudRepo, type CloudPlace } from "@/lib/cloud/cloudPlace";
 import { useTranslations } from "@/lib/i18n";
 import { isRemotePath, machineLabel, remoteHostOf, removeMachine, useMachineStatus, useSavedMachines } from "@/lib/remote";
 import { RemoteMachineDialog } from "./RemoteMachineDialog";
@@ -15,18 +15,17 @@ function StatusMark({ host }: { host: string }) {
     return null;
 }
 
-/** The cloud's row, in sight also when it can't be picked, with the reason under it. */
+/** The cloud's row, saying under it when this folder can't go there and what picking it does. */
 function CloudRow({ place, className, onPick }: { place: CloudPlace; className: string; onPick: () => void }) {
     const t = useTranslations().cloudSessions;
     const { reason, chosen } = place;
-    const off = reason === "noRemote" || reason === "noFolder";
     return (
-        <button type="button" aria-disabled={off || undefined} onClick={() => !off && onPick()} className={`${className} pr-2 ${off ? "cursor-default hover:!bg-transparent" : ""}`}>
+        <button type="button" onClick={onPick} className={`${className} pr-2`}>
             {/* On the line of the name, also with the reason below it. */}
-            <Cloud className={`w-3.5 h-3.5 shrink-0 ${reason ? "self-start mt-[3px]" : ""} ${off ? "text-text-500" : chosen ? "text-accent" : "text-text-400"}`} />
+            <Cloud className={`w-3.5 h-3.5 shrink-0 ${reason ? "self-start mt-[3px]" : ""} ${chosen ? "text-accent" : "text-text-400"}`} />
             <span className="flex-1 min-w-0">
-                <span className={`block text-[13px] leading-5 ${off ? "text-text-500" : "text-text-100"}`}>{t.name}</span>
-                {reason && <span className="block pb-0.5 text-[11.5px] leading-4 text-text-400">{t[reason]}</span>}
+                <span className="block text-[13px] leading-5 text-text-100">{t.name}</span>
+                {reason && <span className="block pb-0.5 text-[11.5px] leading-4 text-text-400">{reason === "noRemote" ? t.startsFromScratch : t[reason]}</span>}
             </span>
             {chosen && <Check className="w-4 h-4 text-accent shrink-0" />}
         </button>
@@ -35,18 +34,19 @@ function CloudRow({ place, className, onPick }: { place: CloudPlace; className: 
 
 /** Where a new session works: this computer, the account's one in the cloud or a machine reached
  *  over SSH. Picking a machine opens its folder picker; the folder chosen there becomes the
- *  workspace (`ssh://host/path`). The cloud keeps this computer's folder: it starts from its remote. */
+ *  workspace (`ssh://host/path`). The cloud keeps this computer's folder when it has a repository to
+ *  start from. */
 export const MachineSelector: React.FC<{
     workspace?: string | null;
     recentWorkspaces: string[];
-    onSelect?: (path: string) => void;
-    onPickLocal?: () => void;
+    /** Null: without a folder. */
+    onSelect?: (path: string | null) => void;
     /** Opens the remote folder picker for a machine, starting in `start` (owned by the composer
      *  so the folder chip can open it too). */
     onPickRemote: (host: string, start?: string | null) => void;
     /** The cloud, for an account that has it. */
     cloud?: CloudPlace;
-}> = ({ workspace, recentWorkspaces, onSelect, onPickLocal, onPickRemote, cloud }) => {
+}> = ({ workspace, recentWorkspaces, onSelect, onPickRemote, cloud }) => {
     const t = useTranslations().remote;
     const tc = useTranslations().cloudSessions;
     const [open, setOpen] = useState(false);
@@ -54,6 +54,8 @@ export const MachineSelector: React.FC<{
     const ref = useRef<HTMLDivElement>(null);
     const machines = useSavedMachines();
     const host = remoteHostOf(workspace);
+    const repo = useCloudRepo();
+    const leftFolder = useRef<string | null>(null);
 
     useEffect(() => {
         const handle = (e: MouseEvent) => {
@@ -66,14 +68,15 @@ export const MachineSelector: React.FC<{
     const inCloud = !!cloud?.chosen;
     const goLocal = () => {
         if (!host) return;
-        const last = recentWorkspaces.find((p) => !isRemotePath(p));
-        if (last) onSelect?.(last);
-        else onPickLocal?.();
+        onSelect?.(recentWorkspaces.find((p) => !isRemotePath(p)) ?? null);
     };
     const pickLocal = () => {
         setOpen(false);
         if (cloud?.offered) setCloudChosen(false);
-        goLocal();
+        // Back to the folder that couldn't go to the cloud, unless something else was chosen there.
+        if (leftFolder.current && !workspace && !repo) onSelect?.(leftFolder.current);
+        else goLocal();
+        leftFolder.current = null;
     };
     const pickCloud = () => {
         setOpen(false);
@@ -83,7 +86,11 @@ export const MachineSelector: React.FC<{
         }
         if (cloud?.only) return;
         setCloudChosen(true);
-        goLocal();
+        if (cloud?.reason === "noRemote") {
+            leftFolder.current = workspace ?? null;
+            setCloudRepo(null);
+            onSelect?.(null);
+        } else goLocal();
     };
     const pickMachine = (h: string) => {
         setOpen(false);

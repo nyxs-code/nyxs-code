@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CloudOpenSession, CloudWaiting } from "@/lib/cloud/cloudSessions";
@@ -21,7 +22,7 @@ vi.mock("@tauri-apps/plugin-http", () => ({
 vi.mock("@/lib/auth", async (load) => ({ ...(await load<object>()), getToken: async () => "tok", checkSession: async () => {}, isSessionEnded: () => back.ended }));
 vi.mock("@/lib/ipc", async (load) => ({
   ...(await load<object>()),
-  invoke: async (cmd: string) => (cmd === "cloud_repo_start" ? back.start : cmd === "worktree_supported" ? true : null),
+  invoke: async (cmd: string) => (cmd === "cloud_repo_start" ? back.start : cmd === "worktree_supported" ? true : cmd === "git_remote_urls" ? ["https://github.com/acme/app"] : null),
 }));
 vi.mock("@/lib/cloud/useCloudSync", () => ({ useCloudSyncState: () => ({ items: back.items, ledger: { pending: {} } }) }));
 vi.mock("@/lib/cloud/deviceName", async (load) => ({ ...(await load<object>()), deviceName: () => "Casa", useDeviceName: () => "Casa" }));
@@ -75,7 +76,7 @@ afterEach(() => {
   setCloudSessions(null);
 });
 
-function NewSession({ workspace = WS as string | null, model = "anthropic:claude-sonnet-5-5", onSelect = () => {} }) {
+function NewSession({ workspace = WS as string | null, model = "anthropic:claude-sonnet-5-5", onSelect = (_path: string | null) => {} }) {
   const place = useCloudPlace(workspace);
   return (
     <CloudStartNotices workspace={workspace} place={place} model={model} settings={settings} setSettings={() => {}} onConnectProvider={() => {}} onAddGithubToken={addToken}>
@@ -108,18 +109,54 @@ describe("choosing the cloud for a new session", () => {
     await screen.findByText("Worktree");
   });
 
-  it.each([
-    ["a folder without a remote", WS, t.noRemote],
-    ["no folder", null, t.noFolder],
-  ])("says why it can't with %s, and can't be picked", async (_what, workspace, why) => {
+  /** The box with a folder that changes as the user picks, as the app's. */
+  function Picking({ from }: { from: string | null }) {
+    const [workspace, setWorkspace] = useState(from);
+    return <NewSession workspace={workspace} onSelect={setWorkspace} />;
+  }
+
+  it("starts from scratch from a folder without a remote, and comes back to it", async () => {
     back.start = null;
     const user = userEvent.setup();
-    render(<NewSession workspace={workspace} />);
+    render(<Picking from={WS} />);
     await offered();
     await openMenu(user);
-    await user.click(await screen.findByText(why));
-    expect(screen.getByText(why)).toBeTruthy();
-    expect(localStorage.getItem("nyxs.newSessionPlace.v1")).toBeNull();
+    await user.click(await screen.findByText(t.startsFromScratch));
+    expect(await screen.findByRole("button", { name: tr.chatInput.startFromScratch })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "app" })).toBeNull();
+    await openMenu(user, new RegExp(t.name));
+    await user.click(screen.getByRole("button", { name: "This computer" }));
+    expect(await screen.findByRole("button", { name: "app" })).toBeTruthy();
+  });
+
+  it("takes no folder, and offers the repositories of the user's instead of their folders", async () => {
+    const user = userEvent.setup();
+    render(<Picking from={null} />);
+    await offered();
+    await openMenu(user);
+    await user.click(screen.getByRole("button", { name: t.name }));
+    await user.click(await screen.findByRole("button", { name: tr.chatInput.startFromScratch }));
+    expect(screen.getByRole("menuitemradio", { name: tr.chatInput.startFromScratch }).getAttribute("aria-checked")).toBe("true");
+    await user.click(await screen.findByRole("menuitemradio", { name: /acme\/app/ }));
+    // It stands for its folder here, whose changes can go along.
+    expect(await screen.findByText(t.carry)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "app" })).toBeTruthy();
+  });
+
+  it("starts from the address of a repository this PC doesn't have, and remembers it", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Picking from={WS} />);
+    await offered();
+    await openMenu(user);
+    await user.click(screen.getByRole("button", { name: t.name }));
+    await user.click(await screen.findByRole("button", { name: "app" }));
+    await user.type(screen.getByRole("textbox", { name: tr.github.searchRepos }), "https://github.com/acme/api.git");
+    await user.click(screen.getByText(t.useRepo.replace("{repo}", "acme/api")));
+    expect(await screen.findByRole("button", { name: "api" })).toBeTruthy();
+    unmount();
+    resetCloudPlace();
+    render(<Picking from={null} />);
+    expect(await screen.findByRole("button", { name: "api" })).toBeTruthy();
   });
 
   it("signs in from it when the session ended", async () => {

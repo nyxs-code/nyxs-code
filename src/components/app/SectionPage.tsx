@@ -14,8 +14,8 @@ const ProjectsPage = lazyDialog(() => import("@/components/projects/ProjectsPage
 /** The full page of a section other than the chats. */
 export function SectionPage({
   section, workspace, startChatWithPrompt, projectsApi, modelOptions, effectiveModel, recentsSessions, recentsArchived, resumeSession,
-  refreshSessions, newChat, navToCode, sidebarHandlers, artifactNav, runRoutine, t, tApp,
-}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newChat" | "navToCode" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "t" | "tApp">) {
+  refreshSessions, newSession, navToCode, sidebarHandlers, artifactNav, runRoutine, t, tApp,
+}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newSession" | "navToCode" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "t" | "tApp">) {
   const unarchive = async (s: SessionSummary) => {
     if (s.cloud) cloudSessions().archive(s.id, false);
     else await sessionActions.unarchiveSession(s, { refreshSessions });
@@ -41,7 +41,7 @@ export function SectionPage({
           onOpen={(s) => { void resumeSession(s.id, s.workspace); }}
           // One that goes on elsewhere is only opened to read it: it stays where it is.
           onOpenArchived={(s) => { void (s.cloudLink?.to || s.cloud?.gone ? Promise.resolve() : unarchive(s)).then(() => resumeSession(s.id, s.workspace)); }}
-          onNewSession={() => { newChat(); navToCode(); }}
+          onNewSession={() => { newSession(); navToCode(); }}
           onRename={sidebarHandlers.onRenameSession}
           onFork={sidebarHandlers.onForkSession}
           onArchive={sidebarHandlers.onArchiveSession}
@@ -53,7 +53,7 @@ export function SectionPage({
           onOpen={(a) => { void artifactNav.open(a); }}
           onStartType={(k) => { void artifactNav.startType(k); }}
           onPromptType={artifactNav.startPrompt}
-          onNewChat={() => { newChat(); navToCode(); }}
+          onNewChat={() => { newSession(); navToCode(); }}
         />
       ) : section === "routines" ? (
         <RoutinesPanel

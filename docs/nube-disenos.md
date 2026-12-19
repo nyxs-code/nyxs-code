@@ -60,9 +60,8 @@ Con la nube elegida no se muestra el interruptor «Worktree»: cada sesión trab
 - «Añadirla» abre el diálogo de la clave sin perder el mensaje escrito.
 
 **Cuando no se puede elegir**, la fila sigue a la vista con el motivo debajo (11,5 px, `text-400`):
-- «Esta carpeta no tiene un repositorio remoto.», con el nombre y el icono en `text-500` y sin poder pulsarla.
+- «Esta carpeta no tiene repositorio remoto: empieza desde cero.», que se puede pulsar.
 - «Inicia sesión en Nyxs para usarla.», que se puede pulsar y abre el inicio de sesión.
-- «Abre una carpeta para usarla.», sin poder pulsarla, cuando no hay ninguna abierta.
 
 **Acordado al construirlo (2026-12-17):**
 - Un modelo que no existe en la nube (Ollama, el de Nyxs, Cursor…): aviso con icono `--warning` y sin botón,
@@ -73,6 +72,29 @@ Con la nube elegida no se muestra el interruptor «Worktree»: cada sesión trab
 - Los archivos sin seguimiento que parecen llevar claves (los de `walk.rs`: `.env`, claves privadas…, no
   `.env.example`) no se llevan, y el aviso añade «{n} con posibles claves se quedan aquí.» Los que git ya
   sigue viajan como cualquier otro cambio.
+
+### De qué parte la sesión (aprobado el 2026-12-19)
+
+Dónde corre y en qué trabaja se eligen aparte. Con la nube elegida, el segundo botón ya no enseña carpetas
+de este PC (`CloudRepoSelector`):
+- **«Empezar desde cero»** (`SquarePen`): sin repositorio, en `~/projects/<tema>` del ordenador de la nube.
+- **«Tus proyectos»** (`Book`): los repositorios de las carpetas recientes, con `dueño/nombre`. Elegir uno
+  es elegir su carpeta: por eso sigue saliendo «Llevarlos también» y la rama.
+- **«Todos tus repositorios»**: los de GitHub, con buscador; sin conectar, «Conectar GitHub». También vale
+  escribir la dirección de cualquier repositorio. Uno que no está en este PC parte de su rama por defecto.
+- **«Abrir una carpeta de la nube…»**, como hasta ahora.
+
+Elegir la nube desde una carpeta sin repositorio remoto empieza desde cero, y la fila lo dice debajo.
+«Abre una carpeta para usarla.» ya no existe.
+
+**En este equipo** también se puede empezar desde cero: Nyxs crea una carpeta propia para la sesión,
+`~/.nyxs[/accounts/<uid>]/scratch/scratch-<fecha>-<id>` (`src-tauri/src/agent/scratch.rs`), al enviar el
+primer mensaje. No pide confianza, no sale en las carpetas recientes y otra sesión nueva no la reutiliza.
+Al borrar la sesión, pasados los 7 días de deshacer, la carpeta va a la papelera del sistema.
+
+**Barra lateral:** cada sesión va al grupo de su repositorio, también si corre en la nube, y las que no
+tienen ninguno a «Sin carpeta», el último grupo. Todos los grupos tienen su «+». «Nueva sesión» vuelve a lo
+último que se eligió, no al proyecto de la sesión abierta.
 
 ## 3. La sesión abierta en varios equipos (aprobado el 2026-12-17)
 

@@ -83,10 +83,12 @@ export const PlusMenu: React.FC<{
     /** The session the composer writes in (its draft key): an added folder becomes its own. */
     sessionKey: string;
     workspace?: string | null;
+    /** It works in the cloud, where the folders of this PC can't go. */
+    inCloud?: boolean;
     onPickFiles: () => void;
     onRecordSkill: () => void;
     onSlashCommands: () => void;
-}> = ({ sessionKey, workspace, onPickFiles, onRecordSkill, onSlashCommands }) => {
+}> = ({ sessionKey, workspace, inCloud, onPickFiles, onRecordSkill, onSlashCommands }) => {
     const t = useTranslations().chatInput;
     const { settings, update } = useSettings();
     const [open, setOpen] = useState(false);
@@ -121,7 +123,7 @@ export const PlusMenu: React.FC<{
     }, [open, close]);
 
     // A folder only on this PC, beside a project folder: a remote session's tools can't reach one here.
-    const canAddFolder = !!workspace && !isRemotePath(workspace);
+    const canAddFolder = !inCloud && !isRemotePath(workspace);
     const addFolder = async () => {
         close();
         const picked = await openDialog({ directory: true, multiple: false }).catch(() => null);

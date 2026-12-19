@@ -1,6 +1,7 @@
 import { isMergedPrLink } from "@/lib/prArchive";
 import type { SessionSummary } from "@/lib/sessionStorage";
 import type { SessionState } from "@/lib/sessionState";
+import { chosenFolder } from "@/lib/scratch";
 import { workspaceName } from "@/lib/workspace";
 import { DEFAULT_LANG, translationsNow } from "@/lib/i18nLocales";
 import type { Translations } from "@/locales/types";
@@ -39,7 +40,10 @@ export function isRecentsFilterActive(f: RecentsFilter): boolean {
 }
 
 /** The group of the sessions without a folder or a repository. */
-const NO_FOLDER = "__none__";
+export const NO_FOLDER = "__none__";
+
+/** The project a session is listed under. */
+export const projectKeyOf = (s: Pick<SessionSummary, "workspace" | "cloud">): string => chosenFolder(s.workspace) ?? s.cloud?.project?.key ?? NO_FOLDER;
 
 const DAY = 24 * 60 * 60 * 1000;
 function activityWindowMs(a: RecentsActivity): number {
@@ -48,7 +52,7 @@ function activityWindowMs(a: RecentsActivity): number {
 
 export function recentsProjects(sessions: SessionSummary[]): string[] {
   const seen = new Set<string>();
-  for (const s of sessions) if (s.workspace) seen.add(s.workspace);
+  for (const s of sessions) if (chosenFolder(s.workspace)) seen.add(s.workspace!);
   return [...seen].sort((a, b) => workspaceName(a).localeCompare(workspaceName(b)));
 }
 
@@ -58,6 +62,8 @@ export interface RecentsGroup {
   items: SessionSummary[];
   /** The project folder, when grouped by project. */
   workspace?: string;
+  /** The address of its repository, when no folder of this PC has it. */
+  repo?: string;
   /** The user's own groups, above the rest: their pinned sessions and their sections. */
   kind?: "pinned" | "section";
   sectionId?: string;
@@ -80,8 +86,9 @@ function groupOf(
   states?: Record<string, SessionState>,
 ): { key: string; label: string; order: number } {
   if (by === "project") {
-    return s.workspace
-      ? { key: s.workspace, label: workspaceName(s.workspace), order: 0 }
+    const folder = chosenFolder(s.workspace);
+    return folder
+      ? { key: folder, label: workspaceName(folder), order: 0 }
       : { key: NO_FOLDER, label: labels.noFolder, order: 1 };
   }
   if (by === "date") {
@@ -204,17 +211,17 @@ function buildGroups(
 
   if (filter.groupBy === "project") {
     const groups = new Map<string, RecentsGroup & { last: number }>();
-    const add = (ws: string | undefined, elsewhere?: { key: string; name: string }) => {
+    const add = (ws: string | undefined, elsewhere?: { key: string; name: string; url: string }) => {
       const key = ws ?? elsewhere?.key ?? NO_FOLDER;
       let g = groups.get(key);
       if (!g) {
-        g = { key, label: ws ? workspaceName(ws) : (elsewhere?.name ?? labels.noFolder), items: [], workspace: ws, last: 0 };
+        g = { key, label: ws ? workspaceName(ws) : (elsewhere?.name ?? labels.noFolder), items: [], workspace: ws, ...(!ws && elsewhere ? { repo: elsewhere.url } : {}), last: 0 };
         groups.set(key, g);
       }
       return g;
     };
     for (const s of sorted) {
-      const g = add(s.workspace, s.cloud?.project);
+      const g = add(chosenFolder(s.workspace) ?? undefined, s.cloud?.project);
       g.items.push(s);
       g.last = Math.max(g.last, s.modifiedAt);
     }

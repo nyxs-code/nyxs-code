@@ -19,6 +19,7 @@ import {
   type ProjectTrustState,
   type TrustFinding,
 } from "@/lib/settingsRuntime";
+import { chosenFolder, isScratchFolder, newScratchFolder } from "@/lib/scratch";
 import { loadProjectMemory } from "@/lib/skills";
 import { clearSystemPromptCache } from "@/lib/systemPrompt";
 import { closeViewGuarded, leaveViewGuarded } from "@/lib/viewCloseGuard";
@@ -67,7 +68,6 @@ export function useWorkspace(onSwitch: () => void) {
   const [pendingTrust, setPendingTrust] = useState<PendingTrust | null>(null);
   const projectTrust = useSyncExternalStore(subscribeSettings, getProjectTrustSnapshot, getProjectTrustSnapshot);
   const dismissedTrustRef = useRef<Set<string>>(new Set());
-  const [pendingOpenProject, setPendingOpenProject] = useState<{ resolve: (ok: boolean) => void } | null>(null);
   const [pendingOnboarding, setPendingOnboarding] = useState<{ name: string } | null>(null);
 
   const confirmTrust = useCallback(async (path: string): Promise<string | null> => {
@@ -124,6 +124,14 @@ export function useWorkspace(onSwitch: () => void) {
     }
     // Files would close on another folder: an unsaved file there asks first.
     if (!(await leaveViewGuarded("files"))) return false;
+    // A session's own folder is Nyxs': there is nothing to trust, nor a project to list.
+    if (isScratchFolder(path)) {
+      await allowWorkspaceAccess(path);
+      if (!(await isWorkspaceTrusted(path))) await trustWorkspace(path, (await inspectProjectSettings(path).catch(() => null))?.digest ?? "");
+      setWorkspace(path);
+      clearSystemPromptCache();
+      return true;
+    }
     if (!(await isWorkspaceTrusted(path))) {
       const digest = await confirmTrust(path);
       if (digest === null) return false;
@@ -136,16 +144,22 @@ export function useWorkspace(onSwitch: () => void) {
     return true;
   }, [confirmTrust]);
 
-  const confirmOpenProject = useCallback(
-    (): Promise<boolean> => new Promise((resolve) => setPendingOpenProject({ resolve })),
-    [],
-  );
-  const respondOpenProject = (ok: boolean) => {
-    setPendingOpenProject((prev) => {
-      prev?.resolve(ok);
-      return null;
-    });
-  };
+  /** No folder open: the next session starts from scratch. False when the user stays, for an
+   *  unsaved file. */
+  const leaveWorkspace = useCallback(async (): Promise<boolean> => {
+    if (!loadWorkspace()) return true;
+    if (!(await leaveViewGuarded("files"))) return false;
+    setWorkspace(null);
+    saveWorkspace(null);
+    clearSystemPromptCache();
+    return true;
+  }, []);
+
+  /** Makes the folder of a session that starts from scratch and opens it. */
+  const openScratch = useCallback(async (): Promise<string | null> => {
+    const path = await newScratchFolder();
+    return (await ensureWorkspaceActive(path)) ? path : null;
+  }, [ensureWorkspaceActive]);
 
   const pickAndTrustWorkspace = useCallback(async (): Promise<string | null> => {
     let picked: string | null;
@@ -193,7 +207,7 @@ export function useWorkspace(onSwitch: () => void) {
   }, [workspace]);
 
   useEffect(() => {
-    if (!workspace) return;
+    if (!workspace || isScratchFolder(workspace)) return;
     let alive = true;
     (async () => {
       if (!(await isWorkspaceTrusted(workspace))) return;
@@ -212,7 +226,7 @@ export function useWorkspace(onSwitch: () => void) {
   useEffect(() => {
     let alive = true;
     const check = async () => {
-      const ws = loadWorkspace();
+      const ws = chosenFolder(loadWorkspace());
       if (ws) setRecentWorkspaces((prev) => (prev.includes(ws) ? prev : addRecentWorkspace(ws)));
 
       const recents = loadRecentWorkspaces();
@@ -262,9 +276,8 @@ export function useWorkspace(onSwitch: () => void) {
     forgetWorkspace,
     pendingTrust: shownTrust,
     respondTrust,
-    pendingOpenProject,
-    confirmOpenProject,
-    respondOpenProject,
+    leaveWorkspace,
+    openScratch,
     pendingOnboarding,
     createProjectMemory,
     dismissProjectOnboarding,

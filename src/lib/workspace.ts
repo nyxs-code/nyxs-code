@@ -2,8 +2,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@/lib/ipc";
 import type { PermissionMode } from "@/components/ui/claude-style-chat-input";
 import { accountKey } from "@/lib/accountScope";
+import { getLanguage } from "@/lib/i18n";
+import { translationsNow } from "@/lib/i18nLocales";
 import { getMergedSnapshot } from "@/lib/settingsRuntime";
 import { rememberModePerFolder } from "@/lib/featureSettings";
+import { isScratchFolder } from "@/lib/scratch";
 
 const STORAGE_KEY = "optimicer.workspace.v1";
 
@@ -146,6 +149,7 @@ export async function pickWorkspace(): Promise<string | null> {
 }
 
 export function workspaceName(path: string): string {
+  if (isScratchFolder(path)) return translationsNow(getLanguage()).recentsGroups.noFolder;
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] || path;
 }

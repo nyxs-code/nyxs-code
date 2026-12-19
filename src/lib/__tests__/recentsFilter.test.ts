@@ -52,6 +52,25 @@ describe("Recents grouped by project", () => {
     ]);
   });
 
+  it("lists a session that started without a folder apart, not under the one it got", () => {
+    const groups = buildRecentsGroups(
+      [session("idea", "C:\\Users\\ana\\.nyxs\\scratch\\scratch-2026-12-19-3fa2b1", 1), session("a", "D:\\optimicer", 5), session("loose", undefined, 2)],
+      [],
+      DEFAULT_RECENTS_FILTER,
+      NOW,
+    );
+    expect(groups.map((g) => [g.label, g.workspace, g.items.map((s) => s.id)])).toEqual([
+      ["optimicer", "D:\\optimicer", ["a"]],
+      ["No folder", undefined, ["idea", "loose"]],
+    ]);
+  });
+
+  it("says which repository the sessions of one this PC doesn't have start from", () => {
+    const url = "https://github.com/acme/api";
+    const cloud = { ...session("c", undefined, 1), cloud: { project: { key: "github.com/acme/api", name: "api", url } } };
+    expect(buildRecentsGroups([cloud], [], DEFAULT_RECENTS_FILTER, NOW)).toMatchObject([{ label: "api", repo: url }]);
+  });
+
   it("leaves empty folders out when the list is narrowed down", () => {
     const groups = buildRecentsGroups([session("a", "D:\\optimicer", 5)], [], { ...DEFAULT_RECENTS_FILTER, activity: "1d" }, NOW, undefined, ["D:\\zeta"]);
     expect(groups.map((g) => g.label)).toEqual(["optimicer"]);

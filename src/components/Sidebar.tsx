@@ -20,7 +20,10 @@ import { getClaudeCodeTasks, runningTasksByChat, subscribeClaudeCodeTasks } from
 import { PendingTasksList } from "@/components/sidebar/PendingTasksList";
 import { RecentsEmptyState } from "@/components/sidebar/RecentsEmptyState";
 import { RecentsFilterMenu } from "@/components/RecentsFilterMenu";
-import { buildRecentsGroups, holdRecentsOrder, recentsOrder, recentsProjects, isRecentsFilterActive, DEFAULT_RECENTS_FILTER, type RecentsFilter, type RecentsOrder } from "@/lib/recentsFilter";
+import { buildRecentsGroups, holdRecentsOrder, NO_FOLDER, projectKeyOf, recentsOrder, recentsProjects, isRecentsFilterActive, DEFAULT_RECENTS_FILTER, type RecentsFilter, type RecentsOrder } from "@/lib/recentsFilter";
+import { useNextRepo } from "@/lib/cloud/cloudPlace";
+import { repoKey } from "@/lib/cloud/repoKey";
+import { chosenFolder } from "@/lib/scratch";
 import { workspaceName } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 import { accountKey } from "@/lib/accountScope";
@@ -184,7 +187,9 @@ interface SidebarProps extends SessionMenuProps {
   onOpenShortcuts?: () => void;
   /** Settings › Privacy (Help › Your privacy choices). */
   onOpenPrivacy?: () => void;
-  onNewSessionIn?: (workspace: string) => void;
+  /** A new session in a folder, or without one: from a repository this PC doesn't have, or from
+   *  scratch. */
+  onNewSessionIn?: (workspace: string | null, repo?: string) => void;
   onOpenFolder?: (workspace: string) => void;
   onRemoveProject?: (workspace: string) => void;
   /** Opens a project (Proyectos): its coordinator conversation. */
@@ -395,6 +400,10 @@ function SidebarView(props: SidebarProps) {
   const recentProjects = recentsProjects([...sessions, ...archivedSessions]);
   const recentTotal = recentGroups.reduce((n, g) => n + g.items.length, 0);
   const byProject = recentsFilter.groupBy === "project";
+  // The project of what is on screen: the open session's, or where the new one will work.
+  const nextRepo = useNextRepo();
+  const openCloud = activeChatId ? sessions.find((s) => s.id === activeChatId && s.cloud) : undefined;
+  const currentKey = openCloud ? projectKeyOf(openCloud) : (chosenFolder(currentWorkspace) ?? (!activeChatId && nextRepo ? repoKey(nextRepo) : NO_FOLDER));
   /** The first project row, whose organize button stays visible while a filter is on (every
    *  project row has one, showing on hover); none when not grouped by project. */
   const filterRowKey = byProject ? (recentGroups.find((g) => !g.kind && g.workspace)?.key ?? null) : null;
@@ -585,7 +594,7 @@ function SidebarView(props: SidebarProps) {
         {recentTotal > 0 || (byProject && recentGroups.length > 0) ? (
           recentGroups.map((group, gi) => {
             const folded = foldable(group) && collapsed.has(group.key);
-            const current = byProject && !group.kind && !!group.workspace && group.workspace === currentWorkspace;
+            const current = byProject && !group.kind && group.key === currentKey;
             const FolderIcon = folded ? Folder : FolderOpen;
             const sectionId = group.sectionId;
             const renamingThis = sectionId && renamingSection?.id === sectionId ? renamingSection : null;
@@ -669,29 +678,27 @@ function SidebarView(props: SidebarProps) {
                     {current && <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" data-tooltip={t.currentProject} />}
                     <ChevronDown className={cn("w-3 h-3 shrink-0 text-text-500 transition-transform", folded && "-rotate-90")} />
                   </button>
-                  {group.workspace && (
-                    <div
-                      className={cn(
-                        "absolute right-1 flex items-center gap-0.5 transition-opacity",
-                        projectMenu?.workspace === group.workspace || (group.key === filterRowKey && isRecentsFilterActive(recentsFilter))
-                          ? "opacity-100"
-                          : "opacity-0 group-hover/project:opacity-100 focus-within:opacity-100",
-                      )}
-                    >
-                      {organizeMenu()}
-                      {onNewSessionIn && (
-                        <button
-                          type="button"
-                          aria-label={t.newSessionHere}
-                          data-tooltip={t.newSessionHere}
-                          onClick={() => onNewSessionIn(group.workspace!)}
-                          className="p-0.5 rounded text-text-400 hover:text-text-100 hover:bg-bg-300"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  <div
+                    className={cn(
+                      "absolute right-1 flex items-center gap-0.5 transition-opacity",
+                      (!!group.workspace && projectMenu?.workspace === group.workspace) || (group.key === filterRowKey && isRecentsFilterActive(recentsFilter))
+                        ? "opacity-100"
+                        : "opacity-0 group-hover/project:opacity-100 focus-within:opacity-100",
+                    )}
+                  >
+                    {group.workspace && organizeMenu()}
+                    {onNewSessionIn && (
+                      <button
+                        type="button"
+                        aria-label={group.workspace || group.repo ? t.newSessionHere : t.newSessionNoFolder}
+                        data-tooltip={group.workspace || group.repo ? t.newSessionHere : t.newSessionNoFolder}
+                        onClick={() => onNewSessionIn(group.workspace ?? null, group.repo)}
+                        className="p-0.5 rounded text-text-400 hover:text-text-100 hover:bg-bg-300"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : group.label && (
                 <p className="px-2 pt-3 pb-0.5 text-[13px] leading-5 text-text-500">{group.label}</p>

@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "“{action}” mengirimnya ke {session}",
     pendingTaskCheck: "Cek apakah masih perlu",
     pendingTaskCheckShown: "Cek apakah tugas ini masih tertunda: {title}",
+    newSessionNoFolder: "Sesi baru tanpa folder",
   },
   app: {
     splitClosePane: "Tutup panel",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "Anda tidak mengizinkan mikrofon. Tekan lagi dan Nyxs akan memintanya kembali.",
     voiceMicBlocked: "Mikrofon dinonaktifkan untuk aplikasi di pengaturan privasi sistem.",
     voiceMicOpenSettings: "Buka pengaturan",
+    startFromScratch: "Mulai dari awal",
   },
   views: {
     clearFinished: "Hapus tugas yang selesai",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["Mengedit video", "Video diedit"], ResolveTask: ["Menutup tugas tertunda", "Menutup tugas tertunda"], RoomPost: ["Menulis di ruang", "Menulis di ruang"], RoomRead: ["Melihat ruang", "Melihat ruang"], GenerateImage: ["Membuat gambar", "Gambar dibuat"] },
   modals: {
     close: "Tutup",
-    openProjectTitle: "Buka folder proyek",
-    openProjectDesc: "Sebelum mulai bekerja, Anda perlu membuka folder proyek. Agen akan membaca dan menulis kode di sana.",
     cancel: "Batal",
-    openFolder: "Buka folder",
     trustTitle: "Percayai ruang kerja ini?",
     trustDesc: "Nyxs dapat membaca, menulis, atau menjalankan berkas di {name}. Lanjutkan hanya jika Anda mempercayai ruang kerja ini.",
     trustWorkspace: "Percayai ruang kerja",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Cloud Nyxs",
-    noFolder: "Buka folder untuk menggunakannya.",
     noRemote: "Folder ini tidak punya repositori remote.",
     signIn: "Masuk ke Nyxs untuk menggunakannya.",
     remoteHere: "repositori remote Anda",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "Commit Anda yang belum di-push berisi file yang mungkin memuat kunci, dan akan masuk ke {repo}.",
     uploadAnyway: "Tetap unggah",
     agentNotInCloud: "{provider} belum terhubung di cloud.",
+    startsFromScratch: "Folder ini tidak punya repositori remote: dimulai dari awal.",
+    yourProjects: "Proyek Anda",
+    cloudFolders: "Folder di cloud",
+    allRepos: "Semua repositori Anda",
+    useRepo: "Gunakan {repo}",
+    openCloudFolder: "Buka folder di cloud…",
   },
 };
 

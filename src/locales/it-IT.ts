@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "«{action}» la invia a {session}",
     pendingTaskCheck: "Controlla se serve ancora",
     pendingTaskCheckShown: "Controlla se questa attività è ancora da fare: {title}",
+    newSessionNoFolder: "Nuova sessione senza cartella",
   },
   app: {
     splitClosePane: "Chiudi riquadro",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "Non hai consentito il microfono. Premilo di nuovo e Nyxs te lo richiederà.",
     voiceMicBlocked: "Il microfono è disattivato per le app nelle impostazioni di privacy del sistema.",
     voiceMicOpenSettings: "Apri impostazioni",
+    startFromScratch: "Inizia da zero",
   },
   views: {
     clearFinished: "Cancella attività completate",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["Modifica del video", "Video modificato"], ResolveTask: ["Chiude un’attività in sospeso", "Ha chiuso un’attività in sospeso"], RoomPost: ["Scrive nella stanza", "Ha scritto nella stanza"], RoomRead: ["Consulta la stanza", "Ha consultato la stanza"], GenerateImage: ["Generazione immagine", "Immagine generata"] },
   modals: {
     close: "Chiudi",
-    openProjectTitle: "Apri una cartella di progetto",
-    openProjectDesc: "Prima di iniziare a lavorare devi aprire la cartella del tuo progetto. L'agente vi leggerà e scriverà il codice.",
     cancel: "Annulla",
-    openFolder: "Apri cartella",
     trustTitle: "Fidarsi di questo spazio di lavoro?",
     trustDesc: "Nyxs può leggere, scrivere o eseguire file in {name}. Continua solo se ti fidi di questo spazio di lavoro.",
     trustWorkspace: "Fidati dello spazio di lavoro",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Cloud di Nyxs",
-    noFolder: "Apri una cartella per usarlo.",
     noRemote: "Questa cartella non ha un repository remoto.",
     signIn: "Accedi a Nyxs per usarlo.",
     remoteHere: "nel tuo repository remoto",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "I tuoi commit non inviati hanno file che potrebbero contenere chiavi, e finirebbero su {repo}.",
     uploadAnyway: "Carica comunque",
     agentNotInCloud: "{provider} non è ancora collegato nel cloud.",
+    startsFromScratch: "Questa cartella non ha un repository remoto: si inizia da zero.",
+    yourProjects: "I tuoi progetti",
+    cloudFolders: "Cartelle nel cloud",
+    allRepos: "Tutti i tuoi repository",
+    useRepo: "Usa {repo}",
+    openCloudFolder: "Apri una cartella del cloud…",
   },
 };
 

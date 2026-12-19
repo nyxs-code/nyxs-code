@@ -88,7 +88,7 @@ interface ClaudeChatInputProps {
     onPickWorkspace?: () => void;
     lockWorkspace?: boolean;
     recentWorkspaces?: string[];
-    onSelectWorkspace?: (path: string) => void;
+    onSelectWorkspace?: (path: string | null) => void;
     onCloseWorkspace?: (path: string) => void;
     /** The folder's files that best match the text after `@`, for the mention menu. */
     onSearchFiles?: (query: string) => Promise<FileMatch[]>;
@@ -461,8 +461,8 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                         {!sideChat && (
                             <PlusMenu
                                 sessionKey={draftKey}
-                                // Folders of this PC can't go to the cloud.
-                                workspace={inCloud ? null : workspace}
+                                workspace={workspace}
+                                inCloud={inCloud}
                                 onPickFiles={pickFiles}
                                 onRecordSkill={() => sendNow({ message: "/demo", files: [], pastedContent: [], model: selectedModel, isThinkingEnabled })}
                                 onSlashCommands={openSlashCommands}

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { chosenFolder } from "@/lib/scratch";
 
 /**
  * The folders a session was given besides its project's ("Add folder" in the composer's +
@@ -47,7 +48,7 @@ function save(): void {
 const isDraftKey = (key: string) => key.startsWith("new:");
 
 /** The draft key of a new session in `workspace`, as the composer has it. */
-export const newSessionKey = (workspace: string | null | undefined): string => `new:${workspace ?? ""}`;
+export const newSessionKey = (workspace: string | null | undefined): string => `new:${chosenFolder(workspace) ?? ""}`;
 
 const sameFolder = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
 

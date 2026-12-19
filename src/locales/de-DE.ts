@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "„{action}“ sendet sie an {session}",
     pendingTaskCheck: "Prüfen, ob noch offen",
     pendingTaskCheckShown: "Prüfe, ob diese Aufgabe noch offen ist: {title}",
+    newSessionNoFolder: "Neue Sitzung ohne Ordner",
   },
   app: {
     splitClosePane: "Bereich schließen",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "Du hast das Mikrofon nicht erlaubt. Drücke noch einmal darauf, dann fragt Nyxs erneut.",
     voiceMicBlocked: "Das Mikrofon ist in den Datenschutzeinstellungen des Systems für Apps ausgeschaltet.",
     voiceMicOpenSettings: "Einstellungen öffnen",
+    startFromScratch: "Von Grund auf neu",
   },
   views: {
     clearFinished: "Beendete Aufgaben löschen",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["Video wird bearbeitet", "Video bearbeitet"], ResolveTask: ["Schließt eine offene Aufgabe ab", "Schloss eine offene Aufgabe ab"], RoomPost: ["Schreibt im Raum", "Schrieb im Raum"], RoomRead: ["Sieht im Raum nach", "Sah im Raum nach"], GenerateImage: ["Bild wird erstellt", "Bild erstellt"] },
   modals: {
     close: "Schließen",
-    openProjectTitle: "Projektordner öffnen",
-    openProjectDesc: "Bevor du anfangen kannst, musst du deinen Projektordner öffnen. Der Agent liest und schreibt dort den Code.",
     cancel: "Abbrechen",
-    openFolder: "Ordner öffnen",
     trustTitle: "Diesem Arbeitsbereich vertrauen?",
     trustDesc: "Nyxs kann Dateien in {name} lesen, schreiben oder ausführen. Fahre nur fort, wenn du diesem Arbeitsbereich vertraust.",
     trustWorkspace: "Arbeitsbereich vertrauen",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Nyxs-Cloud",
-    noFolder: "Öffne einen Ordner, um sie zu nutzen.",
     noRemote: "Dieser Ordner hat kein Remote-Repository.",
     signIn: "Melde dich bei Nyxs an, um sie zu nutzen.",
     remoteHere: "deinem Remote-Repository",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "Deine nicht gepushten Commits enthalten Dateien, in denen Schlüssel stehen könnten. Sie würden zu {repo} hochgeladen.",
     uploadAnyway: "Trotzdem hochladen",
     agentNotInCloud: "{provider} ist in der Cloud noch nicht verbunden.",
+    startsFromScratch: "Dieser Ordner hat kein Remote-Repository: Es wird von Grund auf begonnen.",
+    yourProjects: "Deine Projekte",
+    cloudFolders: "Ordner in der Cloud",
+    allRepos: "Alle deine Repositorys",
+    useRepo: "{repo} verwenden",
+    openCloudFolder: "Ordner in der Cloud öffnen…",
   },
 };
 

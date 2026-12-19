@@ -7,6 +7,7 @@ import { runGit } from "@/lib/gitErrors";
 import { invoke } from "@/lib/ipc";
 import { getModel } from "@/lib/models";
 import { isRemotePath } from "@/lib/remote";
+import { newScratchFolder, scratchTaken } from "@/lib/scratch";
 import { chatOf, endChatAgent, type SessionActionsEnv } from "@/lib/sessionActions";
 import { carryMarks, setUnread } from "@/lib/sessionMarks";
 import { patchSessionMeta, saveSession, setSessionArchived } from "@/lib/sessionStorage";
@@ -349,11 +350,11 @@ const pickFolder = async (title: string): Promise<string | null> => {
 async function placeFor(repo: CloudRepo | null): Promise<{ workspace: string; cloneIn?: string } | null> {
   const { actions, folderOf, openFolder } = env();
   const t = actions.t.cloudSessions;
+  // It started from scratch there, and goes on without a folder here.
   if (!repo) {
-    const open = actions.workspace;
-    if (open && !isRemotePath(open)) return { workspace: open };
-    const picked = await pickFolder(t.bringHere);
-    return picked && (await openFolder(picked)) ? { workspace: picked } : null;
+    const workspace = await newScratchFolder();
+    scratchTaken(workspace);
+    return { workspace };
   }
   const key = repoKey(repo.url);
   const known = folderOf(key);

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } fro
 import type { Chat } from "@/lib/chatStore";
 import { claudeCodeSessionOf } from "@/lib/claudeCodeUsage";
 import { retirePlugins } from "@/lib/plugins/retiredPlugins";
+import { chosenFolder } from "@/lib/scratch";
 import { modHost, setReservedCommands, setSessionInfoSource } from "./io";
 import { paintModTheme } from "./paint";
 import { useCustomTheme } from "@/themes";
@@ -10,7 +11,7 @@ import { useCustomTheme } from "@/themes";
 export const PLUGINS_CHANGED_EVENT = "nyxs:plugins-changed";
 
 /** The key a new session's mods run under until its first message gives it an id. */
-export const draftModKey = (workspace: string | null) => `draft:${workspace ?? ""}`;
+export const draftModKey = (workspace: string | null) => `draft:${chosenFolder(workspace) ?? ""}`;
 
 export const modKeyOf = (chatId: string | null, workspace: string | null) => chatId ?? draftModKey(workspace);
 

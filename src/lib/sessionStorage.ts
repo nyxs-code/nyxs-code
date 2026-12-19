@@ -12,6 +12,7 @@ import type { ChatMessage } from "@/components/Message";
 import type { ProjectSessionFields } from "@/lib/projects/types";
 import { projectFieldsOf } from "@/lib/projects/sessionFields";
 import { isRemotePath } from "@/lib/remote";
+import { isScratchFolder } from "@/lib/scratch";
 import { latestTotals, readTotals, type TokenTotals } from "@/lib/projects/projectUsage";
 import { conversationSig, mergeSessionCopies, sharedStart } from "@/lib/sessionMerge";
 import {
@@ -94,7 +95,7 @@ export interface SessionSummary extends ProjectSessionFields {
   usageTotals?: TokenTotals;
   /** It works in the cloud and isn't on this PC's disk (src/lib/cloud/). `project`: its repository,
    *  when no folder of this PC has it. `gone`: it goes on in a device. */
-  cloud?: { project?: { key: string; name: string }; gone?: boolean };
+  cloud?: { project?: { key: string; name: string; url: string }; gone?: boolean };
   cloudLink?: Chat["cloudLink"];
 }
 
@@ -767,6 +768,10 @@ export async function listSessions(workspace: string | null): Promise<SessionSum
   } catch {
     return [];
   }
+  return rowsOf(workspace, raw);
+}
+
+function rowsOf(workspace: string, raw: RawSummary[]): SessionSummary[] {
   return raw.map((s) => {
     const key = `${workspace}\n${s.id}`;
     const from = `${s.modifiedAt}\n${s.messageCount}\n${s.gitBranch ?? ""}\n${s.meta}`;
@@ -776,6 +781,13 @@ export async function listSessions(workspace: string | null): Promise<SessionSum
     listedRows.set(key, { from, row });
     return row;
   });
+}
+
+/** The sessions that started without a folder, each with the one it got. */
+async function listScratchSessions(): Promise<{ workspace: string; rows: SessionSummary[] }[]> {
+  if (!isTauri) return [];
+  const raw = await invoke<{ workspace: string; sessions: RawSummary[] }[] | null>("nyxs_list_scratch_sessions").catch(() => null);
+  return (raw ?? []).map((f) => ({ workspace: f.workspace, rows: rowsOf(f.workspace, f.sessions) }));
 }
 
 function summaryOf(s: RawSummary): SessionSummary {
@@ -833,12 +845,13 @@ function summaryOf(s: RawSummary): SessionSummary {
   };
 }
 
-/** The sessions of these folders, the active and the archived apart, newest first. Each folder
- *  is listed once: asking for the two lists separately listed every folder twice. */
+/** The sessions of these folders and those that started without one, the active and the archived
+ *  apart, newest first. Each folder is listed once: asking for the two lists separately listed
+ *  every folder twice. */
 export async function listSessionsByState(
   workspaces: Iterable<string | null>,
 ): Promise<{ active: SessionSummary[]; archived: SessionSummary[] }> {
-  const unique = Array.from(new Set(Array.from(workspaces).filter((w): w is string => !!w)));
+  const unique = Array.from(new Set(Array.from(workspaces).filter((w): w is string => !!w && !isScratchFolder(w))));
   const inFolder = (s: SessionSummary, ws: string): SessionSummary => {
     let row = rowsInFolder.get(s);
     if (row?.workspace !== ws) {
@@ -847,7 +860,10 @@ export async function listSessionsByState(
     }
     return row;
   };
-  const lists = await Promise.all(unique.map(async (ws) => (await listSessions(ws)).map((s) => inFolder(s, ws))));
+  const lists = await Promise.all([
+    ...unique.map(async (ws) => (await listSessions(ws)).map((s) => inFolder(s, ws))),
+    listScratchSessions().then((folders) => folders.flatMap((f) => f.rows.map((s) => inFolder(s, f.workspace)))),
+  ]);
   const all = lists
     .flat()
     .filter((s) => !deletedSessions.has(s.id))

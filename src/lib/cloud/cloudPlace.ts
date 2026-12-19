@@ -4,11 +4,12 @@ import { AUTH_CHANGED_EVENT, isSessionEnded } from "@/lib/auth";
 import { subscribeSourceChange } from "@/lib/fsWatch";
 import { invoke } from "@/lib/ipc";
 import { isCloudPath, isRemotePath } from "@/lib/remote";
+import { chosenFolder } from "@/lib/scratch";
 import { pageInUse } from "@/lib/windowInFront";
 import { useCloudList } from "./cloudAccount";
 
 // Where the next session works: here, or in the account's computer in the cloud. And what it would
-// start from there, which is the folder's remote and not the folder.
+// start from there: a repository (the open folder's, or one this PC doesn't have) or nothing.
 
 /** The folder's remote as the cloud would use it (src-tauri/src/worktree/carry.rs). */
 export interface CloudStart {
@@ -24,6 +25,7 @@ export interface CloudStart {
 const readStart = (workspace: string) => invoke<CloudStart | null>("cloud_repo_start", { workspace });
 
 const KEY = "nyxs.newSessionPlace.v1";
+const REPO_KEY = "nyxs.newSessionRepo.v1";
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 const subscribe = (l: () => void) => {
@@ -32,6 +34,8 @@ const subscribe = (l: () => void) => {
 };
 
 let chosen: boolean | null = null;
+/** The address of the repository chosen for the cloud; undefined until it's read. */
+let repo: string | null | undefined;
 /** The folder whose changes go along with the next session, when the user asked for it. */
 let carrying: string | null = null;
 
@@ -57,6 +61,38 @@ export function setCloudChosen(cloud: boolean): void {
   tell();
 }
 
+function cloudRepo(): string | null {
+  if (repo === undefined) {
+    try {
+      repo = localStorage.getItem(accountKey(REPO_KEY)) || null;
+    } catch {
+      repo = null;
+    }
+  }
+  return repo;
+}
+
+/** Picks the repository the next session in the cloud starts from, when this PC has no folder of
+ *  it. An open folder goes before it. Null: from scratch. */
+export function setCloudRepo(url: string | null): void {
+  repo = url;
+  try {
+    if (url) localStorage.setItem(accountKey(REPO_KEY), url);
+    else localStorage.removeItem(accountKey(REPO_KEY));
+  } catch {
+    // Kept for this run.
+  }
+  tell();
+}
+
+export const useCloudRepo = (): string | null => useSyncExternalStore(subscribe, cloudRepo);
+
+/** The repository the next session starts from, when it goes to the cloud and no folder is open. */
+export const useNextRepo = (): string | null => useSyncExternalStore(subscribe, () => (cloudChosen() ? cloudRepo() : null));
+
+/** A repository this PC doesn't have has nothing unsent, and starts from its default branch. */
+const startOfRepo = (url: string): CloudStart => ({ url, branch: null, unsent: 0, secrets: 0 });
+
 export function setCarrying(workspace: string | null): void {
   carrying = workspace;
   tell();
@@ -68,6 +104,7 @@ export const useCarrying = (workspace: string | null | undefined) => useSyncExte
 /** For tests: as if Nyxs had just opened. */
 export function resetCloudPlace(): void {
   chosen = null;
+  repo = undefined;
   carrying = null;
   starts.clear();
   tell();
@@ -76,7 +113,7 @@ export function resetCloudPlace(): void {
 /** The last answer about each folder: the one open in the chat box has it when a message goes. */
 const starts = new Map<string, CloudStart | null>();
 
-export type CloudReason = "noFolder" | "noRemote" | "signIn";
+export type CloudReason = "noRemote" | "signIn";
 
 export interface CloudPlace {
   /** The account has the cloud: there is something to choose. */
@@ -85,9 +122,9 @@ export interface CloudPlace {
   only?: boolean;
   /** The next session goes there. */
   chosen: boolean;
-  /** Why it can't. */
+  /** Why this folder's sessions can't: picking the cloud signs in, or leaves the folder. */
   reason: CloudReason | null;
-  /** Undefined until it's known. */
+  /** What it starts from. Undefined until it's known, and for one that starts from scratch. */
   start: CloudStart | null | undefined;
 }
 
@@ -151,20 +188,30 @@ export function useCloudPlace(workspace: string | null | undefined): CloudPlace 
   const { access } = useCloudList();
   const wanted = useSyncExternalStore(subscribe, cloudChosen);
   const signedOut = useSyncExternalStore(subscribeAuth, isSessionEnded);
+  const url = useCloudRepo();
   const offered = access === "yes";
   const local = workspace && !isRemotePath(workspace) ? workspace : null;
   const start = useCloudStart(offered && !signedOut ? local : null, offered && wanted);
   if (isCloudPath(workspace)) return { offered: true, only: true, chosen: true, reason: null, start: undefined };
   if (!offered) return NOT_OFFERED;
-  // A folder of another machine isn't a reason: choosing the cloud goes back to this PC's last one.
-  const reason = signedOut ? "signIn" : !workspace ? "noFolder" : local && start === null ? "noRemote" : null;
-  return { offered, chosen: wanted && !!local && !signedOut && start !== null, reason, start: local ? start : undefined };
+  // A folder of another machine isn't a reason: choosing the cloud leaves it.
+  const reason = signedOut ? "signIn" : local && start === null ? "noRemote" : null;
+  const fits = !workspace || (!!local && start !== null);
+  return { offered, chosen: wanted && !signedOut && fits, reason, start: local ? start : !workspace && url ? startOfRepo(url) : undefined };
 }
 
 /** Whether the next session of `workspace` goes to the cloud, as the chat box says. Where it said
  *  "here" it is here, whatever the folder has by now. */
-export const nextInCloud = (workspace: string | null, offered: boolean): workspace is string =>
-  !!workspace && offered && cloudChosen() && !isRemotePath(workspace) && !isSessionEnded() && starts.get(workspace) !== null;
+export function nextInCloud(workspace: string | null, offered: boolean): boolean {
+  if (!offered || !cloudChosen() || isSessionEnded()) return false;
+  const folder = chosenFolder(workspace);
+  return !folder || (!isRemotePath(folder) && starts.get(folder) !== null);
+}
 
-/** What it starts from there; null when its remote can't be read. */
-export const nextCloudStart = (workspace: string): Promise<CloudStart | null> => readStart(workspace).catch(() => starts.get(workspace) ?? null);
+/** What it starts from there: undefined from scratch, and null when its remote can't be read. */
+export async function nextCloudStart(workspace: string | null): Promise<CloudStart | null | undefined> {
+  const folder = chosenFolder(workspace);
+  if (folder) return readStart(folder).catch(() => starts.get(folder) ?? null);
+  const url = cloudRepo();
+  return url ? startOfRepo(url) : undefined;
+}

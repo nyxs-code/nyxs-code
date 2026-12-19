@@ -4,7 +4,7 @@ import type { SendPayload } from "@/components/ui/claude-style-chat-input";
 import type { Chat } from "@/lib/chatStore";
 import type { Settings } from "@/lib/settings";
 
-const fake = vi.hoisted(() => ({ worktreeOn: false, hasKey: true, gitRepo: false }));
+const fake = vi.hoisted(() => ({ worktreeOn: false, hasKey: true, gitRepo: false, fresh: null as string | null }));
 
 vi.mock("@/lib/models", () => ({
   getModel: (id: string) => (id.startsWith("x:") ? undefined : { id, provider: id.startsWith("cc:") ? "claude-code" : "openai" }),
@@ -13,6 +13,11 @@ vi.mock("@/lib/models", () => ({
 vi.mock("@/lib/worktree", () => ({
   worktreeSupported: async () => fake.gitRepo,
   plannedSessionWorktree: async (_ws: string, id: string) => ({ path: `/wt/session-${id}`, branch: `Nyxs/${id}` }),
+}));
+vi.mock("@/lib/scratch", async (load) => ({
+  ...(await load<object>()),
+  isFreshScratch: (path: string) => fake.fresh === path,
+  scratchTaken: (path: string) => { if (fake.fresh === path) fake.fresh = null; },
 }));
 vi.mock("@/lib/worktreeBase", () => ({ worktreeBaseOf: () => undefined }));
 vi.mock("@/lib/settings", () => ({ hasKey: () => fake.hasKey }));
@@ -56,7 +61,7 @@ function setup(over: Partial<SendEnv> = {}) {
     fileCommands: () => [],
     runBuiltin: vi.fn(async () => {}),
     resend: vi.fn(async () => {}),
-    askForWorkspace: vi.fn(async () => null),
+    openScratch: vi.fn(async () => null),
     refillInput: vi.fn(),
     openProviderSettings: vi.fn(),
     startSessionWorktree: vi.fn(async () => undefined),
@@ -169,7 +174,7 @@ describe("sendMessage", () => {
     expect(cli.env.streamTurn).toHaveBeenCalledWith(expect.objectContaining({ workspace: "/made" }));
   });
 
-  it("gives the message back when the user drops the worktree or opens no folder", async () => {
+  it("gives the message back when the user drops the worktree or the session gets no folder", async () => {
     fake.worktreeOn = true;
     const gaveUp = setup({ activeId: null, startSessionWorktree: vi.fn(async () => null) });
     await sendMessage(payload("con worktree"), undefined, gaveUp.env);
@@ -178,14 +183,36 @@ describe("sendMessage", () => {
 
     const noFolder = setup({ workspace: null });
     await sendMessage(payload("sin carpeta"), undefined, noFolder.env);
-    expect(noFolder.env.askForWorkspace).toHaveBeenCalled();
+    expect(noFolder.env.openScratch).toHaveBeenCalled();
     expect(noFolder.env.refillInput).toHaveBeenCalledWith(expect.objectContaining({ message: "sin carpeta" }));
   });
 
-  it("sends again once a folder is opened, to the chat open by then", async () => {
-    const { env } = setup({ workspace: null, askForWorkspace: vi.fn(async () => "/otro") });
+  it("sends again once the session has a folder, to the chat open by then", async () => {
+    const { env } = setup({ workspace: null, openScratch: vi.fn(async () => "/otro") });
     await sendMessage(payload("hola"), undefined, env, "b");
     expect(env.resend).toHaveBeenCalledWith(payload("hola"), undefined);
+  });
+
+  it("starts from scratch in a folder no other session has, and only then", async () => {
+    const folder = "C:/home/.nyxs/scratch/scratch-2026-12-19-3fa2b1";
+    // Another session's: a new one gets its own.
+    const another = setup({ activeId: null, workspace: folder, openScratch: vi.fn(async () => folder) });
+    await sendMessage(payload("hola"), undefined, another.env);
+    expect(another.env.openScratch).toHaveBeenCalledOnce();
+    expect(another.env.resend).toHaveBeenCalled();
+    expect(another.env.openNewChat).not.toHaveBeenCalled();
+    // Writing in that session goes on in it.
+    const going = setup({ workspace: folder });
+    await sendMessage(payload("sigue"), undefined, going.env, "b");
+    expect(going.env.openScratch).not.toHaveBeenCalled();
+    expect(going.env.streamTurn).toHaveBeenCalled();
+    // Made for this message.
+    fake.fresh = folder;
+    const own = setup({ activeId: null, workspace: folder });
+    await sendMessage(payload("hola"), undefined, own.env);
+    expect(own.env.openScratch).not.toHaveBeenCalled();
+    expect(vi.mocked(own.env.openNewChat).mock.calls[0][0].workspace).toBe(folder);
+    expect(fake.fresh).toBeNull();
   });
 
   it("opens the provider settings when the model has no key, and skips unknown models", async () => {

@@ -206,8 +206,11 @@ fn is_project_change(path: &Path, roots: &[String]) -> bool {
 }
 
 /// Nyxs' own state (the shadow-git snapshots live under `~/.nyxs/projects`): never watched as
-/// the project's repository.
+/// the project's repository. A session's own folder is there too, but what it has is the user's.
 fn is_nyxs_state(path: &Path) -> bool {
+    if crate::agent::is_scratch_path(path) {
+        return false;
+    }
     let p = norm(path);
     let roots = [
         std::env::var_os("NYXS_PROJECTS_ROOT")

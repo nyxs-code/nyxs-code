@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "“{action}” sends it to {session}",
     pendingTaskCheck: "Check if it's still needed",
     pendingTaskCheckShown: "Check whether this task is still pending: {title}",
+    newSessionNoFolder: "New session without a folder",
   },
   app: {
     splitClosePane: "Close pane",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "You didn't allow the microphone. Press it again and Nyxs will ask once more.",
     voiceMicBlocked: "The microphone is off for apps in your system's privacy settings.",
     voiceMicOpenSettings: "Open settings",
+    startFromScratch: "Start from scratch",
   },
   views: {
     clearFinished: "Clear finished tasks",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { ResolveTask: ["Closing a pending task", "Closed a pending task"], RoomPost: ["Writing in the room", "Wrote in the room"], RoomRead: ["Looking in the room", "Looked in the room"], GenerateImage: ["Generating image", "Generated image"] },
   modals: {
     close: "Close",
-    openProjectTitle: "Open a project folder",
-    openProjectDesc: "Before you can start working you need to open your project folder. The agent will read and write the code there.",
     cancel: "Cancel",
-    openFolder: "Open folder",
     trustTitle: "Trust this workspace?",
     trustDesc: "Nyxs can read, write, or run files in {name}. Continue only if you trust this workspace.",
     trustWorkspace: "Trust workspace",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Nyxs Cloud",
-    noFolder: "Open a folder to use it.",
     noRemote: "This folder has no remote repository.",
     signIn: "Sign in to Nyxs to use it.",
     remoteHere: "your remote repository",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "Your commits that aren't pushed have files that may hold keys, and they would go to {repo}.",
     uploadAnyway: "Upload anyway",
     agentNotInCloud: "{provider} isn't connected in the cloud yet.",
+    startsFromScratch: "This folder has no remote repository: it starts from scratch.",
+    yourProjects: "Your projects",
+    cloudFolders: "Folders in the cloud",
+    allRepos: "All your repositories",
+    useRepo: "Use {repo}",
+    openCloudFolder: "Open a folder in the cloud…",
   },
 };
 

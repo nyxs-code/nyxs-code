@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "‘{action}’을 누르면 {session}(으)로 보냅니다",
     pendingTaskCheck: "아직 필요한지 확인",
     pendingTaskCheckShown: "이 작업이 아직 남아 있는지 확인해 줘: {title}",
+    newSessionNoFolder: "폴더 없이 새 세션",
   },
   app: {
     splitClosePane: "창 닫기",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "마이크를 허용하지 않았습니다. 다시 누르면 Nyxs가 한 번 더 요청합니다.",
     voiceMicBlocked: "시스템 개인정보 설정에서 앱의 마이크 사용이 꺼져 있습니다.",
     voiceMicOpenSettings: "설정 열기",
+    startFromScratch: "처음부터 시작",
   },
   views: {
     clearFinished: "완료된 작업 지우기",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["비디오 편집 중", "비디오 편집됨"], ResolveTask: ["대기 중인 작업을 완료 처리 중", "대기 중인 작업을 완료 처리함"], RoomPost: ["방에 쓰는 중", "방에 씀"], RoomRead: ["방 확인 중", "방 확인함"], GenerateImage: ["이미지 생성 중", "이미지 생성됨"] },
   modals: {
     close: "닫기",
-    openProjectTitle: "프로젝트 폴더 열기",
-    openProjectDesc: "작업을 시작하기 전에 프로젝트 폴더를 열어야 합니다. 에이전트가 그곳에서 코드를 읽고 씁니다.",
     cancel: "취소",
-    openFolder: "폴더 열기",
     trustTitle: "이 워크스페이스를 신뢰하시겠습니까?",
     trustDesc: "Nyxs는 {name}의 파일을 읽고, 쓰고, 실행할 수 있습니다. 이 워크스페이스를 신뢰하는 경우에만 계속하세요.",
     trustWorkspace: "워크스페이스 신뢰",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Nyxs 클라우드",
-    noFolder: "사용하려면 폴더를 여세요.",
     noRemote: "이 폴더에는 원격 저장소가 없습니다.",
     signIn: "사용하려면 Nyxs에 로그인하세요.",
     remoteHere: "원격 저장소",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "아직 푸시하지 않은 커밋에 키가 들어 있을 수 있는 파일이 있으며, {repo}에 올라갑니다.",
     uploadAnyway: "그래도 올리기",
     agentNotInCloud: "{provider}이(가) 아직 클라우드에 연결되지 않았어요.",
+    startsFromScratch: "이 폴더에는 원격 저장소가 없어 처음부터 시작합니다.",
+    yourProjects: "내 프로젝트",
+    cloudFolders: "클라우드 폴더",
+    allRepos: "내 모든 저장소",
+    useRepo: "{repo} 사용",
+    openCloudFolder: "클라우드 폴더 열기…",
   },
 };
 

@@ -14,6 +14,7 @@ import { getModel, type ModelInfo, type ProviderId } from "@/lib/models";
 import { withElementShots, withPickedElements } from "@/lib/pickedElement";
 import { isCloudPath, parseRemote } from "@/lib/remote";
 import type { Settings } from "@/lib/settings";
+import { chosenFolder } from "@/lib/scratch";
 import { getPerSourceSnapshot } from "@/lib/settingsRuntime";
 import { BUILTIN_COMMANDS, parseBuiltinCommand, withLanguageNote } from "@/lib/slashCommand";
 import { clampTitle } from "@/lib/titles";
@@ -120,7 +121,7 @@ function slimProvider(config: Record<string, unknown>, wanted: string): Record<s
 
 /** What a session is made with: the user's providers without keys, and the settings that change how
  *  its turns go. Nothing else of their settings leaves this PC: they can hold anything. */
-export async function cloudSessionSettings(env: Pick<CloudSendEnv, "settings" | "permissionMode">, model: CloudModel | null, workspace: string): Promise<Record<string, unknown>> {
+export async function cloudSessionSettings(env: Pick<CloudSendEnv, "settings" | "permissionMode">, model: CloudModel | null, workspace: string | null): Promise<Record<string, unknown>> {
   const { providers } = sanitizedCloudSettings(env.settings) as { providers: Record<string, Record<string, unknown>> };
   const slim = Object.fromEntries(Object.entries(providers).map(([id, config]) => [id, slimProvider(config, model?.id ?? "")]));
   const user = getPerSourceSnapshot().user ?? {};
@@ -129,7 +130,7 @@ export async function cloudSessionSettings(env: Pick<CloudSendEnv, "settings" | 
   // The user's own name, not the one a computer has: that one may be asleep.
   const [name, email] = await Promise.all(
     ["user.name", "user.email"].map((key) =>
-      runGit(isCloudPath(workspace) ? "" : workspace, ["config", "--get", key], 5000).then(
+      runGit(workspace && !isCloudPath(workspace) ? workspace : "", ["config", "--get", key], 5000).then(
         (r) => (r.code === 0 ? r.stdout.trim() : ""),
         () => "",
       ),
@@ -165,8 +166,10 @@ export function wipBranch(title: string, id: string): string {
 }
 
 /** The branch the session starts from, with the user's changes pushed to it when they asked. */
-async function startRepo(workspace: string, start: CloudStart, carry: { branch: string; allowed: string[] } | null, title: string): Promise<CloudRepo> {
+async function startRepo(workspace: string | null, start: CloudStart, carry: { branch: string; allowed: string[] } | null, title: string): Promise<CloudRepo> {
   const { url } = start;
+  // One this PC doesn't have: from its default branch.
+  if (!workspace) return { url };
   if (carry) {
     try {
       await invoke("cloud_repo_carry", { workspace, ...carry, message: `WIP: ${title}` });
@@ -238,29 +241,30 @@ export async function refusedInCloud(command: string, workspace: string | null, 
 
 /** Starts a session in the cloud with the message, when that is where new ones work. False when it
  *  isn't, which for a folder of the cloud's computer is never: there it starts, or it says why not. */
-export async function startInCloud(payload: SendPayload, shown: string | undefined, workspace: string | null, env: CloudSendEnv): Promise<boolean> {
+export async function startInCloud(payload: SendPayload, shown: string | undefined, open: string | null, env: CloudSendEnv): Promise<boolean> {
   const sessions = cloudSessions();
+  const workspace = chosenFolder(open);
   const folder = isCloudPath(workspace) ? (parseRemote(workspace!)?.path ?? "/") : null;
-  if (!workspace || (!folder && !nextInCloud(workspace, sessions.getList().access === "yes"))) return false;
-  const start = folder ? null : await nextCloudStart(workspace);
+  if (!folder && !nextInCloud(workspace, sessions.getList().access === "yes")) return false;
+  const start = folder ? undefined : await nextCloudStart(workspace);
   const refuse = (why: CloudSendFailure) => {
     env.failed(why);
     env.refill(payload, null);
     return true;
   };
   // The chat box said the cloud: it never ends up working here instead.
-  if (!folder && !start) return refuse({ kind: "refused", code: "no_remote" });
+  if (start === null) return refuse({ kind: "refused", code: "no_remote" });
   if (folder && isSessionEnded()) return refuse({ kind: "refused", code: "not_signed_in" });
   if (folder && sessions.getList().access === "no") return refuse({ kind: "refused", code: "cloud_disabled" });
   const model = modelOf(payload.model, env);
   const provider = model?.provider as ProviderId | undefined;
   if (provider && !cloudSupport(provider, env.settings).ok) return refuse({ kind: "model", provider });
   if (start && (await lacksGithub(start.url))) return refuse({ kind: "refused", code: "github_private" });
-  const carry = !!start && isCarrying(workspace) && start.unsent > 0;
+  const carry = !!start && !!workspace && isCarrying(workspace) && start.unsent > 0;
   let allowed: string[] = [];
   if (carry) {
     try {
-      allowed = await unsentKeys(workspace);
+      allowed = await unsentKeys(workspace!);
     } catch (e) {
       return refuse({ kind: "carry", message: e instanceof Error ? e.message : String(e), url: start.url });
     }
@@ -278,8 +282,8 @@ export async function startInCloud(payload: SendPayload, shown: string | undefin
     branch = carry ? wipBranch(title, uid().slice(0, 8)) : null;
     const settings = await cloudSessionSettings(env, model, workspace);
     const made = start
-      ? sessions.create({ id, title, settings, repo: { url: start.url } }, message, () => startRepo(workspace, start, branch ? { branch, allowed } : null, title), { workspace, ...(branch ? { branch } : {}) })
-      : sessions.create({ id, title, settings: { ...settings, folder } }, message);
+      ? sessions.create({ id, title, settings, repo: { url: start.url } }, message, () => startRepo(workspace, start, branch ? { branch, allowed } : null, title), { workspace: workspace ?? "", ...(branch ? { branch } : {}) })
+      : sessions.create({ id, title, settings: folder ? { ...settings, folder } : settings }, message);
     releasePreviews(payload.files);
     env.open(id);
     // For this session, not for the next one the user writes meanwhile.

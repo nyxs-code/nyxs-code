@@ -326,7 +326,7 @@ fn search_blocking(
 /// `cancel_key`: a later search with the same key stops this one, which then answers nothing.
 #[tauri::command]
 pub async fn nyxs_search_sessions(
-    workspaces: Vec<String>,
+    mut workspaces: Vec<String>,
     query: String,
     limit: Option<usize>,
     cancel_key: Option<String>,
@@ -334,6 +334,12 @@ pub async fn nyxs_search_sessions(
     let needle = Needle::new(query.trim());
     if needle.chars.is_empty() {
         return Ok(Vec::new());
+    }
+    // Those that started without a folder have no project to be looked for in.
+    for folder in super::scratch::folders() {
+        if !workspaces.contains(&folder) {
+            workspaces.push(folder);
+        }
     }
     let limit = limit.unwrap_or(DEFAULT_LIMIT);
     let turn = SearchTurn::begin(cancel_key);

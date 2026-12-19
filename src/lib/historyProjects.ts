@@ -1,4 +1,5 @@
 import { isProjectHubDir } from "@/lib/projects/projectStore";
+import { isScratchFolder } from "@/lib/scratch";
 import { isRemotePath } from "@/lib/remote";
 import { settingsFor } from "@/lib/settingsRuntime";
 import { loadRecentWorkspaces } from "@/lib/workspace";
@@ -11,7 +12,7 @@ const sameFolder = (a: string, b: string) => a.replace(/[\\/]+/g, "/").replace(/
 export async function searchableProjects(workspace: string): Promise<string[]> {
   const out = [workspace];
   for (const ws of loadRecentWorkspaces()) {
-    if (isRemotePath(ws) || isProjectHubDir(ws) || out.some((o) => sameFolder(o, ws))) continue;
+    if (isRemotePath(ws) || isProjectHubDir(ws) || isScratchFolder(ws) || out.some((o) => sameFolder(o, ws))) continue;
     const settings = await settingsFor(ws).catch(() => null);
     // Settings that can't be read might have turned it off.
     if (settings && ((settings.merged as { memory?: MemorySettings }).memory?.searchChats ?? true)) out.push(ws);

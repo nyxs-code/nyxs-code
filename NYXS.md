@@ -34,6 +34,9 @@ por proyecto, junto a las sesiones:
   Worktree, sin hash y fuera de `projects/`, porque git los conoce por su ruta absoluta
   y una ruta que cambiara (hash, cuenta) dejaría la sesión sin su worktree. Solo sin
   carpeta de inicio caen en `project_feature_dir(workspace, "worktrees")`.
+- Las sesiones que empiezan sin carpeta trabajan en una propia, `~/.nyxs/scratch/…`
+  (`src-tauri/src/agent/scratch.rs`): no es un proyecto y nunca se lista como uno. En el front,
+  `chosenFolder` (`src/lib/scratch.ts`) da la carpeta que eligió el usuario, o `null`.
 
 EXCEPCIÓN — lo que SÍ vive dentro del proyecto (`<proyecto>/.nyxs/`), porque es
 config INTENCIONAL y compartible/committeable (NO es basura):

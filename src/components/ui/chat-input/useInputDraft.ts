@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import type { PickedElement } from "@/lib/pickedElement";
 import { noteComposerTyping } from "@/lib/claudeCodePrewarm";
 import type { AttachedFile, PastedSnippet } from "./types";
-import { loadDraft, onDraftReturned, saveDraft, type InputDraft } from "./storage";
+import { addToDraft, loadDraft, onDraftReturned, saveDraft, takeCarriedDraft, type InputDraft } from "./storage";
 
 /** The unsent message, files, pasted snippets and picked elements of the session `draftKey` names. */
 export function useInputDraft(draftKey: string) {
@@ -28,7 +28,10 @@ export function useInputDraft(draftKey: string) {
             if (key === draftKey) show();
         });
         if (draftKeyRef.current !== draftKey) {
-            saveDraft(draftKeyRef.current, draftRef.current);
+            if (takeCarriedDraft(draftKeyRef.current)) {
+                saveDraft(draftKeyRef.current, { message: "", files: [], pastedContent: [], elements: [] });
+                addToDraft(draftKey, draftRef.current);
+            } else saveDraft(draftKeyRef.current, draftRef.current);
             draftKeyRef.current = draftKey;
             show();
         }

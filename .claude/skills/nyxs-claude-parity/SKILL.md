@@ -89,7 +89,9 @@ the real result.
 For something the size of the design editor, screenshots aren't enough and "done" is easy to
 claim too early. What worked:
 
-1. **Read the code, not just the screen.** The claude.ai front end ships in Claude Desktop's
+1. **Read the code, not just the screen.** The installed app's own copy of the front end is
+   `resources/ion-dist.asar` in its `WindowsApps` folder (19.28495): it opens for reading by its full
+   path, so it is the version the user sees. The claude.ai front end ships in Claude Desktop's
    extraction (the frame shell: `assets/v1/frame-shell-*.js`, `i18n/frame-shell/<lang>.json`) and
    the feature's own bundle. Pretty-print the bundle into `%TEMP%` and search it by the UI
    strings' ids; keep a script that dumps every `defaultMessage`/`id` with its Spanish text

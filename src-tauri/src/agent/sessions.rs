@@ -41,7 +41,7 @@ pub(super) fn session_meta_path(workspace: &str, session_id: &str) -> Result<Str
 /// before the session's files are removed, so the delete holds against whatever writes the
 /// session afterwards: a save already on its way, another window, another Nyxs on the same
 /// project. Sessions with a mark are never listed nor written again.
-const DELETED_SESSIONS: &str = ".deleted-sessions";
+pub(super) const DELETED_SESSIONS: &str = ".deleted-sessions";
 
 fn deleted_mark(workspace: &str, session_id: &str) -> Result<String, String> {
     Ok(vfs::join(
@@ -2080,6 +2080,7 @@ pub fn nyxs_cleanup_old_sessions(
         }
     }
     super::chat_leftovers::clean_once(&app, TRASH_KEEP);
+    super::scratch::clean(TRASH_KEEP);
     if period_days == 0 {
         return Ok(report);
     }

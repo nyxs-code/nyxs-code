@@ -12,7 +12,8 @@ import { ChangelogModal } from "@/components/ChangelogModal";
 import { TooltipLayer } from "@/components/TooltipLayer";
 import { TitleBar as TitleBarBase } from "@/components/TitleBar";
 import { type SendPayload } from "@/components/ui/claude-style-chat-input";
-import { useTranslations } from "@/lib/i18n";
+import { localizedError, useTranslations } from "@/lib/i18n";
+import type { AppScope } from "@/lib/app/appScope";
 import { cn } from "@/lib/utils";
 import { useAppearance, chatWidthClass } from "@/lib/appearance";
 import { loadSettings, type Settings } from "@/lib/settings";
@@ -80,13 +81,17 @@ import { useCloudHandlers } from "@/lib/cloud/useCloudHandlers";
 import { useCloudMoves } from "@/lib/cloud/useCloudMoves";
 import { cloudSessions, isCloudSession } from "@/lib/cloud/cloudAccount";
 import { openFolderSession, startFolderSession } from "@/lib/cloud/cloudFolder";
+import { setCloudRepo } from "@/lib/cloud/cloudPlace";
 import { isCloudPath } from "@/lib/remote";
+import { chosenFolder, isScratchFolder, scratchTaken } from "@/lib/scratch";
+import { lastNewSessionFolder, rememberNewSessionFolder } from "@/lib/newSessionFolder";
+import { loadWorkspace } from "@/lib/workspace";
 import { cloudPicksOf } from "@/lib/cloud/cloudPane";
 import { failureText, keysQuestion } from "@/lib/cloud/cloudTexts";
 import { offerGithubToken } from "@/lib/cloud/cloudMoves";
 import { GITHUB_TOKEN_SETTING, PROVIDER_PAGE } from "@/components/settings/settingsNav";
 import { askTokenFor } from "@/lib/cloud/githubToken";
-import { newSessionDraft, returnToDraft } from "@/components/ui/chat-input/storage";
+import { carryDraft, newSessionDraft, returnToDraft } from "@/components/ui/chat-input/storage";
 import type { CloudSendEnv } from "@/lib/cloud/cloudSend";
 import { CloudChatPane } from "@/components/cloud/CloudChatPane";
 import { CloudPresence } from "@/components/cloud/CloudPresence";
@@ -212,9 +217,8 @@ export default function App() {
     forgetWorkspace,
     pendingTrust,
     respondTrust,
-    pendingOpenProject,
-    confirmOpenProject,
-    respondOpenProject,
+    leaveWorkspace,
+    openScratch,
     pendingOnboarding,
     createProjectMemory,
     dismissProjectOnboarding,
@@ -392,7 +396,21 @@ export default function App() {
     void runStartupAutoUpdate();
   }, []);
 
-  const chooseWorkspace = () => { void pickAndTrustWorkspace(); };
+  // Where the next session works, chosen in its box: what is written there goes along, and the
+  // next "New session" comes back to it.
+  const changeFolder = async (change: () => Promise<string | null | false>) => {
+    if (!activeId) carryDraft(newSessionDraft(workspace));
+    const folder = await change();
+    if (folder === false || folder === chosenFolder(workspace)) carryDraft(null);
+    if (folder !== false) rememberNewSessionFolder(folder);
+  };
+  const chooseWorkspace = () => {
+    void changeFolder(async () => {
+      const picked = await pickAndTrustWorkspace();
+      if (picked) setCloudRepo(null);
+      return picked ?? false;
+    });
+  };
 
   const toggleViewOf = (v: ViewId) => toggleSessionView(v, { section, navigate, navSnapshot, openViews, patchViews });
   const togglePanelOf = () => togglePanel({ section, navigate, navSnapshot, patchViews });
@@ -402,10 +420,19 @@ export default function App() {
 
   const { sideDocked, sideFloating } = useSideChatDock({ activeId, patchViews, openViews, currentViews, activeChat: localChat });
 
-  const selectWorkspace = useCallback(async (path: string) => {
-    if (path === workspace) return;
-    if (await ensureWorkspaceActive(path)) setActiveId(null);
-  }, [workspace, ensureWorkspaceActive, setActiveId]);
+  /** `path` null: no folder, the session starts from scratch. */
+  const selectWorkspace = async (path: string | null) => {
+    if (path === workspace) {
+      rememberNewSessionFolder(path);
+      return;
+    }
+    await changeFolder(async () => {
+      if (!(await (path ? ensureWorkspaceActive(path) : leaveWorkspace()))) return false;
+      if (path) setCloudRepo(null);
+      setActiveId(null);
+      return path;
+    });
+  };
 
   const closeWorkspace = useCallback((path: string) => {
     // Closing another folder only changes which sessions the sidebar lists.
@@ -424,14 +451,37 @@ export default function App() {
     .map((c) => ({ id: c.id, title: c.title })));
 
   const cloudSendEnvRef = useRef<(() => CloudSendEnv) | null>(null);
-  const newChat = () => {
+  const showNewSession = () => {
     clearSystemPromptCache();
     setActiveId(null);
     setSection("code");
   };
+  /** In the folder that is open, never in another session's own. Which one is open is read now: this
+   *  can be called after something that changed it. */
+  const newChat = () => {
+    showNewSession();
+    if (isScratchFolder(loadWorkspace())) void leaveWorkspace();
+  };
+  /** "New session": where the user last chose to start one, not in the open session's project. */
+  const newSession = () => {
+    const folder = lastNewSessionFolder();
+    if (folder === undefined) return newChat();
+    showNewSession();
+    void (folder ? ensureWorkspaceActive(folder) : leaveWorkspace());
+  };
+  /** The folder of a session that starts from scratch, made when its first message goes. */
+  const makeScratch = useCallback(
+    () =>
+      openScratch().catch((e: unknown) => {
+        void confirm({ title: t.chatInput.startFromScratch, message: localizedError(e), confirmLabel: t.app.ok });
+        return null;
+      }),
+    [openScratch, confirm, t],
+  );
 
   const deleteChat = (id: string) => sessionActions.deleteChat(id, sessionActionsEnv());
 
+  const startChatRef = useRef<AppScope["startChatWithPrompt"] | null>(null);
   const startChatWithPrompt = useCallback((
     title: string,
     prompt: string,
@@ -440,10 +490,15 @@ export default function App() {
   ) => {
     const model = opts.model && modelOptions.some((m) => m.id === opts.model) ? opts.model : effectiveModel;
     const folder = opts.workspace ?? workspace;
+    if (!folder) {
+      void makeScratch().then((made) => made && setTimeout(() => startChatRef.current?.(title, prompt, opts), 0));
+      return;
+    }
+    scratchTaken(folder);
     if (isCloudPath(folder)) {
       setSection("code");
       const ask = { title, message: prompt, model, permissionMode: opts.permissionMode ?? modeRef.current, effort: effortRef.current };
-      void openFolderSession(ask, folder!, cloudSendEnvRef.current!(), opts.scheduled ? markScheduledChat : undefined);
+      void openFolderSession(ask, folder, cloudSendEnvRef.current!(), opts.scheduled ? markScheduledChat : undefined);
       return;
     }
     const id = newChatId(chats);
@@ -459,7 +514,8 @@ export default function App() {
       () => handleSendRef.current?.({ message: prompt, files: [], pastedContent: [], model, isThinkingEnabled: false }, undefined, id),
       0,
     );
-  }, [chats, workspace, effectiveModel, modelOptions, hydratedRef, modeRef, effortRef, setChats, setActiveId]);
+  }, [chats, workspace, effectiveModel, modelOptions, hydratedRef, modeRef, effortRef, setChats, setActiveId, makeScratch]);
+  useEffect(() => { startChatRef.current = startChatWithPrompt; });
 
   const importCliSession = (session: CliSessionSummary, messages: CliMessage[]) => continueCliSession(session, messages, { workspace, chats, effectiveModel, modeRef, hydratedRef, setChats, setActiveId, setSection, refreshSessions });
 
@@ -710,7 +766,7 @@ export default function App() {
       noteVoiceChatCreated(chatId);
     },
     resend: (payload, displayText, chatId) => handleSendRef.current?.(payload, displayText, chatId),
-    askForWorkspace: async () => ((await confirmOpenProject()) ? pickAndTrustWorkspace() : null),
+    openScratch: makeScratch,
     refillInput: (payload) => fillInputRef.current?.(payload),
     openProviderSettings: () => navigate(navSnapshot({ settingsOpen: true, settingsSection: "providers" })),
     startSessionWorktree,
@@ -769,7 +825,7 @@ export default function App() {
   });
 
   const shortcutsRef = useShortcutActions({
-    busy: busy || cloud.working, stop, newChat, navigate, navSnapshot, settingsOpen, setShortcutsOpen, setFindOpen, setSessionSearchOpen, setSidebarOpen, togglePanelOf,
+    busy: busy || cloud.working, stop, newSession, navigate, navSnapshot, settingsOpen, setShortcutsOpen, setFindOpen, setSessionSearchOpen, setSidebarOpen, togglePanelOf,
     toggleViewOf, patchViews, currentViews, workDir, goBack, goForward, activeId, orderedSessions, resumeSession, sessions,
   });
 
@@ -888,9 +944,9 @@ export default function App() {
     openPage: () => navigate(navSnapshot({ section: "artifacts", settingsOpen: false, settingsSection: undefined })),
   });
   const localSidebarHandlers = useSidebarHandlers({
-    setSessionSearchOpen, navigate, navSnapshot, newChat, setActiveId, navToCode, deleteChat, renameChat, renameSavedSession, resumeSession,
+    setSessionSearchOpen, navigate, navSnapshot, showNewSession, newSession, setActiveId, navToCode, deleteChat, renameChat, renameSavedSession, resumeSession,
     sessions, sessionActionsEnv, chats, workspace, setSection, turnDoneRef, t, handleSendRef, effectiveModel, uncommittedFilesOf, setHelpOpen,
-    setShortcutsOpen, refreshSessions, ensureWorkspaceActive, forgetWorkspace,
+    setShortcutsOpen, refreshSessions, ensureWorkspaceActive, leaveWorkspace, forgetWorkspace,
   });
   const sidebarHandlers = useCloudHandlers(localSidebarHandlers, {
     activeId,
@@ -929,7 +985,7 @@ export default function App() {
   const workingIds = useStableSet([...streamingIds, ...cloud.workingIds]);
   const askingIds = useStableSet([...awaitingQuestionIds, ...cloud.askingIds]);
   // A project's own data folder (its coordinator's, when it has no folder) isn't one of the user's.
-  const sidebarProjects = useJsonStable([...new Set([workspace, ...recentWorkspaces].filter((w): w is string => !!w && !isProjectHubDir(w)))]);
+  const sidebarProjects = useJsonStable([...new Set([workspace, ...recentWorkspaces].filter((w): w is string => !!w && !isProjectHubDir(w) && !isScratchFolder(w)))]);
   const viewsHandlers = useStableHandlers<ViewsPanelHandlers>({
     onCloseView: (v) => (v === "sidechat" ? closeSideChat() : patchViews((cur) => withoutView(cur, v))),
     onOpenView: (v) => (v === "sidechat" ? dockSideChat() : openView(v)),
@@ -1029,7 +1085,7 @@ export default function App() {
         <SectionPage
           section={section} workspace={workspace} startChatWithPrompt={startChatWithPrompt} projectsApi={projectsApi} modelOptions={modelOptions}
           effectiveModel={effectiveModel} recentsSessions={recentsSessions} recentsArchived={recentsArchived} resumeSession={resumeSession}
-          refreshSessions={refreshSessions} newChat={newChat} navToCode={navToCode} sidebarHandlers={sidebarHandlers}
+          refreshSessions={refreshSessions} newSession={newSession} navToCode={navToCode} sidebarHandlers={sidebarHandlers}
           artifactNav={artifactNav} runRoutine={runRoutine} t={t} tApp={tApp}
         />
         {section === "code" && (cloudChat ? (
@@ -1079,7 +1135,7 @@ export default function App() {
         ) : (
           // A new session with no messages yet: drifting glyphs behind the empty screen.
           <NewSessionScreen
-            artifactStart={artifactStart} workspace={workspace} lastHere={lastHere} resumeSession={resumeSession} tApp={tApp} chatWidth={chatWidth}
+            artifactStart={artifactStart} workspace={chosenFolder(workspace)} lastHere={lastHere} resumeSession={resumeSession} tApp={tApp} chatWidth={chatWidth}
             chatInputProps={chatInputProps} tChat={tChat} draftTopBar={draftTopBar} usesClaudeCode={usesClaudeCode} settings={settings} setSettings={setSettings}
             connectProvider={(id) => navigate(navSnapshot({ settingsOpen: true, settingsSection: PROVIDER_PAGE + id }))} addGithubToken={addGithubToken}
           />
@@ -1109,8 +1165,7 @@ export default function App() {
         manageModelsOpen={manageModelsOpen} setManageModelsOpen={setManageModelsOpen} navigate={navigate} navSnapshot={navSnapshot} doctorOpen={doctorOpen}
         setDoctorOpen={setDoctorOpen} permissionMode={permissionMode} effectiveModel={effectiveModel} helpOpen={helpOpen} setHelpOpen={setHelpOpen}
         skillCommands={skillCommands} fileCommands={fileCommands} shortcutsOpen={shortcutsOpen} setShortcutsOpen={setShortcutsOpen} sessionSearchOpen={sessionSearchOpen}
-        setSessionSearchOpen={setSessionSearchOpen} recentWorkspaces={recentWorkspaces} resumeSession={resumeSession} pendingOpenProject={pendingOpenProject}
-        respondOpenProject={respondOpenProject} pendingRewind={pendingRewind} confirmRewind={confirmRewind} cancelRewind={cancelRewind} confirmElement={confirmElement}
+        setSessionSearchOpen={setSessionSearchOpen} recentWorkspaces={recentWorkspaces} resumeSession={resumeSession} pendingRewind={pendingRewind} confirmRewind={confirmRewind} cancelRewind={cancelRewind} confirmElement={confirmElement}
         pendingTrust={pendingTrust} respondTrust={respondTrust} pendingOnboarding={pendingOnboarding} createProjectMemory={createProjectMemory}
         dismissProjectOnboarding={dismissProjectOnboarding}
       />

@@ -5,6 +5,8 @@
 // Windows-style: the test browser reports Windows, so the app builds Windows paths.
 export const WORKSPACE = "C:/e2e/project";
 export const HOME = "C:/e2e/home";
+/** Where the folders of the sessions that start from scratch are. */
+export const SCRATCH = `${HOME}/.nyxs/scratch`;
 
 export interface E2ESeed {
   /** Absolute path → contents. */
@@ -99,9 +101,24 @@ function dirEntries(state: E2EState, dir: string): string[] {
   return [...names].sort();
 }
 
+/** The folder of each session saved since the page loaded. */
+const sessionFolders = new Map<string, string>();
+let scratchFolders = 0;
+
+const sessionRows = (s: E2EState, from: (folder: string | undefined) => boolean) =>
+  [...new Set([...s.metas.keys(), ...s.transcripts.keys()])]
+    .filter((id) => from(sessionFolders.get(id)))
+    .map((id) => ({
+      id,
+      meta: s.metas.get(id) ?? "",
+      modifiedAt: Date.now(),
+      messageCount: s.transcripts.get(id)?.length ?? 0,
+      gitBranch: null,
+    }));
+
 function isDir(state: E2EState, path: string): boolean {
   const p = norm(path);
-  if (p === WORKSPACE) return true;
+  if (p === WORKSPACE || p.startsWith(`${SCRATCH}/`)) return true;
   for (const f of state.files.keys()) if (f.startsWith(`${p}/`)) return true;
   return false;
 }
@@ -366,14 +383,16 @@ const handlers: Record<string, Handler> = {
   nyxs_load_chat: () => "",
   nyxs_save_chat_index: () => null,
   nyxs_save_chat: () => null,
-  nyxs_session_append: ({ sessionId, line }, s) => {
+  nyxs_session_append: ({ sessionId, workspace, line }, s) => {
     const id = String(sessionId);
+    sessionFolders.set(id, norm(String(workspace)));
     s.transcripts.set(id, [...(s.transcripts.get(id) ?? []), String(line)]);
   },
   nyxs_session_write_transcript: ({ sessionId, content }, s) =>
     void s.transcripts.set(String(sessionId), String(content).split("\n").filter(Boolean)),
-  nyxs_session_write_meta: ({ sessionId, json, expected }, s) => {
+  nyxs_session_write_meta: ({ sessionId, workspace, json, expected }, s) => {
     const id = String(sessionId);
+    sessionFolders.set(id, norm(String(workspace)));
     if (expected !== undefined && expected !== (s.metas.get(id) ?? "")) return false;
     s.metas.set(id, String(json));
     return true;
@@ -413,14 +432,12 @@ const handlers: Record<string, Handler> = {
     s.transcripts.delete(String(sessionId));
     s.metas.delete(String(sessionId));
   },
-  nyxs_list_sessions: (_a, s) =>
-    [...new Set([...s.metas.keys(), ...s.transcripts.keys()])].map((id) => ({
-      id,
-      meta: s.metas.get(id) ?? "",
-      modifiedAt: Date.now(),
-      messageCount: s.transcripts.get(id)?.length ?? 0,
-      gitBranch: null,
-    })),
+  nyxs_list_sessions: (_a, s) => sessionRows(s, (folder) => !folder?.startsWith(SCRATCH)),
+  nyxs_scratch_new: () => `${SCRATCH}/scratch-2026-12-19-${String(++scratchFolders).padStart(6, "0")}`,
+  nyxs_list_scratch_sessions: (_a, s) =>
+    [...new Set(sessionFolders.values())]
+      .filter((f) => f.startsWith(SCRATCH))
+      .map((workspace) => ({ workspace, sessions: sessionRows(s, (folder) => folder === workspace) })),
   nyxs_search_sessions: () => [],
 
   // Files.
@@ -445,7 +462,7 @@ const handlers: Record<string, Handler> = {
   agent_read_model: ({ path }, s) => new TextEncoder().encode(readFile(s, path)).buffer,
   agent_path_kinds: ({ paths }, s) =>
     (paths as string[]).map((path) => (s.files.has(norm(path)) ? "file" : isDir(s, path) ? "dir" : "none")),
-  git_remote_urls: ({ folders }) => (folders as string[]).map(() => null),
+  git_remote_urls: ({ folders }) => (folders as string[]).map(() => localStorage.getItem("e2e:origin")),
   nyxs_read_texts: ({ paths }, s) => (paths as string[]).map((path) => s.files.get(norm(path)) ?? ""),
   nyxs_read_text: ({ path }, s) => s.files.get(norm(path)) ?? "",
   nyxs_markdown_files: ({ dirs }, s) =>
@@ -482,7 +499,7 @@ const handlers: Record<string, Handler> = {
     s.files.set(norm(path), after);
     return { output: `OK: edited ${String(path)}`, mtime: 1 };
   },
-  agent_read_memory: () => "",
+  agent_read_memory: ({ workspace }, s) => s.files.get(`${norm(String(workspace))}/NYXS.md`) ?? "",
   agent_read_claude_memory: () => "",
   agent_list_skills: () => [],
 

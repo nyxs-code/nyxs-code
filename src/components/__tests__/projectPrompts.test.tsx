@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { OpenProjectModal } from "@/components/OpenProjectModal";
 import { ProjectOnboardingModal } from "@/components/ProjectOnboardingModal";
 import { TrustWorkspaceModal } from "@/components/TrustWorkspaceModal";
 import { getTranslations, LANGUAGES, loadAllLanguages, setLanguage } from "@/lib/i18n";
@@ -22,7 +21,6 @@ afterEach(cleanup);
 describe("the questions a project asks when it opens", () => {
   it("are a title, one paragraph and two buttons", async () => {
     const cases = [
-      <OpenProjectModal onOpen={noop} onCancel={noop} />,
       <ProjectOnboardingModal name="tienda-api" onCreate={noop} onDismiss={noop} />,
       <TrustWorkspaceModal path={PATH} findings={[f("hooks", "PreToolUse: npm test")]} onTrust={noop} onCancel={noop} />,
       <TrustWorkspaceModal path={PATH} kind="settings" findings={[f("hooks")]} onTrust={noop} onCancel={noop} />,

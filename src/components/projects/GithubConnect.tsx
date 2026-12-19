@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Loader2, Lock, Search, X } from "lucide-react";
 import { GithubMark } from "@/components/customize/logos";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n";
 import { accountKey } from "@/lib/accountScope";
 import { cn } from "@/lib/utils";
-import { listGithubRepos, searchGithubRepos, useGithubStatus, type GithubRepo } from "@/lib/githubAuth";
+import { useGithubStatus, type GithubRepo } from "@/lib/githubAuth";
 import { useGithubConnect } from "./useGithubConnect";
+import { useGithubRepos } from "./useGithubRepos";
 
 const DISMISS_KEY = "nyxs.github.connectDismissed";
 
@@ -59,36 +60,8 @@ export function ConnectGithubRow({ always = false }: { always?: boolean }) {
 export function GithubRepoPicker({ taken, onPick, onClose, onPasteUrl }: { taken: Set<string>; onPick: (repo: GithubRepo) => void; onClose: () => void; onPasteUrl: () => void }) {
   const t = useTranslations().github;
   const [query, setQuery] = useState("");
-  const [list, setList] = useState<{ repos: GithubRepo[]; partial: boolean } | null>(null);
-  const [found, setFound] = useState<GithubRepo[] | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let alive = true;
-    void listGithubRepos()
-      .then((r) => { if (alive) setList(r); })
-      .catch((e) => { if (alive) setError(t.failed.replace("{error}", e instanceof Error ? e.message : String(e))); });
-    return () => { alive = false; };
-  }, [t]);
-
-  const q = query.trim().toLowerCase();
-  // Past the first page, GitHub's search finds the rest (after a pause in the typing).
-  useEffect(() => {
-    if (!q || !list?.partial) return;
-    let alive = true;
-    const timer = setTimeout(() => {
-      void searchGithubRepos(q).then((r) => { if (alive) setFound(r); }).catch(() => undefined);
-    }, 300);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [q, list?.partial]);
-
-  const local = (list?.repos ?? []).filter((r) => !q || r.fullName.toLowerCase().includes(q));
-  // A search for an earlier query, or with everything already listed, doesn't count.
-  const searched = q && list?.partial ? (found ?? []) : [];
-  const merged = [...local, ...searched.filter((r) => !local.some((l) => l.fullName === r.fullName))].filter((r) => !taken.has(r.fullName.toLowerCase()));
+  const { repos, loading, partial, error } = useGithubRepos(query);
+  const merged = repos.filter((r) => !taken.has(r.fullName.toLowerCase()));
 
   return (
     <div className="py-1.5">
@@ -115,7 +88,7 @@ export function GithubRepoPicker({ taken, onPick, onClose, onPasteUrl }: { taken
         </button>
       </div>
       <div role="listbox" aria-label={t.searchRepos} className="mt-1 max-h-[180px] overflow-y-auto custom-scrollbar">
-        {!list && !error && (
+        {loading && (
           <p className="flex items-center gap-1.5 px-1 py-1.5 text-[12px] text-text-400">
             <Loader2 className="h-3 w-3 animate-spin" />
             {t.loading}
@@ -135,8 +108,8 @@ export function GithubRepoPicker({ taken, onPick, onClose, onPasteUrl }: { taken
             {r.private && <Lock aria-label={t.private} className="h-3 w-3 shrink-0 text-text-400" />}
           </button>
         ))}
-        {list && !merged.length && <p className="px-1 py-1.5 text-[12px] text-text-400">{t.noRepos}</p>}
-        {list?.partial && !q && <p className={cn("px-1 pt-1.5 text-[12px] text-text-400")}>{t.reposPartial}</p>}
+        {!loading && !error && !merged.length && <p className="px-1 py-1.5 text-[12px] text-text-400">{t.noRepos}</p>}
+        {partial && !query.trim() && <p className={cn("px-1 pt-1.5 text-[12px] text-text-400")}>{t.reposPartial}</p>}
         {error && <p role="alert" className="px-1 py-1.5 text-[12px] text-red-400">{error}</p>}
       </div>
     </div>

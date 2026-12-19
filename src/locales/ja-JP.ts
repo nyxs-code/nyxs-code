@@ -82,6 +82,7 @@ const t: Translations = {
     pendingTaskGoesTo: "「{action}」で {session} に送信します",
     pendingTaskCheck: "未完了か確認",
     pendingTaskCheckShown: "このタスクがまだ未完了か確認して: {title}",
+    newSessionNoFolder: "フォルダーなしの新しいセッション",
   },
   app: {
     splitClosePane: "ペインを閉じる",
@@ -372,6 +373,7 @@ const t: Translations = {
     voiceMicRefused: "マイクが許可されませんでした。もう一度押すと、Nyxs が再度確認します。",
     voiceMicBlocked: "システムのプライバシー設定で、アプリのマイク使用がオフになっています。",
     voiceMicOpenSettings: "設定を開く",
+    startFromScratch: "ゼロから始める",
   },
   views: {
     clearFinished: "完了したタスクを削除",
@@ -669,10 +671,7 @@ const t: Translations = {
   toolVerbs: { Video: ["ビデオを編集中", "ビデオを編集しました"], ResolveTask: ["保留中のタスクを完了にしています", "保留中のタスクを完了にしました"], RoomPost: ["ルームに書き込み中", "ルームに書き込み"], RoomRead: ["ルームを確認中", "ルームを確認"], GenerateImage: ["画像を生成中", "画像を生成しました"] },
   modals: {
     close: "閉じる",
-    openProjectTitle: "プロジェクトフォルダーを開く",
-    openProjectDesc: "作業を始める前に、プロジェクトフォルダーを開く必要があります。エージェントはそこでコードを読み書きします。",
     cancel: "キャンセル",
-    openFolder: "フォルダーを開く",
     trustTitle: "このワークスペースを信頼しますか？",
     trustDesc: "Nyxs は {name} 内のファイルを読み取り、書き込み、実行できます。このワークスペースを信頼する場合のみ続行してください。",
     trustWorkspace: "ワークスペースを信頼",
@@ -6301,7 +6300,6 @@ const t: Translations = {
   },
   cloudSessions: {
     name: "Nyxs クラウド",
-    noFolder: "使うにはフォルダーを開いてください。",
     noRemote: "このフォルダーにはリモートリポジトリがありません。",
     signIn: "使うには Nyxs にサインインしてください。",
     remoteHere: "リモートリポジトリ",
@@ -6412,6 +6410,12 @@ const t: Translations = {
     keysInCommits: "まだプッシュしていないコミットにキーを含む可能性のあるファイルがあり、{repo} にアップロードされます。",
     uploadAnyway: "それでもアップロード",
     agentNotInCloud: "{provider}はまだクラウドで接続されていません。",
+    startsFromScratch: "このフォルダーにはリモートリポジトリがないため、ゼロから始めます。",
+    yourProjects: "あなたのプロジェクト",
+    cloudFolders: "クラウドのフォルダー",
+    allRepos: "すべてのリポジトリ",
+    useRepo: "{repo} を使う",
+    openCloudFolder: "クラウドのフォルダーを開く…",
   },
 };
 

@@ -81,11 +81,10 @@ export interface AppScope {
   workspace: string | null;
   recentWorkspaces: string[];
   ensureWorkspaceActive: (path: string) => Promise<boolean>;
+  leaveWorkspace: () => Promise<boolean>;
   forgetWorkspace: (path: string) => void;
   pendingTrust: PendingTrust | null;
   respondTrust: (ok: boolean) => void;
-  pendingOpenProject: { resolve: (ok: boolean) => void } | null;
-  respondOpenProject: (ok: boolean) => void;
   pendingOnboarding: { name: string } | null;
   createProjectMemory: () => Promise<void>;
   dismissProjectOnboarding: () => void;
@@ -169,9 +168,14 @@ export interface AppScope {
   toggleViewOf: (v: ViewId) => void;
   sideDocked: boolean;
   sideFloating: boolean;
-  selectWorkspace: (path: string) => Promise<void>;
+  selectWorkspace: (path: string | null) => Promise<void>;
   closeWorkspace: (path: string) => void;
+  /** The screen of a new session, whatever folder is open. */
+  showNewSession: () => void;
+  /** A new session in the open folder. */
   newChat: () => void;
+  /** And where the user last chose to start one. */
+  newSession: () => void;
   deleteChat: (id: string) => void;
   startChatWithPrompt: (title: string, prompt: string, opts?: { model?: string; permissionMode?: PermissionMode; scheduled?: boolean; workspace?: string }) => void;
   latest: { openFromNotification: (id: string) => void };

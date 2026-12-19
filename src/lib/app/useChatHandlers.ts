@@ -33,7 +33,7 @@ export function useChatHandlers({
       else setEffort(level);
     },
     pickWorkspace: chooseWorkspace,
-    selectWorkspace: (p: string) => void selectWorkspace(p),
+    selectWorkspace: (p: string | null) => void selectWorkspace(p),
     closeWorkspace,
     // The chat's own files: its worktree's when it has one.
     searchFiles: (query: string) => searchProjectFiles(workDir, query),
