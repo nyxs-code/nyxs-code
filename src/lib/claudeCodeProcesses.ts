@@ -3,7 +3,17 @@ import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "@/lib/ipc";
 import type { ClaudeCodeSandboxMode } from "@/lib/claudeCodeSandbox";
 import { noteUltracodeAvailable } from "./ultracode";
-import { observeClaudeCodeMessage, runningClaudeCodeTasks, setRunCwd, stopClaudeCodeTasksOfRun } from "./claudeCodeTasks";
+import {
+  catchUpClaudeCodeTasks,
+  claudeCodeTasksToKeep,
+  observeClaudeCodeMessage,
+  restoreClaudeCodeTasks,
+  runningClaudeCodeTasks,
+  setRunCwd,
+  stopClaudeCodeTasksOfRun,
+  subscribeClaudeCodeTasks,
+  type ClaudeCodeTask,
+} from "./claudeCodeTasks";
 import { hostedMcpHandler } from "./browserMcp";
 import { deniedByRules, RULED_TOOLS } from "./agentRules";
 import { languageOfNote, midTurnLanguageNote } from "./replyLanguage";
@@ -22,7 +32,11 @@ type OutputEvent =
   | { kind: "exit"; code: number | null };
 
 /** The backend sends output in batches of ~16 ms (`sink.rs`), and a replay in batches too. */
-type ProcessEvent = OutputEvent | { kind: "batch"; events: OutputEvent[] };
+type ProcessEvent =
+  | OutputEvent
+  | { kind: "batch"; events: OutputEvent[] }
+  /** Only right after a reload: how the run's tasks stand (`catchUpClaudeCodeTasks`). */
+  | { kind: "tasks"; events: OutputEvent[] };
 
 export type Json = Record<string, unknown>;
 
@@ -110,7 +124,20 @@ interface SavedRun {
   cwd?: string | null;
   sessionId?: string;
   chatKey?: string;
-  expectsWake: boolean;
+  wakeScheduled?: boolean;
+}
+
+/** A run still in the native side, as `claude_code_runs` tells it. */
+interface RunInfo {
+  runId: string;
+  sessionId: string | null;
+  /** Its log has lines after its last result: a turn's, or only a background task's. */
+  busy: boolean;
+  /** The main agent is in a turn. */
+  inTurn: boolean;
+  /** Its last turn ended while the page reloaded. */
+  missedTurn: boolean;
+  exited: boolean;
 }
 
 /** Stops one of Claude Code's tasks (a sub-agent or a background command) and leaves the turn
@@ -122,13 +149,42 @@ export async function stopClaudeCodeTask(runId: string, taskId: string): Promise
   return response?.subtype === "success";
 }
 
+/** While the processes of before a reload are picked up one by one, what was saved has them all. */
+let reattaching = false;
+
 /** Remembers the processes across a reload of the page; they keep running in the native side. */
 export function persistRuns(): void {
+  if (reattaching) return;
   const runs: SavedRun[] = [...procs.values()]
     .filter((p) => !p.exited)
-    .map((p) => ({ runId: p.runId, config: p.config, cwd: p.cwd, sessionId: p.sessionId, chatKey: p.chatKey, expectsWake: p.expectsWake }));
+    .map((p) => ({ runId: p.runId, config: p.config, cwd: p.cwd, sessionId: p.sessionId, chatKey: p.chatKey, wakeScheduled: p.wakeScheduled }));
   saveReloadState("claudeRuns", runs.length ? runs : null);
 }
+
+const TASKS_SAVE_MS = 1000;
+/** Past this the tasks are saved without their sub-agents' steps: sessionStorage holds about 5 MB
+ *  for everything, and a save that doesn't fit leaves the one before. */
+const TASKS_MAX_CHARS = 1_500_000;
+let tasksTimer: ReturnType<typeof setTimeout> | null = null;
+/** Before the saved tasks are read, a save would put this page's few in their place. */
+let tasksRead = false;
+
+/** Remembers the tasks of these processes across a reload. Other CLIs' sub-agents aren't kept:
+ *  the reload ends their turn, and them with it. */
+function saveTasks(): void {
+  if (tasksTimer) clearTimeout(tasksTimer);
+  tasksTimer = null;
+  if (!tasksRead) return;
+  const kept = claudeCodeTasksToKeep((runId) => procs.has(runId));
+  const heavy = kept.reduce((n, t) => n + (t.activity ? JSON.stringify(t.activity).length : 0), 0) > TASKS_MAX_CHARS;
+  saveReloadState("claudeTasks", kept.length ? (heavy ? kept.map((t) => ({ ...t, activity: t.activity && [] })) : kept) : null);
+}
+
+// A sub-agent at work changes its task several times a second.
+subscribeClaudeCodeTasks(() => {
+  tasksTimer ??= setTimeout(saveTasks, TASKS_SAVE_MS);
+});
+if (typeof window !== "undefined") window.addEventListener("pagehide", saveTasks);
 
 /** Answers whether the app will show a turn that Claude Code started on its own in the
  *  given session; it then calls streamClaudeCode with `attachSession`. `resumed` is a turn
@@ -294,6 +350,7 @@ export function park(proc: LiveProcess): void {
   // process kept the long wait (and kept other idle ones from being let go first) for nothing.
   proc.expectsWake = !!proc.wakeScheduled || runningClaudeCodeTasks(proc.runId) > 0;
   live.set(proc.sessionId, proc);
+  persistRuns();
   const expire = () => {
     if (runningClaudeCodeTasks(proc.runId) > 0) proc.idleTimer = setTimeout(expire, WAKE_IDLE_MS);
     else retire(proc);
@@ -553,7 +610,9 @@ export async function reattachClaudeCodeRuns(): Promise<void> {
   // nothing here knows about (cut mid-turn by the reload) are stopped now.
   void sweepAcpRuns();
   const saved = loadReloadState<SavedRun[]>("claudeRuns") ?? [];
-  const alive = await invoke<{ runId: string; sessionId: string | null; busy: boolean; exited: boolean }[]>("claude_code_runs").catch(() => []);
+  const savedTasks = loadReloadState<ClaudeCodeTask[]>("claudeTasks") ?? [];
+  reattaching = true;
+  const alive = await invoke<RunInfo[]>("claude_code_runs").catch(() => []);
   for (const info of alive) {
     const s = saved.find((r) => r.runId === info.runId);
     if (procs.has(info.runId)) continue;
@@ -567,26 +626,47 @@ export async function reattachClaudeCodeRuns(): Promise<void> {
     proc.cwd = s.cwd;
     proc.sessionId = info.sessionId ?? s.sessionId;
     proc.chatKey = s.chatKey;
-    proc.expectsWake = s.expectsWake;
-    // This page doesn't know the tasks it left running: still waiting until Claude Code speaks.
-    proc.wakeScheduled = s.expectsWake;
-    proc.resumed = info.busy;
+    proc.wakeScheduled = s.wakeScheduled;
+    setRunCwd(proc.runId, s.cwd);
+    // Before it's parked: how long it's kept, and whether it can be let go, depend on them.
+    restoreClaudeCodeTasks(savedTasks.filter((t) => t.runId === info.runId));
+    // A turn that ended meanwhile is shown too, or its reply would be lost: the one a background
+    // task wakes Claude Code with can last less than the reload.
+    const missed = info.missedTurn && !info.exited;
+    proc.resumed = info.inTurn || missed;
     if (!info.exited && proc.sessionId) park(proc);
     try {
-      await invoke("claude_code_attach", { runId: info.runId, replay: info.busy, onEvent: channelFor(proc) });
+      await invoke("claude_code_attach", { runId: info.runId, replay: info.busy || missed, onEvent: channelFor(proc) });
     } catch {
       procs.delete(info.runId);
       forget(proc);
+      stopClaudeCodeTasksOfRun(info.runId);
     }
   }
+  reattaching = false;
+  tasksRead = true;
   persistRuns();
+  saveTasks();
+}
+
+/** A line of the CLI's output as its message; null when it isn't JSON. */
+function messageOf(line: string | Json): Json | null {
+  if (typeof line !== "string") return line;
+  try {
+    return JSON.parse(line) as Json;
+  } catch {
+    return null;
+  }
 }
 
 function channelFor(proc: LiveProcess): Channel<ProcessEvent> {
   const channel = new Channel<ProcessEvent>();
   channel.onmessage = (event) => {
     if (event.kind === "batch") event.events.forEach(handle);
-    else handle(event);
+    else if (event.kind === "tasks") {
+      const lines = event.events.map((e) => (e.kind === "stdout" ? messageOf(e.line) : null)).filter((m) => m !== null);
+      catchUpClaudeCodeTasks(proc.runId, proc.sessionId, lines, proc.chatKey);
+    } else handle(event);
   };
   const handle = (event: OutputEvent) => {
     if (event.kind === "stderr") {
@@ -614,15 +694,8 @@ function channelFor(proc: LiveProcess): Channel<ProcessEvent> {
     }
     // Being ended: a background command of it finishing now would have it work on by itself.
     if (proc.closing) return;
-    let msg: Json;
-    if (typeof event.line !== "string") msg = event.line;
-    else {
-      try {
-        msg = JSON.parse(event.line) as Json;
-      } catch {
-        return;
-      }
-    }
+    const msg = messageOf(event.line);
+    if (!msg) return;
     if (msg.type === "system" && msg.subtype === "init" && typeof msg.session_id === "string" && proc.sessionId !== msg.session_id) {
       proc.sessionId = msg.session_id;
       persistRuns();

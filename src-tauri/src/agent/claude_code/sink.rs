@@ -4,6 +4,7 @@
 use crate::agent::cli_outbox::{self, Batched, Leaves, Outbox};
 use crate::agent::*;
 use serde::Deserialize;
+use std::collections::VecDeque;
 use std::sync::mpsc;
 use tauri::ipc::Channel;
 
@@ -18,6 +19,16 @@ pub(super) struct RunSink {
     log_bytes: usize,
     /// The last turn ended: the next line starts a new one, and a new log.
     after_result: bool,
+    /// The main agent is in a turn. Not the same as a log with lines: a background task's come
+    /// between turns too.
+    pub(super) in_turn: bool,
+    /// The last turn ended with no page attached: none has seen its end.
+    pub(super) missed_turn: bool,
+    /// How the latest tasks ended (`task_updated`, `task_notification`), and the last list of the
+    /// ones running. A reloaded page is told both: the log keeps one turn only, and the turn a task
+    /// wakes Claude Code with can come and go while the page reloads.
+    task_ends: VecDeque<Arc<str>>,
+    running_tasks: Option<Arc<str>>,
     /// Control requests already answered, left out of a replay so they aren't asked twice.
     pub(super) answered: std::collections::HashSet<String>,
     pub(super) session_id: Option<String>,
@@ -26,6 +37,9 @@ pub(super) struct RunSink {
 
 /// Past this a turn's log stops growing; a replay then rebuilds only its start.
 const MAX_LOG_BYTES: usize = 128 * 1024 * 1024;
+
+/// The task ends kept for a reloaded page: two lines a task.
+const MAX_TASK_ENDS: usize = 200;
 
 /// A replay goes in batches of this many events.
 const REPLAY_BATCH: usize = 256;
@@ -56,6 +70,15 @@ fn line_head(line: &str) -> Option<LineHead> {
         }
     }
     serde_json::from_str::<LineHead>(line).ok()
+}
+
+/// A line of the main agent's own turn: a sub-agent's names the tool call that started it.
+fn starts_turn(kind: &str, subtype: &str, line: &str) -> bool {
+    match kind {
+        "system" => subtype == "init",
+        "assistant" | "user" | "stream_event" => !line.contains(r#""parent_tool_use_id":""#),
+        _ => false,
+    }
 }
 
 impl RunSink {
@@ -93,6 +116,10 @@ impl RunSink {
         if let ClaudeCodeEvent::Stdout { line } = &event {
             let head = line_head(line);
             let kind = head.as_ref().and_then(|h| h.kind.as_deref()).unwrap_or("");
+            let subtype = head
+                .as_ref()
+                .and_then(|h| h.subtype.as_deref())
+                .unwrap_or("");
             if let Some(h) = head.as_ref().filter(|h| {
                 h.kind.as_deref() == Some("system") && h.subtype.as_deref() == Some("init")
             }) {
@@ -101,7 +128,9 @@ impl RunSink {
             // Answers to the app's own requests (usage, context) are only for whoever asked, and
             // the guessed next prompt comes after the turn's result without starting a new one.
             if kind != "control_response" && kind != "prompt_suggestion" {
-                if self.after_result {
+                let starts = starts_turn(kind, subtype, line);
+                // A turn no page saw end stays in the log until the next one starts.
+                if self.after_result && (starts || !self.missed_turn) {
                     self.log.clear();
                     self.log_bytes = 0;
                     self.answered.clear();
@@ -110,7 +139,13 @@ impl RunSink {
                 self.record(event.clone(), line.len());
                 if kind == "result" {
                     self.after_result = true;
+                    self.in_turn = false;
+                    self.missed_turn = !self.outbox.is_attached();
+                } else if starts {
+                    self.in_turn = true;
+                    self.missed_turn = false;
                 }
+                self.note_tasks(kind, subtype, line);
             }
         } else {
             let size = match &event {
@@ -129,7 +164,36 @@ impl RunSink {
         }
     }
 
-    /// A turn is in progress: it started and hasn't sent its result yet.
+    fn note_tasks(&mut self, kind: &str, subtype: &str, line: &Arc<str>) {
+        if kind != "system" {
+            return;
+        }
+        match subtype {
+            "background_tasks_changed" => self.running_tasks = Some(line.clone()),
+            "task_updated" | "task_notification" => {
+                if self.task_ends.len() == MAX_TASK_ENDS {
+                    self.task_ends.pop_front();
+                }
+                self.task_ends.push_back(line.clone());
+            }
+            _ => {}
+        }
+    }
+
+    /// Tells the page how the tasks stand, before any replay.
+    pub(super) fn tasks_to(&self, channel: &Channel<ClaudeCodeEvent>) {
+        let events: Vec<ClaudeCodeEvent> = self
+            .task_ends
+            .iter()
+            .chain(&self.running_tasks)
+            .map(|line| ClaudeCodeEvent::Stdout { line: line.clone() })
+            .collect();
+        if !events.is_empty() {
+            let _ = channel.send(ClaudeCodeEvent::Tasks { events });
+        }
+    }
+
+    /// The log has lines of a turn, or of background tasks, that came after the last result.
     pub(super) fn busy(&self) -> bool {
         !self.after_result
             && self
@@ -206,6 +270,10 @@ pub enum ClaudeCodeEvent {
     },
     /// Several of the others, in order.
     Batch {
+        events: Vec<ClaudeCodeEvent>,
+    },
+    /// For a page that just reloaded: how the latest tasks ended and which ones run.
+    Tasks {
         events: Vec<ClaudeCodeEvent>,
     },
 }
@@ -327,5 +395,55 @@ mod run_sink_tests {
         assert!(sink.busy());
         assert_eq!(sink.log.len(), 1);
         assert!(sink.answered.is_empty());
+    }
+
+    #[test]
+    fn a_background_tasks_lines_are_not_a_turn() {
+        let (channel, _) = recording();
+        let mut sink = RunSink::attached(channel);
+        sink.emit(out(r#"{"type":"assistant","parent_tool_use_id":null}"#));
+        assert!(sink.in_turn);
+        sink.emit(out(r#"{"type":"result"}"#));
+        for line in [
+            r#"{"type":"system","subtype":"task_progress","task_id":"a"}"#,
+            r#"{"type":"assistant","parent_tool_use_id":"toolu_1"}"#,
+        ] {
+            sink.emit(out(line));
+        }
+        assert!(sink.busy() && !sink.in_turn);
+        sink.emit(out(r#"{"type":"system","subtype":"init"}"#));
+        assert!(sink.in_turn);
+    }
+
+    #[test]
+    fn a_reloaded_page_learns_how_the_tasks_stand() {
+        let (first, _) = recording();
+        let mut sink = RunSink::attached(first);
+        sink.emit(out(r#"{"type":"assistant","parent_tool_use_id":null}"#));
+        sink.emit(out(r#"{"type":"result"}"#));
+        assert!(!sink.missed_turn);
+
+        // The task ends, and the turn it wakes Claude Code with does too, while the page reloads.
+        sink.detach();
+        for line in [
+            r#"{"type":"system","subtype":"task_notification","task_id":"a"}"#,
+            r#"{"type":"system","subtype":"background_tasks_changed","tasks":[1]}"#,
+            r#"{"type":"system","subtype":"background_tasks_changed","tasks":[]}"#,
+            r#"{"type":"assistant","parent_tool_use_id":null}"#,
+            r#"{"type":"result"}"#,
+            r#"{"type":"system","subtype":"task_progress","task_id":"b"}"#,
+        ] {
+            sink.emit(out(line));
+        }
+        assert!(sink.missed_turn && !sink.busy());
+        assert!(sink.log.len() > 3, "the turn nobody saw was dropped");
+
+        let (second, got) = recording();
+        sink.tasks_to(&second);
+        let got = got.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        assert_eq!(got.len(), 1);
+        assert!(got[0].starts_with(r#"{"kind":"tasks""#), "{got:?}");
+        assert!(got[0].contains(r#""task_id":"a""#) && got[0].contains(r#""tasks":[]"#));
+        assert!(!got[0].contains(r#""tasks":[1]"#));
     }
 }

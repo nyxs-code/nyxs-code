@@ -228,7 +228,12 @@ pub fn claude_code_detach_all() {
 pub struct ClaudeRunInfo {
     run_id: String,
     session_id: Option<String>,
+    /// Its log has lines after the last result: a turn's, or only a background task's.
     busy: bool,
+    /// The main agent is in a turn.
+    in_turn: bool,
+    /// Its last turn ended while no page was attached.
+    missed_turn: bool,
     exited: bool,
 }
 
@@ -250,14 +255,16 @@ pub fn claude_code_runs() -> Vec<ClaudeRunInfo> {
                 run_id,
                 session_id: s.session_id.clone(),
                 busy: s.busy(),
+                in_turn: s.in_turn,
+                missed_turn: s.missed_turn,
                 exited: s.exit.is_some(),
             }
         })
         .collect()
 }
 
-/// Sends a run's output to the reloaded page from now on, after replaying the turn in progress
-/// when `replay` is set (under the same lock, so nothing is lost or reordered in between).
+/// Sends a run's output to the reloaded page from now on, after how its tasks stand and, when
+/// `replay` is set, its last turn (under the same lock, so nothing is lost or reordered in between).
 #[tauri::command]
 pub async fn claude_code_attach(
     run_id: String,
@@ -284,6 +291,8 @@ fn attach_run(
     let mut s = sink.lock().unwrap_or_else(|e| e.into_inner());
     // What's pending was for the page attached until now.
     s.flush();
+    s.tasks_to(&on_event);
+    s.missed_turn = false;
     if replay {
         s.replay_to(&on_event);
     } else if let Some(code) = s.exit {

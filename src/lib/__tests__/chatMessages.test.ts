@@ -30,6 +30,9 @@ describe("chatMessages", () => {
   it("drops the replies after the last user message", () => {
     const msgs = [user("u1"), reply("a1", "x"), user("u2"), reply("a2", "cortada")];
     expect(dropInterruptedReply(msgs).map((m) => m.id)).toEqual(["u1", "a1", "u2"]);
+    // A turn Claude Code started on its own comes after the reply before it, which ended whole.
+    const woken = [user("u1"), reply("a1", "ok", { responseMessages: [{}] as never }), reply("a2", "cortada")];
+    expect(dropInterruptedReply(woken).map((m) => m.id)).toEqual(["u1", "a1"]);
     const whole = [user("u1")];
     expect(dropInterruptedReply(whole)).toBe(whole);
   });

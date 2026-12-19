@@ -84,10 +84,13 @@ export function canResendBefore(messages: ChatMessage[], index: number): boolean
   return false;
 }
 
-/** The chat without the reply a reload cut short: everything after its last user message. */
+/** The chat without the reply a reload cut short: everything after its last user message, or after
+ *  the last reply that ended whole (only those have `responseMessages`): a turn Claude Code starts
+ *  on its own comes after the reply before it, with no user message between them. */
 export function dropInterruptedReply(messages: ChatMessage[]): ChatMessage[] {
   let end = messages.length;
-  while (end > 0 && messages[end - 1].role === "assistant") end--;
+  const cut = (m: ChatMessage) => m.role === "assistant" && (m.streaming || !m.responseMessages?.length);
+  while (end > 0 && cut(messages[end - 1])) end--;
   return end === messages.length ? messages : messages.slice(0, end);
 }
 

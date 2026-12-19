@@ -74,6 +74,30 @@ The `initialize` control request carries `hooks` (`hooksFor`); the CLI then send
   (`runningTasksByChat`) and the Agents card (`AgentsCard.tsx`, matched by `toolUseId`) read it.
 - A summary is Markdown: strip it to plain text before showing it in a line.
 
+## A reload of the page
+
+The processes go on in Rust; the page's memory doesn't. What brings each thing back
+(`reattachClaudeCodeRuns`):
+
+- **Tasks**: saved in sessionStorage (`claudeTasks`, `saveTasks`) and restored only for runs still in
+  Rust, before `park`: `runningClaudeCodeTasks` decides how long a process is kept and whether it can
+  be let go. Other CLIs' sub-agents aren't saved: the reload ends their turn.
+- **What ended or started meanwhile**: `RunSink` keeps the last `task_updated` / `task_notification`
+  lines and the last `background_tasks_changed` (every live background task, with `start_time`), and
+  sends them in a `tasks` event before any replay (`catchUpClaudeCodeTasks`).
+- **The turn**: `busy` means the log has lines after the last result, which can be only a background
+  task's; `inTurn` is the main agent's turn; `missedTurn`, one that ended with no page attached. A
+  task's end wakes Claude Code for a turn that can last under a second, so it often fits inside the
+  reload: it's replayed too, or its reply is lost.
+- A wake turn's reply comes right after another reply, with no user message between:
+  `dropInterruptedReply` stops at the last reply that ended whole (it has `responseMessages`).
+- Replays repeat what is already there: tasks go by id, a restored sub-agent's steps by content.
+- Closing a process's input doesn't cut its background command at once (the CLI waits for it, up to
+  a limit of its own), but the page no longer follows it and the next message starts another process.
+
+Testing it live with the installed Nyxs open too: both write the same `chats/index.json`, so after a
+reload the dev app may not have the test chat in its list, and a wake turn finds no chat to show in.
+
 ## Checking the CLI's real behaviour
 
 Don't guess the order of events: run the CLI once with a cheap model and log the lines.

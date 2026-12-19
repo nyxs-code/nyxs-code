@@ -48,6 +48,8 @@ const tasks = new Map<string, ClaudeCodeTask>();
 const runCwds = new Map<string, string>();
 const pendingUses = new Map<string, { runId: string; tool: string; title: string; command: string }>();
 const listeners = new Set<() => void>();
+/** Tasks brought back after a reload: the replay of their turn repeats what they already show. */
+const restored = new Set<string>();
 let snapshot: ClaudeCodeTask[] = [];
 
 const BACKGROUND_ID_RE = /background with ID:\s*([A-Za-z0-9_-]+)/;
@@ -162,6 +164,45 @@ function finishTask(id: string, status: ClaudeCodeTaskStatus): boolean {
   return true;
 }
 
+/** The tasks of the runs `keep` accepts, to bring back after a reload of the page. */
+export function claudeCodeTasksToKeep(keep: (runId: string) => boolean): ClaudeCodeTask[] {
+  return [...tasks.values()].filter((t) => keep(t.runId));
+}
+
+/** Brings back the tasks a run had before the page reloaded. */
+export function restoreClaudeCodeTasks(list: ClaudeCodeTask[]): void {
+  for (const t of list) {
+    if (tasks.has(t.id)) continue;
+    tasks.set(t.id, { ...t });
+    restored.add(t.id);
+  }
+  if (list.length) emit();
+}
+
+/** What the native side kept of a run's tasks while no page listened: how the latest ones ended,
+ *  and the last list of those still running (`background_tasks_changed`). */
+export function catchUpClaudeCodeTasks(runId: string, sessionId: string | undefined, lines: Json[], chatKey?: string): void {
+  const running = lines.flatMap((m) => (m.subtype === "background_tasks_changed" && Array.isArray(m.tasks) ? (m.tasks as Json[]) : []));
+  const runningIds = new Set(running.map((t) => String(t.task_id)));
+  // One that runs again (a sub-agent given more work) ended before, not now.
+  const open = new Set([...tasks.values()].filter((t) => t.runId === runId && t.status === "running" && !runningIds.has(t.id)).map((t) => t.id));
+  for (const line of lines) {
+    if (!open.has(String(line.task_id))) continue;
+    observeClaudeCodeMessage(runId, sessionId, line, chatKey);
+    const t = tasks.get(String(line.task_id))!;
+    // When it ended, not when the page came back.
+    if (t.endedAt && typeof line.duration_ms === "number") t.endedAt = Math.min(t.endedAt, t.startedAt + line.duration_ms);
+  }
+  for (const r of running) {
+    const id = String(r.task_id ?? "");
+    if (!id || tasks.has(id)) continue;
+    const description = String(r.description ?? "").trim();
+    startTask(id, { runId, sessionId, chatKey, tool: String(r.task_type ?? "task"), title: description || id, command: description });
+    if (typeof r.start_time === "number") tasks.get(id)!.startedAt = Math.min(Date.now(), r.start_time);
+  }
+  emit();
+}
+
 /** A sub-agent another CLI announced (Codex's spawned threads, Antigravity's `invoke_subagent`),
  *  listed with Claude Code's. `runId` ties it to the CLI run, which ends it with the run. */
 export function startCliSubagent(
@@ -204,6 +245,12 @@ function noteTokens(task: ClaudeCodeTask, usage: unknown): boolean {
   return true;
 }
 
+/** Whether a sub-agent's activity has this step, from before the page reloaded. */
+function alreadyShown(activity: ActivityEntry[], part: Json): boolean {
+  if (part.type === "text") return activity.some((a) => a.kind === "text" && a.text.includes(`${String(part.text)}\n\n`));
+  return part.type === "tool_use" && activity.some((a) => a.kind === "tool" && a.callId === part.id);
+}
+
 /** A sub-agent's message (it names the tool call that started it) added to that task's activity. */
 function recordSubagentMessage(runId: string, msg: Json): boolean {
   const parent = msg.parent_tool_use_id;
@@ -215,6 +262,7 @@ function recordSubagentMessage(runId: string, msg: Json): boolean {
   if (!Array.isArray(content)) return false;
   let activity = task.activity ?? [];
   for (const part of content as Json[]) {
+    if (restored.has(task.id) && alreadyShown(activity, part)) continue;
     if (msg.type === "assistant" && part.type === "text" && typeof part.text === "string") {
       activity = appendActivity(activity, { kind: "text", delta: `${part.text}\n\n` });
     } else if (msg.type === "assistant" && part.type === "tool_use") {
