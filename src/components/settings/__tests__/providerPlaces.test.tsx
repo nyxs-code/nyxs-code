@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FakeAccount } from "@/lib/cloud/__tests__/fakeAccount";
 import type { ProviderId } from "@/lib/models";
 
@@ -140,6 +140,9 @@ describe("a provider with an API key", () => {
     }
     fireEvent.change(within(dialog).getByPlaceholderText(`OpenAI ${s.apiKey}`), { target: { value: "sk-1" } });
     await click(button(s.connect, dialog));
+    // The page shows where it works once it has read the account again, which a busy machine
+    // may do after `settle`.
+    await waitFor(() => expect(isOn(c.cloudAndProjects)).toBe(cloud));
   };
 
   it("is connected once, for this computer and the cloud", async () => {
