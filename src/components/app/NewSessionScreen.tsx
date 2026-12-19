@@ -15,7 +15,7 @@ import type { ProviderId } from "@/lib/models";
 import type { AppScope } from "@/lib/app/appScope";
 
 /** A new session with no messages yet: drifting glyphs behind the empty screen. */
-export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSession, tApp, chatWidth, chatInputProps, tChat, draftTopBar, usesClaudeCode, settings, setSettings, connectProvider, addGithubToken }: Pick<AppScope, "settings" | "setSettings" | "artifactStart" | "workspace" | "lastHere" | "resumeSession" | "tApp" | "chatWidth" | "chatInputProps" | "tChat" | "draftTopBar" | "usesClaudeCode"> & { connectProvider: (id: ProviderId) => void; addGithubToken: () => void }) {
+export function NewSessionScreen({ artifactStart, workspace, lastHere, resumeSession, tApp, chatWidth, chatInputProps, tChat, draftTopBar, usesClaudeCode, settings, setSettings, connectProvider, addGithubToken }: Pick<AppScope, "settings" | "setSettings" | "artifactStart" | "workspace" | "lastHere" | "resumeSession" | "tApp" | "chatWidth" | "chatInputProps" | "tChat" | "draftTopBar" | "usesClaudeCode"> & { connectProvider: (id: ProviderId) => void; addGithubToken: (url?: string) => void }) {
   const draftKey = newSessionDraft(workspace);
   const { selectedModel, effort, permissionMode } = chatInputProps;
   const cloud = useCloudPlace(workspace);

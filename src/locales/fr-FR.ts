@@ -4269,6 +4269,10 @@ const t: Translations = {
     pasteKey: "Collez votre clé API.",
     providersElsewhere: "Pour chaque fournisseur, vous choisissez si le cloud peut aussi l’utiliser.",
     openProviders: "Ouvrir Fournisseurs",
+    tokenOwner: "Pour les dépôts de {owner}, le jeton doit appartenir à {owner} : le lien le choisit comme « Resource owner ». Si vous n’en êtes pas propriétaire, l’un d’eux doit l’approuver.",
+    tokenInvalid: "GitHub n’accepte pas ce jeton. Vérifiez que vous l’avez copié en entier et qu’il n’a pas expiré.",
+    tokenNoAccess: "Ce jeton n’a pas accès à {repo}. Créez-le avec {owner} comme « Resource owner » et ce dépôt sélectionné.",
+    tokenNoPush: "Ce jeton peut lire {repo} mais pas y envoyer de modifications. Donnez-lui Contents et Pull requests en écriture.",
   },
   github: {
     connectPrompt: "Connectez GitHub pour que Nyxs puisse utiliser vos dépôts.",

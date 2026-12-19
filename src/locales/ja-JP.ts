@@ -4269,6 +4269,10 @@ const t: Translations = {
     pasteKey: "APIキーを貼り付けてください。",
     providersElsewhere: "クラウドでも使えるかどうかは、プロバイダーごとに選べます。",
     openProviders: "プロバイダーを開く",
+    tokenOwner: "{owner}のリポジトリには、{owner}のトークンが必要です。リンクで「Resource owner」に選択済みです。{owner}のオーナーでない場合は、オーナーの承認が必要です。",
+    tokenInvalid: "GitHubがこのトークンを受け付けません。全部コピーしたか、期限切れでないか確認してください。",
+    tokenNoAccess: "このトークンでは{repo}にアクセスできません。「Resource owner」を{owner}にし、そのリポジトリを選んで作成してください。",
+    tokenNoPush: "このトークンは{repo}を読めますが、プッシュできません。ContentsとPull requestsに書き込み権限を付けてください。",
   },
   github: {
     connectPrompt: "GitHub を接続すると、Nyxs があなたのリポジトリを使えるようになります。",

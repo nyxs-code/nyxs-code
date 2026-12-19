@@ -97,6 +97,7 @@ let stop = () => {};
 let n = 0;
 /** How many times Settings opened on the cloud's GitHub token. */
 let tokens = 0;
+let tokenFor: string | undefined;
 
 const env = (): MovesEnv =>
   ({
@@ -129,7 +130,7 @@ const env = (): MovesEnv =>
     open: (id: string) => void (app.activeId = id),
     folderOf: (key: string) => app.folders.get(key),
     openFolder: async () => true,
-    addGithubToken: () => void tokens++,
+    addGithubToken: (url?: string) => void ((tokenFor = url), tokens++),
   }) as unknown as MovesEnv;
 
 async function openApp(): Promise<void> {
@@ -348,6 +349,7 @@ describe("bringing to this computer", () => {
     await until(() => expect(app.asked).toHaveLength(2));
     expect(app.asked[1]).toMatchObject({ title: t.bringFailed, message: `${t.cloudDenied.replace("{repo}", "acme/app")} ${t.stillThere}`, detail: "403", confirmLabel: tr.cloud.addToken });
     await until(() => expect(tokens).toBe(1));
+    expect(tokenFor).toMatch(/^https:\/\/github\.com\/acme\/app/);
     expect([app.activeId, back.saved.size]).toEqual(["s1", 0]);
   });
 });

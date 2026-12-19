@@ -23,7 +23,7 @@ interface Props {
   /** Opens the provider's page in Settings, to connect its cloud. */
   onConnectProvider: (id: ProviderId) => void;
   /** Settings, on the field of the cloud's GitHub token. */
-  onAddGithubToken: () => void;
+  onAddGithubToken: (url?: string) => void;
   /** The message box. `covered`: there is a notice over it, and the mascot stands on that one. */
   children: (covered: boolean) => ReactNode;
 }
@@ -47,7 +47,7 @@ export function CloudStartNotices({ workspace, place, model, settings, setSettin
   const github = !!start && isGithub(start.url);
   const noGithub = place.chosen && github && cloudHasGithub(sync) === false;
   const open = useRepoIsPublic(noGithub ? start!.url : null);
-  const addToken = <Button onClick={onAddGithubToken}>{tc.addToken}</Button>;
+  const addToken = <Button onClick={() => onAddGithubToken(start?.url)}>{tc.addToken}</Button>;
 
   /** One at a time: first what keeps the session from working there, then what it won't have. */
   const notice = (): ReactNode => {

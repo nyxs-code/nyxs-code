@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { paneButtonClass, paneFieldClass } from "../settingsControls";
 import { cloudErrorText } from "./cloudText";
+import { TokenRejected } from "@/lib/cloud/githubToken";
 
 export const Failure = ({ children }: { children: ReactNode }) => <p role="alert" className="pb-3 text-[14px] leading-5 text-danger">{children}</p>;
 
@@ -54,7 +55,7 @@ export function TokenField({ name, save, onDone }: { name: string; save: (token:
           {c.saveToCloud}
         </button>
       </div>
-      {error !== null && <Failure>{cloudErrorText(c, error)}</Failure>}
+      {error !== null && <Failure>{error instanceof TokenRejected ? error.message : cloudErrorText(c, error)}</Failure>}
     </form>
   );
 }

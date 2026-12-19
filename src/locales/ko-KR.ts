@@ -4269,6 +4269,10 @@ const t: Translations = {
     pasteKey: "API 키를 붙여 넣으세요.",
     providersElsewhere: "제공업체마다 클라우드에서도 사용할지 선택할 수 있어요.",
     openProviders: "제공업체 열기",
+    tokenOwner: "{owner}의 저장소에는 {owner} 소유의 토큰이 필요해요. 링크에서 “Resource owner”로 이미 선택돼 있어요. {owner}의 소유자가 아니라면 소유자 중 한 명이 승인해야 해요.",
+    tokenInvalid: "GitHub에서 이 토큰을 받지 않아요. 전체를 복사했는지, 만료되지 않았는지 확인하세요.",
+    tokenNoAccess: "이 토큰으로는 {repo}에 접근할 수 없어요. “Resource owner”를 {owner}로 하고 그 저장소를 선택해서 만드세요.",
+    tokenNoPush: "이 토큰은 {repo}를 읽을 수는 있지만 푸시할 수 없어요. Contents와 Pull requests에 쓰기 권한을 주세요.",
   },
   github: {
     connectPrompt: "GitHub를 연결하면 Nyxs가 내 저장소를 사용할 수 있습니다.",

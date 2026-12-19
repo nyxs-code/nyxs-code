@@ -4269,6 +4269,10 @@ const t: Translations = {
     pasteKey: "Tempel kunci API Anda.",
     providersElsewhere: "Di setiap penyedia, Anda memilih apakah cloud juga boleh memakainya.",
     openProviders: "Buka Penyedia",
+    tokenOwner: "Untuk repositori {owner}, token harus milik {owner}: tautan sudah memilihnya sebagai “Resource owner”. Jika Anda bukan pemiliknya, salah satu pemilik harus menyetujuinya.",
+    tokenInvalid: "GitHub tidak menerima token ini. Pastikan Anda menyalinnya utuh dan belum kedaluwarsa.",
+    tokenNoAccess: "Token ini tidak bisa menjangkau {repo}. Buat dengan {owner} sebagai “Resource owner” dan repositori itu dipilih.",
+    tokenNoPush: "Token ini bisa membaca {repo} tapi tidak bisa push. Beri Contents dan Pull requests dengan akses tulis.",
   },
   github: {
     connectPrompt: "Hubungkan GitHub agar Nyxs bisa memakai repositori Anda.",

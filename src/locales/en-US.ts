@@ -4269,6 +4269,10 @@ const t: Translations = {
     pasteKey: "Paste your API key.",
     providersElsewhere: "In each provider you choose whether the cloud can use it too.",
     openProviders: "Open Providers",
+    tokenOwner: "For {owner}'s repositories, the token must belong to {owner}: the link chooses it as “Resource owner”. If you aren't one of its owners, one of them has to approve it.",
+    tokenInvalid: "GitHub doesn't accept this token. Check that you copied it whole, or that it hasn't expired.",
+    tokenNoAccess: "This token can't reach {repo}. Create it with {owner} as “Resource owner” and that repository selected.",
+    tokenNoPush: "This token can read {repo} but not push to it. Give it Contents and Pull requests with write access.",
   },
   github: {
     connectPrompt: "Connect GitHub so Nyxs can use your repositories.",

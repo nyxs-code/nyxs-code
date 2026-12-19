@@ -4302,6 +4302,10 @@ const t: Translations = {
     pasteKey: "Pega tu clave API.",
     providersElsewhere: "En cada proveedor eliges si la nube también puede usarlo.",
     openProviders: "Abrir Proveedores",
+    tokenOwner: "Para los repositorios de {owner}, el token tiene que ser de {owner}: el enlace ya lo elige como «Resource owner». Si no eres propietario de {owner}, uno de sus propietarios tiene que aprobarlo.",
+    tokenInvalid: "GitHub no acepta este token. Revisa que lo copiaste entero y que no ha caducado.",
+    tokenNoAccess: "Este token no llega a {repo}. Créalo con {owner} como «Resource owner» y ese repositorio elegido.",
+    tokenNoPush: "Este token puede leer {repo}, pero no subir cambios. Dale Contents y Pull requests con permiso de escritura.",
   },
   github: {
     connectPrompt: "Conecta GitHub para que Nyxs pueda usar tus repositorios.",

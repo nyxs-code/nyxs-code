@@ -10,9 +10,13 @@ const world = vi.hoisted(() => ({
   loggedOut: 0,
   /** The login GitHub is connected as. */
   github: null as string | null,
+  /** GitHub's API, as a pasted token sees it. */
+  githubApi: null as ((url: string, headers: Record<string, string>) => Promise<Response>) | null,
 }));
 
-vi.mock("@tauri-apps/plugin-http", () => ({ fetch: (url: string, init: object) => world.server.fetch(url, init) }));
+vi.mock("@tauri-apps/plugin-http", () => ({
+  fetch: (url: string, init: { headers?: Record<string, string> }) => (url.startsWith("https://api.github.com/") && world.githubApi ? world.githubApi(url, init.headers ?? {}) : world.server.fetch(url, init)),
+}));
 vi.mock("@/lib/ipc", async (original) => ({
   ...(await original<object>()),
   invoke: async (cmd: string, args: Record<string, string>) => {
@@ -98,6 +102,7 @@ beforeEach(() => {
   world.server = new FakeAccount();
   world.loggedOut = 0;
   world.github = null;
+  world.githubApi = null;
   openAccount.mockClear();
   resetKeySync();
 });
@@ -456,6 +461,35 @@ describe("GitHub", () => {
     cleanup();
     await show();
     expect(screen.queryByLabelText(`GitHub: ${c.tokenPlaceholder}`)).toBeNull();
+  });
+
+  it("asks for a token of the repository's owner, and doesn't keep one that can't reach it", async () => {
+    const { askTokenFor } = await import("@/lib/cloud/githubToken");
+    world.githubApi = async (url, headers) => {
+      const token = headers.Authorization?.replace("Bearer ", "");
+      if (url.endsWith("/user")) return new Response(token === "bad" ? "" : "{}", { status: token === "bad" ? 401 : 200 });
+      if (token === "personal") return new Response("{}", { status: 404 });
+      return new Response(JSON.stringify({ permissions: { push: token === "org" } }), { status: 200 });
+    };
+    askTokenFor("https://github.com/acme/app");
+    requestSettingHighlight(GITHUB_TOKEN_SETTING);
+    await show();
+    const link = new URL((screen.getByRole("link", { name: c.createToken }) as HTMLAnchorElement).href);
+    expect(link.searchParams.get("target_name")).toBe("acme");
+    expect(screen.getByText(/Para los repositorios de acme, el token tiene que ser de acme/)).toBeTruthy();
+    const paste = async (token: string) => {
+      fireEvent.change(screen.getByLabelText(`GitHub: ${c.tokenPlaceholder}`), { target: { value: token } });
+      await click(button(c.saveToCloud));
+    };
+    await paste("personal");
+    expect(screen.getByRole("alert").textContent).toBe(c.tokenNoAccess.replace("{repo}", "acme/app").replace(/\{owner\}/g, "acme"));
+    await paste("bad");
+    expect(screen.getByRole("alert").textContent).toBe(c.tokenInvalid);
+    await paste("reader");
+    expect(screen.getByRole("alert").textContent).toBe(c.tokenNoPush.replace("{repo}", "acme/app"));
+    expect(server().secrets.has(GITHUB)).toBe(false);
+    await paste("org");
+    expect(server().secrets.get(GITHUB)?.value).toBe("org");
   });
 
   it("opens the field also to change the account's, sent before", async () => {

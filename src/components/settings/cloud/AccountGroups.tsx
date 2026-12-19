@@ -10,12 +10,10 @@ import { consumePendingHighlight, onSettingHighlight } from "@/lib/settingsHighl
 import { PaneGroup, PaneRow, paneButtonClass } from "../settingsControls";
 import { GITHUB_TOKEN_SETTING } from "../settingsNav";
 import { joined } from "./cloudText";
+import { newTokenUrl, repoOf, tokenProblem, TokenRejected, tokenRepo } from "@/lib/cloud/githubToken";
 import { Failure, TokenField } from "./TokenField";
 import { useKeyPlaces, whereItIs } from "./useKeyPlaces";
 
-/** GitHub's form for a new token, with what the cloud does there selected: push branches
- *  (`contents`) and open pull requests. The user picks the repositories and how long it lasts. */
-const NEW_GITHUB_TOKEN = "https://github.com/settings/personal-access-tokens/new?name=Nyxs+Cloud&contents=write&pull_requests=write";
 
 /** Settings › GitHub: the account connected on this computer and where its sign-in can be used. A
  *  token of the user's own, for the cloud, is the other way in. */
@@ -28,6 +26,8 @@ export function GithubGroup({ sync }: { sync: CloudSyncState }) {
   const { waiting, error, connect } = useGithubConnect();
   const [control, confirmElement] = useKeyPlaces(sync);
   const [pasting, setPasting] = useState(false);
+  /** The repository it's for, when a notice asked for it. */
+  const [forRepo, setForRepo] = useState<string | null>(null);
   const connected = status.state === "connected";
   // Connected or disconnected, also from the Connectors page: the sync has to look again.
   useEffect(() => {
@@ -37,6 +37,7 @@ export function GithubGroup({ sync }: { sync: CloudSyncState }) {
   useEffect(() => {
     const open = () => {
       consumePendingHighlight(GITHUB_TOKEN_SETTING);
+      setForRepo(tokenRepo());
       setPasting(true);
     };
     if (consumePendingHighlight(GITHUB_TOKEN_SETTING)) open();
@@ -49,6 +50,19 @@ export function GithubGroup({ sync }: { sync: CloudSyncState }) {
   const here = connected && !renews;
   const place = { key: GITHUB_CLOUD_KEY, name: "GitHub", shareable: true, token: true };
   const desc = renews ? c.githubRenews : anothers ? c.atHere : whereItIs(c, locale, sync, GITHUB_CLOUD_KEY, true);
+
+  const owner = repoOf(forRepo)?.owner;
+  /** Checks with GitHub what it can do before the cloud keeps it: one that can't would be asked for again
+   *  at the next failure, and again. */
+  const save = async (token: string) => {
+    const problem = await tokenProblem(token, forRepo);
+    const repo = repoOf(forRepo);
+    const name = repo ? `${repo.owner}/${repo.name}` : "";
+    if (problem === "invalid") throw new TokenRejected(c.tokenInvalid);
+    if (problem === "noAccess") throw new TokenRejected(c.tokenNoAccess.replace("{repo}", name).replace(/\{owner\}/g, repo!.owner));
+    if (problem === "noPush") throw new TokenRejected(c.tokenNoPush.replace("{repo}", name));
+    await pasteToCloud(GITHUB_CLOUD_KEY, token);
+  };
 
   /** The cloud's token: the one that's missing, the one it has that isn't this account's, or
    *  another in place of this account's. */
@@ -72,13 +86,14 @@ export function GithubGroup({ sync }: { sync: CloudSyncState }) {
         {field && (
           <>
             <p className="pb-2 text-[14px] leading-5 text-text-300">
-              <a href={NEW_GITHUB_TOKEN} target="_blank" rel="noreferrer" onClick={handleExternalLinkClick} className="inline-flex items-center gap-1 text-accent hover:underline">
+              <a href={newTokenUrl(forRepo)} target="_blank" rel="noreferrer" onClick={handleExternalLinkClick} className="inline-flex items-center gap-1 text-accent hover:underline">
                 {c.createToken}
                 <ExternalLink aria-hidden className="size-3.5" />
               </a>{" "}
               {c.tokenHelp}
+              {owner && <> {c.tokenOwner.replace(/\{owner\}/g, owner)}</>}
             </p>
-            <TokenField name="GitHub" save={(v) => pasteToCloud(GITHUB_CLOUD_KEY, v)} onDone={() => setPasting(false)} />
+            <TokenField name="GitHub" save={save} onDone={() => setPasting(false)} />
           </>
         )}
       </div>

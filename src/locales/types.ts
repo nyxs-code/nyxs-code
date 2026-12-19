@@ -4239,6 +4239,10 @@ export interface Translations {
     pasteKey: string;
     providersElsewhere: string;
     openProviders: string;
+    tokenOwner: string;
+    tokenInvalid: string;
+    tokenNoAccess: string;
+    tokenNoPush: string;
   };
   /** Projects: a coordinator conversation with threads (src/lib/projects). */
   github: {

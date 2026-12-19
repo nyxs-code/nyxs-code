@@ -47,15 +47,17 @@ export interface MovesEnv {
   /** Opens a folder as a project, asking whether to trust it. */
   openFolder: (path: string) => Promise<boolean>;
   /** Opens Settings on the field of the cloud's GitHub token. */
-  addGithubToken: () => void;
+  /** For `url`, when it's a repository the cloud couldn't get into. */
+  addGithubToken: (url?: string) => void;
 }
 
 /** Says that the cloud can't do it with the user's GitHub, and takes them to add a token. */
 export async function offerGithubToken(
   text: { title: string; message: string; detail?: string },
   { confirm, t, addGithubToken }: Pick<SessionActionsEnv, "confirm" | "t"> & Pick<MovesEnv, "addGithubToken">,
+  url?: string,
 ): Promise<void> {
-  if (await confirm({ ...text, confirmLabel: t.cloud.addToken, cancelLabel: t.github.dismiss })) addGithubToken();
+  if (await confirm({ ...text, confirmLabel: t.cloud.addToken, cancelLabel: t.github.dismiss })) addGithubToken(url);
 }
 
 let getEnv: (() => MovesEnv) | null = null;
@@ -170,7 +172,7 @@ const here: CrossingsHere = {
     const { actions, addGithubToken } = env();
     const text = crossingFailureText(why, actions.t.cloudSessions);
     if (why.code === "denied" && isGithub(why.url ?? "")) {
-      void offerGithubToken(text, { ...actions, addGithubToken });
+      void offerGithubToken(text, { ...actions, addGithubToken }, why.url);
       return;
     }
     if (why.code !== "secrets" || passage.kind !== "in") {
@@ -269,7 +271,7 @@ async function askToContinue(id: string): Promise<void> {
     return no(t.carryOther, said(e));
   }
   if (!start) return no(t.noRemote);
-  if (await lacksGithub(start.url)) return offerGithubToken({ title: t.toCloudFailed, message: `${t.githubPrivate} ${t.stillThere}` }, { ...actions, addGithubToken: env().addGithubToken });
+  if (await lacksGithub(start.url)) return offerGithubToken({ title: t.toCloudFailed, message: `${t.githubPrivate} ${t.stillThere}` }, { ...actions, addGithubToken: env().addGithubToken }, start.url);
 
   const count = (one: string, many: string, n: number) => (n === 1 ? one : many.replace("{n}", String(n)));
   const ok = await confirm({

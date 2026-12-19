@@ -85,6 +85,7 @@ import { cloudPicksOf } from "@/lib/cloud/cloudPane";
 import { failureText, keysQuestion } from "@/lib/cloud/cloudTexts";
 import { offerGithubToken } from "@/lib/cloud/cloudMoves";
 import { GITHUB_TOKEN_SETTING, PROVIDER_PAGE } from "@/components/settings/settingsNav";
+import { askTokenFor } from "@/lib/cloud/githubToken";
 import { newSessionDraft, returnToDraft } from "@/components/ui/chat-input/storage";
 import type { CloudSendEnv } from "@/lib/cloud/cloudSend";
 import { CloudChatPane } from "@/components/cloud/CloudChatPane";
@@ -658,7 +659,10 @@ export default function App() {
     wakeClaudeCode: (sessionId: string, opts: { chatKey?: string; resumed: boolean }) => wakeClaudeCodeChat(sessionId, opts, wakeEnv()),
   });
 
-  const addGithubToken = () => navigate(navSnapshot({ settingsOpen: true, settingsSection: GITHUB_TOKEN_SETTING }));
+  const addGithubToken = (url?: string) => {
+    askTokenFor(url);
+    navigate(navSnapshot({ settingsOpen: true, settingsSection: GITHUB_TOKEN_SETTING }));
+  };
   const cloudSendEnv = (): CloudSendEnv => {
     const picks = cloudChat ? cloudPicksOf(cloudChat.id) : {};
     return {
