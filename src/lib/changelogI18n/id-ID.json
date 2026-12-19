@@ -1,4 +1,16 @@
 {
+ "0.9.17": {
+  "added": [
+   "Dalam panggilan suara, suara Claude kini bisa melihat sendiri kode proyek Anda: tanyakan cara kerja sesuatu atau letaknya, lalu ia mencari dan membaca file tanpa membuka sesi. Ia hanya membaca, dan mengikuti aturan izin Anda."
+  ],
+  "improved": [
+   "Visual yang Anda ciutkan di chat tetap ciut saat Anda kembali ke chat itu, juga setelah aplikasi dimulai ulang.",
+   "Saat pengaturan privasi sistem mematikan mikrofon, dikte memberi tahu Anda dan menampilkan tombol untuk membukanya."
+  ],
+  "fixed": [
+   "Setelah sekali menolak mikrofon, Nyxs tidak pernah bisa memakainya lagi. Kini Nyxs bertanya lagi saat Anda mendikte atau memulai panggilan suara berikutnya."
+  ]
+ },
  "0.9.16": {
   "improved": [
    "Pengaturan, dialog, dan panel terbuka begitu Anda mengeklik: saat pertama, pengaturan butuh 39 milidetik, bukan 330.",

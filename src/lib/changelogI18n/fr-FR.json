@@ -1,4 +1,16 @@
 {
+ "0.9.17": {
+  "added": [
+   "Pendant un appel vocal, la voix de Claude peut consulter elle-même le code de ton projet : demande comment quelque chose marche ou où ça se trouve, et elle cherche et lit les fichiers sans ouvrir de session. Elle ne fait que lire, et respecte tes règles d'autorisation."
+  ],
+  "improved": [
+   "Un visuel que tu replies dans le chat reste replié quand tu reviens dans ce chat, même après un redémarrage.",
+   "Quand les réglages de confidentialité du système désactivent le micro, la dictée te le dit et te donne un bouton pour les ouvrir."
+  ],
+  "fixed": [
+   "Après un seul refus du micro, Nyxs ne pouvait plus jamais l'utiliser. Maintenant, il te le redemande la prochaine fois que tu dictes ou lances un appel vocal."
+  ]
+ },
  "0.9.16": {
   "improved": [
    "Les réglages, les dialogues et les panneaux s'ouvrent dès le clic : la première fois, les réglages prennent 39 millisecondes au lieu de 330.",

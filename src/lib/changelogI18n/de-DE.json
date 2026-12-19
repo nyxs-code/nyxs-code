@@ -1,4 +1,16 @@
 {
+ "0.9.17": {
+  "added": [
+   "In einem Sprachanruf kann Claudes Stimme selbst im Code deines Projekts nachsehen: Frag, wie etwas funktioniert oder wo es steht, und sie durchsucht und liest die Dateien, ohne eine Sitzung zu starten. Sie liest nur und hält sich an deine Berechtigungsregeln."
+  ],
+  "improved": [
+   "Eine Grafik, die du im Chat einklappst, bleibt eingeklappt, wenn du in diesen Chat zurückkehrst, auch nach einem Neustart.",
+   "Wenn die Datenschutzeinstellungen des Systems das Mikrofon sperren, sagt dir das Diktat Bescheid und zeigt einen Knopf, der sie öffnet."
+  ],
+  "fixed": [
+   "Nach einer einzigen Ablehnung konnte Nyxs das Mikrofon nie wieder verwenden. Jetzt fragt es dich erneut, wenn du das nächste Mal diktierst oder einen Sprachanruf startest."
+  ]
+ },
  "0.9.16": {
   "improved": [
    "Einstellungen, Dialoge und Bereiche öffnen sich sofort beim Klick: Beim ersten Mal brauchen die Einstellungen 39 statt 330 Millisekunden.",

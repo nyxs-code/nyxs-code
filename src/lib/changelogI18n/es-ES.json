@@ -1,4 +1,16 @@
 {
+ "0.9.17": {
+  "added": [
+   "En una llamada de voz, la voz de Claude puede mirar el código de tu proyecto por sí misma: pregunta cómo funciona algo o dónde está, y busca y lee los archivos sin abrir una sesión. Solo lee, y respeta tus reglas de permisos."
+  ],
+  "improved": [
+   "Un visual que pliegas en el chat sigue plegado cuando vuelves a ese chat, también después de reiniciar.",
+   "Cuando la privacidad del sistema tiene el micrófono desactivado, el dictado te lo dice y te da un botón que abre su configuración."
+  ],
+  "fixed": [
+   "Si decías que no al micrófono una vez, Nyxs ya no podía volver a usarlo. Ahora te lo pide otra vez la próxima vez que dictes o empieces una llamada de voz."
+  ]
+ },
  "0.9.16": {
   "improved": [
    "Ajustes, los diálogos y los paneles se abren en cuanto haces clic: la primera vez, Ajustes tarda 39 milisegundos en vez de 330.",

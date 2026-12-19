@@ -13,6 +13,189 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.17",
+    "date": "December 19, 2026",
+    "added": [
+      "In a voice call, Claude's voice can look up your project's code by itself: ask how something works or where it is, and it searches and reads the files without starting a session. It only reads, and follows your permission rules."
+    ],
+    "improved": [
+      "A visual you collapse in the chat stays collapsed when you come back to that chat, also after a restart.",
+      "When your system's privacy settings keep the microphone off, dictation says so and gives you a button that opens them."
+    ],
+    "fixed": [
+      "After saying no to the microphone once, Nyxs could never use it again. Now it asks you again the next time you dictate or start a voice call."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Calls that read code",
+            "es-ES": "Llamadas que leen código",
+            "fr-FR": "Des appels qui lisent",
+            "de-DE": "Anrufe lesen deinen Code",
+            "it-IT": "Chiamate che leggono",
+            "pt-BR": "Chamadas que leem código",
+            "id-ID": "Panggilan membaca kode",
+            "ja-JP": "コードを読む通話",
+            "ko-KR": "코드를 읽는 통화",
+            "hi-IN": "कॉल अब कोड पढ़ती है"
+          },
+          "desc": {
+            "en-US": "Ask about your project by voice: Claude looks it up in the files and tells you.",
+            "es-ES": "Pregunta por tu proyecto de viva voz: Claude lo busca en los archivos y te lo cuenta.",
+            "fr-FR": "Pose ta question à voix haute : Claude cherche dans les fichiers et te répond.",
+            "de-DE": "Frag per Stimme nach deinem Projekt: Claude schlägt in den Dateien nach.",
+            "it-IT": "Chiedi a voce del tuo progetto: Claude cerca nei file e te lo racconta.",
+            "pt-BR": "Pergunte por voz sobre o projeto: Claude procura nos arquivos e conta.",
+            "id-ID": "Tanyakan proyek Anda lewat suara: Claude mencarinya di file lalu menjawab.",
+            "ja-JP": "声で質問すると、Claudeがファイルを調べて答えます。",
+            "ko-KR": "말로 물어보면 Claude가 파일에서 찾아 알려줘요.",
+            "hi-IN": "बोलकर पूछें: Claude फ़ाइलों में खोजकर बताता है।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Reading cart.ts",
+                  "es-ES": "Leyendo cart.ts",
+                  "fr-FR": "Lit cart.ts",
+                  "de-DE": "Liest cart.ts",
+                  "it-IT": "Legge cart.ts",
+                  "pt-BR": "Lendo cart.ts",
+                  "id-ID": "Baca cart.ts",
+                  "ja-JP": "cart.ts を確認中",
+                  "ko-KR": "cart.ts 읽는 중",
+                  "hi-IN": "cart.ts पढ़ रहा"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Found it",
+                  "es-ES": "Lo encontré",
+                  "fr-FR": "Trouvé",
+                  "de-DE": "Gefunden",
+                  "it-IT": "Trovato",
+                  "pt-BR": "Achei",
+                  "id-ID": "Ketemu",
+                  "ja-JP": "見つけた",
+                  "ko-KR": "찾았어요",
+                  "hi-IN": "मिल गया"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "The mic asks again",
+            "es-ES": "El micro vuelve a pedirse",
+            "fr-FR": "Le micro redemande",
+            "de-DE": "Mikrofon fragt erneut",
+            "it-IT": "Il microfono richiede",
+            "pt-BR": "O microfone pede de novo",
+            "id-ID": "Mikrofon bertanya lagi",
+            "ja-JP": "マイクを再確認",
+            "ko-KR": "마이크를 다시 물어봐요",
+            "hi-IN": "माइक फिर पूछता है"
+          },
+          "desc": {
+            "en-US": "Said no to the microphone once? Nyxs asks you again when you need it.",
+            "es-ES": "¿Dijiste que no al micrófono? Nyxs te lo vuelve a pedir cuando lo uses.",
+            "fr-FR": "Tu avais refusé le micro ? Nyxs te le redemande quand tu en as besoin.",
+            "de-DE": "Mikrofon einmal abgelehnt? Nyxs fragt wieder, wenn du es brauchst.",
+            "it-IT": "Hai negato il microfono? Nyxs te lo richiede quando ti serve.",
+            "pt-BR": "Negou o microfone uma vez? O Nyxs pede de novo quando você precisar.",
+            "id-ID": "Pernah menolak mikrofon? Nyxs bertanya lagi saat Anda membutuhkannya.",
+            "ja-JP": "一度マイクを拒否しても、使うときにもう一度確認します。",
+            "ko-KR": "마이크를 거부했어도 필요할 때 Nyxs가 다시 물어봐요.",
+            "hi-IN": "माइक को मना किया था? ज़रूरत पर Nyxs फिर पूछेगा।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "The cart total is wrong",
+              "es-ES": "El total del carrito falla",
+              "fr-FR": "Le total du panier est faux",
+              "de-DE": "Die Summe stimmt nicht",
+              "it-IT": "Il totale è sbagliato",
+              "pt-BR": "O total do carrinho falha",
+              "id-ID": "Total keranjang salah",
+              "ja-JP": "カートの合計が違う",
+              "ko-KR": "장바구니 합계가 틀려요",
+              "hi-IN": "कार्ट का कुल ग़लत है"
+            },
+            "voice": true
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E mais",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Small things that stay the way you left them.",
+            "es-ES": "Pequeñas cosas que se quedan como las dejaste.",
+            "fr-FR": "De petites choses qui restent comme tu les as laissées.",
+            "de-DE": "Kleinigkeiten, die so bleiben, wie du sie lässt.",
+            "it-IT": "Piccole cose che restano come le hai lasciate.",
+            "pt-BR": "Pequenas coisas que ficam como você deixou.",
+            "id-ID": "Hal kecil yang tetap seperti saat Anda tinggalkan.",
+            "ja-JP": "小さなことも、そのままの状態を保ちます。",
+            "ko-KR": "작은 것도 그대로 유지돼요.",
+            "hi-IN": "छोटी चीज़ें वैसी ही रहती हैं जैसी छोड़ीं।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "A visual you collapse stays collapsed",
+                  "es-ES": "Un visual que pliegas sigue plegado",
+                  "fr-FR": "Un visuel replié reste replié",
+                  "de-DE": "Eingeklappte Grafiken bleiben eingeklappt",
+                  "it-IT": "Un visual compresso resta compresso",
+                  "pt-BR": "Um visual recolhido continua recolhido",
+                  "id-ID": "Visual yang diciutkan tetap ciut",
+                  "ja-JP": "たたんだビジュアルはたたんだまま",
+                  "ko-KR": "접어 둔 시각 자료는 접힌 채로 있어요",
+                  "hi-IN": "समेटा हुआ विज़ुअल समेटा ही रहता है"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Mic off in the system? A button opens its settings",
+                  "es-ES": "¿Micro bloqueado por el sistema? Un botón abre su configuración",
+                  "fr-FR": "Micro bloqué par le système ? Un bouton ouvre ses réglages",
+                  "de-DE": "Mikrofon im System gesperrt? Ein Knopf öffnet die Einstellung",
+                  "it-IT": "Microfono bloccato dal sistema? Un pulsante apre le impostazioni",
+                  "pt-BR": "Microfone bloqueado no sistema? Um botão abre a configuração",
+                  "id-ID": "Jika sistem memblokir mikrofon, ada tombol ke pengaturannya",
+                  "ja-JP": "システムがマイクを止めているときは設定を開くボタンを表示",
+                  "ko-KR": "시스템이 마이크를 막으면 설정을 여는 버튼이 보여요",
+                  "hi-IN": "सिस्टम माइक रोके तो एक बटन सेटिंग खोलता है"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.16",
     "date": "December 18, 2026",
     "improved": [

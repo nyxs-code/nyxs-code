@@ -1,4 +1,16 @@
 {
+ "0.9.17": {
+  "added": [
+   "In una chiamata vocale, la voce di Claude può guardare da sola il codice del tuo progetto: chiedi come funziona qualcosa o dove si trova, e cerca e legge i file senza aprire una sessione. Legge soltanto, e rispetta le tue regole dei permessi."
+  ],
+  "improved": [
+   "Un visual che comprimi nella chat resta compresso quando torni in quella chat, anche dopo un riavvio.",
+   "Quando le impostazioni di privacy del sistema tengono spento il microfono, la dettatura te lo dice e ti dà un pulsante per aprirle."
+  ],
+  "fixed": [
+   "Dopo aver negato una volta il microfono, Nyxs non poteva più usarlo. Ora te lo chiede di nuovo la prossima volta che detti o avvii una chiamata vocale."
+  ]
+ },
  "0.9.16": {
   "improved": [
    "Impostazioni, finestre di dialogo e pannelli si aprono appena fai clic: la prima volta le impostazioni impiegano 39 millisecondi invece di 330.",
