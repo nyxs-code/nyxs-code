@@ -1,6 +1,6 @@
 import { AUTH_BASE, getToken } from "./auth";
 import { DictationRedial } from "./dictationRedial";
-import { TranscribeError } from "./transcribe";
+import { dictationMic, TranscribeError } from "./transcribe";
 
 /**
  * Live dictation: the microphone's audio goes to the Nyxs backend as it is spoken
@@ -257,16 +257,7 @@ export class StreamingDictation {
   }
 
   private async openMic(deviceId?: string): Promise<void> {
-    if (!navigator.mediaDevices?.getUserMedia) throw new TranscribeError("no-mic", "getUserMedia unavailable");
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
-    } catch {
-      try {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch {
-        throw new TranscribeError("no-mic", "mic permission denied");
-      }
-    }
+    this.stream = await dictationMic(deviceId);
     const ctx = new AudioContext();
     this.ctx = ctx;
     const source = ctx.createMediaStreamSource(this.stream);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getMergedSnapshot, updateSettingsForSource, type SettingsChange } from "@/lib/settingsRuntime";
 import { useSettings } from "@/lib/useSettings";
 import type { AudioDeviceChoice, VoiceSettings } from "@/lib/capabilitySettings";
+import { openMic } from "@/lib/micAccess";
 
 // The microphone and speakers of Settings › Capabilities › Voice: one choice that dictation, the
 // voice call and the voices' samples all use.
@@ -93,8 +94,8 @@ export function useAudioDevices(kind: AudioDeviceKind): {
   const refresh = useCallback(
     async (ask = false) => {
       let list = await listAudioDevices(kind);
-      if (ask && list.length && list.every((d) => !d.label) && navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
+      if (ask && list.length && list.every((d) => !d.label)) {
+        const stream = await openMic().catch(() => null);
         stream?.getTracks().forEach((t) => t.stop());
         if (stream) list = await listAudioDevices(kind);
       }

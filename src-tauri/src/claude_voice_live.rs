@@ -45,6 +45,10 @@ pub fn claude_voice_live_allow_mic(app: AppHandle) -> Result<(), String> {
     };
     use webview2_com::PermissionRequestedEventHandler;
     let wv = crate::preview_webview::find(&app, VOICE_TAB).ok_or("The call's page isn't open.")?;
+    // A refusal given to claude.ai in the built-in browser is answered without asking the handler.
+    if let Err(e) = crate::mic_permission::forget_refusal(&wv, "https://claude.ai") {
+        log::warn!("the microphone's earlier refusal wasn't forgotten: {e}");
+    }
     let (send, receive) = std::sync::mpsc::channel();
     wv.with_webview(move |pw| unsafe {
         let added = (|| -> Result<(), String> {

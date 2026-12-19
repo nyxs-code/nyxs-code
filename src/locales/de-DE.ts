@@ -369,6 +369,9 @@ const t: Translations = {
     voiceErrorSignIn: "Melde dich bei Claude Code an, um mit Claude zu sprechen.",
     voiceWorking: "Ich arbeite daran…",
     voiceErrorCloudFolder: "Sprachanrufe funktionieren nicht in einem Cloud-Ordner. Öffne einen auf diesem PC.",
+    voiceMicRefused: "Du hast das Mikrofon nicht erlaubt. Drücke noch einmal darauf, dann fragt Nyxs erneut.",
+    voiceMicBlocked: "Das Mikrofon ist in den Datenschutzeinstellungen des Systems für Apps ausgeschaltet.",
+    voiceMicOpenSettings: "Einstellungen öffnen",
   },
   views: {
     clearFinished: "Beendete Aufgaben löschen",

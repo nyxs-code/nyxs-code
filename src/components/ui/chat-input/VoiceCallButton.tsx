@@ -9,7 +9,9 @@ type T = ReturnType<typeof useTranslations>["chatInput"];
 function voiceErrorText(code: string, t: T): string {
   if (code === "not_signed_in") return t.voiceErrorSignIn;
   if (code === "rejected") return t.voiceErrorUnavailable;
-  if (code === "no_mic") return t.voiceErrorNoMic;
+  if (code === "no_mic" || code === "no-mic") return t.voiceErrorNoMic;
+  if (code === "mic-refused") return t.voiceMicRefused;
+  if (code === "mic-blocked") return t.voiceMicBlocked;
   if (code === "cloud_folder") return t.voiceErrorCloudFolder;
   return t.voiceErrorGeneric;
 }

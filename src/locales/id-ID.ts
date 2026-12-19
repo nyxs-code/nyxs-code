@@ -369,6 +369,9 @@ const t: Translations = {
     voiceErrorSignIn: "Masuk ke Claude Code untuk bicara dengan Claude.",
     voiceWorking: "Sedang dikerjakan…",
     voiceErrorCloudFolder: "Panggilan suara tidak berfungsi di folder cloud. Buka folder di PC ini.",
+    voiceMicRefused: "Anda tidak mengizinkan mikrofon. Tekan lagi dan Nyxs akan memintanya kembali.",
+    voiceMicBlocked: "Mikrofon dinonaktifkan untuk aplikasi di pengaturan privasi sistem.",
+    voiceMicOpenSettings: "Buka pengaturan",
   },
   views: {
     clearFinished: "Hapus tugas yang selesai",

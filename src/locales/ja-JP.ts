@@ -369,6 +369,9 @@ const t: Translations = {
     voiceErrorSignIn: "Claude と話すには Claude Code にログインしてください。",
     voiceWorking: "作業中です…",
     voiceErrorCloudFolder: "音声通話はクラウドのフォルダーでは使えません。このPCのフォルダーを開いてください。",
+    voiceMicRefused: "マイクが許可されませんでした。もう一度押すと、Nyxs が再度確認します。",
+    voiceMicBlocked: "システムのプライバシー設定で、アプリのマイク使用がオフになっています。",
+    voiceMicOpenSettings: "設定を開く",
   },
   views: {
     clearFinished: "完了したタスクを削除",

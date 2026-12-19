@@ -37,6 +37,7 @@ import { useComposerHistory } from "./chat-input/useComposerHistory";
 import { useSettings } from "@/lib/useSettings";
 import { useVoiceInput, type VoiceSend } from "./chat-input/useVoiceInput";
 import type { TranscribeErrorReason } from "@/lib/transcribe";
+import { openMicSettings } from "@/lib/micAccess";
 import type { CloudPlace } from "@/lib/cloud/cloudPlace";
 import { isCloudPath } from "@/lib/remote";
 import { livePreview } from "@/lib/attachmentPreviews";
@@ -271,11 +272,11 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const handleVoiceError = useCallback((reason: TranscribeErrorReason) => {
         setVoiceError(reason);
         if (voiceErrorTimer.current) clearTimeout(voiceErrorTimer.current);
-        voiceErrorTimer.current = setTimeout(() => setVoiceError(null), 5000);
+        voiceErrorTimer.current = setTimeout(() => setVoiceError(null), reason === "mic-blocked" ? 20_000 : 5000);
     }, []);
     useEffect(() => () => { if (voiceErrorTimer.current) clearTimeout(voiceErrorTimer.current); }, []);
     const voiceErrorText = voiceError
-        ? { "no-mic": t.voiceNoMic, "not-signed-in": t.voiceSignIn, empty: t.voiceEmpty, failed: t.voiceFailed }[voiceError]
+        ? { "no-mic": t.voiceNoMic, "mic-refused": t.voiceMicRefused, "mic-blocked": t.voiceMicBlocked, "not-signed-in": t.voiceSignIn, empty: t.voiceEmpty, failed: t.voiceFailed }[voiceError]
         : "";
 
     const handleLiveText = (text: string) => {
@@ -541,6 +542,11 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                         <div role="status" aria-live="polite" className="flex items-center gap-1.5 text-[12px] text-danger">
                             <Icons.AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                             <span>{voiceErrorText}</span>
+                            {voiceError === "mic-blocked" && (
+                                <button type="button" onClick={openMicSettings} className="shrink-0 font-medium underline underline-offset-2 hover:no-underline">
+                                    {t.voiceMicOpenSettings}
+                                </button>
+                            )}
                         </div>
                     )}
                 </div>

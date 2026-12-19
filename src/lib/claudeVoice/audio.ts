@@ -1,5 +1,6 @@
 import { PcmFramer } from "@/lib/transcribeStream";
 import { routeToSpeakers } from "@/lib/audioDevices";
+import { openMic } from "@/lib/micAccess";
 
 /** The rate both voice services work at: the microphone goes up at it, Claude's voice comes
  *  down at it, 16-bit mono. */
@@ -26,19 +27,9 @@ export class VoiceMic {
   muted = false;
 
   /** Opens it (`deviceId`, or the system's default when that one is gone); rejects with
-   *  "no_mic" when there is none or it isn't allowed. */
+   *  a `MicError` when there is none or it isn't allowed. */
   async start(onFrame: (pcm: ArrayBuffer) => void, deviceId?: string): Promise<void> {
-    const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...audio, deviceId: { exact: deviceId } } : audio });
-    } catch {
-      try {
-        if (!deviceId) throw new Error("no_mic");
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio });
-      } catch {
-        throw new Error("no_mic");
-      }
-    }
+    this.stream = await openMic(deviceId, { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true });
     const ctx = new AudioContext();
     this.ctx = ctx;
     const source = ctx.createMediaStreamSource(this.stream);

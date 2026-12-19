@@ -21,7 +21,7 @@ export interface CallState {
    *  what Claude's voice has said of its reply (its text comes in ahead of the voice, so its
    *  words are let out at the voice's pace, SpokenPace). Empty between the two. */
   caption: string;
-  /** Why the call failed: "not_signed_in", "rejected", "no_mic", "unsupported" or "socket". */
+  /** Why the call failed: "not_signed_in", "rejected", "no_mic", a `MicProblem`, "unsupported" or "socket". */
   error: string | null;
 }
 

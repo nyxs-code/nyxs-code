@@ -369,6 +369,9 @@ const t: Translations = {
     voiceErrorSignIn: "Claude와 대화하려면 Claude Code에 로그인하세요.",
     voiceWorking: "작업 중이에요…",
     voiceErrorCloudFolder: "음성 통화는 클라우드 폴더에서 작동하지 않습니다. 이 PC의 폴더를 여세요.",
+    voiceMicRefused: "마이크를 허용하지 않았습니다. 다시 누르면 Nyxs가 한 번 더 요청합니다.",
+    voiceMicBlocked: "시스템 개인정보 설정에서 앱의 마이크 사용이 꺼져 있습니다.",
+    voiceMicOpenSettings: "설정 열기",
   },
   views: {
     clearFinished: "완료된 작업 지우기",

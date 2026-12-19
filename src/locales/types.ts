@@ -383,6 +383,9 @@ export interface Translations {
     voiceErrorSignIn: string;
     voiceWorking: string;
     voiceErrorCloudFolder: string;
+    voiceMicRefused: string;
+    voiceMicBlocked: string;
+    voiceMicOpenSettings: string;
   };
   views: {
     clearFinished: string;

@@ -1,6 +1,7 @@
 import { getLanguage } from "@/lib/i18n";
 import { VOICE_SPEEDS, voiceSettings } from "@/lib/capabilitySettings";
 import { chosenAudioDevice, chosenDeviceId } from "@/lib/audioDevices";
+import { MicError, micBlockedBySystem } from "@/lib/micAccess";
 import { sessionBridge } from "@/lib/sessionBridge";
 import { VoiceMic, VoicePlayer, VOICE_RATE } from "./audio";
 import { sayableUpTo, speakable } from "./speech";
@@ -486,7 +487,7 @@ async function startLive(chatId: string): Promise<boolean> {
       voiceChat.sink?.(mine.chatId, [{ type: "heard_end" }]);
       call = null;
       if (error === "signed_out" && !connected) signedOut = true;
-      else if (error) fail(liveErrorCode(error));
+      else if (error) failLive(error);
       else set(IDLE);
     },
     read: (id) => voiceChat.reader?.(id),
@@ -534,6 +535,17 @@ async function startLive(chatId: string): Promise<boolean> {
   return !signedOut;
 }
 
+/** Ends a live call on its error. Its page only knows that the microphone didn't open: whether the
+ *  system keeps it off is asked here. */
+function failLive(error: LiveErrorCode): void {
+  fail(liveErrorCode(error));
+  if (error !== "no_mic") return;
+  void micBlockedBySystem().then((blocked) => {
+    const now = getCallState();
+    if (blocked && now.phase === "error" && now.error === "no_mic") set({ error: "mic-blocked" });
+  });
+}
+
 function fail(code: string): void {
   call?.end();
   call = null;
@@ -558,7 +570,7 @@ export async function startVoiceCall(chatId: string): Promise<void> {
     await mine.start();
   } catch (e) {
     if (call !== mine) return;
-    fail(e instanceof VoiceSocketError ? e.code : e instanceof Error && e.message === "no_mic" ? "no_mic" : "socket");
+    fail(e instanceof VoiceSocketError ? e.code : e instanceof MicError ? e.reason : "socket");
   }
 }
 

@@ -1,6 +1,7 @@
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { AUTH_BASE, checkSession, getToken } from "./auth";
 import { bytesToBase64 } from "./base64";
+import { MicError, openMic, type MicProblem } from "./micAccess";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const httpFetch = isTauri ? (tauriFetch as unknown as typeof fetch) : fetch;
@@ -9,7 +10,7 @@ const TARGET_SAMPLE_RATE = 16000;
 /** Audio past this point is dropped before transcription, so dictation stops itself here. */
 export const MAX_SECONDS = 60;
 
-export type TranscribeErrorReason = "no-mic" | "not-signed-in" | "empty" | "failed";
+export type TranscribeErrorReason = MicProblem | "not-signed-in" | "empty" | "failed";
 
 export class TranscribeError extends Error {
   reason: TranscribeErrorReason;
@@ -33,10 +34,18 @@ export async function listMicrophones(): Promise<MicDevice[]> {
     .map((d) => ({ deviceId: d.deviceId, label: d.label }));
 }
 
-export async function ensureMicPermission(): Promise<boolean> {
-  if (!navigator.mediaDevices?.getUserMedia) return false;
+/** The microphone for a dictation; rejects with a `TranscribeError` that says why not. */
+export async function dictationMic(deviceId?: string): Promise<MediaStream> {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    return await openMic(deviceId);
+  } catch (e) {
+    throw new TranscribeError(e instanceof MicError ? e.reason : "no-mic", String(e));
+  }
+}
+
+export async function ensureMicPermission(): Promise<boolean> {
+  try {
+    const stream = await openMic();
     stream.getTracks().forEach((t) => t.stop());
     return true;
   } catch {
@@ -63,19 +72,7 @@ export class VoiceRecorder {
   private samples: Float32Array<ArrayBuffer> | null = null;
 
   async start(deviceId?: string): Promise<void> {
-    if (!navigator.mediaDevices?.getUserMedia) throw new TranscribeError("no-mic", "getUserMedia unavailable");
-    try {
-      const constraints: MediaStreamConstraints = {
-        audio: deviceId ? { deviceId: { exact: deviceId } } : true,
-      };
-      this.stream = await navigator.mediaDevices.getUserMedia(constraints);
-    } catch {
-      try {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch {
-        throw new TranscribeError("no-mic", "mic permission denied");
-      }
-    }
+    this.stream = await dictationMic(deviceId);
     const mimeType = pickMimeType();
     this.recorder = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined);
     this.chunks = [];

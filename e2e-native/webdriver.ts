@@ -32,9 +32,11 @@ export class Session {
     this.id = id;
   }
 
-  static async start(app: string): Promise<Session> {
+  /** `webviewData` (Windows) is a folder for the WebView2 profile, to keep it from one start to the
+   *  next; without it each session gets a temporary one. */
+  static async start(app: string, webviewData?: string): Promise<Session> {
     const value = await wd<{ sessionId: string }>("POST", "/session", {
-      capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application: app } } },
+      capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application: app, ...(webviewData ? { webviewOptions: { userDataFolder: webviewData } } : {}) } } },
     });
     return new Session(value.sessionId);
   }

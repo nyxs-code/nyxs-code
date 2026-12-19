@@ -369,6 +369,9 @@ const t: Translations = {
     voiceErrorSignIn: "Entre no Claude Code para falar com o Claude.",
     voiceWorking: "Trabalhando nisso…",
     voiceErrorCloudFolder: "As chamadas de voz não funcionam em uma pasta da nuvem. Abra uma deste PC.",
+    voiceMicRefused: "Você não permitiu o microfone. Clique nele de novo e o Nyxs vai pedir outra vez.",
+    voiceMicBlocked: "O microfone está desativado para os aplicativos nas configurações de privacidade do sistema.",
+    voiceMicOpenSettings: "Abrir configurações",
   },
   views: {
     clearFinished: "Limpar tarefas concluídas",

@@ -59,6 +59,12 @@ several.
 and checks what reaches the service (how long, where the thread was, what the app was doing), then
 stops it for good, kills the app and checks that the next start tells of it. About two minutes.
 
+## The microphone
+
+`node e2e-native/mic.ts [--no-build]` (Windows): starts the app with the microphone already refused in
+its WebView2 profile and checks that pressing dictation asks the user again. The question is WebView2's
+own window, which WebDriver can't press, so answering it is checked by hand.
+
 ## Scheduled tasks and saves
 
 `node e2e-native/routines.ts [--no-build] [--only <text>]`: a run given to a page that reloads

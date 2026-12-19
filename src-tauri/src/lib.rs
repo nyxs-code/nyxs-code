@@ -31,6 +31,7 @@ mod keep_awake;
 mod logs_export;
 mod lsp;
 mod mcp_host;
+mod mic_permission;
 mod model_fetch;
 mod mods;
 mod music;
@@ -668,6 +669,9 @@ pub fn run() {
             claude_voice_access::claude_voice_enable,
             claude_voice_live::claude_voice_live_run,
             claude_voice_live::claude_voice_live_allow_mic,
+            mic_permission::mic_permission_forget,
+            mic_permission::mic_blocked_by_system,
+            mic_permission::mic_open_system_settings,
             music::music_system_state,
             music::music_system_cover,
             music::music_system_control,

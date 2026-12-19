@@ -369,6 +369,9 @@ const t: Translations = {
     voiceErrorSignIn: "Claude से बात करने के लिए Claude Code में साइन इन करें।",
     voiceWorking: "इस पर काम चल रहा है…",
     voiceErrorCloudFolder: "क्लाउड फ़ोल्डर में वॉइस कॉल काम नहीं करतीं। इस PC का कोई फ़ोल्डर खोलें।",
+    voiceMicRefused: "आपने माइक्रोफ़ोन की अनुमति नहीं दी। इसे फिर दबाएँ, Nyxs दोबारा पूछेगा।",
+    voiceMicBlocked: "सिस्टम की गोपनीयता सेटिंग्स में ऐप्स के लिए माइक्रोफ़ोन बंद है।",
+    voiceMicOpenSettings: "सेटिंग्स खोलें",
   },
   views: {
     clearFinished: "पूरे हुए कार्य हटाएँ",

@@ -1,6 +1,7 @@
 import { getLanguage } from "@/lib/i18n";
 import { dictationLanguage } from "@/lib/capabilitySettings";
 import { DictationRedial } from "@/lib/dictationRedial";
+import { MicError } from "@/lib/micAccess";
 import { TranscribeError } from "@/lib/transcribe";
 import { VoiceMic, VOICE_RATE } from "./audio";
 import { VoiceSocket } from "./socket";
@@ -75,8 +76,8 @@ export class ClaudeDictation {
     const opened = this.connect();
     opened.catch(() => {});
     try {
-      await this.mic.start((frame) => this.sendFrame(frame), deviceId).catch(() => {
-        throw new TranscribeError("no-mic", "mic unavailable");
+      await this.mic.start((frame) => this.sendFrame(frame), deviceId).catch((e: unknown) => {
+        throw new TranscribeError(e instanceof MicError ? e.reason : "no-mic", String(e));
       });
       await opened.catch((e: unknown) => {
         throw new ClaudeDictationUnavailable(e instanceof Error ? e.message : String(e));
