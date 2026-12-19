@@ -10,11 +10,12 @@ const calls: Array<[string, Record<string, unknown>]> = [];
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string, args: Record<string, unknown> = {}) => {
     calls.push([cmd, args]);
-    if (cmd === "agent_read_file_range") return { text: "     1\thello\n", startLine: 1, endLine: 1, totalLines: 1 };
+    if (cmd === "agent_read_file_range") return { text: "     1\thello\n", startLine: 1, endLine: 1, totalLines: 1, mtime: 1 };
     if (cmd === "agent_file_mtime") return /new\.ts$|settings\.json$/.test(String(args.path)) ? null : 1;
     if (cmd === "agent_list_dir" || cmd === "agent_glob") return [];
     if (cmd === "agent_grep") return "";
     if (cmd === "web_page_text") return (await import("./fixtures/pageText")).fakePageText(cmd, args as unknown as Uint8Array);
+    if (cmd === "agent_write_file") return { output: "OK", mtime: 1 };
     return "OK";
   }),
 }));

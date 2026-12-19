@@ -51,6 +51,12 @@ export interface BuildToolsOptions {
   patchEdits?: boolean;
 }
 
+/** What the commands that write a file answer: what the agent is told, and the file's time then. */
+export interface Written {
+  output: string;
+  mtime: number | null;
+}
+
 export type ContentExtractor = (request: string, content: string, signal?: AbortSignal) => Promise<string | null>;
 
 export function createToolContext(toolOptions: BuildToolsOptions) {
@@ -144,13 +150,10 @@ export function createToolContext(toolOptions: BuildToolsOptions) {
     return { expectedMtime: mtime };
   };
 
-  const recordWrite = async (abs: string, size: number): Promise<void> => {
-    try {
-      const mtime = await invoke<number | null>("agent_file_mtime", { path: abs });
-      if (mtime != null) fileState.set(abs, { ...fileState.get(abs), mtime, size });
-    } catch {
-      // Best-effort: a missing refresh just means the next edit re-reads.
-    }
+  /** Notes the file as the agent just left it, so its next edit isn't told to read it again. The
+   *  time comes with the write itself: asked for later, it could be someone else's change. */
+  const recordWrite = (abs: string, size: number, mtime: number | null): void => {
+    if (mtime != null) fileState.set(abs, { ...fileState.get(abs), mtime, size });
   };
 
   const withDiagnostics = async (output: string, absPath: string): Promise<string> => {
@@ -158,7 +161,7 @@ export function createToolContext(toolOptions: BuildToolsOptions) {
     let result = output;
     const formatter = await formatAfterEdit(workspace, absPath).catch(() => null);
     if (formatter) {
-      await recordWrite(absPath, 0);
+      recordWrite(absPath, 0, await invoke<number | null>("agent_file_mtime", { path: absPath }).catch(() => null));
       result += `\n\n[${formatter} reformatted the file after this change; Read it again before editing the same lines.]`;
     }
     // A Nyxs Video timeline has no linter; its schema errors are what the model needs back.

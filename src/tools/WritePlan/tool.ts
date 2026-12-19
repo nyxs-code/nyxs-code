@@ -3,6 +3,9 @@ import { tool } from "ai";
 import { z } from "zod";
 import type { ToolContext } from "@/tools/context";
 
+/** The plan being saved. The next one waits for it, so the last one written is the one that stays. */
+let saving: Promise<unknown> = Promise.resolve();
+
 export function createWritePlanTool(ctx: ToolContext) {
   const { workspace, sessionKey } = ctx;
   return tool({
@@ -13,7 +16,9 @@ export function createWritePlanTool(ctx: ToolContext) {
     execute: async ({ plan }) => {
       // The Plan view and "Apply plan" take the plan from this call's input; the copy on disk is
       // the app's state, kept in the project's data folder rather than in the project.
-      await invoke<string>("plan_write", { workspace, session: sessionKey ?? "default", content: plan });
+      const save = saving.then(() => invoke<string>("plan_write", { workspace, session: sessionKey ?? "default", content: plan }));
+      saving = save.catch(() => undefined);
+      await save;
       return "Plan saved and shown in the Plan view.";
     },
   });

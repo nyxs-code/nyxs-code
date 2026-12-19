@@ -1,8 +1,12 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::{Condvar, Mutex};
+
+use serde::Serialize;
+
+use super::LineCounts;
 
 // A remote project's snapshots (`ssh://`), kept and taken on its machine.
 #[path = "shadow_git_remote.rs"]
@@ -121,6 +125,83 @@ trait ShadowRepo {
     fn tracked_by_project(&self, files: &[String]) -> HashSet<String>;
     fn read_large_list(&self) -> Vec<String>;
     fn write_large_list(&self, files: &[String]);
+    /// The tree of the last snapshot, while the shadow index is still the one it left. `None`
+    /// when that can't be told, and git writes the tree again.
+    fn last_tree(&self) -> Option<String> {
+        None
+    }
+    fn set_last_tree(&self, _tree: &str) {}
+}
+
+/// What changed in the project since the last snapshot.
+struct Changes {
+    /// The files the shadow index doesn't have.
+    untracked: Vec<String>,
+    /// Anything at all, the untracked files included.
+    any: bool,
+}
+
+/// Asks git what changed since the last snapshot, in one run. `status` and not `ls-files
+/// --modified`: it looks at the files in parallel, and takes a third of the time.
+///
+/// The files left out as too large aren't looked at: the index has a placeholder for each, so git
+/// would read them whole every time to tell that they differ.
+fn changes_since_last(repo: &dyn ShadowRepo, large: &[String]) -> Result<Changes, String> {
+    let left_out: Vec<String> = large
+        .iter()
+        .map(|f| format!(":(exclude,literal){f}"))
+        .collect();
+    if left_out.iter().map(|s| s.len() + 1).sum::<usize>() > ARGS_BUDGET {
+        // `status` takes its paths only as arguments. What changed stays unknown.
+        let others = repo.git(&["ls-files", "--others", "--exclude-standard", "-z"], None)?;
+        return Ok(Changes {
+            untracked: split_nul(&others),
+            any: true,
+        });
+    }
+    let mut args = vec![
+        "status",
+        "--porcelain",
+        "-z",
+        "--untracked-files=all",
+        "--no-renames",
+        // A submodule counts by its commit, which is all a snapshot has of it.
+        "--ignore-submodules=dirty",
+        "--",
+        ".",
+    ];
+    args.extend(left_out.iter().map(String::as_str));
+    Ok(read_status(&repo.git(&args, None)?))
+}
+
+/// `status --porcelain -z`: `XY path` each. X is the index against a commit, and the shadow
+/// repository has none: only Y, the project against the index, says something changed.
+fn read_status(out: &[u8]) -> Changes {
+    let mut changes = Changes {
+        untracked: Vec::new(),
+        any: false,
+    };
+    for entry in split_nul(out) {
+        if let Some(path) = entry.strip_prefix("?? ") {
+            changes.untracked.push(path.to_string());
+            changes.any = true;
+        } else if entry.as_bytes().get(1).is_some_and(|&y| y != b' ') {
+            changes.any = true;
+        }
+    }
+    changes
+}
+
+/// The tree each local snapshots repository's index holds, with what the index file was like
+/// right after. A command that changes nothing then costs one git run per snapshot, not three.
+static LAST_TREES: Mutex<BTreeMap<PathBuf, (IndexStamp, String)>> = Mutex::new(BTreeMap::new());
+
+/// Another Nyxs open on the same project writes the same index, and so does a restore.
+type IndexStamp = (std::time::SystemTime, u64);
+
+fn index_stamp(dir: &Path) -> Option<IndexStamp> {
+    let meta = fs::metadata(dir.join("index")).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
 }
 
 fn split_nul(bytes: &[u8]) -> Vec<String> {
@@ -180,8 +261,10 @@ fn add_all(
 fn take_snapshot(repo: &dyn ShadowRepo) -> Result<String, String> {
     let first = !repo.has_index();
     let listed = repo.read_large_list();
-    let mut candidates =
-        split_nul(&repo.git(&["ls-files", "--others", "--exclude-standard", "-z"], None)?);
+    // Before asking git, which may write the index again to refresh it.
+    let last_tree = repo.last_tree();
+    let changes = changes_since_last(repo, &listed)?;
+    let mut candidates = changes.untracked;
     candidates.extend(listed.iter().cloned());
     let big = repo.larger_than(&candidates, LARGE_FILE);
     let mut large: Vec<String> = candidates.into_iter().filter(|f| big.contains(f)).collect();
@@ -197,6 +280,14 @@ fn take_snapshot(repo: &dyn ShadowRepo) -> Result<String, String> {
     }
     large.sort();
     large.dedup();
+    if !first && !changes.any && large == listed {
+        let tree = match last_tree {
+            Some(tree) => tree,
+            None => write_tree(repo)?,
+        };
+        repo.set_last_tree(&tree);
+        return Ok(tree);
+    }
 
     // Loose objects are one file each, and on Windows writing ten thousand of them is most of
     // a first snapshot's time. Past this threshold git streams blobs into a single pack
@@ -247,6 +338,12 @@ fn take_snapshot(repo: &dyn ShadowRepo) -> Result<String, String> {
     if large != listed {
         repo.write_large_list(&large);
     }
+    let tree = write_tree(repo)?;
+    repo.set_last_tree(&tree);
+    Ok(tree)
+}
+
+fn write_tree(repo: &dyn ShadowRepo) -> Result<String, String> {
     let tree = repo.git(&["write-tree"], None)?;
     Ok(String::from_utf8_lossy(&tree).trim().to_string())
 }
@@ -399,6 +496,22 @@ impl ShadowRepo for LocalRepo<'_> {
 
     fn write_large_list(&self, files: &[String]) {
         let _ = fs::write(self.dir.join(LARGE_LIST), join_nul(files));
+    }
+
+    fn last_tree(&self) -> Option<String> {
+        let now = index_stamp(&self.dir)?;
+        let last = LAST_TREES.lock().unwrap_or_else(|e| e.into_inner());
+        last.get(&self.dir)
+            .filter(|(stamp, _)| *stamp == now)
+            .map(|(_, tree)| tree.clone())
+    }
+
+    fn set_last_tree(&self, tree: &str) {
+        let mut last = LAST_TREES.lock().unwrap_or_else(|e| e.into_inner());
+        match index_stamp(&self.dir) {
+            Some(stamp) => last.insert(self.dir.clone(), (stamp, tree.to_string())),
+            None => last.remove(&self.dir),
+        };
     }
 }
 
@@ -717,69 +830,169 @@ fn has_tree(git: &dyn Fn(&[&str]) -> Result<String, String>, tree: &str) -> Resu
         .map_err(|e| format!("the snapshot {tree} can't be read, so nothing was restored: {e}"))
 }
 
-/// A file's text in a snapshot tree; `None` when the tree doesn't have it.
-fn read_blocking(workspace: &str, tree: &str, file: &str) -> Result<Option<String>, String> {
-    if let Some(r) = crate::remote::parse(workspace) {
-        return remote::read(&r, tree, file);
-    }
-    let rel = safe_relative(file).ok_or_else(|| format!("path outside the workspace: {file}"))?;
-    let dir = existing_repo(workspace)?;
-    let spec = format!("{tree}:{}", rel.replace('\\', "/"));
-    if spec.contains('\n') {
-        // `--batch` reads one name per line; such a name can't be asked that way.
-        let listed = run(
-            &dir,
-            workspace,
-            &[LITERAL, "ls-tree", "--name-only", tree, "--", rel],
-        )?;
-        if listed.trim().is_empty() {
-            return Ok(None);
-        }
-        return run(&dir, workspace, &["cat-file", "blob", &spec]).map(Some);
-    }
-    // One git run instead of `ls-tree` and then `cat-file blob`.
-    let out = run_bytes(
-        &dir,
-        workspace,
-        &["cat-file", "--batch"],
-        Some(format!("{spec}\n").as_bytes()),
-    )?;
-    match batch_blob(&out) {
-        Some(text) => Ok(Some(String::from_utf8_lossy(text).into_owned())),
-        None => {
-            // Missing: the file wasn't in the tree, unless the tree itself is gone.
-            has_tree(&|args| run(&dir, workspace, args), tree)?;
-            if out.ends_with(b" missing\n") {
-                Ok(None)
-            } else {
-                Err(format!("{rel} isn't a file in the snapshot {tree}"))
-            }
-        }
-    }
-}
+/// git on a snapshots repository, here or on a remote machine: its arguments and its input.
+type ShadowGit<'a> = dyn Fn(&[&str], Option<&[u8]>) -> Result<Vec<u8>, String> + 'a;
 
-/// The content of the one object `cat-file --batch` answered with, if it's a blob.
-fn batch_blob(out: &[u8]) -> Option<&[u8]> {
-    let nl = out.iter().position(|&b| b == b'\n')?;
-    let header = std::str::from_utf8(&out[..nl]).ok()?;
-    let mut parts = header.split(' ');
-    let (_oid, kind, size) = (parts.next()?, parts.next()?, parts.next()?);
-    if kind != "blob" {
-        return None;
-    }
-    let size: usize = size.parse().ok()?;
-    out.get(nl + 1..nl + 1 + size)
-}
-
-#[tauri::command]
-pub async fn agent_shadow_read(
-    workspace: String,
+/// A file in a snapshot tree.
+#[derive(Serialize, serde::Deserialize, Debug, Clone)]
+pub struct FileInTree {
     tree: String,
+    /// Relative to the project.
     file: String,
-) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || read_blocking(&workspace, &tree, &file))
-        .await
-        .map_err(|e| e.to_string())?
+}
+
+/// What a file held in a tree, as bytes; `Ok(None)` when the tree doesn't have it.
+type Held = Result<Option<Vec<u8>>, String>;
+
+/// How many files `cat-file` is asked for in one run: their contents are all in memory at once.
+const READ_AT_ONCE: usize = 100;
+
+/// What each of `items` held, in their order. One git run for many files.
+fn read_many(git: &ShadowGit, items: &[FileInTree]) -> Vec<Held> {
+    let mut trees: BTreeMap<&str, Result<(), String>> = BTreeMap::new();
+    let mut out = Vec::with_capacity(items.len());
+    for chunk in items.chunks(READ_AT_ONCE) {
+        // `--batch` reads a name per line, so one with a line break can't be asked for.
+        let specs: Vec<Result<String, String>> = chunk
+            .iter()
+            .map(|i| match safe_relative(&i.file) {
+                Some(rel) if !rel.contains('\n') => {
+                    Ok(format!("{}:{}", i.tree, rel.replace('\\', "/")))
+                }
+                Some(rel) => Err(format!("{rel:?} can't be read from a snapshot")),
+                None => Err(format!("path outside the workspace: {}", i.file)),
+            })
+            .collect();
+        let asked: String = specs.iter().flatten().map(|s| format!("{s}\n")).collect();
+        let answer = if asked.is_empty() {
+            Ok(Vec::new())
+        } else {
+            git(&["cat-file", "--batch"], Some(asked.as_bytes()))
+        };
+        let mut rest = answer.as_deref().unwrap_or_default();
+        for (item, spec) in chunk.iter().zip(specs) {
+            out.push(match (spec, &answer) {
+                (Err(e), _) => Err(e),
+                (_, Err(e)) => Err(e.clone()),
+                (Ok(_), Ok(_)) => match next_object(&mut rest) {
+                    Some(Object::Blob(bytes)) => Ok(Some(bytes.to_vec())),
+                    // It wasn't in the tree, unless the tree itself is gone.
+                    Some(Object::Missing) => trees
+                        .entry(&item.tree)
+                        .or_insert_with(|| {
+                            has_tree(
+                                &|args| {
+                                    git(args, None)
+                                        .map(|b| String::from_utf8_lossy(&b).into_owned())
+                                },
+                                &item.tree,
+                            )
+                        })
+                        .clone()
+                        .map(|()| None),
+                    _ => Err(format!(
+                        "{} isn't a file in the snapshot {}",
+                        item.file, item.tree
+                    )),
+                },
+            });
+        }
+    }
+    out
+}
+
+enum Object<'a> {
+    Blob(&'a [u8]),
+    /// A folder or a submodule.
+    Other,
+    Missing,
+}
+
+/// Takes the next answer off the output of `cat-file --batch`; `None` when it's cut short.
+fn next_object<'a>(out: &mut &'a [u8]) -> Option<Object<'a>> {
+    let nl = out.iter().position(|&b| b == b'\n')?;
+    let (header, rest) = (&out[..nl], &out[nl + 1..]);
+    if header.ends_with(b" missing") {
+        *out = rest;
+        return Some(Object::Missing);
+    }
+    let mut parts = std::str::from_utf8(header).ok()?.split(' ');
+    let (_oid, kind, size) = (parts.next()?, parts.next()?, parts.next()?);
+    let size: usize = size.parse().ok()?;
+    let content = rest.get(..size)?;
+    // A line break follows the content.
+    *out = rest.get(size + 1..)?;
+    Some(if kind == "blob" {
+        Object::Blob(content)
+    } else {
+        Object::Other
+    })
+}
+
+fn read_blocking(workspace: &str, items: &[FileInTree]) -> Result<Vec<Held>, String> {
+    if let Some(r) = crate::remote::parse(workspace) {
+        return remote::read(&r, items);
+    }
+    let dir = existing_repo(workspace)?;
+    Ok(read_many(
+        &|args, stdin| run_bytes(&dir, workspace, args, stdin),
+        items,
+    ))
+}
+
+/// What putting a file back as it was in a snapshot would change.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum RestoreChange {
+    /// Nothing: it's already so, line endings aside.
+    Same,
+    Differs(LineCounts),
+    /// The snapshot can't be read.
+    Unknown,
+}
+
+fn restore_change(now: Option<&[u8]>, then: Option<&[u8]>) -> RestoreChange {
+    if now == then {
+        return RestoreChange::Same;
+    }
+    let unix = |bytes: Option<&[u8]>| {
+        bytes
+            .and_then(super::text_io::decode_for_read)
+            .map(|d| d.text.replace("\r\n", "\n"))
+    };
+    let (now_text, then_text) = (unix(now), unix(then));
+    if now_text.is_some() && now_text == then_text {
+        return RestoreChange::Same;
+    }
+    RestoreChange::Differs(super::line_counts(
+        &now_text.unwrap_or_default(),
+        &then_text.unwrap_or_default(),
+    ))
+}
+
+/// For the rewind dialog: each file as it is now against its snapshot. Both are read and compared
+/// here, in one git run; the page asked for the two texts of each file, with a git run per file.
+#[tauri::command]
+pub async fn agent_shadow_compare(
+    workspace: String,
+    files: Vec<FileInTree>,
+) -> Result<Vec<RestoreChange>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let then = read_blocking(&workspace, &files)?;
+        Ok(files
+            .iter()
+            .zip(then)
+            .map(|(item, then)| match then {
+                Ok(then) => {
+                    let path = super::vfs::join(&workspace, &item.file);
+                    restore_change(super::bytes_now(&path).as_deref(), then.as_deref())
+                }
+                Err(_) => RestoreChange::Unknown,
+            })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -880,6 +1093,19 @@ mod tests {
             .sum()
     }
 
+    fn in_tree(tree: &str, file: &str) -> FileInTree {
+        FileInTree {
+            tree: tree.into(),
+            file: file.into(),
+        }
+    }
+
+    fn read_one(ws: &str, tree: &str, file: &str) -> Result<Option<String>, String> {
+        read_blocking(ws, &[in_tree(tree, file)])?
+            .remove(0)
+            .map(|b| b.map(|b| String::from_utf8(b).unwrap()))
+    }
+
     fn sorted(mut v: Vec<String>) -> Vec<String> {
         v.sort();
         v
@@ -904,11 +1130,11 @@ mod tests {
         assert_eq!(changed, vec!["keep.txt".to_string(), "new.txt".to_string()]);
 
         assert_eq!(
-            read_blocking(wss, &before, "keep.txt").unwrap().as_deref(),
+            read_one(wss, &before, "keep.txt").unwrap().as_deref(),
             Some("original\n")
         );
-        assert_eq!(read_blocking(wss, &before, "new.txt").unwrap(), None);
-        assert!(read_blocking(wss, &before, "../outside.txt").is_err());
+        assert_eq!(read_one(wss, &before, "new.txt").unwrap(), None);
+        assert!(read_one(wss, &before, "../outside.txt").is_err());
 
         let restored = restore_blocking(wss, &before, &changed).unwrap();
         assert_eq!(restored, 2);
@@ -1071,9 +1297,138 @@ mod tests {
         );
         let now = snapshot_blocking(wss).unwrap();
         assert_eq!(
-            read_blocking(wss, &now, page).unwrap().as_deref(),
+            read_one(wss, &now, page).unwrap().as_deref(),
             Some("user's\n")
         );
+    }
+
+    #[test]
+    fn a_snapshot_with_nothing_changed_is_the_last_one() {
+        let tmp = workspace("unchanged");
+        let (ws, wss) = (&tmp.path, tmp.name.as_str());
+        fs::write(ws.join("a.txt"), "1\n").unwrap();
+        fs::write(ws.join("data.bin"), big(OVER)).unwrap();
+        let repo = LocalRepo {
+            dir: shadow_dir(wss),
+            workspace: wss,
+        };
+        let first = snapshot_blocking(wss).unwrap();
+        assert_eq!(repo.last_tree().as_ref(), Some(&first));
+        assert_eq!(snapshot_blocking(wss).unwrap(), first);
+        // Without the remembered tree, git says the same one.
+        LAST_TREES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&repo.dir);
+        assert_eq!(snapshot_blocking(wss).unwrap(), first);
+
+        // Every kind of change is seen: the same size, a new file, one gone, one ignored since.
+        let mut seen = vec![first];
+        let mut changed = |what: &str| {
+            let tree = snapshot_blocking(wss).unwrap();
+            assert!(!seen.contains(&tree), "{what}");
+            assert_eq!(
+                snapshot_blocking(wss).unwrap(),
+                tree,
+                "{what}, then nothing"
+            );
+            seen.push(tree);
+        };
+        fs::write(ws.join("a.txt"), "2\n").unwrap();
+        changed("same size");
+        fs::create_dir_all(ws.join("sub dir")).unwrap();
+        fs::write(ws.join("sub dir/ñ.txt"), "n\n").unwrap();
+        changed("a new file");
+        fs::remove_file(ws.join("a.txt")).unwrap();
+        changed("one deleted");
+        fs::remove_file(ws.join("data.bin")).unwrap();
+        changed("a large one deleted");
+    }
+
+    #[test]
+    fn a_restore_is_seen_by_the_next_snapshot() {
+        let tmp = workspace("restore-then-snapshot");
+        let (ws, wss) = (&tmp.path, tmp.name.as_str());
+        fs::write(ws.join("a.txt"), "1\n").unwrap();
+        let before = snapshot_blocking(wss).unwrap();
+        fs::write(ws.join("a.txt"), "2\n").unwrap();
+        let after = snapshot_blocking(wss).unwrap();
+        assert_ne!(before, after);
+        // It writes the shadow index too: the remembered tree no longer stands for it.
+        restore_blocking(wss, &before, &["a.txt".to_string()]).unwrap();
+        assert_eq!(snapshot_blocking(wss).unwrap(), before);
+    }
+
+    #[test]
+    fn reads_what_git_status_says_changed() {
+        let quiet = read_status(b"A  a.txt\0A  b c.txt\0");
+        assert!(!quiet.any && quiet.untracked.is_empty());
+        for changed in [&b"AM a.txt\0"[..], b"A  b\0AD a.txt\0", b"AT link\0"] {
+            let c = read_status(changed);
+            assert!(c.any && c.untracked.is_empty());
+        }
+        let new = read_status("A  a\0?? sub/ñ n.txt\0".as_bytes());
+        assert!(new.any);
+        assert_eq!(new.untracked, vec!["sub/ñ n.txt"]);
+    }
+
+    #[test]
+    fn many_files_are_compared_with_their_snapshots_at_once() {
+        let tmp = workspace("compare");
+        let (ws, wss) = (&tmp.path, tmp.name.as_str());
+        crate::agent::scope::set_scope_roots_for_tests(
+            "shadow-compare",
+            std::slice::from_ref(&tmp.name),
+        );
+        fs::create_dir_all(ws.join("sub")).unwrap();
+        fs::write(ws.join("sub/ñ a.txt"), "1\n2\n").unwrap();
+        fs::write(ws.join("crlf.txt"), "1\n2\n").unwrap();
+        fs::write(ws.join("gone.txt"), "x\n").unwrap();
+        fs::write(ws.join("empty.txt"), "").unwrap();
+        // More than one git run's worth.
+        for i in 0..READ_AT_ONCE {
+            fs::write(ws.join(format!("f{i}.txt")), format!("{i}\n")).unwrap();
+        }
+        let tree = snapshot_blocking(wss).unwrap();
+        fs::write(ws.join("sub/ñ a.txt"), "1\nchanged\nmore\n").unwrap();
+        fs::write(ws.join("crlf.txt"), "1\r\n2\r\n").unwrap();
+        fs::remove_file(ws.join("gone.txt")).unwrap();
+        fs::write(ws.join("made.txt"), "a\nb\n").unwrap();
+
+        let mut items: Vec<FileInTree> = [
+            "sub/ñ a.txt",
+            "crlf.txt",
+            "gone.txt",
+            "made.txt",
+            "empty.txt",
+            "never.txt",
+            "sub",
+            "../outside.txt",
+        ]
+        .iter()
+        .map(|f| in_tree(&tree, f))
+        .collect();
+        items.push(in_tree(&"0".repeat(40), "crlf.txt"));
+        items.extend((0..READ_AT_ONCE).map(|i| in_tree(&tree, &format!("f{i}.txt"))));
+        let got =
+            tauri::async_runtime::block_on(agent_shadow_compare(tmp.name.clone(), items)).unwrap();
+        let differs = |added, removed| RestoreChange::Differs(LineCounts { added, removed });
+        assert_eq!(
+            got[..9],
+            [
+                differs(1, 2),
+                RestoreChange::Same,
+                differs(1, 0),
+                differs(0, 2),
+                RestoreChange::Same,
+                RestoreChange::Same,
+                RestoreChange::Unknown,
+                RestoreChange::Unknown,
+                RestoreChange::Unknown,
+            ]
+        );
+        assert_eq!(got.len(), 9 + READ_AT_ONCE);
+        assert!(got[9..].iter().all(|c| *c == RestoreChange::Same));
     }
 
     #[test]
@@ -1164,7 +1519,7 @@ mod tests {
         let t2 = snapshot_blocking(wss).unwrap();
         assert!(changed_blocking(wss, &t1, &t2).unwrap().is_empty());
         assert_eq!(
-            read_blocking(wss, &t2, "data.bin").unwrap().as_deref(),
+            read_one(wss, &t2, "data.bin").unwrap().as_deref(),
             Some("now small\n")
         );
 
@@ -1281,7 +1636,7 @@ mod tests {
         let later = snapshot_blocking(wss).unwrap();
         assert!(changed_blocking(wss, &after, &later).unwrap().is_empty());
         assert_eq!(
-            read_blocking(wss, &later, "new.txt").unwrap().as_deref(),
+            read_one(wss, &later, "new.txt").unwrap().as_deref(),
             Some("new\n")
         );
     }

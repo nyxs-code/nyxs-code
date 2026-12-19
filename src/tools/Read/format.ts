@@ -9,6 +9,10 @@ export interface FileRange {
   totalLines: number;
   encoding?: string | null;
   longLines?: number;
+  /** The file's time, taken before reading it. */
+  mtime: number;
+  /** Still as at the `knownMtime` asked with: it comes without its text. */
+  unchanged?: boolean;
 }
 
 export function formatReadRange(range: FileRange, max: number): string {

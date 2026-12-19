@@ -6,8 +6,12 @@ const remotes: Record<string, string> = {
   "C:\\c": "https://gitlab.com/me/other.git\n",
   "C:\\d": "https://github.com/me/api.git\n",
 };
+/** What the folders' own files say; the rest is asked of git, a process each. */
+const inFiles: Record<string, string> = { "C:\\a": "git@github.com:me/shop.git", "C:\\c": "gh:me/other" };
+const asked: string[] = [];
+vi.mock("@/lib/ipc", () => ({ invoke: async (_cmd: string, { folders }: { folders: string[] }) => folders.map((f) => inFiles[f] ?? null) }));
 vi.mock("@/lib/gitErrors", () => ({
-  runGit: async (cwd: string) => (remotes[cwd] ? { code: 0, stdout: remotes[cwd], stderr: "" } : { code: 2, stdout: "", stderr: "no remote" }),
+  runGit: async (cwd: string) => asked.push(cwd) && (remotes[cwd] ? { code: 0, stdout: remotes[cwd], stderr: "" } : { code: 2, stdout: "", stderr: "no remote" }),
 }));
 
 const { githubRepoOf, repoLabel, repoUrlOf, suggestedRepos } = await import("../repoSuggestions");
@@ -28,6 +32,7 @@ describe("repositories in the project dialog", () => {
 
   it("suggests the GitHub origins of recent folders, once each, skipping remote ones", async () => {
     expect(await suggestedRepos(["C:\\a", "C:\\b", "ssh://box/x", "C:\\c", "C:\\none", "C:\\d"])).toEqual(["me/shop", "me/api"]);
+    expect(asked.sort()).toEqual(["C:\\b", "C:\\c", "C:\\d", "C:\\none"]);
     expect(await suggestedRepos(["C:\\a", "C:\\d"], 1)).toEqual(["me/shop"]);
   });
 });

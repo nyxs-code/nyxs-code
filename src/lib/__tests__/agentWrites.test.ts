@@ -20,16 +20,24 @@ function fakeBackend() {
   const hashOf = (p: string) => (disk.has(p) ? `h:${disk.get(p)}` : "absent");
   const differs = (path: string, backup: string | null) =>
     backup === null ? disk.has(path) : disk.get(path) !== backups.get(backup);
+  const backUp = (path: string, version: number) => {
+    if (!disk.has(path)) return null;
+    const name = `${path}@v${version}`;
+    backups.set(name, disk.get(path)!);
+    return name;
+  };
   vi.mocked(invoke).mockImplementation((async (cmd: string, a: Record<string, unknown> = {}) => {
     const path = a.path as string;
     const backup = a.backupFileName as string | null;
     switch (cmd) {
-      case "agent_fh_backup": {
-        if (!disk.has(path)) return { backupFileName: null };
-        const name = `${path}@v${a.version}`;
-        backups.set(name, disk.get(path)!);
-        return { backupFileName: name };
-      }
+      case "agent_fh_backup":
+        return { backupFileName: backUp(path, a.version as number) };
+      case "agent_fh_snapshot":
+        return (a.files as { path: string; backupFileName: string | null; nextVersion: number }[]).map((f) =>
+          f.backupFileName !== null && !differs(f.path, f.backupFileName)
+            ? { kind: "kept" }
+            : { kind: "saved", backupFileName: backUp(f.path, f.nextVersion) },
+        );
       case "agent_fh_origin_changed":
         return differs(path, backup);
       case "agent_fh_hash":

@@ -111,7 +111,7 @@ describe("applying a patch", () => {
     invoke.mockReset();
     invoke.mockImplementation(async (cmd: string, a: Record<string, unknown>) => {
       const path = a?.path as string;
-      if (cmd === "agent_read_file_range") return { text: "     1\tone\n", startLine: 1, endLine: 3, totalLines: 3 };
+      if (cmd === "agent_read_file_range") return { text: "     1\tone\n", startLine: 1, endLine: 3, totalLines: 3, mtime: 5 };
       if (cmd === "agent_file_mtime") return files.has(path) ? 5 : null;
       if (cmd === "agent_read_text") return files.get(path) ?? null;
       if (cmd === "agent_multi_edit") {
@@ -119,11 +119,11 @@ describe("applying a patch", () => {
         if ((a.edits as { oldString: string }[]).some((e) => e.oldString.includes("missing"))) {
           throw new Error("Edit #2: old_string wasn't found. Read the file and copy the exact text. No change was applied.");
         }
-        return `OK: edits in ${path}`;
+        return { output: `OK: edits in ${path}`, mtime: 5 };
       }
       if (cmd === "agent_write_file") {
         files.set(path, a.content as string);
-        return `OK: wrote ${path}`;
+        return { output: `OK: wrote ${path}`, mtime: 5 };
       }
       if (cmd === "agent_delete_file") {
         files.delete(path);

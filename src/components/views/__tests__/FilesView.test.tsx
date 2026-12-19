@@ -27,7 +27,7 @@ const invoke = vi.hoisted(() =>
       case "agent_write_file":
         if (fake.writeError) throw new Error(fake.writeError);
         fake.files[path] = { text: String(args.content), encoding: null };
-        return "OK";
+        return { output: "OK", mtime: 1 };
       default:
         return null;
     }

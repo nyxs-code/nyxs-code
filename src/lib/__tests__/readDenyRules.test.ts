@@ -22,7 +22,7 @@ let gitOut = "";
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string, args: Record<string, unknown> = {}) => {
     calls.push([cmd, args]);
-    if (cmd === "agent_read_file_range") return { text: "     1\tsecret\n", startLine: 1, endLine: 1, totalLines: 1 };
+    if (cmd === "agent_read_file_range") return { text: "     1\tsecret\n", startLine: 1, endLine: 1, totalLines: 1, mtime: 1 };
     if (cmd === "agent_file_mtime") return 1;
     if (cmd === "agent_list_dir") return ["a.txt"];
     if (cmd === "agent_grep") return grepOut;

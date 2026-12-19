@@ -106,6 +106,95 @@ pub fn agent_fh_origin_changed(
     Ok(oc != bc)
 }
 
+/// A file the chat has edited, when a new message starts.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackedFile {
+    path: String,
+    /// Its backup in the message before; none when it had no backup, or the file didn't exist.
+    backup_file_name: Option<String>,
+    /// The version a new backup gets.
+    next_version: u32,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum SnapshotEntry {
+    /// The file is still as in its last backup, which stands for this message too.
+    Kept,
+    /// Backed up now, or noted as not there.
+    #[serde(rename_all = "camelCase")]
+    Saved { backup_file_name: Option<String> },
+    /// It couldn't be read or copied.
+    Failed,
+}
+
+/// How many files are looked at at once: on a remote machine each one waits for its answers.
+const SNAPSHOT_THREADS: usize = 8;
+
+/// The rewind point of a message: every file the chat has edited, in the order given, kept as in
+/// its last backup or backed up again. One call for all of them: the page made up to two per file
+/// with each message sent.
+#[tauri::command(async)]
+pub fn agent_fh_snapshot(
+    workspace: String,
+    session_id: String,
+    files: Vec<TrackedFile>,
+) -> Vec<SnapshotEntry> {
+    let one = |file: &TrackedFile| snapshot_entry(&workspace, &session_id, file);
+    let per_thread = files.len().div_ceil(SNAPSHOT_THREADS).max(1);
+    if per_thread == 1 && files.len() < 2 {
+        return files.iter().map(one).collect();
+    }
+    std::thread::scope(|s| {
+        let running: Vec<_> = files
+            .chunks(per_thread)
+            .map(|chunk| {
+                (
+                    chunk.len(),
+                    s.spawn(move || chunk.iter().map(one).collect()),
+                )
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|(len, t)| {
+                t.join().unwrap_or_else(|_| {
+                    std::iter::repeat_with(|| SnapshotEntry::Failed)
+                        .take(len)
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect()
+    })
+}
+
+fn snapshot_entry(workspace: &str, session_id: &str, file: &TrackedFile) -> SnapshotEntry {
+    if let Some(name) = &file.backup_file_name {
+        match agent_fh_origin_changed(
+            workspace.into(),
+            session_id.into(),
+            file.path.clone(),
+            Some(name.clone()),
+        ) {
+            Ok(false) => return SnapshotEntry::Kept,
+            Ok(true) => {}
+            Err(_) => return SnapshotEntry::Failed,
+        }
+    }
+    match agent_fh_backup(
+        workspace.into(),
+        session_id.into(),
+        file.path.clone(),
+        file.next_version,
+    ) {
+        Ok(saved) => SnapshotEntry::Saved {
+            backup_file_name: saved.backup_file_name,
+        },
+        Err(_) => SnapshotEntry::Failed,
+    }
+}
+
 /// What a file holds, to tell later whether someone changed it: `sha256:<hex>` of its bytes, or
 /// `absent` when there is no file. An unreadable file gets a value no file can have, so it never
 /// matches what the agent left.
@@ -207,22 +296,6 @@ pub fn agent_fh_restore(
     restore_from(backup_path.as_deref(), &path, expected_hash.as_deref())
 }
 
-/// The text of a backup, for the rewind dialog's line counts. `None` when it is missing or not text.
-#[tauri::command(async)]
-pub fn agent_fh_read_backup(
-    workspace: String,
-    session_id: String,
-    backup_file_name: String,
-) -> Result<Option<String>, String> {
-    let Ok(backup_path) = fh_backup_path(&workspace, &session_id, &backup_file_name) else {
-        return Ok(None);
-    };
-    match vfs::read(&backup_path) {
-        Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
-        Err(_) => Ok(None),
-    }
-}
-
 /// A file the agent edited that a rewind puts back.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -234,8 +307,8 @@ pub struct RewindFile {
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct LineCounts {
-    added: u32,
-    removed: u32,
+    pub(super) added: u32,
+    pub(super) removed: u32,
 }
 
 /// The lines each file would gain and lose going back to its backup, for the rewind dialog: `None`
@@ -265,24 +338,29 @@ fn rewind_counts(path: &str, backup: Option<&str>) -> Option<LineCounts> {
         Some(backup) => String::from_utf8(vfs::read(backup).ok()?).ok()?,
         None => String::new(),
     };
-    let now = (|| {
-        confine(path, None).ok()?;
-        let meta = vfs::metadata(path).ok()?;
-        if !meta.is_file || meta.len > MAX_READ_SIZE {
-            return None;
-        }
-        super::text_io::decode_for_read(&vfs::read(path).ok()?).map(|d| d.text)
-    })()
-    .unwrap_or_default();
+    let now = bytes_now(path)
+        .and_then(|bytes| super::text_io::decode_for_read(&bytes))
+        .map(|d| d.text)
+        .unwrap_or_default();
     Some(line_counts(
         &now.replace("\r\n", "\n"),
         &then.replace("\r\n", "\n"),
     ))
 }
 
+/// A file as it is now; `None` when it's gone, out of reach or too large to read as text.
+pub(super) fn bytes_now(path: &str) -> Option<Vec<u8>> {
+    confine(path, None).ok()?;
+    let meta = vfs::metadata(path).ok()?;
+    if !meta.is_file || meta.len > MAX_READ_SIZE {
+        return None;
+    }
+    vfs::read(path).ok()
+}
+
 /// The lines a line diff from `before` to `after` adds and removes. Histogram, as git's
 /// `--histogram`: a file rewritten from top to bottom takes milliseconds, not seconds.
-fn line_counts(before: &str, after: &str) -> LineCounts {
+pub(super) fn line_counts(before: &str, after: &str) -> LineCounts {
     use imara_diff::{Algorithm, Diff, InternedInput};
     let input = InternedInput::new(before, after);
     let diff = Diff::compute(Algorithm::Histogram, &input);
@@ -440,10 +518,6 @@ mod tests {
                 changed.unwrap_err().contains("Not a backup name"),
                 "{name:?}"
             );
-            assert_eq!(
-                agent_fh_read_backup("C:/ws".into(), "s1".into(), name.into()).unwrap(),
-                None
-            );
         }
     }
 
@@ -498,6 +572,61 @@ mod tests {
             .to_string();
         assert!(restore_from(Some(&backup), &file, None).unwrap().restored);
         assert_eq!(read(&file), "before");
+    }
+
+    #[test]
+    fn a_messages_snapshot_backs_up_only_what_changed() {
+        std::env::set_var(
+            "NYXS_PROJECTS_ROOT",
+            std::env::temp_dir().join("nyxs-test-projects"),
+        );
+        let dir = TempDir::new("snapshot");
+        let ws = dir.0.to_string_lossy().to_string();
+        crate::agent::scope::set_scope_roots_for_tests("fh-snapshot", std::slice::from_ref(&ws));
+        let paths: Vec<String> = (0..20)
+            .map(|i| dir.file(&format!("f{i}.txt"), "v1"))
+            .collect();
+        let ask = |names: &[Option<String>], next_version: u32| {
+            let files = paths
+                .iter()
+                .zip(names)
+                .map(|(path, name)| TrackedFile {
+                    path: path.clone(),
+                    backup_file_name: name.clone(),
+                    next_version,
+                })
+                .collect();
+            agent_fh_snapshot(ws.clone(), "s1".into(), files)
+        };
+        let first = ask(&vec![None; 20], 1);
+        let names: Vec<Option<String>> = first
+            .iter()
+            .map(|e| match e {
+                SnapshotEntry::Saved { backup_file_name } => backup_file_name.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert!(names.iter().all(Option::is_some));
+
+        fs::write(&paths[3], "v2").unwrap();
+        fs::remove_file(&paths[17]).unwrap();
+        let second = ask(&names, 2);
+        for (i, entry) in second.iter().enumerate() {
+            let expected = match i {
+                3 => SnapshotEntry::Saved {
+                    backup_file_name: Some(fh_backup_name(&paths[3], 2)),
+                },
+                17 => SnapshotEntry::Saved {
+                    backup_file_name: None,
+                },
+                _ => SnapshotEntry::Kept,
+            };
+            assert_eq!(entry, &expected, "file {i}");
+        }
+        assert!(agent_fh_snapshot(ws.clone(), "s1".into(), vec![]).is_empty());
+        if let Some(data) = crate::project_paths::project_data_dir(&ws) {
+            let _ = fs::remove_dir_all(data);
+        }
     }
 
     #[test]

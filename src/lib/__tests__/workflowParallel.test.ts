@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (cmd: string) => (cmd === "agent_write_file" ? { output: "OK", mtime: 1 } : null)) }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
 const { buildWorkflowTool, MAX_WORKFLOW_ITEMS } = await import("@/lib/workflowTool");

@@ -166,6 +166,8 @@ export function createFakeBackend(): FakeBackend {
         }
         case "agent_path_exists":
           return fs.existsSync(p);
+        case "nyxs_read_texts":
+          return (args.paths as string[]).map((file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""));
         case "nyxs_read_text":
           return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
         case "nyxs_plugin_files": {

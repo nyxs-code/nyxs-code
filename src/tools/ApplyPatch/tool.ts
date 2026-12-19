@@ -5,7 +5,7 @@ import { isProtectedConfigPath } from "@/lib/permissions";
 import { getApplyPatchDescription } from "@/tools/ApplyPatch/prompt";
 import { parsePatch, PatchError, type PatchHunk, type PatchOp } from "@/tools/ApplyPatch/parse";
 import { truncatedToolCalls } from "@/tools/Write/truncated";
-import type { ToolContext } from "@/tools/context";
+import type { ToolContext, Written } from "@/tools/context";
 import { withFileLock } from "@/tools/fileLock";
 import { checkGate } from "@/tools/gate";
 
@@ -72,9 +72,9 @@ export function createApplyPatchTool(ctx: ToolContext) {
       const stale = await guardStaleEdit(abs, APPLY_PATCH_TOOL_NAME);
       if ("blocked" in stale) throw new PatchError(stale.blocked);
       await trackEdit(abs);
-      const out = await invoke<string>("agent_write_file", { path: abs, content, scope, allowConfig: allowConfig(abs), expectedMtime: stale.expectedMtime });
-      await recordWrite(abs, content.length);
-      return withDiagnostics(out, abs);
+      const { output, mtime } = await invoke<Written>("agent_write_file", { path: abs, content, scope, allowConfig: allowConfig(abs), expectedMtime: stale.expectedMtime });
+      recordWrite(abs, content.length, mtime);
+      return withDiagnostics(output, abs);
     });
   };
 
@@ -105,11 +105,12 @@ export function createApplyPatchTool(ctx: ToolContext) {
       if (edits.length) {
         await trackEdit(abs);
         try {
-          edited = await invoke<string>("agent_multi_edit", { path: abs, edits, scope, allowConfig: allowConfig(abs), expectedMtime: stale.expectedMtime });
+          const written = await invoke<Written>("agent_multi_edit", { path: abs, edits, scope, allowConfig: allowConfig(abs), expectedMtime: stale.expectedMtime });
+          edited = written.output;
+          recordWrite(abs, 0, written.mtime);
         } catch (err) {
           throw new PatchError(hunkError(err instanceof Error ? err.message : String(err), op.path));
         }
-        await recordWrite(abs, 0);
       }
       return op.moveTo ? edited : withDiagnostics(edited, abs);
     });

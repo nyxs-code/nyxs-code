@@ -1,0 +1,96 @@
+---
+name: nyxs-performance
+description: What has already been made faster in Nyxs or moved to Rust, what was tried and didn't help, and what is still untouched. Read it BEFORE looking for performance work, moving something from TypeScript to Rust, or cutting IPC calls or processes, so the same areas aren't gone over again; add to it when a change lands.
+---
+
+# Nyxs performance: what is done and what isn't
+
+The user works on this from two computers and several sessions, and passes kept returning to the
+same files. This list is in the repo so all of them see it. **Start from "Not touched yet"**. Go
+back to a "Done" area only with a new measurement that says it is slow again.
+
+## Rules
+
+- **Measure first, with the real data, and again after.** A change without both numbers doesn't go in.
+- **Moving code to Rust is not the goal.** It helps when the page is blocked, when many IPC calls or
+  processes become one, or when big texts cross to the page only to be compared or counted. While a
+  reply is written, Nyxs' own JavaScript is under 3 % of a core (2026-12-14): the rest is drawing.
+- Count processes: one `git` run costs about 30-40 ms on Windows, whatever it does.
+- When a change lands, update this file in the same commit.
+
+## Done
+
+| Area | What it does now | Where |
+|---|---|---|
+| Turn start | Everything a request waits for starts at once; the rewind point and hooks don't hold it | `turnRequest.ts`, `assistantTurn.ts` |
+| Prompt cache and context | Breakpoints, sub-agents, pruning, skills listing capped | `modelClient.ts`, `turnContext.ts` |
+| Sessions | Meta saved without its history, listing sends only its fields, transcripts save their tail | `agent/sessions.rs`, `sessionStorage.ts` |
+| Chats | Loaded and saved as raw bytes, not a JSON argument | `chatStore.ts` |
+| Startup and bundle | Agent, video tools, languages, motion and changelog load apart; secrets in one read | `main.tsx`, `startupImports.test.ts` |
+| Dialogs and views | Open with a click without React's 300 ms wait | `lazyRetry.ts` |
+| Git bar, branches, archive, push | Fewer git runs; `.git` read directly where its files tell | `git_refs.rs`, `gitState.ts` |
+| Diffs | Bounded line diff; edit cards and rewind counts compared in Rust | `lineDiff.ts`, `agent/line_diff.rs` |
+| Rewind points | One call per message for every edited file | `agent_fh_snapshot` |
+| Snapshots around commands | Nothing changed: one git run instead of three (110 -> 40 ms each, two per command) | `agent/shadow_git.rs` |
+| Rewind preview | One git run per 100 files, compared in Rust (200 files: 5,431 -> 344 ms) | `agent_shadow_compare` |
+| Projects at start | Two calls, instead of one plus four per project | `nyxs_project_hubs_contents` |
+| Reading and editing a file | The file's time comes with the read or the write, not in a call of its own (and nobody's change fits in between) | `agent/files.rs` (`Written`, `known_mtime`) |
+| Paths named in a reply | All of a reply's asked for in one call | `filePaths.ts`, `agent_path_kinds` |
+| Where a branch's PR is | One git run for the settings, not six or seven (189 -> 31 ms of process time) | `prLookup` in `prArchive.ts` |
+| Each folder's `origin` | Read from `.git/config` in one call; git only for an address it doesn't recognise | `gitRemotes.ts`, `git_remote_urls` |
+| Several small texts | `nyxs_read_texts` takes a list: use it rather than a loop of `nyxs_read_text` | `skills.rs` |
+| Plugins, agents, rules, instructions, usage | One call each | `plugin_files.rs`, `project_files.rs` |
+| Web pages, search results, captions | Read in Rust in linear time | `page_text.rs`, `search_results.rs` |
+| CLIs' output | Lines reach the page parsed once, in batches | `claude_code/sink.rs`, `agent_cli.rs` |
+| Semantic index | Embedded in Rust, vectors in 8 bits | `rag.rs` |
+| File panel search, file watching | Index in Rust; the page gets few paths | `file_index.rs`, `fswatch.rs` |
+| Window out of use | Polling, themes, mascot and hidden webviews rest | `windowInFront.ts`, `webview_idle.rs` |
+| Themes, terminal, highlighting | Canvas and shadow root, WebGL, cached highlights | `src/themes/`, `TerminalView` |
+| Video | Timeline read only when it changed, render progress throttled | `render.rs`, `useNewMedia.ts` |
+
+## Tried: don't try again as it was
+
+- **`git ls-files --modified` to see whether anything changed** (2026-12-18): as slow as the whole
+  snapshot (117 of 125 ms), since it looks at the files one by one. `git status` does it in parallel.
+- **`git status` over the files left out as too large:** git would read them whole each time, as
+  the index only has a placeholder. They are excluded by path.
+- **Truncate and append to save a transcript's tail:** a power cut in between loses messages.
+- **Shrinking photos in Rust to make it faster:** it takes longer than the canvas (1.04 s against
+  0.86 s for 12 MP). It stays in Rust only because it doesn't block the window.
+- **`msWebView2CodeCache`:** no measurable change at startup.
+- **An opacity-only fade for streaming words**, or a still picture of a site while the panel is
+  dragged: the user turned them down (`NYXS.md`).
+- **`lto = "fat"` or `strip`:** `strip` leaves freeze reports without function names.
+
+- **The read-first check before an edit** (`guardStaleEdit`) keeps its own call: leaving it to the
+  write would back the file up first, and a rewind would then count it as edited by the agent.
+- **`src/lib/review/`** looks slow (it keeps and rewrites whole files) but nothing calls it: the
+  review by hunks has no UI yet.
+
+## Not touched yet
+
+Found by reading the code on 2026-12-18. Not measured unless a number is given.
+
+- **The window's memory:** 217 MB just opened, 735-813 MB after 25-38 minutes of use (2026-12-17).
+  Nobody knows yet what grows.
+- **Hooks run one after another** (`hooks.ts`, `runHooks`), each a process. At once would be faster,
+  but a user may rely on the order (format, then lint): ask before changing it.
+- **Commands that still touch the disk on the main thread:** `mcp_bridge_start` (once),
+  `agent_forget_preview_sites`, `agent_allow_ui_path`.
+- **`validatePlugin` and `modsIn` (`mods/io.ts`) read file by file:** `nyxs_read_texts` fits. They
+  run when a plugin is installed or mods are in development, so little is gained.
+- **Formatting after an edit** (`formatters.ts`) makes four calls and starts `npx` for each file.
+- **The snapshot after a command that did change files** still takes three git runs (about 107 ms).
+- **The message list isn't virtualized** while reading far up.
+- **A theme's particles** still cost the compositor (126-148 % of a core in the GPU process).
+- **Areas no pass has looked at:** artifacts and the Design editor, cloud sessions
+  (`src/lib/cloud/`), mods (`src/lib/mods/`), the plugin catalogue, the room, connectors and MCP
+  calls, `acpProcesses.ts`, music.
+
+## How to measure
+
+- **Rust:** a temporary `#[ignore]` test that times the old and the new way in turns, on a real
+  project and with `NYXS_PROJECTS_ROOT` in the temp folder. Take it out before committing.
+- **Freezes users meet:** `[ui-block]` lines in `Nyxs.log` (`%LOCALAPPDATA%\com.nyxs.desktop\logs`).
+- **Startup:** the `[startup] … ready to type N ms` line of the same log.
+- One heavy build or test at a time: the user is working on the same PC.

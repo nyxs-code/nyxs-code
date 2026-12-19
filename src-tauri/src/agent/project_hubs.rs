@@ -532,6 +532,36 @@ pub fn nyxs_project_hubs_list() -> Result<HubList, String> {
     list_in(&hubs_root()?)
 }
 
+/// What a project keeps besides its JSON. A part that can't be read is `None`, and the app keeps
+/// what it had of it.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HubContents {
+    memory: Option<String>,
+    dir: Option<String>,
+    files: Option<Vec<HubFile>>,
+    memory_files: Option<Vec<MemoryFile>>,
+}
+
+fn contents_in(root: &Path, id: &str) -> HubContents {
+    HubContents {
+        memory: read_memory_in(root, id).ok(),
+        // First: it makes the files' folder when it's missing.
+        dir: hub_dir_in(root, id)
+            .ok()
+            .map(|d| d.to_string_lossy().into_owned()),
+        files: list_files_in(root, id).ok(),
+        memory_files: list_memory_in(root, id).ok(),
+    }
+}
+
+/// The contents of each project, in the order of `ids`: the app asks for them all when it opens.
+#[tauri::command(async)]
+pub fn nyxs_project_hubs_contents(ids: Vec<String>) -> Result<Vec<HubContents>, String> {
+    let root = hubs_root()?;
+    Ok(ids.iter().map(|id| contents_in(&root, id)).collect())
+}
+
 #[tauri::command(async)]
 pub fn nyxs_project_hubs_save(id: String, json: String) -> Result<(), String> {
     save_in(&hubs_root()?, &id, &json)
@@ -596,6 +626,28 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn reads_a_projects_contents_together() {
+        let root = Root::new("contents");
+        save_in(&root.0, "p-1", "{}").unwrap();
+        write_memory_in(&root.0, "p-1", "# Index").unwrap();
+        write_memory_file_in(&root.0, "p-1", "/notes/a.md", "note").unwrap();
+        let dir = hub_dir_in(&root.0, "p-1").unwrap();
+        fs::write(dir.join(FILES_DIR).join("brief.txt"), "brief").unwrap();
+
+        let got = contents_in(&root.0, "p-1");
+        assert_eq!(got.memory.as_deref(), Some("# Index"));
+        assert_eq!(got.dir.as_deref(), Some(&*dir.to_string_lossy()));
+        assert_eq!(got.files.unwrap()[0].text.as_deref(), Some("brief"));
+        assert_eq!(got.memory_files.unwrap()[0].path, "/notes/a.md");
+
+        let empty = contents_in(&root.0, "p-new");
+        assert!(root.0.join("p-new").join(FILES_DIR).is_dir());
+        assert_eq!(empty.files, Some(vec![]));
+        let bad = contents_in(&root.0, "../x");
+        assert!(bad.memory.is_none() && bad.dir.is_none() && bad.files.is_none());
     }
 
     #[test]

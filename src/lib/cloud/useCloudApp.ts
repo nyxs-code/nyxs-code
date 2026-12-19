@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Chat } from "@/lib/chatStore";
-import { runGit } from "@/lib/gitErrors";
+import { originUrls } from "@/lib/gitRemotes";
 import { getLanguage, getTranslations } from "@/lib/i18n";
 import { notifyQuestion, notifyTurnDone, notifyTurnError } from "@/lib/notify";
 import { isRemotePath } from "@/lib/remote";
@@ -42,6 +42,9 @@ function useCloudShell(id: string | null): { chat: Chat; working: boolean } | nu
   }, [sessions, id, key]);
 }
 
+/** A `repoKey` with a host and an owner: not a path, nor a shorthand. */
+const HOSTED = /^[\w-]+(?:\.[\w-]+)+\/.+\/./;
+
 /** This PC's folder of each repository, to list its cloud sessions under it. Read once each. */
 function useRepoFolders(workspaces: string[], needed: boolean): ReadonlyMap<string, string> {
   const [folders, setFolders] = useState<ReadonlyMap<string, string>>(new Map());
@@ -49,17 +52,13 @@ function useRepoFolders(workspaces: string[], needed: boolean): ReadonlyMap<stri
   const list = workspaces.filter((w) => !isRemotePath(w)).join("\n");
   useEffect(() => {
     if (!needed || !list) return;
-    for (const workspace of list.split("\n")) {
-      if (asked.current.has(workspace)) continue;
-      asked.current.add(workspace);
-      void runGit(workspace, ["remote", "get-url", "origin"], 5000)
-        .then((r) => {
-          const key = r.code === 0 ? repoKey(r.stdout) : "";
-          // The first one is the folder used last.
-          if (key) setFolders((was) => (was.has(key) ? was : new Map([...was, [key, workspace]])));
-        })
-        .catch(() => undefined);
-    }
+    const fresh = list.split("\n").filter((w) => !asked.current.has(w));
+    for (const workspace of fresh) asked.current.add(workspace);
+    void originUrls(fresh, (url) => HOSTED.test(repoKey(url))).then((urls) => {
+      const found = urls.flatMap((url, i): [string, string][] => (url && repoKey(url) ? [[repoKey(url), fresh[i]]] : []));
+      // The first one is the folder used last.
+      if (found.length) setFolders((was) => new Map([...found.reverse(), ...was]));
+    });
   }, [list, needed]);
   return folders;
 }

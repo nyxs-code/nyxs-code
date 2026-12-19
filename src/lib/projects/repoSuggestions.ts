@@ -1,4 +1,4 @@
-import { runGit } from "@/lib/gitErrors";
+import { originUrls } from "@/lib/gitRemotes";
 import { isRemotePath } from "@/lib/remote";
 
 const GITHUB = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
@@ -30,11 +30,10 @@ export function repoLabel(url: string): string {
  *  first, each repo once, at most `max`. */
 export async function suggestedRepos(folders: string[], max = 3): Promise<string[]> {
   const out: string[] = [];
-  for (const folder of folders.slice(0, 10)) {
+  const local = folders.slice(0, 10).filter((f) => f && !isRemotePath(f));
+  for (const url of await originUrls(local, (u) => githubRepoOf(u) !== null)) {
     if (out.length >= max) break;
-    if (!folder || isRemotePath(folder)) continue;
-    const r = await runGit(folder, ["remote", "get-url", "origin"], 5_000).catch(() => null);
-    const repo = r?.code === 0 ? githubRepoOf(r.stdout) : null;
+    const repo = url && githubRepoOf(url);
     if (repo && !out.some((x) => x.toLowerCase() === repo.toLowerCase())) out.push(repo);
   }
   return out;

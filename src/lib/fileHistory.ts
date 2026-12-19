@@ -1,5 +1,4 @@
 import { invoke } from "@/lib/ipc";
-import { diffLines } from "@/lib/lineDiff";
 import { fileActivity } from "./fileActivity";
 import { shadowDiff, shadowSnapshot, type ShadowDiff, type ShadowSnapshot, type ShellChange } from "./shellChanges";
 
@@ -282,19 +281,8 @@ async function createBackup(
   return { backupFileName: res.backupFileName, version };
 }
 
-async function originChanged(
-  workspace: string,
-  sessionId: string,
-  path: string,
-  backupFileName: BackupFileName,
-): Promise<boolean> {
-  return await invoke<boolean>("agent_fh_origin_changed", {
-    workspace,
-    sessionId,
-    path,
-    backupFileName,
-  });
-}
+/** What `agent_fh_snapshot` did with a file. */
+type SnapshotEntry = { kind: "kept" } | { kind: "saved"; backupFileName: BackupFileName } | { kind: "failed" };
 
 export async function fileHistoryTrackEdit(
   update: UpdateFileHistory,
@@ -350,25 +338,17 @@ export async function fileHistoryMakeSnapshot(
   const trackedFileBackups: Record<string, FileHistoryBackup> = {};
   const mostRecent = captured.snapshots.at(-1);
   if (mostRecent) {
-    await Promise.all(
-      Array.from(captured.trackedFiles, async (path) => {
-        try {
-          const latest = mostRecent.trackedFileBackups[path];
-          const nextVersion = latest ? latest.version + 1 : 1;
-          if (
-            latest &&
-            latest.backupFileName !== null &&
-            !(await originChanged(workspace, sessionId, path, latest.backupFileName))
-          ) {
-            trackedFileBackups[path] = latest;
-            return;
-          }
-          trackedFileBackups[path] = await createBackup(workspace, sessionId, path, nextVersion);
-        } catch {
-          // best-effort: skip this file
-        }
-      }),
-    );
+    const files = Array.from(captured.trackedFiles, (path) => {
+      const latest = mostRecent.trackedFileBackups[path];
+      return { path, backupFileName: latest?.backupFileName ?? null, nextVersion: latest ? latest.version + 1 : 1 };
+    });
+    // Best-effort: a file it couldn't back up keeps its last backup, below.
+    const entries = files.length ? await invoke<SnapshotEntry[]>("agent_fh_snapshot", { workspace, sessionId, files }).catch(() => []) : [];
+    entries.forEach((entry, i) => {
+      const { path, nextVersion } = files[i];
+      if (entry.kind === "kept") trackedFileBackups[path] = mostRecent.trackedFileBackups[path];
+      else if (entry.kind === "saved") trackedFileBackups[path] = { backupFileName: entry.backupFileName, version: nextVersion };
+    });
   }
 
   update((state) => {
@@ -431,27 +411,24 @@ export interface RewindPreview {
   kept: string[];
 }
 
-/** How the preview reads the shell side: the shadow trees, a file in one of them (null when the
- *  tree doesn't have it, undefined when it couldn't be read) and a file as it is on disk now
- *  (null when it doesn't exist). */
+/** What putting a file back as it was in a shadow tree would change; "unknown" when the tree
+ *  can't be read. */
+export type RestoreChange = { kind: "same" } | ({ kind: "differs" } & LineCounts) | { kind: "unknown" };
+
+/** How the preview reads the shell side: the shadow trees, and files as they are now against
+ *  theirs, in the order asked. */
 export interface ShellPreviewDeps {
   snapshot: ShadowSnapshot;
   diff: ShadowDiff;
-  readAt: (workspace: string, tree: string, file: string) => Promise<string | null | undefined>;
-  readNow: (path: string) => Promise<string | null>;
+  compare: (workspace: string, files: { tree: string; file: string }[]) => Promise<RestoreChange[]>;
 }
-
-const readText = (path: string) => invoke<string | null>("agent_read_text", { path }).catch(() => null);
 
 const defaultShellPreview: ShellPreviewDeps = {
   snapshot: shadowSnapshot,
   diff: shadowDiff,
-  readAt: (workspace, tree, file) =>
-    invoke<string | null>("agent_shadow_read", { workspace, tree, file }).catch(() => undefined),
-  readNow: readText,
+  compare: (workspace, files) =>
+    invoke<RestoreChange[]>("agent_shadow_compare", { workspace, files }).catch(() => files.map(() => ({ kind: "unknown" }))),
 };
-
-const unixText = (s: string) => s.replace(/\r\n/g, "\n");
 
 /** A file the agent edited that a rewind puts back, and the backup it goes back to (null: the
  *  rewind deletes it). */
@@ -485,14 +462,11 @@ export async function fileHistoryRewindPreview(
   const index = findSnapshot(state, messageId);
   if (index < 0) return preview;
   const target = state.snapshots[index];
-  const count = (path: string, now: string | null, then: string | null) => {
+  const count = (path: string, lines: LineCounts | null | undefined) => {
     preview.files++;
     preview.paths.push(relativeTo(workspace, path));
-    if (then === null) return;
-    for (const change of diffLines(unixText(now ?? ""), unixText(then))) {
-      if (change.type === "add") preview.added += change.lines.length;
-      else if (change.type === "del") preview.removed += change.lines.length;
-    }
+    preview.added += lines?.added ?? 0;
+    preview.removed += lines?.removed ?? 0;
   };
 
   const keptEdits: string[] = [];
@@ -517,12 +491,7 @@ export async function fileHistoryRewindPreview(
     const counts = await invoke<(LineCounts | null)[] | null>("agent_fh_rewind_counts", { workspace, sessionId, files: restored }).catch(
       () => null,
     );
-    restored.forEach(({ path }, i) => {
-      preview.files++;
-      preview.paths.push(relativeTo(workspace, path));
-      preview.added += counts?.[i]?.added ?? 0;
-      preview.removed += counts?.[i]?.removed ?? 0;
-    });
+    restored.forEach(({ path }, i) => count(path, counts?.[i]));
   })();
 
   // Files a command changed and the edit tools didn't (planShellRestore leaves those to the
@@ -530,35 +499,17 @@ export async function fileHistoryRewindPreview(
   const shellFiles = (async () => {
     const plan = planShellRestore(state.snapshots, index, state.trackedFiles, workspace);
     const { restore, kept } = await sortShellRestore(workspace, plan, shell.snapshot, shell.diff);
-    const root = workspace.replace(/[\\/]+$/, "");
-    const read = (item: ShellRestoreItem) =>
-      Promise.all([shell.readNow(`${root}/${item.file}`), shell.readAt(workspace, item.before, item.file)]);
-    const same = (now: string | null, then: string | null) =>
-      now === then || (now !== null && then !== null && unixText(now) === unixText(then));
-    await Promise.all([
-      ...restore.map(async (item) => {
-        try {
-          const [now, then] = await read(item);
-          // Unreadable: it will still be restored, so count it, without lines.
-          if (then === undefined) return count(item.file, now, null);
-          // Already back as it was (a later command undid it): nothing to restore.
-          if (same(now, then)) return;
-          count(item.file, now, then ?? "");
-        } catch {
-          // best-effort per file
-        }
-      }),
-      ...kept.map(async (item) => {
-        try {
-          const [now, then] = await read(item);
-          // Left alone, but the same as before the commands anyway: nothing is lost.
-          if (then !== undefined && same(now, then)) return;
-        } catch {
-          // Unreadable: say it is kept all the same.
-        }
-        preview.kept.push(item.file);
-      }),
-    ]);
+    const items = [...restore, ...kept];
+    if (!items.length) return;
+    const changes = await shell.compare(workspace, items.map((i) => ({ tree: i.before, file: i.file })));
+    items.forEach(({ file }, i) => {
+      const change = changes[i];
+      // Already as it was before the commands: nothing to restore, or to lose.
+      if (change?.kind === "same") return;
+      if (i >= restore.length) preview.kept.push(file);
+      // Unreadable: it will still be restored, so it counts, without lines.
+      else count(file, change?.kind === "differs" ? change : null);
+    });
   })();
 
   await Promise.all([edited, shellFiles]);

@@ -441,6 +441,10 @@ const handlers: Record<string, Handler> = {
   },
   // A seeded text file (an ASCII STL, say) as the 3D view's bytes.
   agent_read_model: ({ path }, s) => new TextEncoder().encode(readFile(s, path)).buffer,
+  agent_path_kinds: ({ paths }, s) =>
+    (paths as string[]).map((path) => (s.files.has(norm(path)) ? "file" : isDir(s, path) ? "dir" : "none")),
+  git_remote_urls: ({ folders }) => (folders as string[]).map(() => null),
+  nyxs_read_texts: ({ paths }, s) => (paths as string[]).map((path) => s.files.get(norm(path)) ?? ""),
   nyxs_read_text: ({ path }, s) => s.files.get(norm(path)) ?? "",
   nyxs_markdown_files: ({ dirs }, s) =>
     (dirs as string[]).map((dir) =>
@@ -453,7 +457,8 @@ const handlers: Record<string, Handler> = {
       const name = ["NYXS.md", "AGENTS.md", "CLAUDE.md"].find((n) => s.files.get(`${norm(dir)}/${n}`)?.trim());
       return name ? { name, text: s.files.get(`${norm(dir)}/${name}`) } : null;
     }),
-  agent_read_file_range: ({ path, offset, limit }, s) => {
+  agent_read_file_range: ({ path, offset, limit, knownMtime }, s) => {
+    if (knownMtime === 1 && s.files.has(norm(path))) return { text: "", startLine: 0, endLine: 0, totalLines: 0, mtime: 1, unchanged: true };
     const lines = readFile(s, path).split("\n");
     const start = Number(offset ?? 0);
     const end = Math.min(lines.length, start + Number(limit ?? 2000));
@@ -461,11 +466,11 @@ const handlers: Record<string, Handler> = {
       .slice(start, end)
       .map((l, i) => `${String(start + i + 1).padStart(6)}\t${l}`)
       .join("\n");
-    return { text, startLine: start + 1, endLine: end, totalLines: lines.length };
+    return { text, startLine: start + 1, endLine: end, totalLines: lines.length, mtime: 1 };
   },
   agent_write_file: ({ path, content }, s) => {
     s.files.set(norm(path), String(content));
-    return `OK: wrote ${String(content).length} bytes to ${String(path)}`;
+    return { output: `OK: wrote ${String(content).length} bytes to ${String(path)}`, mtime: 1 };
   },
   agent_edit_file: ({ path, oldString, newString, replaceAll }, s) => {
     const before = readFile(s, path);
@@ -473,7 +478,7 @@ const handlers: Record<string, Handler> = {
     if (!before.includes(old)) throw `old_string not found in ${String(path)}`;
     const after = replaceAll ? before.split(old).join(String(newString)) : before.replace(old, String(newString));
     s.files.set(norm(path), after);
-    return `OK: edited ${String(path)}`;
+    return { output: `OK: edited ${String(path)}`, mtime: 1 };
   },
   agent_read_memory: () => "",
   agent_read_claude_memory: () => "",
@@ -486,7 +491,12 @@ const handlers: Record<string, Handler> = {
     const b = s.trees.get(String(to)) ?? new Map<string, string>();
     return [...new Set([...a.keys(), ...b.keys()])].filter((f) => a.get(f) !== b.get(f)).sort();
   },
-  agent_shadow_read: ({ tree, file }, s) => s.trees.get(String(tree))?.get(String(file)) ?? null,
+  agent_shadow_compare: ({ files }, s) =>
+    (files as { tree: string; file: string }[]).map(({ tree, file }) => {
+      const now = s.files.get(`${WORKSPACE}/${file}`);
+      const then = s.trees.get(tree)?.get(file);
+      return now === then ? { kind: "same" } : { kind: "differs", ...lineCounts(now ?? "", then ?? "") };
+    }),
   agent_shadow_restore: ({ tree, files }, s) => {
     const saved = s.trees.get(String(tree));
     if (!saved) return 0;
@@ -504,11 +514,19 @@ const handlers: Record<string, Handler> = {
     s.backups.set(name, content);
     return { backupFileName: name };
   },
+  agent_fh_snapshot: ({ sessionId, files }, s) =>
+    (files as { path: string; backupFileName: string | null; nextVersion: number }[]).map(({ path, backupFileName, nextVersion }) => {
+      const content = s.files.get(norm(path));
+      if (backupFileName !== null && content === s.backups.get(backupFileName)) return { kind: "kept" };
+      if (content === undefined) return { kind: "saved", backupFileName: null };
+      const name = `${String(sessionId)}@v${nextVersion}@${norm(path).split("/").pop()}`;
+      s.backups.set(name, content);
+      return { kind: "saved", backupFileName: name };
+    }),
   agent_fh_origin_changed: ({ path, backupFileName }, s) => {
     const now = s.files.get(norm(path));
     return backupFileName === null ? now !== undefined : now !== s.backups.get(String(backupFileName));
   },
-  agent_fh_read_backup: ({ backupFileName }, s) => s.backups.get(String(backupFileName)) ?? null,
   // The lines each file would gain and lose going back to its backup (null: it deletes the file).
   agent_fh_rewind_counts: ({ files }, s) =>
     (files as { path: string; backupFileName: string | null }[]).map(({ path, backupFileName }) => {

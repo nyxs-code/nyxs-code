@@ -646,7 +646,8 @@ mod live {
             None,
             None,
         )
-        .unwrap();
+        .unwrap()
+        .output;
         assert!(out.contains("new file"), "{out}");
         let read = agent_read_file(file.clone(), None, None, Some(scope.clone())).unwrap();
         assert!(read.contains("     1\tconst a = 1;"), "{read}");
@@ -661,7 +662,8 @@ mod live {
             None,
             Some(mtime),
         )
-        .unwrap();
+        .unwrap()
+        .output;
         assert!(edited.contains("1 replacement"), "{edited}");
         assert!(agent_path_exists(file.clone()));
         assert!(path_is_dir(format!("{root}/src")).unwrap());
@@ -1288,13 +1290,22 @@ mod live {
         .unwrap();
         changed.sort();
         assert_eq!(changed, vec!["a.txt".to_string(), "made.txt".to_string()]);
-        let old = tauri::async_runtime::block_on(crate::agent::agent_shadow_read(
+        let files = serde_json::json!([
+            { "tree": before, "file": "a.txt" },
+            { "tree": before, "file": "made.txt" },
+        ]);
+        let compared = tauri::async_runtime::block_on(crate::agent::agent_shadow_compare(
             root.clone(),
-            before.clone(),
-            "a.txt".into(),
+            serde_json::from_value(files).unwrap(),
         ))
         .unwrap();
-        assert_eq!(old.as_deref(), Some("from the user\n"));
+        assert_eq!(
+            serde_json::to_value(compared).unwrap(),
+            serde_json::json!([
+                { "kind": "differs", "added": 1, "removed": 1 },
+                { "kind": "differs", "added": 0, "removed": 1 },
+            ])
+        );
         let restored = tauri::async_runtime::block_on(crate::agent::agent_shadow_restore(
             root.clone(),
             before,

@@ -14,7 +14,7 @@ const manifest = { name: "search", version: "1.0.0", userConfig: { apiKey: { typ
 
 vi.mock("@/lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ipc")>()),
-  invoke: async (cmd: string) => (cmd === "nyxs_read_text" ? JSON.stringify(manifest) : undefined),
+  invoke: async (cmd: string) => (cmd === "nyxs_read_texts" ? [JSON.stringify(manifest), "", ""] : undefined),
 }));
 vi.mock("@/lib/plugins/install", () => ({
   listInstalled: async () => [{ id: "search@mp", plugin: "search", marketplace: "mp", version: "1.0.0", installLocation: "/p/search", installedAt: 1 }],

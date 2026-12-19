@@ -15,11 +15,17 @@ pub struct FileRange {
     pub total_lines: usize,
     pub encoding: Option<String>,
     pub long_lines: usize,
+    /// The file's time, taken before reading it.
+    pub mtime: u64,
+    /// Still as the caller last read it (`known_mtime`): the text isn't read again.
+    pub unchanged: bool,
 }
 
 impl FileRange {
-    fn notice(text: &str) -> Self {
+    fn notice(text: &str, mtime: u64) -> Self {
         FileRange {
+            mtime,
+            unchanged: false,
             text: text.into(),
             start_line: 0,
             end_line: 0,
@@ -37,17 +43,26 @@ pub fn agent_read_file(
     limit: Option<usize>,
     scope: Option<String>,
 ) -> Result<String, String> {
-    read_range(&path, offset, limit, scope.as_deref(), None).map(|r| r.text)
+    read_range(&path, offset, limit, scope.as_deref(), None, None).map(|r| r.text)
 }
 
+/// `known_mtime`: the time of the file when the caller read these same lines and still has them.
 #[tauri::command(async)]
 pub fn agent_read_file_range(
     path: String,
     offset: Option<usize>,
     limit: Option<usize>,
     scope: Option<String>,
+    known_mtime: Option<u64>,
 ) -> Result<FileRange, String> {
-    read_range(&path, offset, limit, scope.as_deref(), Some(MAX_LINE_CHARS))
+    read_range(
+        &path,
+        offset,
+        limit,
+        scope.as_deref(),
+        Some(MAX_LINE_CHARS),
+        known_mtime,
+    )
 }
 
 /// A file read as text: the text alone, or, when asked `withEncoding`, also the encoding of one
@@ -115,11 +130,19 @@ fn read_range(
     limit: Option<usize>,
     scope: Option<&str>,
     max_line_chars: Option<usize>,
+    known_mtime: Option<u64>,
 ) -> Result<FileRange, String> {
     confine(path, scope)?;
     let meta = vfs::metadata(path).map_err(|e| CmdError::file_open_failed(path, e))?;
     if meta.is_dir {
         return Err(CmdError::file_is_directory(path).into());
+    }
+    let mtime = meta.mtime;
+    if known_mtime == Some(mtime) {
+        return Ok(FileRange {
+            unchanged: true,
+            ..FileRange::notice("", mtime)
+        });
     }
     if meta.len > MAX_READ_SIZE {
         return Err(format!(
@@ -131,11 +154,12 @@ fn read_range(
     }
     let bytes = vfs::read(path).map_err(|e| CmdError::file_read_failed(path, e))?;
     if bytes.is_empty() {
-        return Ok(FileRange::notice("(the file exists but is empty)"));
+        return Ok(FileRange::notice("(the file exists but is empty)", mtime));
     }
     let Some(decoded) = decode_for_read(&bytes) else {
         return Ok(FileRange::notice(
             "(binary file: it contains null bytes, not shown as text)",
+            mtime,
         ));
     };
     let content = decoded.text;
@@ -165,6 +189,8 @@ fn read_range(
             total_lines,
             encoding,
             long_lines: 0,
+            mtime,
+            unchanged: false,
         });
     }
     Ok(FileRange {
@@ -174,6 +200,8 @@ fn read_range(
         total_lines,
         encoding,
         long_lines,
+        mtime,
+        unchanged: false,
     })
 }
 
@@ -594,6 +622,23 @@ fn line_diff_counts(old: &str, new: &str) -> (usize, usize) {
     (added, removed)
 }
 
+/// A change made to a file.
+#[derive(Serialize, Debug)]
+pub struct Written {
+    /// What the agent is told.
+    pub output: String,
+    /// The file's time, taken while its lock is still held. Asked for in another call, a change
+    /// someone else made in between passed for one the agent had seen.
+    pub mtime: Option<u64>,
+}
+
+fn written(path: &str, output: String) -> Written {
+    Written {
+        output,
+        mtime: mtime_ms(path),
+    }
+}
+
 #[tauri::command(async)]
 pub fn agent_write_file(
     path: String,
@@ -601,7 +646,7 @@ pub fn agent_write_file(
     scope: Option<String>,
     allow_config: Option<bool>,
     expected_mtime: Option<u64>,
-) -> Result<String, String> {
+) -> Result<Written, String> {
     confine_write(&path, scope.as_deref(), allow_config.unwrap_or(false))?;
     if content.len() > MAX_WRITE_SIZE {
         return Err(format!(
@@ -643,9 +688,9 @@ pub fn agent_write_file(
         None => (content, false, " (new file)".to_string()),
     };
     save_text(&path, &content, bom)?;
-    Ok(format!(
-        "OK: wrote {} bytes to {path}{summary}",
-        content.len()
+    Ok(written(
+        &path,
+        format!("OK: wrote {} bytes to {path}{summary}", content.len()),
     ))
 }
 
@@ -660,7 +705,7 @@ pub fn agent_edit_file(
     expected_count: Option<usize>,
     allow_config: Option<bool>,
     expected_mtime: Option<u64>,
-) -> Result<String, String> {
+) -> Result<Written, String> {
     confine_write(&path, scope.as_deref(), allow_config.unwrap_or(false))?;
     let lock = edit_lock(&path);
     let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -682,7 +727,10 @@ pub fn agent_edit_file(
         .unwrap_or_default();
     let summary = format!("OK: {} replacement(s) in {path}{fuzzy}", applied.replaced);
     let spans: Vec<(usize, usize)> = applied.span.into_iter().collect();
-    Ok(edit_report(summary, &applied.content, &spans))
+    Ok(written(
+        &path,
+        edit_report(summary, &applied.content, &spans),
+    ))
 }
 
 #[derive(serde::Deserialize)]
@@ -700,7 +748,7 @@ pub fn agent_multi_edit(
     scope: Option<String>,
     allow_config: Option<bool>,
     expected_mtime: Option<u64>,
-) -> Result<String, String> {
+) -> Result<Written, String> {
     confine_write(&path, scope.as_deref(), allow_config.unwrap_or(false))?;
     if edits.is_empty() {
         return Err("No edits were given.".into());
@@ -737,7 +785,7 @@ pub fn agent_multi_edit(
         "OK: {} edit(s), {total} replacement(s) in {path}",
         edits.len()
     );
-    Ok(edit_report(summary, &content, &spans))
+    Ok(written(&path, edit_report(summary, &content, &spans)))
 }
 
 /// Deletes one file for the agent (`apply_patch`'s `*** Delete File:`), within the same scope
@@ -763,6 +811,28 @@ pub fn agent_delete_file(
         _ => format!("Couldn't delete {path}: {e}"),
     })?;
     Ok(format!("OK: deleted {path}"))
+}
+
+/// What each path is, for the ones a reply names: `file`, `dir` or `none`. One call for a reply's
+/// worth, and one trip for the ones on a remote machine.
+#[tauri::command(async)]
+pub fn agent_path_kinds(paths: Vec<String>) -> Vec<&'static str> {
+    let allowed: Vec<bool> = paths.iter().map(|p| confine(p, None).is_ok()).collect();
+    let asked: Vec<String> = paths
+        .into_iter()
+        .zip(&allowed)
+        .filter(|(_, ok)| **ok)
+        .map(|(p, _)| p)
+        .collect();
+    let mut found = vfs::metadata_many(&asked).into_iter();
+    allowed
+        .iter()
+        .map(|ok| match ok.then(|| found.next().flatten()).flatten() {
+            Some(m) if m.is_dir => "dir",
+            Some(_) => "file",
+            None => "none",
+        })
+        .collect()
 }
 
 #[tauri::command(async)]
@@ -883,7 +953,8 @@ mod tests {
     fn read_range_reports_position_in_file() {
         let fx = Fixture::new("range");
         let path = fx.file("a.txt", "one\ntwo\nthree\nfour\nfive\n");
-        let r = agent_read_file_range(path, Some(1), Some(2), Some(fx.scope.clone())).unwrap();
+        let r =
+            agent_read_file_range(path, Some(1), Some(2), Some(fx.scope.clone()), None).unwrap();
         assert_eq!((r.start_line, r.end_line, r.total_lines), (2, 3, 5));
         assert_eq!(r.text, "     2\ttwo\n     3\tthree\n");
     }
@@ -910,7 +981,7 @@ mod tests {
     fn read_range_past_the_end_still_reports_total() {
         let fx = Fixture::new("past");
         let path = fx.file("a.txt", "one\ntwo\n");
-        let r = agent_read_file_range(path, Some(10), None, Some(fx.scope.clone())).unwrap();
+        let r = agent_read_file_range(path, Some(10), None, Some(fx.scope.clone()), None).unwrap();
         assert_eq!((r.end_line, r.total_lines), (0, 2));
     }
 
@@ -928,6 +999,50 @@ mod tests {
     }
 
     #[test]
+    fn a_read_and_a_write_say_the_files_time() {
+        let fx = Fixture::new("times");
+        let path = fx.file("a.txt", "one\ntwo\n");
+        let read = |known| {
+            agent_read_file_range(path.clone(), None, None, Some(fx.scope.clone()), known).unwrap()
+        };
+        let first = read(None);
+        assert_eq!(Some(first.mtime), agent_file_mtime(path.clone()));
+        assert!(!first.unchanged);
+        let again = read(Some(first.mtime));
+        assert!(again.unchanged && again.text.is_empty());
+        assert!(!read(Some(first.mtime + 1)).unchanged);
+
+        // What a write gives is what the next one expects.
+        let write = |content: &str, expected| {
+            agent_write_file(
+                path.clone(),
+                content.into(),
+                Some(fx.scope.clone()),
+                None,
+                expected,
+            )
+        };
+        let written = write("three\n", Some(first.mtime)).unwrap();
+        assert_eq!(written.mtime, agent_file_mtime(path.clone()));
+        assert!(write("four\n", written.mtime).is_ok());
+    }
+
+    #[test]
+    fn says_what_each_path_is() {
+        let fx = Fixture::new("kinds");
+        let file = fx.file("a.txt", "x");
+        let dir = fx.dir.to_string_lossy().to_string();
+        crate::agent::scope::set_scope_roots_for_tests("kinds", std::slice::from_ref(&dir));
+        let missing = fx.dir.join("no.txt").to_string_lossy().to_string();
+        let up = format!("{dir}/../x");
+        assert_eq!(
+            agent_path_kinds(vec![up, file, missing, "relative.ts".into(), dir]),
+            ["none", "file", "none", "none", "dir"]
+        );
+        assert!(agent_path_kinds(vec![]).is_empty());
+    }
+
+    #[test]
     fn read_range_clips_long_lines_and_reports_encoding() {
         let fx = Fixture::new("long");
         let long = "x".repeat(MAX_LINE_CHARS + 50);
@@ -936,7 +1051,8 @@ mod tests {
         bytes.extend_from_slice(long.as_bytes());
         fs::write(&path, &bytes).unwrap();
         let path = path.to_string_lossy().to_string();
-        let r = agent_read_file_range(path.clone(), None, None, Some(fx.scope.clone())).unwrap();
+        let r =
+            agent_read_file_range(path.clone(), None, None, Some(fx.scope.clone()), None).unwrap();
         assert_eq!(r.long_lines, 1);
         assert!(r.text.contains("café"));
         assert!(r.text.contains("[line truncated: 50 more characters]"));
@@ -957,6 +1073,7 @@ mod tests {
             None,
             None,
         )
+        .map(|w| w.output)
     }
 
     #[test]
@@ -1328,6 +1445,7 @@ y changed
         // A new file is still written.
         assert!(write(&fx.dir.join("new.txt"))
             .unwrap()
+            .output
             .contains("(new file)"));
     }
 
@@ -1380,7 +1498,9 @@ y changed
                 replace_all: None,
             },
         ];
-        let out = agent_multi_edit(path, edits, Some(fx.scope.clone()), None, None).unwrap();
+        let out = agent_multi_edit(path, edits, Some(fx.scope.clone()), None, None)
+            .unwrap()
+            .output;
         assert!(out.contains("     5\tfive\n"), "{out}");
         assert!(out.contains("     6\tfive bis\n"), "{out}");
         assert!(out.contains("    51\tfifty\n"), "{out}");

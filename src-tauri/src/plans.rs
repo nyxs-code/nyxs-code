@@ -23,9 +23,9 @@ fn plan_path(workspace: &str, session: &str) -> Option<PathBuf> {
         .map(|d| d.join(format!("{name}.md")))
 }
 
-/// Saves `content` as `session`'s plan, replacing the one before, and returns its path. Sync so
-/// two plans of the same session land in the order they were written.
-#[tauri::command]
+/// Saves `content` as `session`'s plan, replacing the one before, and returns its path. Off the
+/// main thread, which a slow disk would hold: the page sends a plan once the one before is saved.
+#[tauri::command(async)]
 pub fn plan_write(workspace: String, session: String, content: String) -> Result<String, String> {
     let path = plan_path(&workspace, &session)
         .ok_or_else(|| format!("No folder for the plans of {workspace}"))?;

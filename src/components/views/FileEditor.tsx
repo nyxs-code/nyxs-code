@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
+import type { Written } from "@/tools/context";
 import { tokenize, langFromPath, type Token } from "@/lib/highlight";
 import { localizedError, useTranslations } from "@/lib/i18n";
 import { indentLines, indentUnit, toLines } from "@/lib/fileEditing";
@@ -89,11 +90,10 @@ export function FileEditor({ path, diskText, diskMtime, readOnly, onLeaveGuard }
     noteUserAction(path);
     setStatus({ kind: "saving" });
     const write = async () => {
-      await invoke("agent_write_file", { path, content, expectedMtime: force ? null : mtimeRef.current });
+      const { mtime: next } = await invoke<Written>("agent_write_file", { path, content, expectedMtime: force ? null : mtimeRef.current });
       // So "Revertir" never takes this save for what an agent's command did meanwhile.
       fileActivity.wrote("user", path);
       setSaved(content);
-      const next = await invoke<number | null>("agent_file_mtime", { path }).catch(() => null);
       mtimeRef.current = next;
       setMtime(next);
       setStatus({ kind: "idle" });

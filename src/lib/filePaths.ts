@@ -50,12 +50,27 @@ export function parsePathRef(text: string, workspace: string | null): PathRef | 
 export type PathKind = "file" | "dir" | "none";
 const kinds = new Map<string, Promise<PathKind>>();
 
+/** The paths asked for since the last call: a reply's are all asked for as it is drawn, and go
+ *  together. */
+let asking: { paths: string[]; answer: Promise<PathKind[]> } | null = null;
+
+function askKind(abs: string): Promise<PathKind> {
+  if (!asking) {
+    const paths: string[] = [];
+    const answer = Promise.resolve().then(() => {
+      asking = null;
+      return invoke<PathKind[]>("agent_path_kinds", { paths });
+    });
+    asking = { paths, answer };
+  }
+  const at = asking.paths.push(abs) - 1;
+  return asking.answer.then((found) => found[at] ?? "none");
+}
+
 export function pathKind(abs: string): Promise<PathKind> {
   let p = kinds.get(abs);
   if (!p) {
-    p = invoke<boolean>("agent_path_exists", { path: abs })
-      .then(async (exists) => (!exists ? "none" : (await invoke<boolean>("path_is_dir", { path: abs })) ? "dir" : "file"))
-      .catch((): PathKind => "none");
+    p = askKind(abs).catch((): PathKind => "none");
     kinds.set(abs, p);
     // Files come and go while the agent works: check again after a while.
     setTimeout(() => kinds.delete(abs), 30_000);

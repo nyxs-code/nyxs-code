@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isProtectedConfigPath } from "@/lib/permissions";
 import { getWriteDescription } from "@/tools/Write/prompt";
 import { truncatedToolCalls, truncatedWriteMessage } from "@/tools/Write/truncated";
-import type { ToolContext } from "@/tools/context";
+import type { ToolContext, Written } from "@/tools/context";
 import { withFileLock } from "@/tools/fileLock";
 import { checkGate } from "@/tools/gate";
 
@@ -25,15 +25,15 @@ export function createWriteTool(ctx: ToolContext) {
         const stale = await guardStaleEdit(resolved, "Write");
         if ("blocked" in stale) return stale.blocked;
         await trackEdit(resolved);
-        const result = await invoke<string>("agent_write_file", {
+        const { output, mtime } = await invoke<Written>("agent_write_file", {
           path: resolved,
           content,
           scope,
           allowConfig: Boolean(gate) && isProtectedConfigPath(resolved),
           expectedMtime: stale.expectedMtime,
         });
-        await recordWrite(resolved, content.length);
-        return await withDiagnostics(result, resolved);
+        recordWrite(resolved, content.length, mtime);
+        return await withDiagnostics(output, resolved);
       });
     },
   });

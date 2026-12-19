@@ -762,7 +762,7 @@ describe("createSubagentRunner", () => {
     const { invoke } = await import("@tauri-apps/api/core");
     const numbered = Array.from({ length: 2_000 }, (_, i) => `${String(i + 1).padStart(6)}\tconst value${i} = "${"x".repeat(20)}";\n`).join("");
     vi.mocked(invoke).mockImplementation((async (cmd: string) => {
-      if (cmd === "agent_read_file_range") return { text: numbered, startLine: 1, endLine: 2_000, totalLines: 2_000 };
+      if (cmd === "agent_read_file_range") return { text: numbered, startLine: 1, endLine: 2_000, totalLines: 2_000, mtime: 1 };
       if (cmd === "agent_file_mtime") return 1;
       return null;
     }) as never);

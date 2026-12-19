@@ -1,6 +1,5 @@
 import { invoke } from "@/lib/ipc";
 import { joinPath } from "./catalog";
-import { listDir } from "./paths";
 import { emptyComponents, loadOne } from "./pluginLoader";
 import type { InstalledPlugin, KnownMarketplace, PluginManifest } from "./schema";
 
@@ -43,10 +42,6 @@ function frontmatter(content: string): Record<string, string> {
   return out;
 }
 
-async function readText(path: string): Promise<string> {
-  return invoke<string>("nyxs_read_text", { path }).catch(() => "");
-}
-
 /** Everything a plugin adds, whether or not it's turned on: what Nyxs loads from it when it is. */
 export async function describePlugin(p: InstalledPlugin): Promise<PluginParts> {
   const out = emptyComponents();
@@ -61,17 +56,11 @@ export async function describePlugin(p: InstalledPlugin): Promise<PluginParts> {
       (matchers ?? []).map((m) => ({ name: m.matcher ? `${event} · ${m.matcher}` : event, detail: m.hooks[0]?.command })),
     ),
   ];
-  const skillsRoot = joinPath(p.installLocation, "skills");
-  const skills = (
-    await Promise.all(
-      (await listDir(skillsRoot)).map(async (name): Promise<PluginPart | null> => {
-        const content = await readText(joinPath(skillsRoot, name, "SKILL.md"));
-        if (!content.trim()) return null;
-        const fm = frontmatter(content);
-        return { name: fm.name || name, detail: fm.description || undefined };
-      }),
-    )
-  ).filter((s): s is PluginPart => s !== null);
+  const [found = []] = await invoke<{ name: string; content: string }[][]>("nyxs_plugin_skills", { roots: [p.installLocation] }).catch(() => []);
+  const skills = found.map(({ name, content }): PluginPart => {
+    const fm = frontmatter(content);
+    return { name: fm.name || name, detail: fm.description || undefined };
+  });
   const strip = (name: string) => name.slice(name.indexOf(":") + 1);
   return {
     hooks,

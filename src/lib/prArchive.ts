@@ -550,14 +550,35 @@ export function countChecks(rollup: RollupItem[]): CiCounts | null {
 
 const GITHUB_REMOTE_RE = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
 
-async function gitOut(cwd: string, args: string[]): Promise<string> {
-  const r = await runGit(cwd, args, 10_000).catch(() => null);
-  return r?.code === 0 ? r.stdout.trim() : "";
+/** Git's settings that say where branches are pushed and which repositories the remotes are. One
+ *  run for them all: asked one by one they were six or seven, every time a branch's PR was read. */
+const PUSH_SETTINGS = "^(branch\\..*\\.(pushremote|remote|merge)|remote\\.(pushdefault|.*\\.url))$";
+
+/** Those settings, each with its values in git's order. The names come as git gives them: the
+ *  section and the last part in lower case, the branch or remote in between as it is. */
+async function pushSettings(cwd: string): Promise<Map<string, string[]>> {
+  const r = await runGit(cwd, ["config", "--null", "--get-regexp", PUSH_SETTINGS], 10_000).catch(() => null);
+  const out = new Map<string, string[]>();
+  for (const entry of r?.code === 0 ? r.stdout.split("\0") : []) {
+    const nl = entry.indexOf("\n");
+    if (nl < 0) continue;
+    const key = entry.slice(0, nl);
+    out.set(key, [...(out.get(key) ?? []), entry.slice(nl + 1).trim()]);
+  }
+  return out;
 }
 
 /** `owner/repo` of a remote that points at GitHub. */
-async function remoteRepo(cwd: string, remote: string): Promise<string | null> {
-  const m = GITHUB_REMOTE_RE.exec(await gitOut(cwd, ["remote", "get-url", remote]));
+async function remoteRepo(cwd: string, settings: Map<string, string[]>, remote: string): Promise<string | null> {
+  // A remote can be an address itself; one with several addresses is read from the first.
+  let url = settings.get(`remote.${remote}.url`)?.[0];
+  if (url === undefined) return null;
+  if (!GITHUB_REMOTE_RE.test(url)) {
+    // Perhaps a shorthand of the user's (`insteadOf`), which git resolves.
+    const r = await runGit(cwd, ["remote", "get-url", remote], 10_000).catch(() => null);
+    url = r?.code === 0 ? r.stdout.trim() : "";
+  }
+  const m = GITHUB_REMOTE_RE.exec(url);
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
@@ -577,21 +598,18 @@ export interface PrLookup {
 /** Where to look for a branch's PR. The local name isn't always the name on GitHub
  *  (`git push -u origin fix:feature`), and a fork's PRs live in `upstream`, not in origin. */
 export async function prLookup(cwd: string, branch: string): Promise<PrLookup> {
-  const cfg = (key: string) => gitOut(cwd, ["config", "--get", key]);
-  const [pushRemote, pushDefault, trackRemote, merge] = await Promise.all([
-    cfg(`branch.${branch}.pushRemote`),
-    cfg("remote.pushDefault"),
-    cfg(`branch.${branch}.remote`),
-    cfg(`branch.${branch}.merge`),
-  ]);
-  const remote = pushRemote || pushDefault || trackRemote || "origin";
+  const settings = await pushSettings(cwd);
+  const cfg = (key: string) => settings.get(key)?.at(-1) ?? "";
+  const trackRemote = cfg(`branch.${branch}.remote`);
+  const merge = cfg(`branch.${branch}.merge`);
+  const remote = cfg(`branch.${branch}.pushremote`) || cfg("remote.pushdefault") || trackRemote || "origin";
   // The tracked name is the pushed one only when both go to the same remote: a fork branch that
   // tracks upstream/main but pushes to origin keeps its own name.
   const head = (trackRemote === remote && merge.replace(/^refs\/heads\//, "")) || branch;
   const [headRepo, upstream, origin] = await Promise.all([
-    remoteRepo(cwd, remote),
-    remoteRepo(cwd, "upstream"),
-    remote === "origin" ? Promise.resolve(null) : remoteRepo(cwd, "origin"),
+    remoteRepo(cwd, settings, remote),
+    remoteRepo(cwd, settings, "upstream"),
+    remote === "origin" ? Promise.resolve(null) : remoteRepo(cwd, settings, "origin"),
   ]);
   const repos = [...new Set([upstream, headRepo, origin].filter((r): r is string => !!r))];
   return {

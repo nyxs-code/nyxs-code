@@ -59,23 +59,23 @@ describe("formatRunResult", () => {
 describe("formatReadRange", () => {
   it("says nothing extra when the whole file was shown", () => {
     const text = numbered(1, 3);
-    expect(formatReadRange({ text, startLine: 1, endLine: 3, totalLines: 3 }, 60_000)).toBe(text);
+    expect(formatReadRange({ text, startLine: 1, endLine: 3, totalLines: 3, mtime: 1 }, 60_000)).toBe(text);
   });
 
   it("tells the model where a partial read stops and how to continue", () => {
-    const out = formatReadRange({ text: numbered(1, 2000), startLine: 1, endLine: 2000, totalLines: 5000 }, 60_000);
+    const out = formatReadRange({ text: numbered(1, 2000), startLine: 1, endLine: 2000, totalLines: 5000, mtime: 1 }, 60_000);
     expect(out).toMatch(/\[Showing lines 1-2000 of 5000\. Use offset=2001 to continue\.\]$/);
   });
 
   it("continues from the last whole line when the size limit cuts the range", () => {
-    const out = formatReadRange({ text: numbered(1, 2000), startLine: 1, endLine: 2000, totalLines: 2000 }, 1000);
+    const out = formatReadRange({ text: numbered(1, 2000), startLine: 1, endLine: 2000, totalLines: 2000, mtime: 1 }, 1000);
     const { lastLine } = truncateNumberedLines(numbered(1, 2000), 1000);
     expect(lastLine).toBeGreaterThan(10);
     expect(out).toContain(`[Showing lines 1-${lastLine} of 2000 (output size limit reached). Use offset=${lastLine! + 1} to continue.]`);
   });
 
   it("reports the file length when the offset is past the end", () => {
-    const out = formatReadRange({ text: "(no hay líneas en el rango solicitado)", startLine: 0, endLine: 0, totalLines: 12 }, 60_000);
+    const out = formatReadRange({ text: "(no hay líneas en el rango solicitado)", startLine: 0, endLine: 0, totalLines: 12, mtime: 1 }, 60_000);
     expect(out).toContain("The file has 12 lines.");
   });
 });
@@ -102,12 +102,15 @@ const exec = (tools: ReturnType<typeof toolsWith>, name: string, input: unknown,
 
 function fakeDisk(mtime: { value: number }) {
   invoke.mockReset();
-  invoke.mockImplementation(async (cmd: string) => {
-    if (cmd === "agent_read_file_range") return { text: numbered(1, 3), startLine: 1, endLine: 3, totalLines: 3 };
+  invoke.mockImplementation(async (cmd: string, args?: { knownMtime?: number | null }) => {
+    if (cmd === "agent_read_file_range") {
+      const unchanged = args?.knownMtime === mtime.value;
+      return { text: unchanged ? "" : numbered(1, 3), startLine: 1, endLine: 3, totalLines: 3, mtime: mtime.value, unchanged };
+    }
     if (cmd === "agent_file_mtime") return mtime.value;
     if (cmd === "agent_edit_file") {
       mtime.value += 10;
-      return "OK: 1 reemplazo(s)";
+      return { output: "OK: 1 reemplazo(s)", mtime: mtime.value };
     }
     return null;
   });
@@ -218,7 +221,7 @@ describe("Read tool offset", () => {
   it("treats offset as the 1-based line number shown in the output", async () => {
     invoke.mockReset();
     invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "agent_read_file_range") return { text: numbered(120, 121), startLine: 120, endLine: 121, totalLines: 300 };
+      if (cmd === "agent_read_file_range") return { text: numbered(120, 121), startLine: 120, endLine: 121, totalLines: 300, mtime: 1 };
       if (cmd === "agent_file_mtime") return 1;
       return null;
     });

@@ -8,8 +8,9 @@ use crate::remote::git::run;
 use crate::remote::{fs as rfs, RemotePath};
 
 use super::{
-    changed_files, excludes, excludes_due, has_tree, join_nul, safe_relative, shadow_lock,
-    split_nul, take_snapshot, ShadowRepo, CHANGED_ARGS, LARGE_LIST, LITERAL,
+    changed_files, excludes, excludes_due, has_tree, join_nul, read_many, safe_relative,
+    shadow_lock, split_nul, take_snapshot, FileInTree, Held, ShadowRepo, CHANGED_ARGS, LARGE_LIST,
+    LITERAL,
 };
 
 fn at(ws: &RemotePath, path: &str) -> RemotePath {
@@ -309,18 +310,11 @@ pub(super) fn restore(ws: &RemotePath, tree: &str, files: &[String]) -> Result<u
     Ok(changed)
 }
 
-pub(super) fn read(ws: &RemotePath, tree: &str, file: &str) -> Result<Option<String>, String> {
-    let rel = safe_relative(file).ok_or_else(|| format!("path outside the workspace: {file}"))?;
+pub(super) fn read(ws: &RemotePath, items: &[FileInTree]) -> Result<Vec<Held>, String> {
     let _guard = shadow_lock(&ws.uri());
     let dir = ensure_repo(ws)?;
-    let listed = text(git(
-        ws,
-        &dir,
-        &[LITERAL, "ls-tree", "--name-only", tree, "--", rel],
-    )?);
-    if listed.trim().is_empty() {
-        return Ok(None);
-    }
-    let spec = format!("{tree}:{}", rel.replace('\\', "/"));
-    git(ws, &dir, &["cat-file", "blob", &spec]).map(|b| Some(text(b)))
+    Ok(read_many(
+        &|args, stdin| git_input(ws, &dir, args, stdin),
+        items,
+    ))
 }

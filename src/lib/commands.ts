@@ -78,18 +78,15 @@ export async function loadCommands(workspace: string | null): Promise<CommandDef
   }
 
   const byName = new Map<string, CommandDef>();
-  for (const { dir, source } of dirs) {
-    const files = await listMarkdown(dir);
-    for (const path of files) {
+  const listed = await Promise.all(dirs.map(({ dir }) => listMarkdown(dir)));
+  const paths = listed.flat();
+  const texts = paths.length ? await invoke<string[]>("nyxs_read_texts", { paths }).catch(() => []) : [];
+  const textOf = new Map(paths.map((path, i) => [path, texts[i] ?? ""]));
+  for (const [i, { dir, source }] of dirs.entries()) {
+    for (const path of listed[i]) {
+      const content = textOf.get(path)!;
       const name = commandName(dir, path);
-      if (byName.has(name)) continue;
-      let content: string;
-      try {
-        content = await invoke<string>("nyxs_read_text", { path });
-      } catch {
-        continue;
-      }
-      if (!content.trim()) continue;
+      if (byName.has(name) || !content.trim()) continue;
       const { fm, body } = parseFrontmatter(content);
       byName.set(name, {
         name,

@@ -15,7 +15,7 @@ const invoke = vi.hoisted(() =>
     if (cmd === "agent_write_file") {
       if (fake.hold) await new Promise<void>((r) => fake.waiting.push(r));
       fake.mtime += 1;
-      return "OK";
+      return { output: "OK", mtime: fake.mtime };
     }
     if (cmd === "agent_file_mtime") return fake.mtime;
     return null;

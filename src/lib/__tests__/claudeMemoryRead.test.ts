@@ -12,8 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string, args: Record<string, unknown> = {}) => {
     calls.push([cmd, args]);
     if (cmd === "agent_read_claude_memory") return { dir: MEMORY, index: "- [Language](language.md) — answer in Spanish" };
-    if (cmd === "agent_read_file_range") return { text: "     1\tSpanish\n", startLine: 1, endLine: 1, totalLines: 1 };
-    if (cmd === "agent_file_mtime") return null;
+    if (cmd === "agent_read_file_range") return { text: "     1\tSpanish\n", startLine: 1, endLine: 1, totalLines: 1, mtime: 1 };
     return "OK";
   }),
 }));

@@ -105,6 +105,14 @@ export function useProjectHubs(): State {
   );
 }
 
+/** What a project keeps besides its JSON; null for a part that couldn't be read. */
+interface HubContents {
+  memory: string | null;
+  dir: string | null;
+  files: ProjectFile[] | null;
+  memoryFiles: ProjectMemoryFile[] | null;
+}
+
 const sortProjects = (list: Project[]) => [...list].sort((a, b) => b.createdAt - a.createdAt);
 
 /** Reads every project and its memory. Kept as they were when the read fails, so a hiccup
@@ -126,15 +134,16 @@ export async function loadProjects(): Promise<void> {
         // The backend only lists JSON objects.
       }
     }
-    await Promise.all(
-      projects.map(async (p) => {
-        const text = await invoke<string>("nyxs_project_hub_memory_read", { id: p.id }).catch(() => null);
-        if (text !== null) memories.set(p.id, text);
-        await ensureProjectHubDir(p.id);
-        await refreshProjectFiles(p.id);
-        await refreshProjectMemoryFiles(p.id);
-      }),
-    );
+    if (projects.length) {
+      const contents = await invoke<HubContents[]>("nyxs_project_hubs_contents", { ids: projects.map((p) => p.id) }).catch(() => []);
+      contents.forEach((c, i) => {
+        const { id } = projects[i];
+        if (c.memory !== null) memories.set(id, c.memory);
+        if (c.dir !== null) hubDirs.set(id, c.dir);
+        if (c.files !== null) files.set(id, c.files);
+        if (c.memoryFiles !== null) memoryFiles.set(id, c.memoryFiles);
+      });
+    }
     set({ projects: sortProjects(projects), loaded: true });
   } catch (e) {
     console.warn("[projects] couldn't list the projects:", e);

@@ -249,6 +249,45 @@ fn is_object_id(text: &str) -> bool {
         && text.bytes().any(|b| b != b'0')
 }
 
+/// The address of each folder's remote `remote`, as its repository's configuration has it. `None`
+/// when there's none there or it isn't plain, and git has to be asked: one may come from a file the
+/// configuration includes. Git may also rewrite it (`insteadOf`), so this says which repository it
+/// is, not where to connect.
+#[tauri::command(async)]
+pub fn git_remote_urls(folders: Vec<String>, remote: String) -> Vec<Option<String>> {
+    folders
+        .iter()
+        .map(|folder| {
+            let dirs = find_git_dirs(local(folder)?)?;
+            remote_url(
+                &fs::read_to_string(dirs.common_dir.join("config")).ok()?,
+                &remote,
+            )
+        })
+        .collect()
+}
+
+fn remote_url(config: &str, remote: &str) -> Option<String> {
+    let wanted = format!("[remote \"{remote}\"]");
+    let mut here = false;
+    for line in config.lines().map(str::trim) {
+        if line.starts_with('[') {
+            here = line == wanted;
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=').filter(|_| here) else {
+            continue;
+        };
+        if key.trim().eq_ignore_ascii_case("url") {
+            let value = value.trim();
+            // Quotes, escapes and comments are git's to read.
+            let plain = !value.is_empty() && !value.contains(['"', '\\', '#', ';']);
+            return plain.then(|| value.to_string());
+        }
+    }
+    None
+}
+
 /// A folder's entries, none when it isn't there.
 fn entries(dir: &Path) -> Option<impl Iterator<Item = std::io::Result<fs::DirEntry>>> {
     match fs::read_dir(dir) {
@@ -357,6 +396,32 @@ fn is_ref_name(name: &str) -> bool {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn reads_a_remotes_address_from_the_configuration() {
+        let config = "[core]\n\turl = no\n[remote \"upstream\"]\n\turl = https://github.com/up/app\n\
+            [remote \"origin\"]\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n\
+            \tURL = git@github.com:me/app.git\r\n\turl = second\n[branch \"main\"]\n\tremote = origin\n";
+        let url = |name| remote_url(config, name);
+        assert_eq!(url("origin").as_deref(), Some("git@github.com:me/app.git"));
+        assert_eq!(
+            url("upstream").as_deref(),
+            Some("https://github.com/up/app")
+        );
+        assert_eq!(url("fork"), None);
+        for odd in ["\"C:/a b\"", "x # note", "a\\\\b", ""] {
+            let config = format!("[remote \"origin\"]\n\turl = {odd}\n");
+            assert_eq!(remote_url(&config, "origin"), None, "{odd}");
+        }
+        let missing = std::env::temp_dir().join("nyxs-no-such-repo");
+        assert_eq!(
+            git_remote_urls(
+                vec![missing.to_string_lossy().into(), "ssh://box/app".into()],
+                "origin".into()
+            ),
+            [None, None]
+        );
+    }
 
     struct Repo(PathBuf);
 

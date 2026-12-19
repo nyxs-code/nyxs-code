@@ -44,29 +44,20 @@ export function createReadTool(ctx: ToolContext) {
         }
       }
       const start = Math.max(1, offset ?? 1);
-      let mtime: number | null = null;
-      try {
-        mtime = await invoke<number | null>("agent_file_mtime", { path: abs });
-      } catch {
-        // mtime is a best-effort hint; ignore failures.
-      }
-      const prev = mtime != null ? fileState.get(abs) : undefined;
+      const prev = fileState.get(abs);
       const last = prev?.read;
-      if (
-        last &&
-        last.mtime === mtime &&
-        last.offset === start &&
-        last.limit === (limit ?? null) &&
-        visibleReads.has(last.fingerprint)
-      ) {
-        return `[${file_path} is unchanged since your earlier Read of the same lines, and that result is still in your context, so it is not repeated. Use it, or read a different range.]`;
-      }
+      const repeated = last && last.offset === start && last.limit === (limit ?? null) && visibleReads.has(last.fingerprint);
       const range = await invoke<FileRange>("agent_read_file_range", {
         path: abs,
         offset: start - 1,
         limit,
         scope,
+        knownMtime: repeated ? last.mtime : null,
       });
+      if (range.unchanged) {
+        return `[${file_path} is unchanged since your earlier Read of the same lines, and that result is still in your context, so it is not repeated. Use it, or read a different range.]`;
+      }
+      const { mtime } = range;
       const notes: string[] = [];
       if (last && prev && last.mtime !== mtime && prev.mtime !== mtime) {
         notes.push("[Note: this file changed on disk since you last read it — the contents below are current.]");
@@ -83,15 +74,13 @@ export function createReadTool(ctx: ToolContext) {
         const nested = await nestedInstructionsFor(abs, workspace, session.nestedInstructions, scope).catch(() => "");
         if (nested) result = `${result}\n\n${nested}`;
       }
-      if (mtime != null) {
-        const fingerprint = readFingerprint(result);
-        fileState.set(abs, {
-          mtime,
-          size: range.text.length,
-          read: { mtime, offset: start, limit: limit ?? null, fingerprint },
-        });
-        visibleReads.add(fingerprint);
-      }
+      const fingerprint = readFingerprint(result);
+      fileState.set(abs, {
+        mtime,
+        size: range.text.length,
+        read: { mtime, offset: start, limit: limit ?? null, fingerprint },
+      });
+      visibleReads.add(fingerprint);
       return result;
     },
     toModelOutput: ({ output }) => {

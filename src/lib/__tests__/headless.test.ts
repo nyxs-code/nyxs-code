@@ -61,7 +61,7 @@ function io() {
     else if (cmd === "nyxs_headless_save_session") {
       out.session = a.json as string;
       return "E:\\ws\\run.json";
-    } else if (cmd === "agent_read_file_range") return { text: "     1\texport const value = 1;\n", startLine: 1, endLine: 1, totalLines: 1 };
+    } else if (cmd === "agent_read_file_range") return { text: "     1\texport const value = 1;\n", startLine: 1, endLine: 1, totalLines: 1, mtime: 1 };
     else if (cmd === "agent_file_mtime") return 1;
     return null;
   });

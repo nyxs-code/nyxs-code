@@ -44,8 +44,15 @@ function fakeShadow(disk: Disk) {
     }
     return files.length;
   });
-  const readAt = vi.fn(async (_ws: string, tree: string, file: string) => trees.get(tree)?.get(file) ?? null);
-  return { snapshot, diff, restore, readAt };
+  // Every file here is one line: putting one back adds that line, and removes the one there now.
+  const compare = vi.fn(async (_ws: string, files: { tree: string; file: string }[]) =>
+    files.map(({ tree, file }) => {
+      const now = disk.get(file);
+      const then = trees.get(tree)?.get(file);
+      return now === then ? { kind: "same" as const } : { kind: "differs" as const, added: then === undefined ? 0 : 1, removed: now === undefined ? 0 : 1 };
+    }),
+  );
+  return { snapshot, diff, restore, compare };
 }
 
 function sameDisk(a: Disk, b: Disk) {
@@ -387,8 +394,7 @@ describe("reverting shell changes", () => {
       if (cmd === "agent_fh_rewind_counts") return [{ added: 1, removed: 1 }];
       return null;
     });
-    const readNow = async (path: string) => disk.get(path.replace(/^ws\//, "")) ?? null;
-    const preview = await fileHistoryRewindPreview(state, "ws", "s1", "m1", { ...shadow, readNow });
+    const preview = await fileHistoryRewindPreview(state, "ws", "s1", "m1", shadow);
     vi.mocked(invoke).mockReset();
 
     // shared.txt changed after the command, so a rewind keeps the user's version: not listed.
@@ -451,7 +457,7 @@ describe("reverting shell changes", () => {
       },
       plan: () => planShellRestore(state.snapshots, 0, [], "ws"),
       preview: () =>
-        fileHistoryRewindPreview(state, "ws", "me", "m1", { ...shadow, readNow: async (p) => disk.get(p.replace(/^ws\//, "")) ?? null }),
+        fileHistoryRewindPreview(state, "ws", "me", "m1", shadow),
       restore: () => restoreShellChanges("ws", planShellRestore(state.snapshots, 0, [], "ws"), shadow.snapshot, shadow.diff, shadow.restore),
     };
   }

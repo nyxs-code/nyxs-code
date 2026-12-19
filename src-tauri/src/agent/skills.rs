@@ -231,6 +231,15 @@ pub fn nyxs_read_text(path: String) -> Result<String, String> {
         .unwrap_or_default())
 }
 
+/// `nyxs_read_text` of several files, in their order; "" for one that isn't there.
+#[tauri::command(async)]
+pub fn nyxs_read_texts(paths: Vec<String>) -> Vec<String> {
+    paths
+        .into_iter()
+        .map(|path| nyxs_read_text(path).unwrap_or_default())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

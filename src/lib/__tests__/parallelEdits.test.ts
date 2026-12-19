@@ -27,7 +27,7 @@ vi.mock("@tauri-apps/api/core", () => ({
       else if (cmd === "agent_edit_file") text = read.replace(String(args.oldString), String(args.newString));
       else for (const e of args.edits as Json[]) text = text.replace(String(e.oldString), String(e.newString));
       disk.files.set(path, { text, mtime: ++disk.clock });
-      return "OK";
+      return { output: "OK", mtime: disk.clock };
     }
     return null;
   },

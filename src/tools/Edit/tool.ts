@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isProtectedConfigPath } from "@/lib/permissions";
 import { getEditDescription, getMultiEditDescription } from "@/tools/Edit/prompt";
 import { truncatedToolCalls, truncatedWriteMessage } from "@/tools/Write/truncated";
-import type { ToolContext } from "@/tools/context";
+import type { ToolContext, Written } from "@/tools/context";
 import { withFileLock } from "@/tools/fileLock";
 import { checkGate } from "@/tools/gate";
 
@@ -33,7 +33,7 @@ export function createEditTool(ctx: ToolContext) {
         const stale = await guardStaleEdit(resolved, "Edit");
         if ("blocked" in stale) return stale.blocked;
         await trackEdit(resolved);
-        const result = await invoke<string>("agent_edit_file", {
+        const { output, mtime } = await invoke<Written>("agent_edit_file", {
           path: resolved,
           oldString: old_string,
           newString: new_string,
@@ -43,8 +43,8 @@ export function createEditTool(ctx: ToolContext) {
           allowConfig: Boolean(gate) && isProtectedConfigPath(resolved),
           expectedMtime: stale.expectedMtime,
         });
-        await recordWrite(resolved, new_string.length);
-        return await withDiagnostics(result, resolved);
+        recordWrite(resolved, new_string.length, mtime);
+        return await withDiagnostics(output, resolved);
       });
     },
   });
@@ -76,15 +76,15 @@ export function createMultiEditTool(ctx: ToolContext) {
         const stale = await guardStaleEdit(resolved, "MultiEdit");
         if ("blocked" in stale) return stale.blocked;
         await trackEdit(resolved);
-        const result = await invoke<string>("agent_multi_edit", {
+        const { output, mtime } = await invoke<Written>("agent_multi_edit", {
           path: resolved,
           edits: edits.map((e) => ({ oldString: e.old_string, newString: e.new_string, replaceAll: e.replace_all })),
           scope,
           allowConfig: Boolean(gate) && isProtectedConfigPath(resolved),
           expectedMtime: stale.expectedMtime,
         });
-        await recordWrite(resolved, 0);
-        return await withDiagnostics(result, resolved);
+        recordWrite(resolved, 0, mtime);
+        return await withDiagnostics(output, resolved);
       });
     },
   });
