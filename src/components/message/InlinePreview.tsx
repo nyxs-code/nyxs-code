@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { PREVIEW_ORIGIN } from "@/lib/previewWebview";
+import { isVisualCollapsed, setVisualCollapsed } from "@/lib/collapsedVisuals";
 import { visualThemeCss } from "@/lib/visualTheme";
 import { setPanelVisual, usePanelVisual } from "@/lib/visualPanel";
 import { useVisualBridge } from "@/lib/visualBridge";
@@ -69,7 +70,7 @@ export function InlinePreview({ html, closed }: { html: string; closed: boolean 
   const t = useTranslations().inlinePreview;
   const [page, setPage] = useState<Page | null>(null);
   const [height, setHeight] = useState(MIN_HEIGHT);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => closed && isVisualCollapsed(html));
   const [menuOpen, setMenuOpen] = useState(false);
   // How wide the visual is in the chat, while it is open large.
   const [large, setLarge] = useState(0);
@@ -127,6 +128,11 @@ export function InlinePreview({ html, closed }: { html: string; closed: boolean 
     if (panelVisual) setPanelVisual({ id: ready.id, src: ready.src, title });
   }, [ready, title, panelVisual]);
 
+  const collapse = (on: boolean) => {
+    setCollapsed(on);
+    setVisualCollapsed(html, on);
+  };
+
   const copyImage = async () => {
     setMenuOpen(false);
     const box = boxRef.current;
@@ -152,6 +158,22 @@ export function InlinePreview({ html, closed }: { html: string; closed: boolean 
   };
 
   const iconBtn = "p-1 rounded-[6px] text-text-400 hover:text-text-200 hover:bg-bg-200 transition-colors";
+
+  const toggle = (
+    <button type="button" onClick={() => collapse(!collapsed)} aria-expanded={!collapsed} className="flex items-center gap-1 rounded-[6px] py-0.5 hover:text-text-200 transition-colors">
+      {t.created}
+      {collapsed && <ChevronRight className="h-3.5 w-3.5" />}
+    </button>
+  );
+
+  // Left collapsed: its one line from the start, without the loading card's jump.
+  if (closed && !ready && collapsed) {
+    return (
+      <div className="my-2">
+        <div className="flex items-center gap-0.5 text-[13px] text-text-400">{toggle}</div>
+      </div>
+    );
+  }
 
   if (!closed || !ready) {
     return (
@@ -179,10 +201,7 @@ export function InlinePreview({ html, closed }: { html: string; closed: boolean 
   return (
     <div className="my-2">
       <div className="flex items-center gap-0.5 text-[13px] text-text-400">
-        <button type="button" onClick={() => setCollapsed((c) => !c)} className="flex items-center gap-1 rounded-[6px] py-0.5 hover:text-text-200 transition-colors">
-          {t.created}
-          {collapsed && <ChevronRight className="h-3.5 w-3.5" />}
-        </button>
+        {toggle}
         {!collapsed && !inPanel && (
           <button
             type="button"
@@ -195,7 +214,7 @@ export function InlinePreview({ html, closed }: { html: string; closed: boolean 
           </button>
         )}
         {!collapsed && (
-          <button type="button" onClick={() => setCollapsed(true)} aria-label={t.collapse} className={iconBtn}>
+          <button type="button" onClick={() => collapse(true)} aria-label={t.collapse} className={iconBtn}>
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
         )}

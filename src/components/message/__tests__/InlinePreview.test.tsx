@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/ipc", () => ({ invoke: vi.fn(async (_cmd: string, args: { html: string }) => `id-${args.html}`) }));
 vi.mock("@/lib/visualTheme", () => ({ visualThemeCss: async () => "" }));
@@ -19,6 +19,7 @@ const OPEN = { id: "old", src: "http://x/old", title: "Antes" };
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   setPanelVisual(null);
 });
 
@@ -41,5 +42,44 @@ describe("InlinePreview in the panel", () => {
     const { rerender } = render(<><PanelProbe /><InlinePreview html="nuevo" closed={false} /></>);
     await act(async () => { rerender(<><PanelProbe /><InlinePreview html="nuevo" closed /></>); });
     expect(panel()).toBe("none");
+  });
+});
+
+describe("InlinePreview collapsed", () => {
+  const show = (html: string) => act(async () => { render(<InlinePreview html={html} closed />); });
+  const frame = () => document.querySelector("iframe");
+  const toggle = () => document.querySelector("button[aria-expanded]")!;
+
+  it("stays as it was left when its chat is shown again", async () => {
+    await show("uno");
+    expect(frame()).not.toBeNull();
+    fireEvent.click(toggle());
+    expect(frame()).toBeNull();
+    cleanup();
+    await show("uno");
+    expect(frame()).toBeNull();
+    fireEvent.click(toggle());
+    expect(frame()).not.toBeNull();
+    cleanup();
+    await show("uno");
+    expect(frame()).not.toBeNull();
+  });
+
+  it("collapses only that visual", async () => {
+    await show("uno");
+    fireEvent.click(toggle());
+    cleanup();
+    await show("dos");
+    expect(frame()).not.toBeNull();
+  });
+
+  it("shows its collapsed line from the first render, not the loading card", async () => {
+    await show("uno");
+    fireEvent.click(toggle());
+    cleanup();
+    render(<InlinePreview html="uno" closed />);
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".animate-spin")).toBeNull();
+    await act(async () => {});
   });
 });
