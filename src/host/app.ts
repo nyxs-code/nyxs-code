@@ -4,12 +4,14 @@ import { cloudSettings, type CloudJob } from "@/cloudWorker";
 import { runAssistantTurn } from "@/lib/assistantTurn";
 import { BackgroundWaker } from "@/lib/backgroundWake";
 import { wakeChatForShells } from "@/lib/chatWake";
-import { closeClaudeCodeChat, onClaudeCodeUnattendedPermission, onClaudeCodeWake } from "@/lib/claudeCode";
+import { closeClaudeCodeChat, fetchClaudeCodeChatContext, onClaudeCodeUnattendedPermission, onClaudeCodeWake } from "@/lib/claudeCode";
+import { claudeCodeCompactWindow } from "@/lib/claudeCodeCompactWindow";
 import { runningBackgroundAgents } from "@/lib/claudeCodeTasks";
 import { codexRunsInCloud } from "@/lib/codexCli";
 import type { CloudAttachment } from "@/lib/cloud/sessionEvents";
 import { permitCommand } from "@/lib/commandPermits";
 import { loadCommands, matchCommand, resolveCommandContent } from "@/lib/commands";
+import { enrichMeasuredContext, estimateProviderContext } from "@/lib/contextEstimate";
 import { onDetachedAgent, runningAgents, scheduleSteerDetach, setMessageWaitingProbe, stopDetachedAgents } from "@/lib/detachedAgents";
 import { EFFORT_LEVELS, type EffortLevel } from "@/lib/effort";
 import { getLanguage, setLanguage } from "@/lib/i18n";
@@ -111,6 +113,20 @@ async function allows(workspace: string | null, mode: Parameters<typeof checkPer
   return (await permitCommand(tool, input, workspace, { by: "user" })) === "granted";
 }
 
+/** The context panel's reading, as `useModelContext` takes it for a local chat. */
+const readContext: NonNullable<HostApp["context"]> = async (chat, folder) => {
+  const model = chat.model ? getModel(chat.model, loadSettings()) : undefined;
+  if (!model) return null;
+  if (model.provider !== "claude-code") {
+    return { details: await estimateProviderContext({ model, workspace: folder, used: chat.contextTokens ?? 0, messages: chat.messages }) };
+  }
+  const measured = await fetchClaudeCodeChatContext(chat.id);
+  if (!measured) return null;
+  const { merged } = await settingsFor(folder);
+  const details = await enrichMeasuredContext(measured, { model, workspace: folder }).catch(() => measured);
+  return { details, compactWindow: claudeCodeCompactWindow(merged) };
+};
+
 export function createHostApp(log: (line: string) => void): { app: HostApp; attach: (host: Host) => void } {
   let host: Host | null = null;
   const sessionOf = (id: string) => host?.sessions.get(id);
@@ -162,6 +178,7 @@ export function createHostApp(log: (line: string) => void): { app: HostApp; atta
     gate: allows,
     runTurn: runAssistantTurn,
     title: (text, modelId) => generateChatTitle(text, undefined, getModel(modelId, loadSettings())?.provider),
+    context: readContext,
     backgroundShell: (session, event) => waker.onEvent(session, event),
     // Not its commands: a server left running would keep the computer awake for ever.
     backgroundWork: (session) => runningBackgroundAgents(session),

@@ -15,6 +15,8 @@
 import type { ChatMessage } from "@/components/Message";
 import type { AskAnswer, AskQuestion } from "@/lib/agentTools";
 import type { Chat } from "@/lib/chatStore";
+import type { CompactWindow } from "@/lib/claudeCodeCompactWindow";
+import type { ContextBreakdown } from "@/lib/claudeCodeUsage";
 import type { DiffLine, ToolDetail } from "@/lib/toolDetail";
 import type { ImageAttachment } from "@/lib/turnInput";
 import type { TurnSide } from "@/lib/useStreamingChats";
@@ -42,6 +44,17 @@ export type SessionHandoff =
   /** The agent committed files that look like they hold keys (`files` has the first of `total`):
    *  nothing is sent until it is asked for again with `allowSecrets`. */
   | { id: string; error: "secrets_committed"; files: string[]; total: number };
+
+/** What fills the conversation's context. Only its computer can measure it: Claude Code runs there. */
+export interface SessionContext {
+  /** The model it was measured with. */
+  model: string;
+  /** The chat's own token count then: what came after is the difference (cloudContext.ts). */
+  tokens: number;
+  /** The size Claude Code was told to compact at. */
+  compactWindow?: CompactWindow | null;
+  details: ContextBreakdown;
+}
 
 /** The fields of the chat, besides its messages, that the app shows. */
 const CHAT_FIELDS = [
@@ -72,6 +85,7 @@ export interface SessionView extends ChatFields {
   question: SessionQuestion | null;
   /** The last one asked for. */
   handoff?: SessionHandoff;
+  context?: SessionContext;
   /** What the running turn reports on the side (compacting, retrying). Only in deltas. */
   side?: TurnSide;
 }
@@ -108,6 +122,7 @@ export interface SessionEvents {
   remove: { ids: string[] };
   chat: { set?: Partial<ChatFields>; unset?: string[] };
   handoff: SessionHandoff;
+  context: SessionContext;
 }
 export type SessionEventKind = keyof SessionEvents;
 export type SessionEvent = { [K in SessionEventKind]: { kind: K; data: SessionEvents[K] } }[SessionEventKind];
@@ -248,6 +263,7 @@ export interface HostSession {
   /** What the question that closed last was answered, and from where. */
   answer?: { answers: AskAnswer[] | null; device?: string };
   handoff?: SessionHandoff;
+  context?: SessionContext;
   side?: TurnSide;
 }
 
@@ -369,6 +385,7 @@ export function publicView(session: HostSession, seq: number, redact: Redactor =
     messages: session.chat.messages.map((m) => message(m, redact)),
     question: session.question && clean(session.question, redact),
     ...(session.handoff ? { handoff: clean(session.handoff, redact) } : {}),
+    ...(session.context ? { context: clean(session.context, redact) } : {}),
     ...(session.side ? { side: clean(session.side, redact) } : {}),
   };
 }
@@ -436,6 +453,7 @@ export function createSessionWriter({ event, delta, redactor = () => NO_SECRETS,
     if (Object.keys(set).length || unset.length) {
       store({ kind: "chat", data: { ...(Object.keys(set).length ? { set: set as Partial<ChatFields> } : {}), ...(unset.length ? { unset } : {}) } });
     }
+    if (next.context && !same(stored.context, next.context)) store({ kind: "context", data: next.context });
     if (stored.question && stored.question.id !== next.question?.id) {
       store({ kind: "question", data: { id: stored.question.id, closed: true, ...(answer ? clean(answer, redactor()) : {}) } });
     }
@@ -454,7 +472,7 @@ export function createSessionWriter({ event, delta, redactor = () => NO_SECRETS,
   const needsEvent = (next: SessionView): boolean => {
     if (stored.messages.length !== next.messages.length || stored.messages.some((m, i) => m.id !== next.messages[i].id)) return true;
     if (stored.status !== next.status || stored.detail !== next.detail || stored.question?.id !== next.question?.id) return true;
-    if (stored.title !== next.title || stored.preview !== next.preview || !same(stored.handoff, next.handoff)) return true;
+    if (stored.title !== next.title || stored.preview !== next.preview || !same(stored.handoff, next.handoff) || !same(stored.context, next.context)) return true;
     if (CHAT_FIELDS.some((key) => key !== "contextTokens" && !same(stored[key], next[key]))) return true;
     return next.messages.some((m, i) => isStep(stored.messages[i], m));
   };
@@ -665,6 +683,8 @@ export function applyEvent(was: SessionView, event: StoredEvent): SessionView {
     }
     case "handoff":
       return { ...view, handoff: one.data };
+    case "context":
+      return { ...view, context: one.data };
     default:
       return view;
   }

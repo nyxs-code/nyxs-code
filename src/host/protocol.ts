@@ -1,6 +1,7 @@
 // What crosses the host's channel with the server (docs/nube-spec.md, "Canal del host"): one JSON
 // message per line of this process's stdin and stdout.
 import type { AskAnswer } from "@/lib/agentTools";
+import type { CompactWindow } from "@/lib/claudeCodeCompactWindow";
 import type { SessionDelta } from "@/lib/cloud/sessionEvents";
 
 export const PROTOCOL = 1;
@@ -41,6 +42,8 @@ export interface UserMessage {
   model?: string | { id: string; provider?: string | null; effort?: string | null } | null;
   effort?: string | null;
   mode?: string | null;
+  /** The size the user wants Claude Code to compact at, from this message on. */
+  compactWindow?: CompactWindow | null;
   start?: SessionStart | null;
 }
 

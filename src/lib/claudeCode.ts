@@ -32,6 +32,7 @@ export {
   claudeCodeSessionOf,
   contextCategoryId,
   fetchClaudeCodeBaseline,
+  fetchClaudeCodeChatContext,
   fetchClaudeCodeContext,
   fetchClaudeCodeSessionContext,
   hasLiveClaudeCodeProcess,

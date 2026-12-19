@@ -32,7 +32,7 @@ vi.mock("@/lib/ipc", async (load) => ({
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v), removeItem: (k: string) => void storage.delete(k) });
 
-const { sendToCloudSession, startInCloud, cloudSessionSettings, refusedInCloud, wipBranch } = await import("@/lib/cloud/cloudSend");
+const { cloudMessage, sendToCloudSession, startInCloud, cloudSessionSettings, refusedInCloud, wipBranch } = await import("@/lib/cloud/cloudSend");
 const { setCloudChosen, setCarrying, isCarrying, resetCloudPlace } = await import("@/lib/cloud/cloudPlace");
 const { CloudSessions } = await import("@/lib/cloud/cloudSessions");
 const { cloudSessionsApi } = await import("@/lib/cloud/cloudSessionsApi");
@@ -100,6 +100,16 @@ describe("starting a session in the cloud", () => {
     // Only the models the user picks from.
     expect(text).not.toContain("anthropic:old");
     expect(called("cloud_repo_carry")).toEqual([]);
+  });
+
+  it("takes along the size to compact at, and each message the one of then", async () => {
+    back.user = { claudeCodeCompactWindow: 400_000 } as never;
+    await startInCloud(payload("uno"), undefined, WS, env);
+    expect(back.cloud.sessions.get("new-one")!.settings).toMatchObject({ nyxs: { claudeCodeCompactWindow: 400_000 } });
+    back.user = { claudeCodeCompactWindow: "auto" } as never;
+    expect(await cloudMessage(payload("dos"), undefined, env)).toMatchObject({ compactWindow: "auto" });
+    back.user = {};
+    expect(await cloudMessage(payload("tres"), undefined, env)).not.toHaveProperty("compactWindow");
   });
 
   it("isn't for a session that works here", async () => {

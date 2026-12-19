@@ -15,7 +15,7 @@ const cloudUri = (path: string) => remoteUri(CLOUD_HOST, path);
 const folderOfRow = (row: CloudSessionRow | undefined) => (row?.folder?.startsWith("/") ? cloudUri(row.folder) : undefined);
 
 export function cloudChatOf({ id, view, row }: CloudOpenSession): Chat {
-  const { seq: _seq, status: _status, detail: _detail, preview: _preview, question: _question, side: _side, worktree, ...shown } = view;
+  const { seq: _seq, status: _status, detail: _detail, preview: _preview, question: _question, side: _side, context: _context, worktree, ...shown } = view;
   const at = worktree && cloudUri(worktree.path);
   return {
     ...shown,

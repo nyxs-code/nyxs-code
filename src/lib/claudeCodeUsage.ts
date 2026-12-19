@@ -4,7 +4,7 @@ import type { ModelMessage } from "ai";
 import { accountKey } from "./accountScope";
 import { claudeFolderUntrusted } from "./claudeCodeModels";
 import type { CompactWindow } from "./claudeCodeCompactWindow";
-import { compactWindowOf, controlRequest, live, type Json } from "./claudeCodeProcesses";
+import { compactWindowOf, controlRequest, live, procs, type Json, type LiveProcess } from "./claudeCodeProcesses";
 import { sessionIdOf } from "./claudeCodeText";
 
 // What fills a Claude Code chat's context, and the signed-in account's plan limits.
@@ -113,7 +113,16 @@ export function claudeCodeSessionOf(replies: (ModelMessage[] | undefined)[]): st
  *  Null when the process has gone idle and exited: nothing is spawned just to measure. */
 export async function fetchClaudeCodeContext(sessionId: string, compactWindow?: CompactWindow | null): Promise<ContextBreakdown | null> {
   const proc = live.get(sessionId);
-  if (!proc || proc.exited) return null;
+  return proc && !proc.exited ? measureProcess(proc, compactWindow) : null;
+}
+
+/** The same, of the process that works for a chat, also in the middle of its turn. */
+export async function fetchClaudeCodeChatContext(chatKey: string): Promise<ContextBreakdown | null> {
+  const proc = [...procs.values()].filter((p) => p.chatKey === chatKey && p.sessionId && !p.exited && !p.closing).at(-1);
+  return proc ? measureProcess(proc) : null;
+}
+
+async function measureProcess(proc: LiveProcess, compactWindow?: CompactWindow | null): Promise<ContextBreakdown | null> {
   const res = await controlRequest(proc, { subtype: "get_context_usage", detail: "summary" });
   if (res?.subtype !== "success") return null;
   const { windowPending, ...measured } = parseContext((res.response ?? {}) as Json);

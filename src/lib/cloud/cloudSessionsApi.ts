@@ -1,6 +1,7 @@
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { AUTH_BASE, checkSession, getToken } from "@/lib/auth";
 import type { AskAnswer } from "@/lib/agentTools";
+import type { CompactWindow } from "@/lib/claudeCodeCompactWindow";
 import { answerOf, call, CloudError } from "./cloudApi";
 import type { CrossingsApi } from "./crossings";
 import type { SessionStatus } from "./sessionEvents";
@@ -93,6 +94,8 @@ export interface CloudMessage {
   model?: CloudModel;
   effort?: string;
   mode?: "plan" | "auto";
+  /** The size Claude Code compacts at, when the user chose one. */
+  compactWindow?: CompactWindow;
 }
 
 export interface NewCloudSession {

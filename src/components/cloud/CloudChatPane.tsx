@@ -7,6 +7,7 @@ import { textPayload } from "@/lib/chatMessages";
 import { useCrossing } from "@/lib/cloud/away";
 import { cloudSessions } from "@/lib/cloud/cloudAccount";
 import { cloudChatOf } from "@/lib/cloud/cloudChat";
+import { useCloudContext } from "@/lib/cloud/cloudContext";
 import { cloudSupport } from "@/lib/cloud/cloudCredentials";
 import { pickForCloud, useCloudPicks, useOpenCloudSession } from "@/lib/cloud/cloudPane";
 import { isCloudCommand } from "@/lib/cloud/cloudSend";
@@ -47,6 +48,10 @@ export function CloudChatPane({ id, send, transcript, prompts, input, findOpen, 
   const [failed, setFailed] = useState<string | null>(null);
   const chat = useMemo(() => session && cloudChatOf(session), [session]);
   const tail = useMemo(() => session && <CloudTail session={session} />, [session]);
+  const own = picks.model ?? chat?.model;
+  const model = own && input.models.some((m) => m.id === own) ? own : input.selectedModel;
+  const listed = input.models.find((m) => m.id === model);
+  const context = useCloudContext(session?.view, listed);
   if (!session || !chat || (!session.ready && !session.waiting.length)) {
     return (
       <div className="flex flex-1 items-center justify-center gap-2 text-[13px] text-text-400" role="status">
@@ -57,8 +62,6 @@ export function CloudChatPane({ id, send, transcript, prompts, input, findOpen, 
   }
 
   const { question, row, view } = session;
-  const own = picks.model ?? chat.model;
-  const model = own && input.models.some((m) => m.id === own) ? own : input.selectedModel;
   const mode: PermissionMode = picks.mode ?? (view.permissionMode === "plan" ? "plan" : "auto");
   const trying = (ask: Promise<unknown>, what: string) => {
     setFailed(null);
@@ -66,7 +69,7 @@ export function CloudChatPane({ id, send, transcript, prompts, input, findOpen, 
   };
   const stop = () => trying(cloudSessions().stop(id), t.stopFailed);
   const say = (payload: SendPayload) => void send(payload);
-  const provider = input.models.find((m) => m.id === model)?.provider as ProviderId | undefined;
+  const provider = listed?.provider as ProviderId | undefined;
   const lacks = provider && !cloudSupport(provider, settings).ok ? PROVIDERS[provider].name : null;
   const closed = crossing ? (
     <CrossingLine crossing={crossing} />
@@ -128,10 +131,7 @@ export function CloudChatPane({ id, send, transcript, prompts, input, findOpen, 
         // There is no queue here: the computer reads it when it can.
         onQueue: say,
         onSteer: say,
-        contextUsed: view.contextTokens ?? 0,
-        contextTotal: input.models.find((m) => m.id === model)?.context,
-        onLoadContextDetails: undefined,
-        cachedContextDetails: undefined,
+        ...context,
         suggestion: undefined,
         commands: input.commands?.filter((c) => isCloudCommand(c.name)),
       }}

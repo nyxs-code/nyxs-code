@@ -11,6 +11,7 @@ type Stream = {
   effort: string;
   onChunk: (d: string) => void;
   onTool: (id: string, d: ToolDetail) => void;
+  onContext: (tokens: number) => void;
   onMessages: (m: unknown[]) => void;
   askUser: (q: unknown[]) => Promise<{ question: string; answer: string }[] | null>;
   gate: (tool: string, input: unknown) => Promise<boolean>;
@@ -66,6 +67,72 @@ beforeEach(() => {
 afterEach(() => {
   for (const r of alive) r.die();
   vi.useRealTimers();
+});
+
+describe("what fills the context", () => {
+  const read = (totalTokens: number) => ({ compactWindow: null, details: { categories: [{ id: "messages", name: "Messages", tokens: totalTokens, kind: "used" }], totalTokens, maxTokens: 1_000_000 } });
+
+  it("is told in the middle of the first turn and again when each one ends, also to who comes later", async () => {
+    const asked: [string, string][] = [];
+    const context = vi.fn(async (chat: Chat, folder: string) => {
+      asked.push([chat.id, folder]);
+      return read(1000 * asked.length);
+    });
+    let middle: unknown;
+    model(async (o) => {
+      o.onContext(900);
+      await pause(1000);
+      o.onContext(950);
+      await pause(1000);
+      middle ??= server.view("s1").context;
+      o.onChunk("Done.");
+    });
+    const r = start({ app: { context } });
+    r.connect();
+    server.say("s1", "m1", "one", { model: "openai:gpt" });
+    await until(quiet(server, r), "the first");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(middle).toMatchObject({ model: "openai:gpt", tokens: 900, details: { totalTokens: 1000 } });
+    expect(asked).toEqual([["s1", "/home/nyxs/wt/s1"], ["s1", "/home/nyxs/wt/s1"]]);
+    expect(server.view("s1")).toMatchObject({ status: "done", context: { tokens: 950, details: { totalTokens: 2000, maxTokens: 1_000_000 } } });
+    // With one to show, only when the turn ends.
+    server.say("s1", "m2", "two");
+    await until(quiet(server, r), "the second");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(context).toHaveBeenCalledTimes(3);
+    expect(server.views.s1.context?.details.totalTokens).toBe(3000);
+    // It isn't part of the conversation that is saved.
+    expect(savedChat(disk, "s1")).not.toHaveProperty("context");
+  });
+
+  it("one that can't be read leaves the last one, and the turn as it was", async () => {
+    const context = vi.fn().mockResolvedValueOnce(read(1000)).mockRejectedValueOnce(new Error("busy")).mockResolvedValue(null);
+    const r = start({ app: { context } });
+    r.connect();
+    for (const id of ["m1", "m2", "m3"]) {
+      server.say("s1", id, id);
+      await until(quiet(server, r), id);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(context).toHaveBeenCalledTimes(3);
+    expect(server.view("s1")).toMatchObject({ status: "done", context: { details: { totalTokens: 1000 } } });
+  });
+
+  it("the size to compact at is the one of the last message that brought one", async () => {
+    const sizes: unknown[] = [];
+    const settings = vi.fn(async (begin: { settings?: { nyxs?: unknown } | null }, id: string | null | undefined) => {
+      sizes.push(begin.settings?.nyxs);
+      return { settings: {} as never, modelId: id || "anthropic:claude" };
+    });
+    const r = start({ app: { settings } });
+    r.connect();
+    const made = { title: "T", settings: { nyxs: { outputStyle: "x", claudeCodeCompactWindow: 400_000 } } };
+    for (const [id, compactWindow] of [["m1", undefined], ["m2", 300_000], ["m3", null]] as const) {
+      server.say("s1", id, id, { start: made, compactWindow });
+      await until(quiet(server, r), id);
+    }
+    expect(sizes).toEqual([400_000, 300_000, 300_000].map((claudeCodeCompactWindow) => ({ outputStyle: "x", claudeCodeCompactWindow })));
+  });
 });
 
 describe("a message and its turn", () => {

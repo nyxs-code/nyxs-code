@@ -276,6 +276,10 @@ App ◀──── SSE ────────── server-rs ◀────
   `status {status: "failed", detail}` cuando lo que falla no lo puede contar el ordenador. `detail` es
   entonces un código: `stopped`, `conversations_full`, `disk_missing`, `image_missing`, `start_failed` o
   `restore_failed`.
+- `context {model, tokens, compactWindow, details}`: qué llena el contexto, para el panel del medidor. Solo
+  lo puede medir el ordenador (se lo pregunta a su Claude Code; con otros modelos lo calcula). Lo manda al
+  acabar cada turno, y a mitad del primero si aún no hay ninguno. `tokens` es el `contextTokens` de ese
+  momento: lo que crece después la app lo suma a los mensajes (`cloudContext.ts`).
 - Un evento no pasa de 900 KB: el host recorta las salidas largas, como hace la app.
 
 ### Canal del host
@@ -286,10 +290,11 @@ Una trama de texto por mensaje JSON. `nyxs-cloud-pc.mjs` las pasa a líneas de l
 
 Del servidor al host:
 - `hello { protocol, account, acked: { <sesión>: n } }`: el host reenvía lo no confirmado.
-- `message { session, id, device, text, files, model, effort, mode, start }`: `start { title, repo,
+- `message { session, id, device, text, files, model, effort, mode, compactWindow, start }`: `start { title, repo,
   branch, settings }` trae lo necesario para crear la sesión y va **siempre**; el host lo ignora si ya la
   tiene (puede haber perdido el disco). `mode` es `"plan"`, `"auto"` o `null`
-  (`start.settings.permissionMode`). `files: [{ id, name, type, size }]`, sin los datos.
+  (`start.settings.permissionMode`). `compactWindow` es el tamaño al que compacta Claude Code desde ese
+  mensaje: `"auto"`, de 100.000 a 1.000.000, o `null` (el último que llegó, o el de `start`). `files: [{ id, name, type, size }]`, sin los datos.
 - `file { session, message, id, name, mime, size, offset, data }`: los adjuntos de un mensaje, **antes**
   que él, en orden y en trozos de 512 KB (`data` en base64, `offset` en bytes). Así 20 MB no retrasan el
   `stop` de otra sesión, que puede llegar entre dos trozos; lo de una misma sesión va siempre en orden.

@@ -145,6 +145,38 @@ describe("a session in the cloud on screen", () => {
     expect(screen.getByText(t.name)).toBeTruthy();
   });
 
+  it("shows what fills the context as its computer measured it, with what was said since", async () => {
+    const ci = tr.chatInput;
+    const user = userEvent.setup();
+    render(<CloudChatPane {...props(vi.fn())} />);
+    await screen.findByText("hola");
+    await act(async () => {
+      working();
+      back.cloud.event("s1", "chat", { set: { model: MODEL.id, contextTokens: 30_000 } });
+      back.cloud.event("s1", "context", {
+        model: MODEL.id,
+        tokens: 30_000,
+        details: {
+          categories: [
+            { id: "system-tools", name: "System tools", tokens: 20_000, kind: "used" },
+            { id: "messages", name: "Messages", tokens: 10_000, kind: "used" },
+            { id: "skills", name: "Skills", tokens: 2_000, kind: "used", children: [{ name: "review", tokens: 2_000 }] },
+          ],
+          totalTokens: 32_000,
+          maxTokens: 1_000_000,
+        },
+      });
+    });
+    await user.click(screen.getByRole("button", { name: ci.contextWindow }));
+    const panel = await screen.findByRole("dialog", { name: ci.ctxTitle });
+    expect(panel.textContent).toContain("32K / 1M");
+    for (const label of [ci.ctxSystemTools, ci.ctxMessages, ci.ctxSkills, ci.ctxFree]) expect(panel.textContent).toContain(label);
+    // Open, it goes on with the conversation.
+    await act(async () => back.cloud.event("s1", "chat", { set: { contextTokens: 45_000 } }));
+    await waitFor(() => expect(panel.textContent).toContain("47K / 1M"));
+    expect(panel.textContent).toContain("25K");
+  });
+
   it("says where a message came from, and only there", async () => {
     await store.send("s1", { id: "m2", text: "otro" });
     back.cloud.sessions.get("s1")!.asks.find((a) => a.id === "m2")!.device = "Trabajo";

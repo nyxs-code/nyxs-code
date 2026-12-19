@@ -162,7 +162,7 @@ const {
 const { streamClaudeCode, compactClaudeCodeSession } = await import("@/lib/claudeCodeTurn");
 
 const { resumePointOf } = await import("@/lib/claudeCodeText");
-const { closeClaudeCodeChat, onClaudeCodeWake } = await import("@/lib/claudeCode");
+const { closeClaudeCodeChat, fetchClaudeCodeChatContext, onClaudeCodeWake } = await import("@/lib/claudeCode");
 const { resetSessionHeadsForTest, sessionHead } = await import("@/lib/claudeCodeHeads");
 const { endClaudeCodeChat, onClaudeCodeSuggestion, live, procs, retire, checkMemory } = await import("@/lib/claudeCodeProcesses");
 const { leaveClaudeCodeAccount, prewarmClaudeCode, prewarmNewClaudeCodeSession } = await import("@/lib/claudeCodeTurn");
@@ -1114,6 +1114,29 @@ describe("compactClaudeCodeSession", () => {
     expect(fake.starts[0]).toMatchObject({ resume: "sess-compact" });
     expect(fake.sent[0]).toMatchObject({ type: "user", message: { content: [{ type: "text", text: "/compact" }] } });
     expect(after).toMatchObject({ totalTokens: 12_000, maxTokens: 200_000 });
+  });
+});
+
+describe("fetchClaudeCodeChatContext", () => {
+  it("asks the chat's own process in the middle of its turn and once it has ended", async () => {
+    fake.onInterrupt = (msg) => {
+      const req = msg as { request_id: string; request: Json };
+      const read = req.request.subtype === "get_context_usage" ? { categories: [], totalTokens: 12_000, maxTokens: 1_000_000 } : {};
+      out({ type: "control_response", response: { subtype: "success", request_id: req.request_id, response: read } });
+    };
+    let middle: unknown;
+    fake.onUser = () => {
+      init("sess-ctx");
+      void fetchClaudeCodeChatContext("chat-ctx").then((read) => {
+        middle = read;
+        result("sess-ctx", { result: "" });
+      });
+    };
+    expect(await fetchClaudeCodeChatContext("chat-ctx")).toBeNull();
+    await streamClaudeCode({ model: opus, history: [{ role: "user", content: "hi" }], workspace: "C:/ws", planMode: false, effort: "high", onChunk: () => {}, chatKey: "chat-ctx" });
+    expect(middle).toMatchObject({ totalTokens: 12_000, maxTokens: 1_000_000 });
+    expect(await fetchClaudeCodeChatContext("chat-ctx")).toMatchObject({ totalTokens: 12_000 });
+    expect(await fetchClaudeCodeChatContext("another")).toBeNull();
   });
 });
 

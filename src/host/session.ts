@@ -9,6 +9,7 @@ import type { BackgroundShellEvent } from "@/lib/backgroundWake";
 import { chatHistory } from "@/lib/chatHistory";
 import { INTERRUPTED_MARK, isEmptyReply, stripToolMarkers } from "@/lib/chatMessages";
 import type { Chat } from "@/lib/chatStore";
+import type { CompactWindow } from "@/lib/claudeCodeCompactWindow";
 import type { WakeEnv } from "@/lib/chatWake";
 import { claudeCodeSessionOf } from "@/lib/claudeCodeUsage";
 import {
@@ -19,6 +20,7 @@ import {
   withoutSecrets,
   type HostSession,
   type Redactor,
+  type SessionContext,
   type SessionHandoff,
   type SessionQuestion,
   type SessionStatus,
@@ -85,6 +87,8 @@ export interface HostApp {
   gate: (workspace: string | null, mode: PermissionMode, tool: string, input: unknown) => Promise<boolean>;
   runTurn: (turn: AssistantTurn, env: TurnEnv) => Promise<void>;
   title: (text: string, model: string) => Promise<string>;
+  /** What fills the conversation's context, with its Claude Code still there to ask. */
+  context?: (chat: Chat, folder: string) => Promise<Pick<SessionContext, "details" | "compactWindow"> | null>;
   backgroundShell: (session: string, event: BackgroundShellEvent) => void;
   /** Work that goes on in the background without a turn. */
   backgroundWork: (session: string) => number;
@@ -159,6 +163,12 @@ export class CloudSession {
   /** Of the question that closed last. */
   private answered: HostSession["answer"];
   private side: TurnSide | undefined;
+  private context: SessionContext | undefined;
+  private measuring: Promise<void> = Promise.resolve();
+  /** The turn it was already measured in the middle of. */
+  private measuredIn: Turn | null = null;
+  /** The size to compact at that came with the last message; the session's settings are from when it was made. */
+  private compactWindow: CompactWindow | null = null;
   private queue: Waiting[] = [];
   /** Given to the model by the running turn, and not in the chat yet. */
   private delivering: Waiting[] = [];
@@ -253,6 +263,7 @@ export class CloudSession {
       return;
     }
     this.startsFrom(message.start);
+    this.compactWindow = message.compactWindow ?? this.compactWindow;
     if ([...this.queue, ...this.delivering].some((w) => w.message.id === message.id)) return;
     const prepared = this.deps.app.prepare(message, this.place?.worktree?.path ?? this.place?.workspace ?? null);
     const waiting: Waiting = { message, prepared, ready: null };
@@ -275,6 +286,14 @@ export class CloudSession {
     if (!start || JSON.stringify(start) === JSON.stringify(this.start)) return;
     this.start = start;
     this.journal.note({ r: "session", start });
+  }
+
+  /** What it was made with, and what changed of it since. */
+  private get startNow(): SessionStart {
+    const start = this.start ?? {};
+    if (this.compactWindow === null) return start;
+    const nyxs = { ...(start.settings?.nyxs as object | undefined), claudeCodeCompactWindow: this.compactWindow };
+    return { ...start, settings: { ...start.settings, nyxs } };
   }
 
   /** Takes back a message. Null when it is too late (`taken` says so) or about to be. */
@@ -559,7 +578,7 @@ export class CloudSession {
       this.change((c) => ({ ...c, permissionMode: this.mode, messages: [...c.messages, arrivedNow(prepared, message)] }));
 
       await this.deps.secrets(turn.controller.signal);
-      const { settings, modelId } = await this.deps.app.settings(this.start ?? {}, wanted.id ?? before.model);
+      const { settings, modelId } = await this.deps.app.settings(this.startNow, wanted.id ?? before.model);
       turn.modelId = modelId;
       if (!this.place) {
         if (this.start?.repo) this.tell({ detail: "cloning" });
@@ -604,7 +623,7 @@ export class CloudSession {
     const { workspace } = this.place;
     this.begin(this.chat?.model ?? "", null, async (turn) => {
       await this.deps.secrets(turn.controller.signal);
-      const { settings, modelId } = await this.deps.app.settings(this.start ?? {}, this.chat!.model);
+      const { settings, modelId } = await this.deps.app.settings(this.startNow, this.chat!.model);
       turn.modelId = modelId;
       let streamed = false;
       await start({
@@ -635,7 +654,7 @@ export class CloudSession {
     const { workspace, worktree } = place;
     const modelId = chat.model;
     this.begin(modelId, null, async (turn) => {
-      const { settings } = await this.deps.app.settings(this.start ?? {}, modelId);
+      const { settings } = await this.deps.app.settings(this.startNow, modelId);
       const dirs = { workspace: worktree?.path ?? workspace, sessionWorkspace: workspace };
       await this.run(turn, { chatId: this.id, modelId, history: [], thinking: false, ...dirs, attachSession: claudeSession }, settings);
     });
@@ -704,10 +723,28 @@ export class CloudSession {
     this.journal.note({ r: "end" });
     this.turn = null;
     this.deps.app.turnEnded(this.id);
+    this.measure();
     if (this.queue.length && !this.paused) this.waitingSince ||= Date.now();
     this.tidy();
     this.unloadLater();
     this.deps.changed();
+  }
+
+  /** Measures the context for the app to show, after whatever turn it was: nobody waits for it. */
+  private measure(): void {
+    const { context } = this.deps.app;
+    if (!context) return;
+    this.measuring = this.measuring.then(async () => {
+      const { chat, place } = this;
+      if (!chat?.model || !place || this.deleted || this.leaving) return;
+      const read = await context(chat, place.worktree?.path ?? place.workspace).catch((err) => {
+        this.deps.io.log(`${this.id}: its context wasn't measured: ${reason(err)}`);
+        return null;
+      });
+      if (!read || this.deleted) return;
+      this.context = { model: chat.model, tokens: chat.contextTokens ?? 0, ...read };
+      this.tell({});
+    });
   }
 
   private async run(turn: Turn, one: AssistantTurn, settings: Settings): Promise<void> {
@@ -843,10 +880,16 @@ export class CloudSession {
 
   private change(fn: (chat: Chat) => Chat): void {
     if (!this.chat) return;
-    const next = fn(this.chat);
-    if (next === this.chat) return;
+    const was = this.chat;
+    const next = fn(was);
+    if (next === was) return;
     this.chat = next;
     this.tell({});
+    // A turn can take an hour: with nothing to show yet, it doesn't wait for its end.
+    if (this.turn && this.measuredIn !== this.turn && next.contextTokens !== was.contextTokens && this.context?.model !== next.model) {
+      this.measuredIn = this.turn;
+      this.measure();
+    }
     this.pictures.look();
     if (this.arriving.size) {
       const here = next.messages.filter((m) => this.arriving.has(m.id)).map((m) => m.id);
@@ -867,7 +910,7 @@ export class CloudSession {
   }
 
   private snapshot(): HostSession {
-    return { chat: this.chat!, status: this.status, detail: this.detail, preview: this.preview, question: this.question, answer: this.answered, handoff: this.handoff, side: this.side };
+    return { chat: this.chat!, status: this.status, detail: this.detail, preview: this.preview, question: this.question, answer: this.answered, handoff: this.handoff, context: this.context, side: this.side };
   }
 
   /** Throws when the conversation is there and can't be read. */
@@ -920,8 +963,8 @@ export class CloudSession {
     const chat = saved ?? (await this.broughtChat()) ?? this.fresh();
     const seen = kept.events.reduce<SessionView>((view, e) => applyEvent(view, { ...e, seq: e.n }), this.toldBefore(chat, kept.base));
     const own = new Map(chat.messages.map((m) => [m.id, m]));
-    const { messages, title, status, detail, preview, question, handoff, seq: _seq, side: _side, ...fields } = seen;
-    Object.assign(this, { status, detail, preview, question, handoff });
+    const { messages, title, status, detail, preview, question, handoff, context, seq: _seq, side: _side, ...fields } = seen;
+    Object.assign(this, { status, detail, preview, question, handoff, context });
     this.open({ ...chat, ...fields, title, messages: messages.map((m) => withOwn(m, own.get(m.id))) }, seen);
     if (kept.openTurn) {
       const { modelId } = kept.openTurn;

@@ -1,5 +1,6 @@
 import type { SendPayload } from "@/components/ui/claude-style-chat-input";
 import { releasePreviews } from "@/lib/attachmentPreviews";
+import { claudeCodeCompactWindow } from "@/lib/claudeCodeCompactWindow";
 import type { CommandDef } from "@/lib/commands";
 import { matchCommand, resolveCommandContent } from "@/lib/commands";
 import type { PermissionMode } from "@/lib/configSchema";
@@ -97,6 +98,7 @@ export async function cloudMessage(payload: SendPayload, shown: string | undefin
   for (const f of payload.files) files.push(await cloudFileOf(f.file, uid()));
   if (!text && !files.length) return null;
   const model = modelOf(payload.model, env);
+  const compactWindow = claudeCodeCompactWindow(getPerSourceSnapshot().user);
   return {
     id: uid(),
     text,
@@ -104,6 +106,7 @@ export async function cloudMessage(payload: SendPayload, shown: string | undefin
     ...(model ? { model } : {}),
     effort: env.effort,
     mode: env.permissionMode === "plan" ? "plan" : "auto",
+    ...(compactWindow === null ? {} : { compactWindow }),
   };
 }
 
@@ -122,6 +125,7 @@ export async function cloudSessionSettings(env: Pick<CloudSendEnv, "settings" | 
   const slim = Object.fromEntries(Object.entries(providers).map(([id, config]) => [id, slimProvider(config, model?.id ?? "")]));
   const user = getPerSourceSnapshot().user ?? {};
   const { deny, ask } = user.permissions ?? {};
+  const compactWindow = claudeCodeCompactWindow(user);
   // The user's own name, not the one a computer has: that one may be asleep.
   const [name, email] = await Promise.all(
     ["user.name", "user.email"].map((key) =>
@@ -136,6 +140,7 @@ export async function cloudSessionSettings(env: Pick<CloudSendEnv, "settings" | 
     nyxs: {
       ...(deny || ask ? { permissions: { ...(deny ? { deny } : {}), ...(ask ? { ask } : {}) } } : {}),
       ...(user.outputStyle ? { outputStyle: user.outputStyle } : {}),
+      ...(compactWindow === null ? {} : { claudeCodeCompactWindow: compactWindow }),
     },
     permissionMode: env.permissionMode === "plan" ? "plan" : "auto",
     language: getLanguage(),
