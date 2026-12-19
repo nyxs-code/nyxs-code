@@ -5,14 +5,15 @@ import { abortChatTurn } from "@/lib/turnAborts";
 import { promptAnswers } from "@/lib/promptAnswers";
 import { currentUserProfilePrompt } from "@/lib/prompts/userProfile";
 import { speakableText } from "../speech";
+import { CODE_TOOLS, CODE_TOOLS_NOTE, isCodeTool, runCodeTool } from "./codeTools";
 import { ENGINE_GLOBAL, VOICE_PAGE, VOICE_TAB, type LiveErrorCode, type LiveEvent, type LivePhase, type LivePoll, type LiveStart, type LiveTool } from "./protocol";
 
 // A voice call on claude.ai's voice mode: Claude's voice assistant talks with the person in the
 // call's chat, and hands whatever needs the project to a Claude Code session of its own (a new
 // one, or a recent one the request goes on with), so the agents' work stays apart from the
-// conversation. The assistant runs on claude.ai with the claude.ai login of the built-in browser;
-// its engine (page.ts) lives in a page of claude.ai's address placed off the window, and this
-// side polls it.
+// conversation. What only takes reading the code it looks up itself (codeTools.ts). The
+// assistant runs on claude.ai with the claude.ai login of the built-in browser; its engine
+// (page.ts) lives in a page of claude.ai's address placed off the window, and this side polls it.
 
 const POLL_MS = 100;
 const PAGE_READY_WAIT_MS = 15_000;
@@ -42,7 +43,7 @@ export const LIVE_TOOLS: LiveTool[] = [
   {
     name: SEND,
     description:
-      "Hands a request to Claude Code, the coding agent that works in the person's project on this computer, in a session of its own (the person sees it in their sessions and can open it). Use it for anything that needs the project: reading or changing code, running commands, looking something up in the files, investigating a bug. Write the request complete and self-contained, in the person's language, with every detail they gave. Give `session` to go on in a recent session whose work the request continues (same task or topic, see nyxs_list_sessions); leave it out to start a new session, named by `title`. You get Claude Code's reply when it is done.",
+      "Hands a request to Claude Code, the coding agent that works in the person's project on this computer, in a session of its own (the person sees it in their sessions and can open it). Use it for work in the project: changing code, running commands or tests, investigating a bug, anything long. For a question that reading the code answers, use the reading tools instead. Write the request complete and self-contained, in the person's language, with every detail they gave. Give `session` to go on in a recent session whose work the request continues (same task or topic, see nyxs_list_sessions); leave it out to start a new session, named by `title`. You get Claude Code's reply when it is done.",
     input_schema: {
       type: "object",
       properties: {
@@ -84,6 +85,7 @@ export const LIVE_TOOLS: LiveTool[] = [
     description: "Stops what Claude Code is doing in a session (without `session`, the one of the latest request). Only when the person asks to stop it.",
     input_schema: { type: "object", properties: { session: SESSION_ID }, additionalProperties: false },
   },
+  ...CODE_TOOLS,
 ];
 
 /** Who the person is and their own instructions (Settings › Your Nyxs), as the descriptions of
@@ -120,7 +122,8 @@ export function introNote(session: { title: string; project: string } | null): s
   const where = session ? ` The call is in the session "${session.title}" of the project "${session.project}".` : "";
   return [
     "You are on a voice call inside Nyxs, a desktop app for coding. The person works with Claude Code, a coding agent that works in their project on this computer, in sessions." + where,
-    `You are the voice of the call: talk with the person, keep replies short and natural, and hand every request that needs the project to Claude Code with ${SEND}: in a recent session when the request goes on with its work (${LIST} shows them), else in a new one. Claude Code works in its session while you keep talking; you get its reply when it is done, and a note if it needs the person. ${STATUS} tells which sessions are working or waiting right now and how the latest request goes; ${LIST} shows every recent session with its state. When a session waits for the person (a permission, a question), tell them what it asks and, once they say what to answer, answer it with ${ANSWER}. Use ${STOP} only when the person asks to stop it.`,
+    `You are the voice of the call: talk with the person, keep replies short and natural, and hand every request for work in the project to Claude Code with ${SEND}: in a recent session when the request goes on with its work (${LIST} shows them), else in a new one. Claude Code works in its session while you keep talking; you get its reply when it is done, and a note if it needs the person. ${STATUS} tells which sessions are working or waiting right now and how the latest request goes; ${LIST} shows every recent session with its state. When a session waits for the person (a permission, a question), tell them what it asks and, once they say what to answer, answer it with ${ANSWER}. Use ${STOP} only when the person asks to stop it.`,
+    CODE_TOOLS_NOTE,
     "Speak in the person's language.",
   ].join("\n");
 }
@@ -268,6 +271,8 @@ export interface LiveHost {
   read(chatId: string): ChatMessage[] | undefined;
   /** The person's recent sessions with how each is doing, the call's own left out. */
   sessions(): CallSession[];
+  /** The folder the call's chat works in, for what the voice reads of its code. */
+  folder(): string | null;
   /** Hands the request to a session (`session`, or a new one titled `title`) and shows it in the
    *  call's chat; answers where it went and its message's id, or why it couldn't. */
   hand(request: string, title: string, session: string | undefined): Promise<{ sessionId: string; messageId: string; queued: boolean } | { error: string }>;
@@ -447,6 +452,8 @@ export class LiveCall {
         const session = asked ?? this.lastWork;
         if (!session) throw new Error("No request was handed to Claude Code in this call yet.");
         text = abortChatTurn(session) ? "Claude Code stopped." : "Claude Code wasn't working.";
+      } else if (isCodeTool(name)) {
+        text = await runCodeTool(name, input, this.host.folder());
       } else if (name.startsWith(PERSON)) {
         text = "Nothing to do: follow what its description says.";
       } else {

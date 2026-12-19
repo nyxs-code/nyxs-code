@@ -94,6 +94,8 @@ export interface SessionBridge {
   reach?(id: string): "working" | "idle" | "unreachable";
   /** The folder a session works in (its project's, not its worktree). */
   workspaceOf?(id: string): string | null;
+  /** The folder an open session's files are in: its worktree when it has one, else its project's. */
+  folderOf?(id: string): string | null;
   /** The agent of session `id` proposes a goal for it (ProposeGoal): with `ask`, the user approves
    *  it first. "busy" when the session already has one. */
   proposeGoal?(id: string, condition: string, ask: boolean): Promise<"set" | "declined" | "busy">;

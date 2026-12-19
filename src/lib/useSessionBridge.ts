@@ -401,6 +401,8 @@ export function useSessionBridge(deps: Deps): void {
 
       workspaceOf: (id) => (live(id) ? live(id)?.workspace ?? d().workspace : onDisk(id)?.workspace ?? null),
 
+      folderOf: (id) => live(id)?.worktree?.path ?? live(id)?.workspace ?? null,
+
       proposeGoal: async (id, condition, ask) => {
         const has = () => {
           const g = live(id)?.goal;

@@ -12,6 +12,7 @@ import { holdTurnDone } from "@/lib/notify";
 import { DoneCue } from "./doneCue";
 import { SpokenPace, WordClock } from "./caption";
 import { openSession, sessionDirectory } from "@/lib/sessionDirectory";
+import { loadWorkspace } from "@/lib/workspace";
 import { LiveCall } from "./live/liveCall";
 import type { LiveErrorCode } from "./live/protocol";
 import { IDLE, NEW_VOICE_CHAT, getCallState, setCallState as set, voiceChat, type VoiceEvent } from "./call";
@@ -489,6 +490,7 @@ async function startLive(chatId: string): Promise<boolean> {
       else set(IDLE);
     },
     read: (id) => voiceChat.reader?.(id),
+    folder: () => sessionBridge()?.folderOf?.(mine.chatId) ?? loadWorkspace(),
     // With the app's live view of each one: working, waiting for the person, its latest step.
     sessions: () => {
       const live = new Map(sessionDirectory().map((e) => [e.id, e]));
