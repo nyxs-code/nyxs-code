@@ -56,6 +56,27 @@ describe("the turn's wrap-up", () => {
     expect(screen.queryByText("Cards done, tests pass.")).toBeNull();
   });
 
+  it("sends a reply it offers as the user's message, with one click", () => {
+    host.sent.length = 0;
+    render(<WrapUpTray chatId="c3" replyId="a3" wrapUp={{ recap: "Recon done.", question: "Next?", replies: ["lanjut bb-sweep", "lanjut bb-access"] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "lanjut bb-access" }));
+    expect(host.sent).toEqual([{ chatId: "c3", text: "lanjut bb-access", shown: undefined }]);
+    expect(screen.getByRole("button", { name: "lanjut bb-sweep" })).toBeTruthy();
+  });
+
+  it("offers the app's next-prompt suggestion as the reply when the wrap-up offers none", () => {
+    host.sent.length = 0;
+    render(<WrapUpTray chatId="c4" replyId="a4" wrapUp={{ recap: "Accounts made." }} suggestion="lanjut provisioning objek B" />);
+    fireEvent.click(screen.getByRole("button", { name: "lanjut provisioning objek B" }));
+    expect(host.sent).toEqual([{ chatId: "c4", text: "lanjut provisioning objek B", shown: undefined }]);
+  });
+
+  it("prefers the wrap-up's own replies over the suggestion", () => {
+    render(<WrapUpTray chatId="c5" replyId="a5" wrapUp={{ recap: "Done.", replies: ["lanjut bb-sweep"] }} suggestion="something else" />);
+    expect(screen.getByRole("button", { name: "lanjut bb-sweep" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "something else" })).toBeNull();
+  });
+
   it("is read from the reply's last wrap-up call", () => {
     expect(lastWrapUpOf(reply)?.recap).toBe("Cards done, tests pass.");
     expect(lastWrapUpOf({ role: "user" })).toBeUndefined();
