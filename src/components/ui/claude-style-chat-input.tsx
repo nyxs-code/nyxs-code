@@ -233,7 +233,17 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         refreshSuggestions(next, 1);
     };
 
+    // Live dictation writes into the draft as the words come, around what the user edits.
+    const liveRef = useRef<LiveDraft | null>(null);
+    const messageRef = useRef(message);
+    // In the commit itself: a later effect would put an older text back over words that arrived
+    // in between, and they would look like an edit of the user's.
+    useLayoutEffect(() => { messageRef.current = message; }, [message]);
+
     const clearAfterSend = () => {
+        // Words that came and were sent in one go never reached a commit: the box goes from empty
+        // to empty, the effect above doesn't run and the next dictation would start from them.
+        messageRef.current = "";
         setMessage("");
         setFiles([]);
         setPastedContent([]);
@@ -258,13 +268,6 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     // or sent is decided when the transcript arrives, not when Enter was pressed.
     const streamingRef = useRef(isStreaming);
     useEffect(() => { streamingRef.current = isStreaming; }, [isStreaming]);
-
-    // Live dictation writes into the draft as the words come, around what the user edits.
-    const liveRef = useRef<LiveDraft | null>(null);
-    const messageRef = useRef(message);
-    // In the commit itself: a later effect would put an older text back over words that arrived
-    // in between, and they would look like an edit of the user's.
-    useLayoutEffect(() => { messageRef.current = message; }, [message]);
 
     // Why the last dictation failed, so the box says it instead of pretending nothing happened.
     const [voiceError, setVoiceError] = useState<TranscribeErrorReason | null>(null);

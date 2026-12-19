@@ -29,6 +29,35 @@ describe("TranscriptAssembler", () => {
     expect(a.text).toBe("Abre los ajustes y cambia el sonido.");
   });
 
+  it("doesn't write the utterance twice when its final text is shorter than its chunks", () => {
+    const a = new TranscriptAssembler();
+    a.push(partial("abre los veinticinco archivos", true));
+    a.push(partial("y ciérralos", true));
+    a.push(partial("Abre los 25 archivos y ciérralos.", true, true));
+    expect(a.text).toBe("Abre los 25 archivos y ciérralos.");
+    a.push(partial("今日は", true));
+    a.push(partial("いい天気", true));
+    a.push(partial("今日はいい天気。", true, true));
+    expect(a.text).toBe("Abre los 25 archivos y ciérralos. 今日はいい天気。");
+  });
+
+  it("keeps the chunks when the last piece is longer than them", () => {
+    const a = new TranscriptAssembler();
+    a.push(partial("Abre esto", true));
+    a.push(partial("y luego cambia el sonido de las notificaciones.", true, true));
+    expect(a.text).toBe("Abre esto y luego cambia el sonido de las notificaciones.");
+  });
+
+  it("ignores an utterance's end sent twice, not a sentence the user says twice", () => {
+    const a = new TranscriptAssembler();
+    a.push(partial("Revisa el login.", true, true));
+    a.push(partial("Revisa el login.", true, true));
+    expect(a.text).toBe("Revisa el login.");
+    a.push(partial("Revisa"));
+    a.push(partial("Revisa el login.", true, true));
+    expect(a.text).toBe("Revisa el login. Revisa el login.");
+  });
+
   it("is empty until something is heard", () => {
     const a = new TranscriptAssembler();
     a.push(partial("", true, true));

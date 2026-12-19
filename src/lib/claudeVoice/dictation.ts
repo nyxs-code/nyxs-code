@@ -1,6 +1,7 @@
 import { getLanguage } from "@/lib/i18n";
 import { dictationLanguage } from "@/lib/capabilitySettings";
 import { DictationRedial } from "@/lib/dictationRedial";
+import { restates, sameWords, wordCount } from "@/lib/dictationRepeat";
 import { MicError } from "@/lib/micAccess";
 import { TranscribeError } from "@/lib/transcribe";
 import { VoiceMic, VOICE_RATE } from "./audio";
@@ -21,27 +22,61 @@ const RECONNECT_WAIT_MS = 4000;
 /** The socket to Claude's dictation couldn't open (no sign-in, refused, offline). */
 export class ClaudeDictationUnavailable extends Error {}
 
+/** An interim with fewer words than this may be the user starting to say the same again. */
+const MIN_RESTATED_WORDS = 3;
+
 /**
  * The transcript from the service's messages: interims and texts replace the utterance being
- * heard, an endpoint locks it.
+ * heard, an endpoint locks it. With the parameters used here each message brings everything said
+ * since the socket opened, and the endpoint comes once, after CloseStream.
  */
 export class ClaudeTranscript {
   private utterances: string[] = [];
   private current = "";
+  /** Where the utterances of the socket in use start. */
+  private opened = 0;
+  /** An endpoint was the last thing heard: the next message may say its utterance again. */
+  private ended = false;
 
   /** Takes one message; answers whether it was an endpoint. */
   push(m: Record<string, unknown>): boolean {
     const data = typeof m.data === "string" ? m.data.trim() : "";
     if (m.type === "TranscriptInterim" || m.type === "TranscriptText") {
-      if (data) this.current = data;
+      if (!data) return false;
+      if (this.ended) this.dropRestated(data, m.type === "TranscriptText");
+      this.ended = false;
+      this.current = data;
       return false;
     }
     if (m.type === "TranscriptEndpoint") {
-      if (this.current) this.utterances.push(this.current);
+      if (this.current) {
+        this.utterances.push(this.current);
+        this.ended = true;
+      }
       this.current = "";
       return true;
     }
     return false;
+  }
+
+  /** Keeps the words heard so far: the socket dropped and the next one starts from nothing. */
+  lock(): void {
+    if (this.current) this.utterances.push(this.current);
+    this.current = "";
+    this.opened = this.utterances.length;
+    this.ended = false;
+  }
+
+  /** The first message after an endpoint: when it already brings what was locked, it takes its
+   *  place. Someone repeating a sentence starts with a word or two, so theirs stays. */
+  private dropRestated(text: string, final: boolean): void {
+    for (const from of [this.opened, this.utterances.length - 1]) {
+      const locked = this.utterances.slice(from).join(" ");
+      if ((final && sameWords(text, locked)) || (wordCount(locked) >= MIN_RESTATED_WORDS && restates(text, locked))) {
+        this.utterances.length = from;
+        return;
+      }
+    }
   }
 
   get text(): string {
@@ -136,7 +171,7 @@ export class ClaudeDictation {
     }
     this.open = false;
     this.socket?.close();
-    this.transcript.push({ type: "TranscriptEndpoint" });
+    this.transcript.lock();
     this.redial.dropped();
   }
 

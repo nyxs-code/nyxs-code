@@ -1,5 +1,6 @@
 import { AUTH_BASE, getToken } from "./auth";
 import { DictationRedial } from "./dictationRedial";
+import { isWholeOf, sameWords } from "./dictationRepeat";
 import { dictationMic, TranscribeError } from "./transcribe";
 
 /**
@@ -39,22 +40,33 @@ export class TranscriptAssembler {
   private utterances: string[] = [];
   private chunks: string[] = [];
   private interim = "";
+  /** The utterance that just ended, until something else is heard. */
+  private ended = "";
 
   push(ev: PartialEvent): void {
     const text = ev.text.trim();
     if (!ev.is_final) {
       this.interim = text;
+      if (text) this.ended = "";
       return;
     }
     this.interim = "";
     if (!ev.speech_final) {
-      if (text) this.chunks.push(text);
+      if (text) {
+        this.chunks.push(text);
+        this.ended = "";
+      }
       return;
     }
+    // Its end sent twice, with nothing heard in between.
+    if (this.ended && sameWords(text, this.ended)) return;
     // Normally the whole utterance; if it only carries the last piece, keep the chunks too.
     const chunked = this.chunks.join(" ");
-    const whole = text.length >= chunked.length ? text : [chunked, text].filter(Boolean).join(" ");
-    if (whole) this.utterances.push(whole);
+    const whole = text && isWholeOf(text, chunked) ? text : [chunked, text].filter(Boolean).join(" ");
+    if (whole) {
+      this.utterances.push(whole);
+      this.ended = whole;
+    }
     this.chunks = [];
   }
 
@@ -64,6 +76,7 @@ export class TranscriptAssembler {
     if (heard) this.utterances.push(heard);
     this.chunks = [];
     this.interim = "";
+    this.ended = "";
   }
 
   get text(): string {
