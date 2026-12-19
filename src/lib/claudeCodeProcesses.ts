@@ -184,7 +184,8 @@ function saveTasks(): void {
 subscribeClaudeCodeTasks(() => {
   tasksTimer ??= setTimeout(saveTasks, TASKS_SAVE_MS);
 });
-if (typeof window !== "undefined") window.addEventListener("pagehide", saveTasks);
+// Without a page (headless, the cloud's host) there is no reload to outlive.
+if (typeof document !== "undefined") window.addEventListener("pagehide", saveTasks);
 
 /** Answers whether the app will show a turn that Claude Code started on its own in the
  *  given session; it then calls streamClaudeCode with `attachSession`. `resumed` is a turn
