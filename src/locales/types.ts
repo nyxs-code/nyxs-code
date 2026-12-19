@@ -4247,6 +4247,10 @@ export interface Translations {
     tokenInvalid: string;
     tokenNoAccess: string;
     tokenNoPush: string;
+    pcDiskFull: string;
+    pcDiskFullDesc: string;
+    pcBoxDiskDesc: string;
+    diskFull: string;
   };
   /** Projects: a coordinator conversation with threads (src/lib/projects). */
   github: {
@@ -6173,5 +6177,6 @@ export interface Translations {
     allRepos: string;
     useRepo: string;
     openCloudFolder: string;
+    diskFull: string;
   };
 }

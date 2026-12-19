@@ -87,6 +87,16 @@ describe("CloudPanel", () => {
     expect(screen.queryByText(t.cloud.pcFailedDesc)).toBeNull();
   });
 
+  it("says what to do when it was stopped with its disk full, and lets wake it", () => {
+    status({ state: "asleep" });
+    render(panel(WS, true));
+    machine({ state: "asleep", detail: "disk_full" });
+    expect(screen.getByText(t.cloud.pcDiskFullDesc)).toBeTruthy();
+    expect(screen.getByRole("button", { name: t.cloud.pcWake })).toBeTruthy();
+    machine({ state: "asleep", detail: "box_disk" });
+    expect(screen.getByText(t.cloud.pcBoxDiskDesc)).toBeTruthy();
+  });
+
   it("one woken elsewhere goes on waking until this PC reaches it, which it tries without waking it", () => {
     status({ state: "asleep" });
     render(panel(WS, true));

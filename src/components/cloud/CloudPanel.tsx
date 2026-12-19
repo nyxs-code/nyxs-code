@@ -34,7 +34,7 @@ export function CloudPanel({ path, empty, className, children }: {
 function useNotice({ view, progress }: CloudPanelState) {
   const tr = useTranslations();
   const c = tr.cloud;
-  const wake = <Button onClick={() => void wakeCloudComputer()}>{view === "asleep" ? c.pcWake : c.pcRetry}</Button>;
+  const wake = <Button onClick={() => void wakeCloudComputer()}>{view === "failed" || view === "diskMissing" ? c.pcRetry : c.pcWake}</Button>;
   switch (view) {
     case "asleep":
       return { Icon: Moon, title: c.panelAsleep, desc: c.panelAsleepDesc, action: wake };
@@ -48,6 +48,10 @@ function useNotice({ view, progress }: CloudPanelState) {
       return { Icon: CircleAlert, title: c.pcFailed, desc: c.pcFailedDesc, action: wake };
     case "diskMissing":
       return { Icon: CircleAlert, title: c.pcFailed, desc: c.pcDiskMissingDesc, action: wake };
+    case "diskFull":
+      return { Icon: CircleAlert, title: c.pcDiskFull, desc: c.pcDiskFullDesc, action: wake };
+    case "boxDisk":
+      return { Icon: Moon, title: c.panelAsleep, desc: c.pcBoxDiskDesc, action: wake };
     case "offline":
       return { Icon: WifiOff, title: c.panelOffline, desc: c.panelOfflineDesc };
   }

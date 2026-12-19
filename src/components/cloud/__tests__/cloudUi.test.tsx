@@ -361,6 +361,7 @@ describe("under the conversation", () => {
     expect(shown(row("stopped"))).toContain(t.computerStopped);
     expect(shown(row("conversations_full"))).toContain(t.conversationsFull);
     expect(shown(row("disk_missing"))).toContain(t.diskMissing);
+    expect(shown(row("disk_full"))).toContain(t.diskFull);
     // The conversation tells the rest.
     expect(shown(row("the model is overloaded"))).toBe("");
     expect(shown({ ...row("start_failed"), ...machine({}), waiting: [item({ unsent: true })] })).toContain(t.waking);
@@ -368,6 +369,7 @@ describe("under the conversation", () => {
 
   it("says why a message was refused and tries it again", async () => {
     const retry = vi.spyOn(store, "retry");
+    expect(shown({ waiting: [item({ refused: "disk_full" })] })).toContain(t.diskFull);
     expect(shown({ waiting: [item({ refused: "daily_limit" })] })).toContain(t.dailyLimit.replace("{n}", "300"));
     await userEvent.setup().click(screen.getByRole("button", { name: t.retry }));
     expect(retry).toHaveBeenCalledWith("s1", "m1");

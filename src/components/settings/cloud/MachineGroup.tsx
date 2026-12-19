@@ -119,6 +119,8 @@ export function MachineGroup() {
     waiting: { mark: spinner, title: c.pcWaiting, desc: c.pcWaitingDesc },
     failed: { mark: dot("bg-danger"), title: c.pcFailed, desc: c.pcFailedDesc },
     diskMissing: { mark: dot("bg-danger"), title: c.pcFailed, desc: c.pcDiskMissingDesc },
+    diskFull: { mark: dot("bg-warning"), title: c.pcDiskFull, desc: c.pcDiskFullDesc },
+    boxDisk: { mark: dot("bg-text-500"), title: c.pcAsleep, desc: c.pcBoxDiskDesc },
   };
   const { mark, title, desc } = shown[view];
   const wiping = asked?.what === "wipe";
@@ -130,7 +132,7 @@ export function MachineGroup() {
     <PaneGroup title={c.pcTitle}>
       <PaneRow label={<>{mark}<span role="status">{title}</span></>} desc={desc}>
         {view === "awake" && <button {...still} onClick={() => void restart()}>{c.pcRestart}</button>}
-        {view === "asleep" && <button {...still} onClick={() => void ask(wakeMachine)}>{c.pcWake}</button>}
+        {(view === "asleep" || view === "diskFull" || view === "boxDisk") && <button {...still} onClick={() => void ask(wakeMachine)}>{c.pcWake}</button>}
         {(view === "failed" || view === "diskMissing") && <button {...still} onClick={() => void ask(wakeMachine)}>{c.pcRetry}</button>}
       </PaneRow>
       {view !== "new" && view !== "diskMissing" && share !== null && (
@@ -149,7 +151,8 @@ export function MachineGroup() {
           >
             <div className={`h-full rounded-[6px] ${share >= DISK_WARN ? "bg-warning" : "bg-accent"}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
           </div>
-          {share >= DISK_WARN && <p className="mt-2 text-[14px] leading-5 text-text-300">{c.diskLow}</p>}
+          {/* Stopped for it, it already says what to do. */}
+          {share >= DISK_WARN && view !== "diskFull" && <p className="mt-2 text-[14px] leading-5 text-text-300">{share >= 1 ? c.diskFull : c.diskLow}</p>}
         </div>
       )}
       {view !== "new" && (

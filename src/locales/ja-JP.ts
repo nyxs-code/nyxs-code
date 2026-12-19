@@ -4276,6 +4276,10 @@ const t: Translations = {
     tokenInvalid: "GitHubがこのトークンを受け付けません。全部コピーしたか、期限切れでないか確認してください。",
     tokenNoAccess: "このトークンでは{repo}にアクセスできません。「Resource owner」を{owner}にし、そのリポジトリを選んで作成してください。",
     tokenNoPush: "このトークンは{repo}を読めますが、プッシュできません。ContentsとPull requestsに書き込み権限を付けてください。",
+    pcDiskFull: "ディスクがいっぱいです",
+    pcDiskFullDesc: "容量を超えたため停止しました。ファイルは残っています。起動して、クラウドセッションのターミナルから不要なものを削除してください。",
+    pcBoxDiskDesc: "サーバーの空き容量が少ないため停止しました。ファイルは残っています。しばらくしてからもう一度起動してください。",
+    diskFull: "空き容量がなく、セッションは新しいタスクを始められません。クラウドセッションのターミナルから不要なものを削除してください。",
   },
   github: {
     connectPrompt: "GitHub を接続すると、Nyxs があなたのリポジトリを使えるようになります。",
@@ -6416,6 +6420,7 @@ const t: Translations = {
     allRepos: "すべてのリポジトリ",
     useRepo: "{repo} を使う",
     openCloudFolder: "クラウドのフォルダーを開く…",
+    diskFull: "クラウドのコンピューターのディスクがいっぱいです。続けるには、このセッションのターミナルを開いて不要なものを削除してください。",
   },
 };
 

@@ -20,6 +20,9 @@ describe("cloudPanelState", () => {
     expect(at(machine("asleep", { waking: true, detail: "box_full" }))).toBe("waiting");
     expect(at(machine("asleep", { detail: "start_failed" }))).toBe("failed");
     expect(at(machine("asleep", { detail: "disk_missing" }))).toBe("diskMissing");
+    expect(at(machine("asleep", { detail: "disk_full" }))).toBe("diskFull");
+    expect(at(machine("asleep", { detail: "box_disk" }))).toBe("boxDisk");
+    expect(at(machine("asleep", { detail: "disk_full", waking: true }))).toBe("waking");
     expect(cloudPanelState({ state: "asleep" }, machine("restoring", { progress: 42 }))).toEqual({ view: "restoring", progress: 42 });
   });
 

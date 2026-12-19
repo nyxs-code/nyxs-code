@@ -4276,6 +4276,10 @@ const t: Translations = {
     tokenInvalid: "GitHub akzeptiert diesen Token nicht. Prüfe, ob du ihn vollständig kopiert hast und ob er abgelaufen ist.",
     tokenNoAccess: "Dieser Token erreicht {repo} nicht. Erstelle ihn mit {owner} als „Resource owner“ und diesem Repository ausgewählt.",
     tokenNoPush: "Dieser Token kann {repo} lesen, aber nicht hineinpushen. Gib ihm Contents und Pull requests mit Schreibzugriff.",
+    pcDiskFull: "Datenträger voll",
+    pcDiskFullDesc: "Er wurde angehalten, weil er seinen Platz überschritten hat. Deine Dateien sind noch da: Weck ihn auf und lösche im Terminal einer Cloud-Sitzung, was du nicht brauchst.",
+    pcBoxDiskDesc: "Wir mussten ihn anhalten, weil auf unseren Servern wenig Platz ist. Deine Dateien sind noch da; weck ihn in einer Weile wieder auf.",
+    diskFull: "Es ist kein Platz mehr frei, und Sitzungen können keine neuen Aufgaben beginnen. Lösche im Terminal einer Cloud-Sitzung, was du nicht brauchst.",
   },
   github: {
     connectPrompt: "Verbinde GitHub, damit Nyxs deine Repositorys nutzen kann.",
@@ -6416,6 +6420,7 @@ const t: Translations = {
     allRepos: "Alle deine Repositorys",
     useRepo: "{repo} verwenden",
     openCloudFolder: "Ordner in der Cloud öffnen…",
+    diskFull: "Die Festplatte deines Cloud-Computers ist voll. Öffne das Terminal dieser Sitzung und lösche, was du nicht brauchst, um weiterzumachen.",
   },
 };
 

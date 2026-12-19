@@ -62,9 +62,15 @@ git, LSP, túneles de la vista previa).
   `/home/nyxs` se pierde al actualizar la imagen. El prompt del sistema lo dice e indica cómo
   instalar en el home (`npm -g` con prefix en el home, `pipx`, `cargo install`, binarios en
   `~/.local/bin`).
-- **Límites.** 2 CPU y 4 GB de RAM (`--cpus`, `--memory`). Disco: 20 GB por cuenta
-  (`CLOUD_DISK_LIMIT_GB`), medido por el runner con `du` (los volúmenes de Docker no tienen
-  cuota). Al 90 % se avisa en la app; al 100 % no empiezan turnos nuevos hasta liberar espacio.
+- **Límites.** 4 hilos y 16 GB de RAM (`--cpus`, `--memory`; `CLOUD_PC_CPUS` y `CLOUD_PC_MEMORY`).
+  Disco: 100 GB por cuenta (`CLOUD_PC_DISK_LIMIT_GB`), medido por el runner con `du` (los volúmenes
+  de Docker no tienen cuota). Al 90 % se avisa en la app. Al 100 % no entran mensajes nuevos: la API
+  responde `429 { "error": "disk_full", "limit": <bytes> }` hasta que se libere espacio, pero se puede
+  despertar y borrar archivos. Si sigue escribiendo 5 GB más, el runner lo para (`detail: "disk_full"`);
+  el que despierta ya pasado puede quedarse, no crecer.
+- **Reserva del servidor.** El runner mira el disco libre cada 5 s. Con menos de 150 GB
+  (`CLOUD_PC_BOX_FREE_GB`) no despierta a nadie (`box_full`), y con menos de la mitad para los que estén
+  despiertos (`detail: "box_disk"`).
 - **Aislamiento.** El mismo de hoy: red `nyxs-cloud` sin tráfico entre contenedores ni hacia
   rangos privados, el host, los demás servicios de la máquina, MinIO o Postgres (`cloud-runner/infra/`). Además,
   `--cap-drop ALL`, `no-new-privileges`, `--pids-limit 512`, sin socket de Docker ni montajes del host.
@@ -843,8 +849,8 @@ que las fases 1 a 4 funcionen en local. Allí nunca se reinicia Docker.
 ## Decidido y por decidir
 
 - Archivados en MinIO, movidos por el runner (2026-12-17).
-- 20 GB por cuenta y 5 ordenadores despiertos a la vez para empezar; se revisan tras medir en
-  el servidor (2026-12-17).
+- 5 ordenadores despiertos a la vez para empezar; se revisa tras medir en el servidor (2026-12-17).
+  Disco: 20 GB por cuenta al principio, 100 GB desde el 2026-12-19.
 - Un ordenador que se paró con mensajes en espera se despierta solo, hasta 3 veces en una hora. Después la
   sesión queda en `failed` con el motivo. Un turno a medias no se repite.
 - Espacio en el servidor por cuenta, ajustable: 1 GB de conversaciones y 500 MB de archivos. Al llegar, no

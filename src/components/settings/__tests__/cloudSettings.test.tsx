@@ -138,6 +138,8 @@ describe("your cloud computer", () => {
     ["full", { state: "asleep", waking: true, detail: "box_full" }, "Esperando sitio", c.pcWaitingDesc, null],
     ["failed", { state: "asleep", detail: "start_failed" }, "No se pudo despertar", c.pcFailedDesc, "Reintentar"],
     ["without its disk", { state: "asleep", detail: "disk_missing" }, "No se pudo despertar", c.pcDiskMissingDesc, "Reintentar"],
+    ["stopped with its disk full", { state: "asleep", detail: "disk_full" }, "Disco lleno", c.pcDiskFullDesc, "Despertar"],
+    ["stopped for the server's disk", { state: "asleep", detail: "box_disk" }, "Dormido", c.pcBoxDiskDesc, "Despertar"],
   ];
   it.each(states)("%s", async (_name, m, title, desc, action) => {
     machine(m);
@@ -167,6 +169,17 @@ describe("your cloud computer", () => {
     await show();
     expect(screen.getByText(c.diskLow)).toBeTruthy();
     expect(screen.getByRole("meter").firstElementChild!.className).toContain("bg-warning");
+    cleanup();
+    machine({ diskBytes: 20 * GB });
+    await show();
+    expect(screen.getByText(c.diskFull)).toBeTruthy();
+    expect(screen.queryByText(c.diskLow)).toBeNull();
+    cleanup();
+    // Stopped for it, it's said once.
+    machine({ state: "asleep", detail: "disk_full" });
+    await show();
+    expect(screen.getByText(c.pcDiskFullDesc)).toBeTruthy();
+    expect(screen.queryByText(c.diskFull)).toBeNull();
   });
 
   it("asks before restarting it", async () => {

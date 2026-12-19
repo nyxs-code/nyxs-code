@@ -59,7 +59,7 @@ export interface CloudRepo {
 /** The account's computer, as the streams tell it. */
 export interface CloudMachine {
   state: "new" | "waking" | "awake" | "sleeping" | "asleep" | "archiving" | "archived" | "restoring";
-  /** Why it isn't awake: `box_full`, `disk_missing`, `start_failed`… */
+  /** Why it isn't awake: `box_full`, `disk_missing`, `disk_full`, `box_disk`, `start_failed`… */
   detail: string | null;
   /** 0 to 100, while an archived disk comes back. */
   progress: number | null;

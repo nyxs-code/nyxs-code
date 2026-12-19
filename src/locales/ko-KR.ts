@@ -4276,6 +4276,10 @@ const t: Translations = {
     tokenInvalid: "GitHub에서 이 토큰을 받지 않아요. 전체를 복사했는지, 만료되지 않았는지 확인하세요.",
     tokenNoAccess: "이 토큰으로는 {repo}에 접근할 수 없어요. “Resource owner”를 {owner}로 하고 그 저장소를 선택해서 만드세요.",
     tokenNoPush: "이 토큰은 {repo}를 읽을 수는 있지만 푸시할 수 없어요. Contents와 Pull requests에 쓰기 권한을 주세요.",
+    pcDiskFull: "디스크가 가득 참",
+    pcDiskFullDesc: "공간을 초과해 중지되었습니다. 파일은 그대로 있습니다. 깨운 다음 클라우드 세션의 터미널에서 필요 없는 것을 삭제하세요.",
+    pcBoxDiskDesc: "서버 공간이 부족해 중지해야 했습니다. 파일은 그대로 있습니다. 잠시 후 다시 깨우세요.",
+    diskFull: "남은 공간이 없어 세션이 새 작업을 시작할 수 없습니다. 클라우드 세션의 터미널에서 필요 없는 것을 삭제하세요.",
   },
   github: {
     connectPrompt: "GitHub를 연결하면 Nyxs가 내 저장소를 사용할 수 있습니다.",
@@ -6416,6 +6420,7 @@ const t: Translations = {
     allRepos: "내 모든 저장소",
     useRepo: "{repo} 사용",
     openCloudFolder: "클라우드 폴더 열기…",
+    diskFull: "클라우드 컴퓨터의 디스크가 가득 찼습니다. 계속하려면 이 세션의 터미널을 열어 필요 없는 것을 삭제하세요.",
   },
 };
 

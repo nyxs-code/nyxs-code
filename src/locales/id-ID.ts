@@ -4276,6 +4276,10 @@ const t: Translations = {
     tokenInvalid: "GitHub tidak menerima token ini. Pastikan Anda menyalinnya utuh dan belum kedaluwarsa.",
     tokenNoAccess: "Token ini tidak bisa menjangkau {repo}. Buat dengan {owner} sebagai “Resource owner” dan repositori itu dipilih.",
     tokenNoPush: "Token ini bisa membaca {repo} tapi tidak bisa push. Beri Contents dan Pull requests dengan akses tulis.",
+    pcDiskFull: "Disk penuh",
+    pcDiskFullDesc: "Dihentikan karena melebihi ruangnya. Berkasmu masih ada: bangunkan, lalu hapus yang tidak kamu perlukan dari Terminal sesi cloud.",
+    pcBoxDiskDesc: "Kami harus menghentikannya karena ruang di server kami tinggal sedikit. Berkasmu masih ada; bangunkan lagi sebentar lagi.",
+    diskFull: "Ruang sudah habis, jadi sesi tidak bisa memulai tugas baru. Hapus yang tidak kamu perlukan dari Terminal sesi cloud.",
   },
   github: {
     connectPrompt: "Hubungkan GitHub agar Nyxs bisa memakai repositori Anda.",
@@ -6416,6 +6420,7 @@ const t: Translations = {
     allRepos: "Semua repositori Anda",
     useRepo: "Gunakan {repo}",
     openCloudFolder: "Buka folder di cloud…",
+    diskFull: "Disk komputer cloud Anda penuh. Buka Terminal sesi ini dan hapus yang tidak diperlukan untuk melanjutkan.",
   },
 };
 

@@ -10,7 +10,7 @@ import { machineView } from "./machine";
 // and what the user does in it (`noteUserAction`) do.
 
 /** `offline`: it's awake, or nobody knows, and this PC can't reach it. */
-export type CloudPanelView = "asleep" | "waking" | "restoring" | "waiting" | "failed" | "diskMissing" | "offline";
+export type CloudPanelView = "asleep" | "waking" | "restoring" | "waiting" | "failed" | "diskMissing" | "diskFull" | "boxDisk" | "offline";
 
 export interface CloudPanelState {
   view: CloudPanelView;

@@ -16,6 +16,8 @@ export function refusalText(code: string, t: Texts, limit?: number): string {
       return t.queueFull;
     case "files_full":
       return t.filesFull;
+    case "disk_full":
+      return t.diskFull;
     case "files_too_large":
     case "invalid_files":
       return t.filesTooLarge;
@@ -135,6 +137,8 @@ export function brokenText(detail: string | null | undefined, t: Texts): string 
       return t.conversationsFull;
     case "disk_missing":
       return t.diskMissing;
+    case "disk_full":
+      return t.diskFull;
     case "start_failed":
     case "restore_failed":
       return t.cantWake;

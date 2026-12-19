@@ -4276,6 +4276,10 @@ const t: Translations = {
     tokenInvalid: "GitHub n’accepte pas ce jeton. Vérifiez que vous l’avez copié en entier et qu’il n’a pas expiré.",
     tokenNoAccess: "Ce jeton n’a pas accès à {repo}. Créez-le avec {owner} comme « Resource owner » et ce dépôt sélectionné.",
     tokenNoPush: "Ce jeton peut lire {repo} mais pas y envoyer de modifications. Donnez-lui Contents et Pull requests en écriture.",
+    pcDiskFull: "Disque plein",
+    pcDiskFullDesc: "Il s'est arrêté parce qu'il a dépassé son espace. Vos fichiers sont toujours là : réveillez-le et supprimez ce dont vous n'avez pas besoin depuis le Terminal d'une session cloud.",
+    pcBoxDiskDesc: "Nous avons dû l'arrêter car nos serveurs manquent d'espace. Vos fichiers sont toujours là ; réveillez-le dans un moment.",
+    diskFull: "Il n'y a plus d'espace et les sessions ne peuvent pas lancer de nouvelles tâches. Supprimez ce dont vous n'avez pas besoin depuis le Terminal d'une session cloud.",
   },
   github: {
     connectPrompt: "Connectez GitHub pour que Nyxs puisse utiliser vos dépôts.",
@@ -6416,6 +6420,7 @@ const t: Translations = {
     allRepos: "Tous vos dépôts",
     useRepo: "Utiliser {repo}",
     openCloudFolder: "Ouvrir un dossier du cloud…",
+    diskFull: "Le disque de votre ordinateur dans le cloud est plein. Ouvrez le Terminal de cette session et supprimez ce dont vous n'avez pas besoin pour continuer.",
   },
 };
 

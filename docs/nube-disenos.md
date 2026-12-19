@@ -21,12 +21,15 @@ descripción y, a la derecha, su botón.
 | `restoring` | Recuperando tus archivos · {n} % (girando) | Llevaba más de 30 días sin usarse y se había archivado. Puede tardar unos minutos. | |
 | espera con `box_full` | Esperando sitio (girando) | La nube está llena. Empieza en cuanto quede un hueco. | |
 | no despertó (`detail`) | No se pudo despertar (punto `--danger`) | Tus archivos siguen guardados. Vuelve a intentarlo en un rato. | Reintentar |
+| se paró con `disk_full` | Disco lleno (punto `--warning`) | El texto de `cloud.pcDiskFullDesc`: por qué se paró y cómo borrar archivos. | Despertar |
+| se paró con `box_disk` | Dormido (punto `--text-500`) | El texto de `cloud.pcBoxDiskDesc`: a los servidores les queda poco espacio. | Despertar |
 
 `disk_missing` no puede decir que los archivos siguen guardados: necesita su propio texto.
 
 **Disco**: «Disco» a la izquierda y «6,2 GB de 20 GB» a la derecha (14 px, `tabular-nums`), y debajo una
 barra de 6 px con radio de 6 px, `bg-text-100/10` y relleno `--accent`. Desde el 90 %, relleno
-`--warning` y «Queda poco espacio. Si se llena, las sesiones no podrán empezar tareas nuevas.»
+`--warning` y «Queda poco espacio. Si se llena, las sesiones no podrán empezar tareas nuevas.» Al 100 %,
+el texto de `cloud.diskFull`, que dice dónde borrar archivos.
 
 **Borrar todo**: «Elimina el ordenador y lo que hay en él: proyectos, programas instalados e inicios de
 sesión.», con el botón «Borrar todo…». Abre `ConfirmDialog` con `danger`: «¿Borrar tu ordenador en la
@@ -256,6 +259,8 @@ Nunca un error en rojo ni el nombre interno `nyxs+cloud`: en todas partes es «N
 | Sin sitio (`Hourglass`) | Esperando sitio | La nube está llena. Empieza en cuanto quede un hueco. | |
 | Falló (`CircleAlert`, `--warning`) | No se pudo despertar | Tus archivos siguen guardados. Vuelve a intentarlo en un rato. | Reintentar |
 | Falta el disco (`disk_missing`) | No se pudo despertar | El texto de Ajustes (`cloud.pcDiskMissingDesc`). | Reintentar |
+| Se paró con el disco lleno (`disk_full`) | Disco lleno | El texto de Ajustes (`cloud.pcDiskFullDesc`). | Despertar |
+| Se paró por el disco del servidor (`box_disk`, icono `Moon`) | Tu ordenador en la nube está dormido | El texto de Ajustes (`cloud.pcBoxDiskDesc`). | Despertar |
 
 - **Panel vacío**: en el centro, como los demás estados vacíos: icono de 20 px, título de 13 px, texto de
   12 px en `text-400` y el botón `secondary` debajo.
