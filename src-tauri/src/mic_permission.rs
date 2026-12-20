@@ -246,8 +246,12 @@ fn open_system_settings(device: Device) -> Result<(), String> {
             }
         },
     ));
+    // Linux has no page for it that every desktop opens.
     #[cfg(not(any(windows, target_os = "macos")))]
-    let command: Option<(&str, &str)> = None;
+    let command: Option<(&str, &str)> = {
+        let _ = device;
+        None
+    };
     let Some((program, page)) = command else {
         return Ok(());
     };
