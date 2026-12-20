@@ -16,7 +16,8 @@
    "Arraste um clipe sobre outros para mudar a ordem: eles abrem espaço, e os títulos, legendas e som dele vão junto.",
    "Vídeos pesados são reproduzidos a partir de uma cópia leve que o Nyxs prepara em segundo plano, começando pelo vídeo aberto. A exportação continua usando o original.",
    "As novas legendas mudam de tela onde uma frase termina ou a voz faz uma pausa, e as palavras seguem a voz mais de perto.",
-   "Sem um plano do Claude, o ditado é transcrito nos servidores do Nyxs e pode durar até 10 minutos."
+   "Sem um plano do Claude, o ditado é transcrito nos servidores do Nyxs e pode durar até 10 minutos.",
+   "Abrir a primeira página do navegador integrado trava a janela por cerca de metade do tempo."
   ],
   "fixed": [
    "Reenquadrar em 9:16 não deixa mais preto em um lado nem a imagem inteira preta. Vídeos que você já reenquadrou são corrigidos ao abrir.",
@@ -24,7 +25,9 @@
    "As imagens na linha do tempo são as de cada momento, também em vídeos longos.",
    "Vídeos cujo som não pode ser lido são exportados em silêncio, e o Nyxs avisa, em vez de falhar.",
    "Sons de um único canal são exportados com o mesmo volume que você ouve no editor.",
-   "A janela para escolher a pasta aparece no seu idioma."
+   "A janela para escolher a pasta, os erros dos agentes e outros textos que apareciam em espanhol agora estão no seu idioma.",
+   "Uma mensagem já enviada não reaparece mais na caixa da próxima sessão nova.",
+   "`/goal` continua quando um agente fecha no meio do caminho, seja qual for o idioma do aplicativo."
   ]
  },
  "0.9.19": {

@@ -16,7 +16,8 @@
    "Seret klip ke atas klip lain untuk mengubah urutannya: klip lain memberi ruang, dan judul, subtitle, serta suaranya ikut berpindah.",
    "Video berat diputar dari salinan ringan yang disiapkan Nyxs di latar belakang, dimulai dari video yang sedang dibuka. Ekspor tetap memakai berkas asli.",
    "Subtitle baru berganti layar saat kalimat selesai atau suara berhenti sejenak, dan kata-katanya lebih pas dengan suara.",
-   "Tanpa paket Claude, dikte ditranskripsi di server Nyxs dan bisa berlangsung hingga 10 menit."
+   "Tanpa paket Claude, dikte ditranskripsi di server Nyxs dan bisa berlangsung hingga 10 menit.",
+   "Membuka halaman pertama di browser bawaan menahan jendela sekitar separuh lebih singkat."
   ],
   "fixed": [
    "Bingkai ulang ke 9:16 tidak lagi menyisakan hitam di satu sisi atau seluruh gambar. Video yang pernah dibingkai ulang diperbaiki saat dibuka.",
@@ -24,7 +25,9 @@
    "Gambar di linimasa sesuai dengan momennya, juga pada video panjang.",
    "Video yang suaranya tidak bisa dibaca diekspor tanpa suara, dan Nyxs memberi tahu, bukannya gagal.",
    "Suara satu kanal diekspor sekeras yang Anda dengar di editor.",
-   "Jendela untuk memilih folder tampil dalam bahasa Anda."
+   "Jendela untuk memilih folder, kesalahan agen, dan teks lain yang muncul dalam bahasa Spanyol kini tampil dalam bahasa Anda.",
+   "Pesan yang sudah dikirim tidak lagi muncul di kotak sesi baru berikutnya.",
+   "`/goal` tetap berlanjut saat agen tertutup di tengah jalan, apa pun bahasa aplikasinya."
   ]
  },
  "0.9.19": {

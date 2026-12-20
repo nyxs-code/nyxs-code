@@ -31,7 +31,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Drag a clip over others to change their order: they make room, and its titles, captions and sound go with it.",
       "Heavy footage plays from a light copy that Nyxs makes in the background, starting with the video you have open. Exports still use the original.",
       "New captions change screen where a sentence ends or the voice pauses, and the words follow the voice more closely.",
-      "Without a Claude plan, dictation is transcribed on Nyxs' own servers and can last up to 10 minutes."
+      "Without a Claude plan, dictation is transcribed on Nyxs' own servers and can last up to 10 minutes.",
+      "Opening the first page of the built-in browser holds up the window about half as long."
     ],
     "fixed": [
       "Reframe to 9:16 no longer leaves black at one side, or the whole picture black. Videos you reframed before are put right when you open them.",
@@ -39,7 +40,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The pictures on the timeline are the ones of each moment, also in long videos.",
       "Videos whose sound can't be read are exported in silence, and Nyxs says so, instead of failing.",
       "Sounds with a single channel are exported as loud as you hear them in the editor.",
-      "The window to choose a folder is in your language."
+      "The window to choose a folder, the agents' errors and other texts that came out in Spanish are now in your language.",
+      "A message you sent no longer reappears in the box of the next new session.",
+      "`/goal` goes on after an agent closes halfway, whatever the language of the app."
     ],
     "card": {
       "v": 1,

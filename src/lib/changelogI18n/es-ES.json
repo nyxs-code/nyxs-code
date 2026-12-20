@@ -16,7 +16,8 @@
    "Arrastra un clip sobre otros para cambiar el orden: le hacen sitio, y sus títulos, subtítulos y sonido van con él.",
    "Los vídeos pesados se reproducen con una copia ligera que Nyxs prepara en segundo plano, empezando por el vídeo que tienes abierto. Al exportar se sigue usando el original.",
    "Los subtítulos nuevos cambian de pantalla donde acaba una frase o la voz hace una pausa, y las palabras siguen la voz más de cerca.",
-   "Sin un plan de Claude, el dictado se transcribe en los servidores de Nyxs y puede durar hasta 10 minutos."
+   "Sin un plan de Claude, el dictado se transcribe en los servidores de Nyxs y puede durar hasta 10 minutos.",
+   "Al abrir la primera página del navegador integrado, la ventana se queda parada más o menos la mitad de tiempo."
   ],
   "fixed": [
    "Reencuadrar a 9:16 ya no deja negro a un lado ni la imagen entera en negro. Los vídeos que ya habías reencuadrado se arreglan al abrirlos.",
@@ -24,7 +25,9 @@
    "Las imágenes de la línea de tiempo son las de cada momento, también en vídeos largos.",
    "Los vídeos cuyo sonido no se puede leer se exportan en silencio, y Nyxs lo avisa, en vez de fallar.",
    "Los sonidos de un solo canal se exportan tan altos como los oyes en el editor.",
-   "La ventana para elegir carpeta sale en tu idioma."
+   "La ventana para elegir carpeta, los errores de los agentes y otros textos que salían en español ya están en tu idioma.",
+   "Un mensaje que ya enviaste no vuelve a aparecer en el cuadro de la siguiente sesión nueva.",
+   "`/goal` sigue adelante cuando un agente se cierra a mitad, sea cual sea el idioma de la aplicación."
   ]
  },
  "0.9.19": {

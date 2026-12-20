@@ -16,7 +16,8 @@
    "Fais glisser un clip sur d'autres pour changer leur ordre : ils lui font de la place, et ses titres, sous-titres et son le suivent.",
    "Les vidéos lourdes sont lues à partir d'une copie légère que Nyxs prépare en arrière-plan, en commençant par la vidéo ouverte. L'export utilise toujours l'original.",
    "Les nouveaux sous-titres changent d'écran à la fin d'une phrase ou quand la voix fait une pause, et les mots suivent la voix de plus près.",
-   "Sans abonnement Claude, la dictée est transcrite sur les serveurs de Nyxs et peut durer jusqu'à 10 minutes."
+   "Sans abonnement Claude, la dictée est transcrite sur les serveurs de Nyxs et peut durer jusqu'à 10 minutes.",
+   "L'ouverture de la première page du navigateur intégré bloque la fenêtre environ deux fois moins longtemps."
   ],
   "fixed": [
    "Recadrer en 9:16 ne laisse plus de noir sur un côté, ni l'image entière en noir. Les vidéos déjà recadrées sont corrigées à leur ouverture.",
@@ -24,7 +25,9 @@
    "Les images de la timeline sont celles de chaque moment, aussi dans les longues vidéos.",
    "Les vidéos dont le son est illisible sont exportées en silence, et Nyxs le signale, au lieu d'échouer.",
    "Les sons à un seul canal sont exportés aussi forts que tu les entends dans l'éditeur.",
-   "La fenêtre de choix du dossier est dans ta langue."
+   "La fenêtre de choix du dossier, les erreurs des agents et d'autres textes qui apparaissaient en espagnol sont maintenant dans ta langue.",
+   "Un message déjà envoyé ne réapparaît plus dans le champ de la nouvelle session suivante.",
+   "`/goal` continue quand un agent se ferme en cours de route, quelle que soit la langue de l'application."
   ]
  },
  "0.9.19": {

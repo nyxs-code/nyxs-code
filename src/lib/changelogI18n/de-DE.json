@@ -16,7 +16,8 @@
    "Zieh einen Clip über andere, um die Reihenfolge zu ändern: Sie machen Platz, und seine Titel, Untertitel und sein Ton gehen mit.",
    "Aufwendige Videos laufen über eine leichte Kopie, die Nyxs im Hintergrund erstellt, beginnend mit dem geöffneten Video. Beim Export wird weiter das Original verwendet.",
    "Neue Untertitel wechseln, wo ein Satz endet oder die Stimme eine Pause macht, und die Wörter folgen der Stimme genauer.",
-   "Ohne Claude-Abo wird das Diktat auf den Servern von Nyxs transkribiert und kann bis zu 10 Minuten dauern."
+   "Ohne Claude-Abo wird das Diktat auf den Servern von Nyxs transkribiert und kann bis zu 10 Minuten dauern.",
+   "Das Öffnen der ersten Seite im integrierten Browser hält das Fenster nur noch etwa halb so lange auf."
   ],
   "fixed": [
    "Auf 9:16 umrahmen lässt keine Seite und auch nicht das ganze Bild mehr schwarz. Bereits umgerahmte Videos werden beim Öffnen korrigiert.",
@@ -24,7 +25,9 @@
    "Die Bilder auf der Zeitleiste zeigen den jeweiligen Moment, auch bei langen Videos.",
    "Videos, deren Ton sich nicht lesen lässt, werden ohne Ton exportiert, und Nyxs weist darauf hin, statt abzubrechen.",
    "Töne mit nur einem Kanal werden so laut exportiert, wie du sie im Editor hörst.",
-   "Das Fenster zur Ordnerauswahl erscheint in deiner Sprache."
+   "Das Fenster zur Ordnerauswahl, Fehler der Agenten und andere Texte, die auf Spanisch erschienen, sind jetzt in deiner Sprache.",
+   "Eine gesendete Nachricht taucht nicht mehr im Eingabefeld der nächsten neuen Sitzung auf.",
+   "`/goal` macht weiter, wenn sich ein Agent mittendrin beendet, egal in welcher Sprache die App läuft."
   ]
  },
  "0.9.19": {

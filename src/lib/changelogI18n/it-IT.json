@@ -16,7 +16,8 @@
    "Trascina una clip sopra altre per cambiarne l'ordine: le fanno spazio, e i suoi titoli, sottotitoli e audio la seguono.",
    "I video pesanti si riproducono da una copia leggera che Nyxs prepara in background, a partire dal video aperto. L'esportazione usa sempre l'originale.",
    "I nuovi sottotitoli cambiano schermata dove finisce una frase o la voce fa una pausa, e le parole seguono la voce più da vicino.",
-   "Senza un piano Claude, la dettatura viene trascritta sui server di Nyxs e può durare fino a 10 minuti."
+   "Senza un piano Claude, la dettatura viene trascritta sui server di Nyxs e può durare fino a 10 minuti.",
+   "L'apertura della prima pagina del browser integrato blocca la finestra per circa metà del tempo."
   ],
   "fixed": [
    "Ricomponi in 9:16 non lascia più nero su un lato, né l'intera immagine nera. I video già ricomposti si correggono quando li apri.",
@@ -24,7 +25,9 @@
    "Le immagini sulla timeline sono quelle di ogni momento, anche nei video lunghi.",
    "I video il cui audio non si può leggere vengono esportati in silenzio, e Nyxs lo segnala, invece di fallire.",
    "I suoni a un solo canale vengono esportati al volume che senti nell'editor.",
-   "La finestra per scegliere la cartella è nella tua lingua."
+   "La finestra per scegliere la cartella, gli errori degli agenti e altri testi che apparivano in spagnolo ora sono nella tua lingua.",
+   "Un messaggio già inviato non ricompare più nella casella della nuova sessione successiva.",
+   "`/goal` va avanti quando un agente si chiude a metà, qualunque sia la lingua dell'app."
   ]
  },
  "0.9.19": {
