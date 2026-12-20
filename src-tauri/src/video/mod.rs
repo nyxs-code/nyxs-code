@@ -13,6 +13,7 @@ mod export;
 mod light_copy;
 mod manage;
 mod media;
+mod models;
 mod player;
 mod playing;
 mod posters;
@@ -21,7 +22,6 @@ mod publish;
 mod publish_check;
 mod publish_upload;
 mod reframe;
-mod reframe_engine;
 mod render;
 mod runtime;
 mod scene_check;
@@ -30,6 +30,7 @@ mod scene_preview;
 mod scene_preview_e2e_tests;
 mod scene_source;
 mod sfx_library;
+mod sound;
 mod sources;
 mod subtitles;
 mod sweep;
@@ -349,16 +350,59 @@ pub async fn video_frames(
     blocking(move || media::frames(&app, &workspace, &slug, &asset_id, from, count)).await
 }
 
-/// A clip's audio moved left or right: the asset as a stereo WAV in the project's cache.
+/// The sounds the clips of `timeline` need (the voice clean, leveled, to one side), made now when they
+/// aren't there. Progress arrives as `video-tool-progress`; `video_tool_cancel` stops it. Without
+/// `download` it fails when the voice cleaner isn't on this computer yet, saying what it weighs.
 #[tauri::command(async)]
-pub async fn video_panned_audio(
+#[allow(clippy::too_many_arguments)]
+pub async fn video_prepare_sounds(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    timeline: serde_json::Value,
+    composition_id: Option<String>,
+    job_id: Option<String>,
+    download: bool,
+) -> Result<sound::Sources, String> {
+    blocking(move || {
+        sound::prepare(
+            &app,
+            &workspace,
+            &slug,
+            &timeline,
+            composition_id.as_deref(),
+            job_id,
+            download,
+        )
+    })
+    .await
+}
+
+/// The megabytes cleaning a voice downloads the first time; 0 once they are here.
+#[tauri::command(async)]
+pub async fn video_voice_cleaner_mb() -> Result<u64, String> {
+    blocking(|| Ok(sound::cleaner_download_mb())).await
+}
+
+/// How loud a stretch of an asset is (seconds of its file), and the gain to the common volume.
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub async fn video_measure_sound(
     app: AppHandle,
     workspace: String,
     slug: String,
     asset_id: String,
-    pan: f64,
-) -> Result<String, String> {
-    blocking(move || media::panned_audio(&app, &workspace, &slug, &asset_id, pan)).await
+    span: sound::Span,
+    clean: bool,
+    job_id: Option<String>,
+    download: bool,
+) -> Result<serde_json::Value, String> {
+    blocking(move || {
+        sound::measure(
+            &app, &workspace, &slug, &asset_id, span, clean, job_id, download,
+        )
+    })
+    .await
 }
 
 #[tauri::command(async)]
@@ -865,6 +909,7 @@ pub fn video_tool_cancel(job_id: String) {
     // Killing a process tree can block for a moment: never on the main thread.
     std::thread::spawn(move || {
         voice::cancel(&job_id);
+        sound::cancel(&job_id);
         tools::cancel(&job_id);
     });
 }
@@ -876,6 +921,7 @@ pub fn shutdown_all() {
     player::shutdown_all();
     render::shutdown_all();
     voice::shutdown_all();
+    sound::shutdown_all();
     tools::shutdown_all();
 }
 

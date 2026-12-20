@@ -99,6 +99,25 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   `splitWords`, never `split(/\s+/)`.
 - **Work that ends later** (a translation) goes in with `editProject`, which finds its project even when another one is open.
 
+## A clip's own sound (December 2026)
+
+- `sound: { clean, gainDb }` and `pan` never touch the file: `video/sound.rs` + `nyxs/sound.mjs` make an `.m4a` with the
+  file's own times and the player and a render play it instead (`soundUrl` in `engine/assets.ts`). `soundKey` names it, the
+  same in TypeScript and Rust (`src-tauri/tests/fixtures/clip_sound.json` tests both).
+- **Kept by source file** (`<cache>/sound/<asset>-<file>/`), not by clip. The network runs once over each 30 s a clip plays
+  (`clean/<n>.voice`); moving the amount only mixes again. Two minutes of voice: about 11 s the first time, 2 s after.
+- **Many frames per call**: DeepFilterNet3 took 2.8x real time frame by frame and about 20x in stretches of 30 s, with one
+  thread. Each stretch hears 2 s before it, so the joins can't be heard.
+- **Read it with `readArgs`** (`lib/pcm.mjs`): `aresample=async=1:first_pts=0` keeps the place of a sound that starts later than its
+  picture (phones), and only a video is jumped into, since a jump in an MP3 lands off. `libfdk_aac` writes six times faster
+  than ffmpeg's own `aac`.
+- **A render waits for the sounds** (`soundsForRender` with progress, and `sound::for_render` again in Rust, also for proxies and
+  standalone copies) and fails if one can't be made. Panned clips used to go out unpanned without a word.
+- **A download is asked for first**, with its size: the backend refuses without `download` and says the megabytes
+  (`SoundNeedsDownload`), also for a project opened on another computer.
+- **Models** are downloaded by `video/models.rs` (size and SHA-256, one ONNX Runtime for all): add a `Model`, don't write another
+  download.
+
 ## Rules
 
 - **The agent can do everything the editor does, with the same result** (the user's rule). A new button, menu

@@ -29,6 +29,7 @@ import { AdjustSection, LooksSection } from "./PictureSections";
 import { ColorInput, NumberInput, Pair, Row, SecondsField, Section, SectionAction, Segmented, Select, SliderField, TextInput, Toggle } from "./fields";
 import { openLibrary } from "../library/openLibrary";
 import { ReframeDialog } from "./ReframeDialog";
+import { SoundSection } from "./SoundSection";
 import { SpeedCurveEditor } from "./SpeedCurveEditor";
 import { curveUsage, defaultCurve, fitSpeedCurve } from "@/lib/video/speedCurve";
 import { clipTabs, useInspectorFocus, useInspectorTab, type ClipTab, type InspectorSection } from "@/lib/video/inspectorFocus";
@@ -66,6 +67,7 @@ export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip:
     return (
       <>
         <AudioSection ed={ed} t={t} workspace={workspace} slug={slug} />
+        <SoundSection clip={clip} comp={comp} workspace={workspace} slug={slug} t={t} />
         {footage && <FootageSection part="sound" clip={footage} comp={comp} timeline={timeline} workspace={workspace} slug={slug} t={t} />}
       </>
     );
@@ -671,20 +673,18 @@ function AudioSection({ ed, t, workspace, slug }: { ed: ClipEditor; t: T; worksp
         labels={keyLabels(t)}
         onChange={(v, phase) => ed.edit({ volume: v === 1 ? undefined : v } as Partial<Clip>, "volume", phase)}
       />
-      {(clip.type === "audio" || (clip.type === "video" && !clip.speedCurve)) && (
-        // One value, not a curve: each pan is a whole WAV the app makes.
-        <SliderField
-          label={t.pan}
-          value={(clip.pan ?? 0) * 100}
-          range={[-100, 100]}
-          min={-100}
-          max={100}
-          step={5}
-          signed
-          suffix="%"
-          onChange={(v, p) => ed.edit({ pan: Math.round(v / 5) / 20 || undefined } as Partial<Clip>, "pan", p)}
-        />
-      )}
+      {/* One value, not a curve: each pan is a whole file the app makes. */}
+      <SliderField
+        label={t.pan}
+        value={(clip.pan ?? 0) * 100}
+        range={[-100, 100]}
+        min={-100}
+        max={100}
+        step={5}
+        signed
+        suffix="%"
+        onChange={(v, p) => ed.edit({ pan: Math.round(v / 5) / 20 || undefined } as Partial<Clip>, "pan", p)}
+      />
       {clip.type === "audio" && (
         <>
           <SecondsField label={t.fadeIn} value={clip.fadeIn ?? 0} fps={comp.fps} onChange={(v, p) => ed.edit({ fadeIn: v || undefined } as Partial<Clip>, "fadeIn", p)} />

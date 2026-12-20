@@ -9,6 +9,7 @@ vi.mock("@/lib/video/videoApi", async (original) => ({
   ...(await original<typeof import("@/lib/video/videoApi")>()),
   render: async () => "r1",
   renderCancel: async () => undefined,
+  readTimeline: async () => JSON.stringify({ compositions: [] }),
   onRenderProgress: async (cb: (e: unknown) => void) => { fake.progress = cb; return () => undefined; },
 }));
 

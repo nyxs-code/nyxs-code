@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Clapperboard } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Composition } from "@/lib/video/timelineSchema";
 import { Button } from "@/components/ui/button";
-import { panSourcesFor } from "@/lib/video/panSources";
+import { acceptSoundDownload, soundWants } from "@/lib/video/soundSources";
+import { voiceCleanerMb } from "@/lib/video/videoApi";
 import { usePlayhead } from "@/lib/video/timelineStore";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NumberInput, Select, Toggle } from "../inspector/fields";
@@ -65,7 +66,18 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
   const isStill = format === "png";
   const canStart = !busy && name.trim().length > 0 && (isStill || frameRange !== "invalid");
 
+  // Exporting is the yes to a download the dialog has told about.
+  const cleans = !isStill && format !== "gif" && includeAudio && soundWants({ version: 1, assets: [], compositions: [comp] }).some((w) => w.clip.sound?.clean);
+  const [cleanerMb, setCleanerMb] = useState(0);
+  useEffect(() => {
+    if (!cleans) return;
+    let live = true;
+    void voiceCleanerMb().then((mb) => { if (live) setCleanerMb(mb); }, () => undefined);
+    return () => { live = false; };
+  }, [cleans]);
+
   const start = async () => {
+    if (cleans && cleanerMb > 0) acceptSoundDownload();
     setBusy(true);
     setError(null);
     const label = `${comp.name} · ${t.formats[format]}`;
@@ -80,7 +92,6 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
           range: frameRange === "invalid" ? null : frameRange,
           includeAudio,
           normalize: normalize && includeAudio,
-          panSources: panSourcesFor(workspace, slug),
           compositionId: comp.id,
           outputName: name.trim(),
           gifFps,
@@ -238,6 +249,7 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
             <span className="pr-2 font-mono text-[12px] text-text-400">.{EXT[format]}</span>
           </div>
         </Field>
+        {cleans && cleanerMb > 0 && <p className="text-[11.5px] leading-snug text-text-300">{t.soundRenderDownload.replace("{n}", String(cleanerMb))}</p>}
         {error && <p className="rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
       </div>
       <DialogFooter>

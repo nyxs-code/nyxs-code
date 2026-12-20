@@ -92,8 +92,6 @@ export interface RenderOptions {
   muted?: boolean;
   /** Bring the finished mix to -14 LUFS once the render ends (the app's loudness task). */
   normalize?: boolean;
-  /** The panned WAVs the app made, by asset id and pan ("-0.35"), as URLs the engine plays. */
-  panSources?: Record<string, Record<string, string>>;
   /** File name in the project's `out/`; the codec's extension is added. */
   outputName: string;
 }
@@ -199,9 +197,23 @@ export const thumbnails = (workspace: string, slug: string, assetId: string, cou
 export const waveform = (workspace: string, slug: string, assetId: string, buckets: number) =>
   invoke<number[]>("video_waveform", { workspace, slug, assetId, buckets });
 
-/** The asset's audio balanced by `pan` (-1 left .. 1 right), as a cached stereo WAV. */
-export const pannedAudio = (workspace: string, slug: string, assetId: string, pan: number) =>
-  invoke<string>("video_panned_audio", { workspace, slug, assetId, pan });
+/** The sounds made for a project's clips, by asset id and `soundKey`: the file, and the seconds of the
+ *  asset it has. */
+export type SoundFiles = Record<string, Record<string, { path: string; spans: [number, number][] }>>;
+
+/** Makes the sounds the clips of `timeline` need and answers when they are ready. Progress arrives as
+ *  `video-tool-progress` (stages download, clean, measure, mix); `cancelTool` stops it. The voice cleaner is
+ *  only downloaded with `download`: without it, a computer that doesn't have it fails saying what it weighs. */
+export const prepareSounds = (workspace: string, slug: string, timeline: unknown, compositionId: string | null, jobId: string, download: boolean) =>
+  invoke<SoundFiles>("video_prepare_sounds", { workspace, slug, timeline, compositionId, jobId, download });
+
+/** The megabytes cleaning a voice downloads the first time; 0 once they are here. */
+export const voiceCleanerMb = () => invoke<number>("video_voice_cleaner_mb");
+
+/** How loud some seconds of an asset are, without their noise when `clean`, and the gain that brings them
+ *  to the volume every clip shares: null when there is nothing to hear. */
+export const measureSound = (workspace: string, slug: string, assetId: string, span: [number, number], clean: boolean, jobId: string, download: boolean) =>
+  invoke<{ lufs: number; peakDb: number; gainDb: number | null }>("video_measure_sound", { workspace, slug, assetId, span, clean, jobId, download });
 
 /** Silent stretches as `[start, end)` frame ranges at the asset's own fps. */
 export const detectSilences = (workspace: string, slug: string, assetId: string, thresholdDb: number, minDurationMs: number) =>

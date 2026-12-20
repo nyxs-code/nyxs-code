@@ -21,6 +21,7 @@ import { chromeExecutable, emit, ff, pool, readRequest, runTask, runtimeDir, tim
 import { launchChrome, navigate, openPlainPage } from "./lib/cdp.mjs";
 import { frameFolder, framePath, frameWidth, keepFrame, missingFrames, runsOf } from "./lib/frameCache.mjs";
 import { repaintWhole } from "./lib/fullRepaint.mjs";
+import { placeSounds } from "./lib/soundFiles.mjs";
 import { heavyTurn } from "./lib/heavyLock.mjs";
 
 const MAX_SHEET_WIDTH = 1920;
@@ -509,7 +510,8 @@ async function proxy(renderer, bundler, projectDir, opts) {
     let audio = null;
     if (opts.audio) {
       audio = path.join(work, "audio.m4a");
-      await renderer.renderMedia({ serveUrl, composition, inputProps, codec: "aac", outputLocation: audio, frameRange: range, overwrite: true, ...used.options });
+      const sounds = placeSounds(serveUrl, opts.sounds);
+      await renderer.renderMedia({ serveUrl, composition, inputProps: sounds ? { ...inputProps, sounds } : inputProps, codec: "aac", outputLocation: audio, frameRange: range, overwrite: true, ...used.options });
     }
     fs.mkdirSync(path.dirname(opts.output), { recursive: true });
     await ff(renderer, "ffmpeg", [

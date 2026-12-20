@@ -1,7 +1,8 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "@fontsource-variable/inter/index.css";
 import "@/index.css";
-import type { Asset, Clip, Timeline } from "@/lib/video/timelineSchema";
+import { emit } from "@tauri-apps/api/event";
+import { soundKey, type Asset, type AudioClip, type Clip, type Timeline } from "@/lib/video/timelineSchema";
 import { captionsFromCues, secondFromCues } from "@/lib/video/captionLanguages";
 import { CAPTION_STYLES, captionStyleById, withCaptionStyle } from "@/lib/video/captionStyles";
 import type { LangCode } from "@/locales/types";
@@ -11,7 +12,8 @@ import type { LangCode } from "@/locales/types";
  * only: `npm run dev`, then /dev/video-editor.html). Query: `theme` (`dark`, `light` or
  * `cherry`), `lang`, `doc` (`trip`, `sounds`, `subtitles` or `empty`), `select` (a clip's id), `tab`
  * (a tool of the library) and `frame`.
- * The pictures come from Unsplash.
+ * `slowsound` leaves the sound work halfway and `download` is a
+ * computer without the voice cleaner, to see them. The pictures come from Unsplash.
  */
 
 const q = new URLSearchParams(location.search);
@@ -140,6 +142,25 @@ mockIPC(
       case "video_waveform":
         return Array.from({ length: Number(args.buckets) }, (_, i) => Math.min(1, Math.abs(Math.sin(i * 0.037) * Math.sin(i * 0.0083 + String(args.assetId).length)) * 0.8 + Math.abs(Math.sin(i * 1.9)) * 0.2));
       case "video_detect_silences": return [[120, 160], [300, 345]];
+      case "video_measure_sound":
+        if (!q.has("slowsound")) return { lufs: -22, peakDb: -9, gainDb: 6 };
+        void emit("video-tool-progress", { jobId: args.jobId, stage: args.clean ? "clean" : "measure", progress: 0.42 });
+        return new Promise(() => {});
+      case "video_voice_cleaner_mb": return q.has("download") ? 24 : 0;
+      case "video_prepare_sounds": {
+        if (q.has("download") && !args.download) throw "The voice cleaner isn't on this computer (24 MB to download).";
+        const clips = (args.timeline as Timeline).compositions.flatMap((c) => c.tracks.flatMap((t) => t.clips)) as AudioClip[];
+        if (q.has("slowsound")) {
+          void emit("video-tool-progress", { jobId: args.jobId, stage: "clean", progress: 0.42 });
+          return new Promise(() => {});
+        }
+        const made: Record<string, Record<string, object>> = {};
+        for (const c of clips) {
+          const key = soundKey(c);
+          if (key) (made[c.assetId] ??= {})[key] = { path: `/${c.assetId}-${key}.m4a`, spans: [[0, 3600]] };
+        }
+        return made;
+      }
       default: return null;
     }
   },

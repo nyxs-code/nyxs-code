@@ -6,3 +6,4 @@ export { startScenePreviews } from "./scenePreview";
 export type { ScenePreviews } from "./scenePreview";
 export { StutterWatch } from "./scenePreviewRules";
 export type { PreviewSource } from "./scenePreviewRules";
+export type { SoundSources } from "./assets";

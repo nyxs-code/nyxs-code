@@ -19,9 +19,11 @@ export function detachAudio(tl: Timeline, compId: string, clipId: string): { tim
     trimStart: v.trimStart,
     name: v.name ? `${v.name} (audio)` : undefined,
     ...(v.volume !== undefined ? { volume: v.volume } : {}),
+    ...(v.pan !== undefined ? { pan: v.pan } : {}),
+    ...(v.sound ? { sound: v.sound } : {}),
   };
   if (!audio.name) delete audio.name;
-  const muted = updateClip(tl, compId, clipId, { volume: 0 });
+  const muted = updateClip(tl, compId, clipId, { volume: 0, pan: undefined, sound: undefined });
   // The audio clip must land exactly under the video: a free audio track at that span, or a new one.
   let r = placeClip(muted, compId, audio, null);
   const placed = r.clipId ? locateClip(getComposition(r.timeline, compId)!, r.clipId) : null;

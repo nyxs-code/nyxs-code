@@ -7,7 +7,7 @@ vi.mock("../playerClient", () => ({
   releasePlayer: () => {},
   resetPlayer: async () => {},
 }));
-vi.mock("@/lib/video/panSources", () => ({ panUrlsFor: () => ({}), subscribePanSources: () => () => {}, usePanSources: () => {} }));
+vi.mock("@/lib/video/soundSources", () => ({ soundUrls: () => ({}), subscribeSounds: () => () => {}, useClipSounds: () => {} }));
 
 import { emptyTimeline } from "@/lib/video/timelineSchema";
 import { closeTimeline, openTimeline, resetTimelineStoreForTests, setTimelineIo } from "@/lib/video/timelineStore";

@@ -3,6 +3,7 @@
 // docs/video-editor-spec.md.
 
 import type { ScenePreviewStatus } from "./scenePreview";
+import type { SoundUrls } from "./soundSources";
 import type { Timeline, Transform } from "./timelineSchema";
 
 export const PLAYER_MESSAGE_SOURCE = "nyxs-video";
@@ -13,8 +14,9 @@ export type PlayerScenePreview = Pick<ScenePreviewStatus, "key" | "segments" | "
 /** Messages Nyxs sends to the player iframe. */
 export type ToPlayerMessage =
   | { type: "load"; timeline: Timeline; compositionId: string }
-  /** The panned WAVs the app made, by asset id and pan ("-0.35"), as URLs the page can play. */
-  | { type: "setPanSources"; map: Record<string, Record<string, string>> }
+  /** The sounds the app made for the clips, as URLs the page can play: whole each time. `original` is a
+   *  clip to play as it came, to compare. */
+  | { type: "setSounds"; map: SoundUrls; original: string | null }
   /** The light copies of heavy footage that are ready, by asset id, as URLs the page can play: whole each time. */
   | { type: "setLightCopies"; map: Readonly<Record<string, string>> }
   | { type: "play" }

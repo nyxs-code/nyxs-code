@@ -291,7 +291,7 @@ describe("validateTimeline", () => {
       id: "a2", type: "audio", assetId: "a-song", from: 60, durationInFrames: 30, trimStart: 0, pan: 2,
     } as never);
     const errors = errorsOf(t);
-    expect(errors).toContain('compositions[0].tracks[2].clips[0] (id "a1").pan: pan takes one number from -1 (left) to 1 (right); it can\'t be animated (each value is a panned WAV)');
+    expect(errors).toContain('compositions[0].tracks[2].clips[0] (id "a1").pan: pan takes one number from -1 (left) to 1 (right); it can\'t be animated (each value is a whole file the app makes)');
     expect(errors.some((e) => e.startsWith('compositions[0].tracks[2].clips[1] (id "a2").pan: must be <= 1'))).toBe(true);
   });
 

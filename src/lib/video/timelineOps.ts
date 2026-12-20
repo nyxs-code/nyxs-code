@@ -1073,8 +1073,8 @@ export function inSync(a: Clip, b: Clip): boolean {
 }
 
 /**
- * "Detach audio": adds an audio clip with the video clip's sound (same asset, timing, trim and
- * volume) on a free audio track (a new one at the bottom when none fits) and silences the video
+ * "Detach audio": adds an audio clip with the video clip's sound (same asset, timing, trim, volume, pan
+ * and improvements) on a free audio track (a new one at the bottom when none fits) and silences the video
  * clip. Refused for sped-up clips (audio clips have no playback rate) and for clips already
  * silenced.
  */
@@ -1093,8 +1093,10 @@ export function detachAudio(tl: Timeline, compId: string, clipId: string, newTra
     trimStart: v.trimStart,
     name: v.name,
     volume: v.volume,
+    pan: v.pan,
+    sound: v.sound,
   });
-  let timeline = withComp(tl, compId, (c) => replaceClip(c, loc, { ...v, volume: 0 }));
+  let timeline = withComp(tl, compId, (c) => replaceClip(c, loc, stripUndefined({ ...v, volume: 0, pan: undefined, sound: undefined })));
   const muted = getComposition(timeline, compId)!;
   let trackId = muted.tracks.find((t) => t.kind === "audio" && !t.locked && fitsInTrack(t, v.from, v.durationInFrames))?.id;
   if (!trackId) {

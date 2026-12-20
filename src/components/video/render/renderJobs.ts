@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { onRenderProgress, render, renderCancel, still, type RenderNotice, type RenderOptions, type RenderProgress } from "@/lib/video/videoApi";
 import { loudness, type LoudnessResult } from "@/lib/video/sfxTool";
+import { SoundCancelled } from "@/lib/video/clipSound";
+import { soundsForRender } from "@/lib/video/soundSources";
 
-export type RenderStage = RenderProgress["stage"] | "queued";
+/** `sound`: the clips' own sound is being prepared, before the render itself. */
+export type RenderStage = RenderProgress["stage"] | "queued" | "sound";
 
 /** One render in the queue, as the panel shows it. */
 export interface RenderJob {
@@ -93,7 +96,7 @@ export function useRenderJobs(): RenderJob[] {
 }
 
 export function isRenderActive(job: RenderJob): boolean {
-  return job.stage === "queued" || job.stage === "bundling" || job.stage === "rendering" || job.stage === "encoding";
+  return job.stage === "queued" || job.stage === "sound" || job.stage === "bundling" || job.stage === "rendering" || job.stage === "encoding";
 }
 
 /** A finished render that asked for -14 LUFS is leveled in place by the same task the loudness
@@ -118,7 +121,22 @@ export function getRenderJobs(): RenderJob[] {
   return jobs;
 }
 
-/** Resolves with the render's id (the backend's) once it started. */
+/** What stops the sound a render waits for, by the render's local id. */
+const preparing = new Map<string, AbortController>();
+
+/** The render's clips with a sound of their own get it first: a render never goes out without it. */
+async function prepareSound(id: string, workspace: string, slug: string, compositionId: string): Promise<void> {
+  const abort = new AbortController();
+  preparing.set(id, abort);
+  try {
+    await soundsForRender(workspace, slug, compositionId, abort.signal, (_stage, progress) => patch(id, { stage: "sound", progress: progress ?? 0 }));
+  } finally {
+    preparing.delete(id);
+  }
+}
+
+/** Resolves with the render's id (the backend's) once it started; with the local one, its job
+ *  cancelled, when the user stopped it while its sound was being prepared. */
 export async function startRender(workspace: string, slug: string, label: string, opts: RenderOptions): Promise<string> {
   ensureListening();
   const localId = `local-${Date.now().toString(36)}`;
@@ -128,13 +146,18 @@ export async function startRender(workspace: string, slug: string, label: string
   ];
   emit();
   try {
+    if (!opts.muted) await prepareSound(localId, workspace, slug, opts.compositionId);
     const renderId = await render(workspace, slug, opts);
     // Progress may have arrived for the real id before this answer.
     patch(localId, { id: renderId, ...early.get(renderId) });
     early.delete(renderId);
     return renderId;
   } catch (e) {
-    patch(localId, { stage: "error", error: String(e) });
+    if (e instanceof SoundCancelled) {
+      patch(localId, { stage: "cancelled" });
+      return localId;
+    }
+    patch(localId, { stage: "error", error: e instanceof Error ? e.message : String(e) });
     throw e;
   }
 }
@@ -158,6 +181,7 @@ export async function startStill(workspace: string, slug: string, label: string,
 
 export async function cancelRender(id: string): Promise<void> {
   if (id.startsWith("local-") || id.startsWith("still-")) {
+    preparing.get(id)?.abort();
     patch(id, { stage: "cancelled" });
     return;
   }

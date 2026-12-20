@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter};
 use super::env;
 use super::project;
 use super::runtime;
+use super::sound;
 
 const STILL_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Share of the overall progress given to bundling; frames and encoding get the rest.
@@ -37,8 +38,6 @@ pub struct RenderOpts {
     pub fps: Option<f64>,
     pub audio_codec: Option<String>,
     pub muted: Option<bool>,
-    /// The panned WAVs the app made for this render, by asset id and pan, as file paths.
-    pub pan_sources: Option<Value>,
     pub output_name: String,
 }
 
@@ -168,7 +167,6 @@ pub fn script_opts(
         "everyNthFrame": every_nth,
         "audioCodec": opts.audio_codec,
         "muted": opts.muted.unwrap_or(false),
-        "panSources": opts.pan_sources,
         "output": output.to_string_lossy(),
         "bundleDir": bundle_dir.to_string_lossy(),
     })
@@ -385,12 +383,16 @@ pub fn start(
     let bundle_dir = project::cache_dir(workspace, slug)?
         .join("render")
         .join(format!("bundle-{id}"));
-    let request = script_opts(
+    let mut request = script_opts(
         &opts,
         &output,
         &bundle_dir,
         composition_fps(&dir, &opts.composition_id),
     );
+    if opts.muted != Some(true) {
+        let sounds = sound::for_render(app, workspace, slug, Some(&opts.composition_id))?;
+        request["sounds"] = json!(sounds);
+    }
     let mut cmd = render_command(app, workspace, slug, &dir, &id, request)?;
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child =
@@ -776,7 +778,6 @@ mod tests {
             fps: Some(15.0),
             audio_codec: None,
             muted: Some(true),
-            pan_sources: None,
             output_name: "launch".into(),
         }
     }

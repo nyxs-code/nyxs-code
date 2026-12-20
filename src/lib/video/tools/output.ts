@@ -6,7 +6,6 @@ import { cancelRender, getRenderJobs, isRenderActive, startRender, type RenderJo
 import { buildRenderOptions, CRF, FORMATS, type Quality, type RenderFormat } from "@/components/video/render/renderOptions";
 import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
-import { panSourcesFor } from "@/lib/video/panSources";
 import { exportStandalone, still } from "@/lib/video/videoApi";
 import { logVideoEvent, targetFor, type VideoCallContext } from "@/lib/video/videoControl";
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
@@ -77,7 +76,6 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
     range: frameRange,
     includeAudio: input.include_audio !== false,
     normalize: input.normalize_lufs === true,
-    panSources: panSourcesFor(t.workspace, t.slug),
     compositionId: comp.id,
     outputName,
     gifFps: typeof input.gif_fps === "number" ? input.gif_fps : undefined,
@@ -87,6 +85,7 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
   const crfNote = crfIgnored ? ` crf was ignored: only ${Object.keys(CRF).join(", ")} use it.` : "";
   await t.flush();
   const id = await startRender(t.workspace, t.slug, `${comp.name || comp.id} · ${format}`, opts);
+  if (id.startsWith("local-")) return { text: "The render was cancelled before it started." };
   const started = `Render ${id} started (${comp.id}, ${format}${frameRange ? `, frames ${frameRange[0]}–${frameRange[1]}` : ""}), in the editor's queue.${crfNote}`;
   const leveled = input.normalize_lufs === true ? ", leveled to -14 LUFS when it ends" : "";
   if (input.wait === false) return { text: `${started}${leveled} Follow it with render_status.` };

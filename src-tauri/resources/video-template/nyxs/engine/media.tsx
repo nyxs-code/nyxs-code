@@ -3,7 +3,7 @@ import * as Remotion from "remotion";
 import { Img, OffthreadVideo, Sequence } from "remotion";
 import { applyEasing, resolveAnimatable, speedAtFrame } from "./schema";
 import type { Asset, AudioClip, ImageClip, SpeedCurve, VideoClip } from "./schema";
-import { assetUrl, clamp01, panAudioUrl, playerUrl } from "./assets";
+import { assetUrl, clamp01, playerUrl, soundUrl } from "./assets";
 import { findEffect, useChromaCanvas } from "./effects";
 
 const fill: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%" };
@@ -78,33 +78,30 @@ function curveTable(curve: SpeedCurve, frames: number): { speeds: number[]; sour
 const CURVE_DRIFT_SECS = 0.12;
 
 /**
- * A clip with a speed curve in the player: one <video> element that changes its playbackRate as
- * the curve says and only seeks when it drifted from the accumulated table, so nothing remounts
- * per frame. Its audio follows at the same rate, with the browser's pitch preservation.
+ * Plays a <video> or <audio> along a speed curve in the player: its playbackRate changes as the curve
+ * says and it only seeks when it drifted from the accumulated table, so nothing remounts per frame.
+ * The sound follows at the same rate, with the browser's pitch preservation.
  */
-const CurveVideo: React.FC<{
-  clip: VideoClip;
-  asset: Asset;
-  style: React.CSSProperties;
-  volume: (frame: number) => number;
-  muted: boolean;
-  crossOrigin?: "anonymous";
-  videoRef: React.RefObject<HTMLVideoElement | null>;
-}> = ({ clip, asset, style, volume, muted, crossOrigin, videoRef }) => {
+function useCurvePlayback(
+  ref: React.RefObject<HTMLMediaElement | null>,
+  clip: VideoClip,
+  src: string,
+  volume: (frame: number) => number,
+  muted: boolean,
+) {
   const frame = (R.useCurrentFrame as () => number)();
   const { fps } = (R.useVideoConfig as () => { fps: number })();
-  const assetFps = asset.fps && asset.fps > 0 ? asset.fps : fps;
   const table = useMemo(() => curveTable(clip.speedCurve ?? { points: [] }, clip.durationInFrames), [clip.speedCurve, clip.durationInFrames]);
   const at = Math.max(0, Math.min(table.source.length - 2, Math.round(frame)));
   const speed = Math.max(0.0625, Math.min(16, table.speeds[at] ?? 1));
-  const want = (clip.trimStart + table.source[at]) / assetFps;
-  const src = playerUrl(asset);
+  // The trim and the curve count frames of the composition, whatever the footage's own rate is.
+  const want = (clip.trimStart + table.source[at]) / fps;
   const lastFrame = useRef(frame);
   const pauseTimer = useRef<number | null>(null);
 
   // A frame later than the last one is playback; a jump is a scrub (seek, don't play).
   useLayoutEffect(() => {
-    const v = videoRef.current;
+    const v = ref.current;
     if (!v) return;
     v.playbackRate = speed;
     v.volume = Math.max(0, Math.min(1, volume(frame) * (muted ? 0 : 1)));
@@ -125,21 +122,42 @@ const CurveVideo: React.FC<{
     } else {
       v.pause();
     }
-  }, [frame, speed, want, muted, volume, videoRef]);
+  }, [frame, speed, want, muted, volume, ref]);
 
   useEffect(() => {
-    const v = videoRef.current;
+    const v = ref.current;
     if (v) v.currentTime = want; // the first frame, before anything plays
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
+}
 
+/** A clip with a speed curve in the player. */
+const CurveVideo: React.FC<{
+  clip: VideoClip;
+  asset: Asset;
+  style: React.CSSProperties;
+  volume: (frame: number) => number;
+  muted: boolean;
+  crossOrigin?: "anonymous";
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+}> = ({ clip, asset, style, volume, muted, crossOrigin, videoRef }) => {
+  const src = playerUrl(asset);
+  useCurvePlayback(videoRef, clip, src, volume, muted);
   return <video ref={videoRef} src={src} crossOrigin={crossOrigin} muted={muted} playsInline style={style} />;
+};
+
+/** And the sound the app made for it, which then plays instead of the video's own. */
+const CurveAudio: React.FC<{ clip: VideoClip; src: string; volume: (frame: number) => number; muted: boolean }> = ({ clip, src, volume, muted }) => {
+  const ref = useRef<HTMLAudioElement>(null);
+  useCurvePlayback(ref, clip, src, volume, muted);
+  return <audio ref={ref} src={src} muted={muted} />;
 };
 
 /**
  * Footage: OffthreadVideo when rendering (frame-exact, handles long files and any codec
  * ffmpeg reads), a plain HTML5 video in the player (streams with HTTP Range, seeks fast).
- * The clip's own audio plays with the clip volume × track volume, unless the track is muted.
+ * The clip's own audio plays with the clip volume × track volume, unless the track is muted. When the
+ * app made another sound for it (the voice clean, leveled, to one side), that one plays instead.
  */
 export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume: number; muted: boolean }> = ({
   clip,
@@ -152,6 +170,8 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
   const videoRef = useRef<HTMLVideoElement>(null);
   const rendering = isRendering();
   const frame = (R.useCurrentFrame as () => number)();
+  const { fps } = (R.useVideoConfig as () => { fps: number })();
+  const sound = soundUrl(clip, fps);
   useVideoFrames(videoRef, chroma && !rendering ? onFrame : null);
   const fit = clip.fit ?? "contain";
   const volume = (f: number) => (clip.volume === undefined ? 1 : resolveAnimatable(clip.volume, f)) * trackVolume;
@@ -168,11 +188,20 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
               {...trimProps(Math.round(clip.trimStart + table.source[at]))}
               playbackRate={table.speeds[at] ?? 1}
               volume={volume(frame)}
-              muted={muted}
+              muted={muted || sound !== undefined}
               pauseWhenBuffering
               onVideoFrame={chroma ? onFrame : undefined}
               style={{ ...fill, objectFit: fit, opacity: chroma ? 0 : 1 }}
             />
+            {sound ? (
+              <HtmlAudio
+                src={sound}
+                {...trimProps(Math.round(clip.trimStart + table.source[at]))}
+                playbackRate={table.speeds[at] ?? 1}
+                volume={volume(frame)}
+                muted={muted}
+              />
+            ) : null}
           </Sequence>
           {chroma ? <canvas ref={canvasRef} style={{ ...fill, objectFit: fit }} /> : null}
         </>
@@ -185,22 +214,21 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
           asset={asset}
           style={{ ...fill, objectFit: fit, opacity: chroma ? 0 : 1 }}
           volume={volume}
-          muted={muted}
+          muted={muted || sound !== undefined}
           crossOrigin={chroma ? "anonymous" : undefined}
           videoRef={videoRef}
         />
+        {sound ? <CurveAudio clip={clip} src={sound} volume={volume} muted={muted} /> : null}
         {chroma ? <canvas ref={canvasRef} style={{ ...fill, objectFit: fit }} /> : null}
       </>
     );
   }
-  // A speed curve drives this clip's audio itself, so a pan reaches only clips without one.
-  const panned = panAudioUrl(clip);
   const common = {
     src: rendering ? assetUrl(asset) : playerUrl(asset),
     ...trimProps(clip.trimStart),
     playbackRate: clip.playbackRate ?? 1,
     volume,
-    muted: muted || panned !== undefined,
+    muted: muted || sound !== undefined,
     pauseWhenBuffering: true,
     // Chroma key reads pixels; the player page has an opaque origin, so media must be CORS-clean.
     crossOrigin: chroma ? "anonymous" : undefined,
@@ -211,21 +239,12 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
   ) : (
     <HtmlVideo {...common} ref={videoRef} />
   );
-  if (!chroma) {
-    return panned ? (
-      <>
-        {video}
-        <HtmlAudio src={panned} {...trimProps(clip.trimStart)} playbackRate={clip.playbackRate ?? 1} volume={volume} muted={muted} pauseWhenBuffering />
-      </>
-    ) : (
-      video
-    );
-  }
+  // Always in the same place of the tree: the <video> isn't mounted again, black, when its sound is ready.
   return (
     <>
       {video}
-      {panned ? <HtmlAudio src={panned} {...trimProps(clip.trimStart)} playbackRate={clip.playbackRate ?? 1} volume={volume} muted={muted} pauseWhenBuffering /> : null}
-      <canvas ref={canvasRef} style={{ ...fill, objectFit: fit }} />
+      {sound ? <HtmlAudio src={sound} {...trimProps(clip.trimStart)} playbackRate={clip.playbackRate ?? 1} volume={volume} muted={muted} pauseWhenBuffering /> : null}
+      {chroma ? <canvas ref={canvasRef} style={{ ...fill, objectFit: fit }} /> : null}
     </>
   );
 };
@@ -262,6 +281,7 @@ export const AudioContent: React.FC<{ clip: AudioClip; asset: Asset; trackVolume
   trackVolume,
   muted,
 }) => {
+  const { fps } = (R.useVideoConfig as () => { fps: number })();
   const fadeIn = clip.fadeIn ?? 0;
   const fadeOut = clip.fadeOut ?? 0;
   const volume = (f: number) => {
@@ -270,5 +290,5 @@ export const AudioContent: React.FC<{ clip: AudioClip; asset: Asset; trackVolume
     if (fadeOut > 0) v *= clamp01((clip.durationInFrames - f) / fadeOut);
     return v * trackVolume;
   };
-  return <HtmlAudio src={panAudioUrl(clip) ?? assetUrl(asset)} {...trimProps(clip.trimStart)} volume={volume} muted={muted} pauseWhenBuffering />;
+  return <HtmlAudio src={soundUrl(clip, fps) ?? assetUrl(asset)} {...trimProps(clip.trimStart)} volume={volume} muted={muted} pauseWhenBuffering />;
 };

@@ -59,7 +59,11 @@ Most requests are edits of an existing file ("cut the first 5 s of demo.mov and 
 
 Keep the user's media untouched: every edit is in the document, so it can always be undone.
 
-**Pan** (`pan`, -1 left .. 1 right) is one number per clip, not an animation: each value is a panned WAV the app makes and caches, so keyframes on `pan` are rejected. Use it for a voice that sits to one side of a scene or two speakers placed apart. `0` (or leaving it out) changes nothing. A video with a `speedCurve` has no pan: the curve drives its own audio.
+**Sound of a clip**: `improve_sound` cleans a voice (noise, hum, street, and the music behind it, go) and brings clips to one loudness, so nobody reaches for the volume between two of them. Use it on footage recorded with a phone or a camera, on a whole track at once (`track_id`), with `level: true` always and `clean: true` when there is noise; not on music or effects. The first cleaning on a computer needs a download: the tool says its size, you tell the user, and only with their yes you call it again with `download: true`. It is kept in the clip's `sound`: `clean` (0..1, change it freely) and `gainDb` (measured by the tool, don't write it by hand). After replacing a clip's file, run it again with `level: true`.
+
+**Pan** (`pan`, -1 left .. 1 right) is one number per clip, not an animation: each value is a whole file the app makes and caches, so keyframes on `pan` are rejected. Use it for a voice that sits to one side of a scene or two speakers placed apart. `0` (or leaving it out) changes nothing.
+
+The player plays the original until a clip's own sound is ready; a render waits for it.
 
 ## Project layout
 
@@ -114,9 +118,9 @@ interface ClipBase {
   effects?: Effect[];
 }
 type Clip =
-  | { type: "video"; assetId; trimStart: number; playbackRate?: number; volume?: A<number>; pan?: number; fit?: "cover" | "contain" | "fill" }
+  | { type: "video"; assetId; trimStart: number; playbackRate?: number; volume?: A<number>; pan?: number; sound?: { clean?: number; gainDb?: number }; fit?: "cover" | "contain" | "fill" }
   | { type: "image"; assetId; fit?; kenBurns?: { fromScale; toScale; fromX; toX; fromY; toY } }
-  | { type: "audio"; assetId; trimStart: number; volume?: A<number>; pan?: number; fadeIn?: number; fadeOut?: number }
+  | { type: "audio"; assetId; trimStart: number; volume?: A<number>; pan?: number; sound?: { clean?: number; gainDb?: number }; fadeIn?: number; fadeOut?: number }
   | { type: "text"; text: string; style: TextStyle; animation?: { in?: TextAnimation; out?: TextAnimation } }
   | { type: "shape"; shape: "rect" | "circle" | "line"; fill: string; stroke?; strokeWidth?; radius?; width: number; height: number }
   | { type: "scene"; file: string; exportName: string; props?: Record<string, unknown> }
@@ -618,7 +622,7 @@ A video can't be changed here once it's on YouTube: the user does it in YouTube 
 - Bulk: `apply`.
 - Clips: `add_clip`, `update_clip`, `move_clips`, `trim_clip`, `split_clips`, `duplicate_clips`, `delete_clips`, `select`.
 - The rest of the timeline: `track`, `marker`, `comment`, `keyframe`, `set_transition`, `effect`, `update_composition`, `undo`, `redo`.
-- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `captions`, `subtitles` (files and a second language), `reframe`.
+- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `improve_sound`, `captions`, `subtitles` (files and a second language), `reframe`.
 - Export (the final file only after the user's yes): `proxy`, `render` (`normalize_lufs: true` levels the finished file to -14 LUFS and says what it measured before and after), `render_status`, `loudness` (a render's final level: -14 LUFS for YouTube), `still`, `export_standalone`. The first call that needs it installs the shared runtime once (a few minutes).
 - Asset library (models, textures, skies): `asset_library`, `asset_web_search`, `asset_import`.
 - The channel's memory: `channel_read`, `channel_save`, `channel_results`, `channel_review`, `channel_weekly`, `channel_delete`.

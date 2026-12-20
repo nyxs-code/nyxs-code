@@ -5,7 +5,8 @@ import { noteShaderBuild } from "@/lib/perfWatch";
 import { isPlayerMessage, postToPlayer, type FromPlayerMessage, type ToPlayerMessage } from "@/lib/video/playerProtocol";
 import { setPlayerFullscreen } from "@/lib/video/playerView";
 import { useLightCopies } from "@/lib/video/lightCopies";
-import { panUrlsFor, subscribePanSources, usePanSources } from "@/lib/video/panSources";
+import { originalClip, subscribeOriginal } from "@/lib/video/soundJobs";
+import { soundUrls, subscribeSounds, useClipSounds } from "@/lib/video/soundSources";
 import { getPlayhead, getTimelineState, isGestureActive, setPlayhead, subscribePlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { logSlowShaders, logVideoEvent, registerLivePlayer, type SceneIssue } from "@/lib/video/videoControl";
 import { acquirePlayer, releasePlayer, resetPlayer } from "./playerClient";
@@ -113,12 +114,13 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
   }, [send]);
   const sendLoad = useCallback<LoadSender["send"]>((tl, comp, opts) => loadsRef.current?.send(tl, comp, opts), []);
 
-  // Panned audio: the clips asking for it get a WAV, and each one ready reaches the page at once.
-  usePanSources(workspace, slug);
+  // The clips with a sound of their own: each one ready reaches the page at once.
+  useClipSounds(workspace, slug);
+  const sendSounds = useCallback(() => send({ type: "setSounds", map: soundUrls(workspace, slug), original: originalClip() }), [workspace, slug, send]);
   useEffect(() => {
-    const off = subscribePanSources(() => send({ type: "setPanSources", map: panUrlsFor(workspace, slug) ?? {} }));
-    return off;
-  }, [workspace, slug, send]);
+    const offs = [subscribeSounds(sendSounds), subscribeOriginal(sendSounds)];
+    return () => offs.forEach((off) => off());
+  }, [sendSounds]);
 
   // Heavy footage plays from its light copies. Never swapped while it plays: the picture would go
   // black for a moment; the next pause takes them.
@@ -204,7 +206,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     const st = stateRef.current;
     send({ type: "setUi", sceneUnavailable });
     previews.resend();
-    send({ type: "setPanSources", map: panUrlsFor(workspace, slug) ?? {} });
+    sendSounds();
     send({ type: "setLightCopies", map: copiesRef.current });
     if (s.timeline && s.compositionId) sendLoad(s.timeline, s.compositionId, { now: true });
     send({ type: "setLoop", loop: st.loop });
@@ -215,7 +217,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     send({ type: "setZoom", zoom: st.zoom });
     send({ type: "setOverlay", safeAreas: st.safeAreas, grid: st.grid, selectedClipId: s.selection.clipIds.length === 1 ? s.selection.clipIds[0] : null });
     send({ type: "seek", frame: getPlayhead() });
-  }, [sceneUnavailable, previews, send, sendLoad, workspace, slug]);
+  }, [sceneUnavailable, previews, send, sendLoad, sendSounds]);
 
   // Repeating follows the In/Out span: marking or clearing it changes what the loop repeats.
   const inPoint = useTimelineStore((s) => s.inPoint);

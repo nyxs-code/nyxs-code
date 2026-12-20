@@ -9,6 +9,7 @@ use tauri::AppHandle;
 
 use super::env;
 use super::project;
+use super::sound;
 
 /// Never copied from the template: an install, sample projects, and the overlay applied
 /// separately.
@@ -147,7 +148,16 @@ pub fn export_standalone(
     copy_tree(&template, &dest, SKIP).map_err(io)?;
 
     // The project's data replaces the template's samples.
-    fs::copy(dir.join(project::TIMELINE), dest.join(project::TIMELINE)).map_err(io)?;
+    match sound::for_copy(app, workspace, slug, &dest.join("public"))? {
+        Some(sounds) => {
+            let mut timeline = project::read_timeline_value(&dir)?;
+            timeline["sounds"] = sounds;
+            project::write_json(&dest.join(project::TIMELINE), &timeline)?;
+        }
+        None => {
+            fs::copy(dir.join(project::TIMELINE), dest.join(project::TIMELINE)).map_err(io)?;
+        }
+    }
     for sub in ["scenes", "media"] {
         let from = dir.join(sub);
         let to = if sub == "media" {

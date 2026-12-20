@@ -138,7 +138,7 @@ function JobRow({ job, onPublish }: { job: RenderJob; onPublish: (videoPath: str
           </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] tabular-nums text-text-400">
             <span>
-              {t.stages[job.stage]} · {pct}%
+              {job.stage === "sound" ? t.soundStage : t.stages[job.stage]} · {pct}%
               {job.totalFrames > 0 && ` · ${t.framesOf.replace("{a}", String(job.renderedFrames)).replace("{b}", String(job.totalFrames))}`}
             </span>
             {job.etaSecs !== undefined && <span className="shrink-0 whitespace-nowrap">{t.eta.replace("{eta}", formatEta(job.etaSecs))}</span>}

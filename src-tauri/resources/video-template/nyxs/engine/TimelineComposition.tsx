@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { AbsoluteFill } from "remotion";
 import type { Asset, Timeline } from "./schema";
 import { useTimelineFonts } from "./fonts";
-import { setLightCopies, setPanSources, type PanSources } from "./assets";
+import { setLightCopies, setSoundSources, type SoundSources } from "./assets";
 import { TrackLayer } from "./Clip";
 
 /** Attribute on the composition root; the player measures it to map canvas coordinates. */
@@ -11,8 +11,10 @@ export const ROOT_ATTR = "data-nyxs-root";
 export type TimelineCompositionProps = {
   compositionId: string;
   timeline: Timeline;
-  /** The panned WAVs the app made, by asset id and pan; without them clips play un-panned. */
-  panSources?: PanSources;
+  /** The sounds the app made for the clips; without its own, a clip plays its file as it is. */
+  sounds?: SoundSources;
+  /** The player only: a clip heard as it came, to compare. */
+  originalSound?: string | null;
   /** The player's small versions of heavy footage, by asset id. A render never has them: it reads the originals. */
   lightCopies?: Record<string, string>;
   /** The player's In/Out loop: media clips inside it stay mounted for the whole span, so jumping
@@ -21,8 +23,9 @@ export type TimelineCompositionProps = {
 };
 
 /** Renders one composition of a timeline.json. Used by Root.tsx (render/studio) and the Nyxs player. */
-export const TimelineComposition: React.FC<TimelineCompositionProps> = ({ compositionId, timeline, panSources, lightCopies, keepMounted }) => {
-  setPanSources(panSources);
+export const TimelineComposition: React.FC<TimelineCompositionProps> = ({ compositionId, timeline, sounds, originalSound, lightCopies, keepMounted }) => {
+  // A copy of the project that runs on its own carries them in its document.
+  setSoundSources(sounds ?? (timeline as { sounds?: SoundSources }).sounds, originalSound);
   setLightCopies(lightCopies);
   const composition = timeline.compositions.find((c) => c.id === compositionId);
   if (!composition) {

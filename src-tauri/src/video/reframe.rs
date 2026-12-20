@@ -1,16 +1,29 @@
 //! `reframe`: where the faces are in a clip, frame by frame, for the editor's 9:16 dialog and the
-//! agent's `reframe`. The detection itself is `nyxs/reframe.mjs` (YuNet, see `reframe_engine`).
+//! agent's `reframe`. The detection itself is `nyxs/reframe.mjs` (YuNet, MIT, Shiqi Yu).
 
 use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{project, reframe_engine as engine, runtime, tools};
+use super::{models, project, runtime, tools};
 
 const SCRIPT: &str = "reframe.mjs";
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const MAX_FPS: f64 = 12.0;
+
+const FACES_FILE: &str = "face_detection_yunet_2023mar.onnx";
+const FACES: models::Model = models::Model {
+    folder: "reframe",
+    version: "yunet-2023mar-1",
+    label: "the face detector",
+    files: &[models::ModelFile {
+        name: FACES_FILE,
+        url: "https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        sha256: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        size: 232_589,
+    }],
+};
 
 /// Finds the faces of the asset in `request.assetId` between `fromMs` and `toMs`, sampling at
 /// `fps`. Answers `{width, height, frames: [{ms, faces: [{x, y, w, h, score}]}], tookMs}`, with the
@@ -56,12 +69,13 @@ pub fn detect(
     let report = move |p: tools::ToolProgress| {
         let _ = emitter.emit("video-tool-progress", p);
     };
-    let paths = engine::ensure(
+    let ready = models::ensure(
+        &FACES,
         &std::sync::atomic::AtomicBool::new(false),
-        &|stage, progress| {
+        &|progress| {
             report(tools::ToolProgress {
                 job_id: job_for_report.clone(),
-                stage: stage.to_string(),
+                stage: "Downloading the face detector".into(),
                 progress: Some(progress),
                 rendered: None,
                 total: None,
@@ -72,8 +86,8 @@ pub fn detect(
     let runtime = runtime::ready_dir(app)?;
     let request = json!({
         "task": "detect",
-        "model": paths.model.to_string_lossy(),
-        "ortDir": paths.ort.to_string_lossy(),
+        "model": ready.dir.join(FACES_FILE).to_string_lossy(),
+        "ortDir": ready.ort.to_string_lossy(),
         "file": file.to_string_lossy(),
         "width": width,
         "height": height,
@@ -97,7 +111,7 @@ pub fn detect(
     let mut out = done;
     if let Some(map) = out.as_object_mut() {
         map.remove("type");
-        map.insert("model".into(), json!(engine::VERSION));
+        map.insert("model".into(), json!(FACES.version));
     }
     Ok(out)
 }

@@ -1,5 +1,5 @@
 import { staticFile } from "remotion";
-import type { Asset } from "./schema";
+import { soundKey, soundSpan, type Asset, type AudioClip, type VideoClip } from "./schema";
 
 /** URL for an asset: http(s) URLs pass through, anything else is a file in public/. */
 export function assetUrl(asset: Pick<Asset, "src">): string {
@@ -18,23 +18,27 @@ export function playerUrl(asset: Pick<Asset, "id" | "src">): string {
   return lightCopies[asset.id] ?? assetUrl(asset);
 }
 
-export type PanSources = Record<string, Record<string, string>>;
+/** The sounds the app made for the clips, by asset id and `soundKey`, with the seconds of the file each
+ *  one has. Their times are the file's own. A `url` without a protocol is a file in public/. */
+export type SoundSources = Record<string, Record<string, { url: string; spans: [number, number][] }>>;
 
-let panSources: PanSources = {};
+let soundSources: SoundSources = {};
+/** A clip played as it came, to compare. */
+let originalClip: string | null = null;
 
-/** The panned WAVs the app made, by asset id and pan ("-0.35"), as URLs the page can play. */
-export function setPanSources(map: PanSources | undefined | null) {
-  panSources = map ?? {};
+export function setSoundSources(map: SoundSources | undefined | null, original?: string | null) {
+  soundSources = map ?? {};
+  originalClip = original ?? null;
 }
 
-export function panKey(pan: number): string {
-  return pan.toFixed(2);
-}
-
-/** The panned WAV for a clip, when the app has one ready; undefined means play the asset. */
-export function panAudioUrl(clip: { assetId: string; pan?: number }): string | undefined {
-  if (typeof clip.pan !== "number" || Math.abs(clip.pan) < 0.005) return undefined;
-  return panSources[clip.assetId]?.[panKey(clip.pan)];
+/** The sound a clip plays instead of its file's; undefined while the app hasn't made it. */
+export function soundUrl(clip: VideoClip | AudioClip, fps: number): string | undefined {
+  const key = soundKey(clip);
+  const source = key && clip.id !== originalClip ? soundSources[clip.assetId]?.[key] : undefined;
+  if (!source) return undefined;
+  const [from, to] = soundSpan(clip, fps);
+  if (!source.spans.some(([a, b]) => a <= from && b >= to - 1e-6)) return undefined;
+  return /^[a-z][a-z\d+.-]*:/i.test(source.url) ? source.url : staticFile(source.url);
 }
 
 export function clamp01(v: number): number {

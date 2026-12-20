@@ -130,6 +130,31 @@ export function speedCurveFrames(curve: SpeedCurve, frames: number): number {
   return total;
 }
 
+/** What the app does to a clip's sound. Its file is never touched: the app makes another one, and the
+ *  clip plays its original until that is ready. */
+export interface ClipSound {
+  /** How much of the noise behind the voice goes, 0..1. */
+  clean?: number;
+  /** What brings it to the volume every clip shares, in dB, as it was measured; 0 when it had it. */
+  gainDb?: number;
+}
+
+const hundredths = (v: number | undefined) => Math.floor((v ?? 0) * 100 + 0.5);
+
+/** What names the sound a clip needs among those made of its file ("85_60_-35": noise, gain, pan).
+ *  Null for a clip that plays its file as it is. */
+export function soundKey(clip: { pan?: number; sound?: ClipSound }): string | null {
+  const key = [hundredths(clip.sound?.clean), Math.floor((clip.sound?.gainDb ?? 0) * 10 + 0.5), hundredths(clip.pan)];
+  return key.some((v) => v !== 0) ? key.join("_") : null;
+}
+
+/** The seconds of its file a clip plays. */
+export function soundSpan(clip: VideoClip | AudioClip, fps: number): [number, number] {
+  const n = clip.durationInFrames;
+  const used = clip.type === "audio" ? n : clip.speedCurve ? speedCurveFrames(clip.speedCurve, n) : n * (clip.playbackRate ?? 1);
+  return [clip.trimStart / fps, (clip.trimStart + used) / fps];
+}
+
 export interface VideoClip extends ClipBase {
   type: "video";
   assetId: string;
@@ -140,8 +165,9 @@ export interface VideoClip extends ClipBase {
   /** A speed that changes inside the clip; wins over `playbackRate` when present. */
   speedCurve?: SpeedCurve;
   volume?: Animatable<number>;
-  /** -1 (left) .. 1 (right); played from a panned WAV the host hands over for the asset. */
+  /** -1 (left) .. 1 (right). */
   pan?: number;
+  sound?: ClipSound;
   fit?: "cover" | "contain" | "fill";
 }
 
@@ -159,8 +185,9 @@ export interface AudioClip extends ClipBase {
   /** Frames (at the composition fps) skipped at the start of the asset. */
   trimStart: number;
   volume?: Animatable<number>;
-  /** -1 (left) .. 1 (right); played from a panned WAV the host hands over for the asset. */
+  /** -1 (left) .. 1 (right). */
   pan?: number;
+  sound?: ClipSound;
   /** Frames. */
   fadeIn?: number;
   /** Frames. */
@@ -606,10 +633,16 @@ function show(v: unknown): string {
 function checkPan(c: Checker, pan: unknown, path: string) {
   if (pan === undefined) return;
   if (typeof pan !== "number") {
-    c.fail(path, `pan takes one number from -1 (left) to 1 (right); it can't be animated (each value is a panned WAV)`);
+    c.fail(path, `pan takes one number from -1 (left) to 1 (right); it can't be animated (each value is a whole file the app makes)`);
     return;
   }
   c.number(pan, path, { min: -1, max: 1 });
+}
+
+function checkSound(c: Checker, sound: unknown, path: string) {
+  if (sound === undefined || !c.object(sound, path)) return;
+  c.number(sound.clean, `${path}.clean`, { optional: true, min: 0, max: 1 });
+  c.number(sound.gainDb, `${path}.gainDb`, { optional: true, min: -30, max: 20 });
 }
 
 /** Collects errors with a JSON path, e.g. `compositions[0].tracks[1].clips[2].from`. */
@@ -919,6 +952,7 @@ function checkClip(
       checkTrim(asset, rate, consumed);
       c.animatable(clip.volume, `${path}.volume`, { optional: true, min: 0, max: 2 });
       checkPan(c, clip.pan, `${path}.pan`);
+      checkSound(c, clip.sound, `${path}.sound`);
       if (clip.fit !== undefined) c.oneOf(clip.fit, ["cover", "contain", "fill"] as const, `${path}.fit`);
       break;
     }
@@ -938,6 +972,7 @@ function checkClip(
       checkTrim(asset, 1);
       c.animatable(clip.volume, `${path}.volume`, { optional: true, min: 0, max: 2 });
       checkPan(c, clip.pan, `${path}.pan`);
+      checkSound(c, clip.sound, `${path}.sound`);
       c.number(clip.fadeIn, `${path}.fadeIn`, { optional: true, int: true, min: 0 });
       c.number(clip.fadeOut, `${path}.fadeOut`, { optional: true, int: true, min: 0 });
       const fades = (typeof clip.fadeIn === "number" ? clip.fadeIn : 0) + (typeof clip.fadeOut === "number" ? clip.fadeOut : 0);

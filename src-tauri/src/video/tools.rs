@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{env, media, project, runtime};
+use super::{env, media, project, runtime, sound};
 
 const SHEET_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const PROXY_TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -869,6 +869,12 @@ pub fn run(
 ) -> Result<Value, String> {
     let runtime = runtime::ready_dir(app)?;
     let job = job_id.unwrap_or_else(new_job_id);
+    let mut request = request;
+    if matches!(kind, Kind::Proxy) && request.get("audio").and_then(Value::as_bool) == Some(true) {
+        let id = request.get("compositionId").and_then(Value::as_str);
+        let sounds = sound::for_render(app, workspace, slug, id)?;
+        request["sounds"] = json!(sounds);
+    }
     let app = app.clone();
     let report = move |p: ToolProgress| {
         let _ = app.emit("video-tool-progress", p);

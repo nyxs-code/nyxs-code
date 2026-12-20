@@ -18,7 +18,7 @@ import {
   startScenePreviews,
   validateTimeline,
 } from "./engine";
-import type { Clip, Composition, PreviewSource, ResolvedTransform, Timeline, Track, Transform } from "./engine";
+import type { Clip, Composition, PreviewSource, ResolvedTransform, SoundSources, Timeline, Track, Transform } from "./engine";
 import type { CollectedComposition } from "./remotionShim";
 import { watchShaders } from "./shaderWatch";
 
@@ -40,8 +40,8 @@ const PROJECT_BUNDLE = "/__nyxs/bundle/project.js";
 
 type ToPlayerMessage =
   | { type: "load"; timeline: Timeline; compositionId: string }
-  /** The panned WAVs the app made, by asset id and pan ("-0.35"); clips play them instead. */
-  | { type: "setPanSources"; map: Record<string, Record<string, string>> }
+  /** The sounds the app made for the clips, whole each time, and a clip to play as it came. */
+  | { type: "setSounds"; map: SoundSources; original: string | null }
   /** The small versions of heavy footage, by asset id, as addresses of this server. */
   | { type: "setLightCopies"; map: Record<string, string> }
   | { type: "play" }
@@ -159,7 +159,7 @@ type SavedState = {
   overlay: Overlay;
   zoom: "fit" | number;
   project: { compositionId: string; inputProps?: Record<string, unknown> } | null;
-  panSources: Record<string, Record<string, string>>;
+  sounds: SoundSources;
 };
 
 // The page has an opaque origin (sandboxed iframe), where web storage throws; the boot script
@@ -654,7 +654,8 @@ const App: React.FC = () => {
   const runtimeErrorRef = useRef(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [playerKey, setPlayerKey] = useState(0);
-  const [panSources, setPanSourcesState] = useState<Record<string, Record<string, string>>>(saved.panSources ?? {});
+  const [sounds, setSounds] = useState<SoundSources>(saved.sounds ?? {});
+  const [originalSound, setOriginalSound] = useState<string | null>(null);
   const [lightCopies, setLightCopies] = useState<Record<string, string>>({});
   const [override, setOverride] = useState<{ clipId: string; t: ResolvedTransform } | null>(null);
   const playerRef = useRef<PlayerRef | null>(null);
@@ -693,7 +694,7 @@ const App: React.FC = () => {
     overlay,
     zoom,
     project: projectRequest,
-    panSources,
+    sounds,
   };
 
   // Keep everything across the reload that follows a rebuild (scenes or the project's code).
@@ -767,8 +768,9 @@ const App: React.FC = () => {
     (msg: ToPlayerMessage) => {
       const player = playerRef.current;
       switch (msg.type) {
-        case "setPanSources":
-          setPanSourcesState(msg.map ?? {});
+        case "setSounds":
+          setSounds(msg.map ?? {});
+          setOriginalSound(msg.original ?? null);
           break;
         case "setLightCopies":
           setLightCopies(msg.map ?? {});
@@ -1090,9 +1092,9 @@ const App: React.FC = () => {
   const inputProps = useMemo(
     () =>
       effective && compositionId
-        ? { compositionId, timeline: effective, panSources, lightCopies, keepMounted: loop && loopRange ? loopRange : null }
+        ? { compositionId, timeline: effective, sounds, originalSound, lightCopies, keepMounted: loop && loopRange ? loopRange : null }
         : null,
-    [effective, compositionId, panSources, lightCopies, loop, loopRange],
+    [effective, compositionId, sounds, originalSound, lightCopies, loop, loopRange],
   );
 
   // What the smooth previews need to have the next pictures ready.

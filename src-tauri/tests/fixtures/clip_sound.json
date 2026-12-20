@@ -1,0 +1,8 @@
+[
+  { "name": "nothing to do", "fps": 30, "clip": { "type": "audio", "trimStart": 0, "durationInFrames": 90 }, "key": null, "span": [0, 3] },
+  { "name": "a zero of each", "fps": 30, "clip": { "type": "audio", "trimStart": 0, "durationInFrames": 90, "pan": 0, "sound": { "clean": 0, "gainDb": 0 } }, "key": null, "span": [0, 3] },
+  { "name": "only to the left", "fps": 30, "clip": { "type": "audio", "trimStart": 60, "durationInFrames": 90, "pan": -0.35 }, "key": "0_0_-35", "span": [2, 5] },
+  { "name": "clean and lower", "fps": 30, "clip": { "type": "audio", "trimStart": 0, "durationInFrames": 90, "sound": { "clean": 0.85, "gainDb": -4.3 } }, "key": "85_-43_0", "span": [0, 3] },
+  { "name": "all of it, on a video twice as fast", "fps": 25, "clip": { "type": "video", "trimStart": 50, "durationInFrames": 100, "playbackRate": 2, "pan": 1, "sound": { "clean": 1, "gainDb": 12.5 } }, "key": "100_125_100", "span": [2, 10] },
+  { "name": "a speed curve", "fps": 10, "clip": { "type": "video", "trimStart": 0, "durationInFrames": 5, "speedCurve": { "points": [{ "frame": 0, "speed": 1 }, { "frame": 4, "speed": 3 }] }, "sound": { "clean": 0.5 } }, "key": "50_0_0", "span": [0, 1] }
+]
