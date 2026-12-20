@@ -75,7 +75,18 @@ pub(super) fn with_profile(
 /// session cookies last exactly until then, whether or not a tab uses the profile.
 static KEEPERS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
-pub(crate) fn cookie_keeper(
+/// Whether the profile has its keeper open, which keeps it loaded too.
+#[cfg(windows)]
+pub(super) fn has_cookie_keeper(app: &AppHandle, profile: &str) -> bool {
+    KEEPERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|k| k.get(profile))
+        .is_some_and(|label| app.get_webview(label).is_some())
+}
+
+pub(crate) async fn cookie_keeper(
     app: &AppHandle,
     profile: Option<String>,
 ) -> Result<tauri::Webview, String> {
@@ -83,6 +94,8 @@ pub(crate) fn cookie_keeper(
     if profile == PRIVATE {
         return Err("private".into());
     }
+    // Before the keepers are locked: it waits.
+    super::warm::ready(app, &profile).await;
     let mut keepers = KEEPERS.lock().unwrap_or_else(|e| e.into_inner());
     let keepers = keepers.get_or_insert_with(HashMap::new);
     if let Some(wv) = keepers
@@ -114,6 +127,7 @@ pub(crate) fn cookie_keeper(
         )
         .map_err(|e| e.to_string())?;
     let _ = wv.hide();
+    super::warm::opened(app, &profile);
     keepers.insert(profile, label);
     Ok(wv)
 }

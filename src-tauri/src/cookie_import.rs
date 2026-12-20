@@ -643,7 +643,7 @@ pub async fn browser_cookie_import(
     })
     .await
     .map_err(|e| e.to_string())??;
-    let store = crate::preview_webview::cookie_keeper(&app, profile)?;
+    let store = crate::preview_webview::cookie_keeper(&app, profile).await?;
     let mut done_sites = HashSet::new();
     let (mut imported, mut failed) = (0, 0);
     for c in &cookies {

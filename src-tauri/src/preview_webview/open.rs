@@ -103,6 +103,9 @@ pub async fn preview_open(
         with_pages(|pages| pages.remove(&tab));
     }
 
+    // Making the webview holds the main thread until WebView2 has it: what takes long, loading the
+    // profile, is waited for here instead.
+    super::warm::ready(&app, &profile).await;
     let window = app
         .get_window("main")
         .ok_or_else(|| "no main window".to_string())?;

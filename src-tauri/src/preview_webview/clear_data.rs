@@ -103,7 +103,8 @@ fn clear_open_profile(wv: &tauri::Webview) -> Result<(), String> {
 
 /// Clears a named profile no tab has open, through a hidden webview made on it for that.
 #[cfg(windows)]
-fn clear_idle_profile(app: &AppHandle, id: [u8; 16]) -> Result<(), String> {
+async fn clear_idle_profile(app: &AppHandle, id: [u8; 16]) -> Result<(), String> {
+    super::warm::ready_id(app, id).await;
     let window = app
         .get_window("main")
         .ok_or_else(|| "no main window".to_string())?;
@@ -124,6 +125,7 @@ fn clear_idle_profile(app: &AppHandle, id: [u8; 16]) -> Result<(), String> {
             LogicalSize::new(1.0, 1.0),
         )
         .map_err(|e| e.to_string())?;
+    super::warm::opened_id(app, id);
     let _ = wv.hide();
     let cleared = clear_open_profile(&wv);
     let _ = wv.close();
@@ -169,7 +171,7 @@ pub async fn preview_clear_data(app: AppHandle) -> Result<(), String> {
             .collect();
         for id in crate::browser_profiles::profile_ids_in(&app_web_dir(&app)?) {
             if !open.contains(&id) {
-                clear_idle_profile(&app, id)?;
+                clear_idle_profile(&app, id).await?;
             }
         }
     }
