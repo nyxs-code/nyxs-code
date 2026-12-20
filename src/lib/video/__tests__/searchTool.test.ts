@@ -47,7 +47,7 @@ beforeEach(() => {
 describe("search_footage", () => {
   it("says where it's said, how to take that piece, and what it couldn't search", async () => {
     const text = await run("search_footage", { query: "barca" });
-    expect(text).toContain('- talk ("Charla") at 0:02: "Y entonces compramos la barca sin saber remar.". in the composition at frame 90 (clip v); that piece: trimStart 55, durationInFrames 131');
+    expect(text).toContain('- talk ("Charla") at 0:04: "Y entonces compramos la barca sin saber remar.". in the composition at frame 150 (clip v); that piece: trimStart 115, durationInFrames 71');
     expect(text).toContain('Files with it in their name: photo ("Foto de la barca")');
     expect(text).toMatch(/Not transcribed yet.*broken \("Rota", 1:00\)/);
     await expect(run("search_footage", { query: " " })).rejects.toThrow(/Pass query/);

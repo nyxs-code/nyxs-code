@@ -92,10 +92,11 @@ describe("the Media tab's search", () => {
     await pass(300);
     const said = document.querySelector("[data-said]") as HTMLElement;
     expect(within(said).getByText("boat").tagName).toBe("MARK");
-    expect(said.textContent).toContain("Studio talk.mp4 · 0:02");
+    expect(said.textContent).toContain("Studio talk.mp4 · 0:04");
     expect(document.querySelectorAll("[data-file]")).toHaveLength(1);
     fireEvent.click(said);
-    expect(getPlayhead()).toBe(90);
+    // Where "boat" is said, four words into the sentence.
+    expect(getPlayhead()).toBe(150);
     expect(getTimelineState().selection.clipIds).toEqual(["v"]);
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(field().value).toBe("");
@@ -109,7 +110,7 @@ describe("the Media tab's search", () => {
     await search("painted");
     await act(async () => void fireEvent.click(within(document.querySelector("[data-said]") as HTMLElement).getByRole("button", { name: t.addToTimeline })));
     const clips = () => getTimelineState().timeline!.compositions[0].tracks.flatMap((x) => x.clips) as VideoClip[];
-    expect(clips().find((c) => c.assetId === "trip")).toMatchObject({ trimStart: 295, durationInFrames: 86 });
+    expect(clips().find((c) => c.assetId === "trip")).toMatchObject({ trimStart: 340, durationInFrames: 41 });
     await act(async () => timelineActions.apply((tl) => ({ ...tl, assets: tl.assets.filter((a) => a.id !== "trip"), compositions: tl.compositions.map((c) => ({ ...c, tracks: c.tracks.map((x) => ({ ...x, clips: x.clips.filter((k) => !("assetId" in k) || k.assetId !== "trip") })) })) })));
     await pass(50);
     expect(document.querySelector("[data-said]")).toBeNull();

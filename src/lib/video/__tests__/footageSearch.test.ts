@@ -38,6 +38,10 @@ describe("searchSaid", () => {
     expect(hits[0].startMs).toBeGreaterThan(8000);
     expect(hits[0].startMs).toBeLessThan(12_500);
     expect(hits[0].endMs).toBeGreaterThan(12_900);
+    // Going there, and the piece of it, are for the word and not for where the text shown starts.
+    expect(hits[0].atMs).toBe(12_500);
+    expect(stretchOf(hits[0]).fromMs).toBeGreaterThanOrEqual(11_500);
+    expect(stretchOf(hits[0]).fromMs).toBeLessThan(12_500);
   });
 
   it("finds words in languages without spaces between them", () => {
@@ -60,9 +64,10 @@ describe("searchSaid", () => {
     );
     const r = searchSaid([...lines, ...captionLines(c)], "barca", c, 9);
     expect(r.hits.map((h) => [h.assetId ?? h.captionsId, h.place])).toEqual([
-      ["a", { clipId: "v", frame: 300 }],
+      // "Barca" is said two and a half seconds into the clip.
+      ["a", { clipId: "v", frame: 375 }],
       ["a", null],
-      ["subs2", { clipId: "subs2", frame: 900 }],
+      ["subs2", { clipId: "subs2", frame: 915 }],
     ]);
     expect(r.total).toBe(3);
   });
@@ -91,7 +96,9 @@ describe("placeOf", () => {
 describe("a piece of a file", () => {
   it("takes the sentence with a little air, inside the file", () => {
     const c = comp();
-    expect(clipOfStretch(asset(), c, stretchOf({ startMs: 2000, endMs: 4000 }), 45)).toMatchObject({ type: "video", from: 45, trimStart: 55, durationInFrames: 74 });
+    expect(clipOfStretch(asset(), c, stretchOf({ atMs: 2500, startMs: 2000, endMs: 4000 }), 45)).toMatchObject({ type: "video", from: 45, trimStart: 55, durationInFrames: 74 });
+    // What is shown starts too long before the word.
+    expect(clipOfStretch(asset(), c, stretchOf({ atMs: 7000, startMs: 2000, endMs: 8000 }), 45)).toMatchObject({ trimStart: 205, durationInFrames: 44 });
     // The file lasts 100 s.
     expect(clipOfStretch(asset(), c, { fromMs: 99_000, toMs: 104_000 }, 0)).toMatchObject({ trimStart: 2970, durationInFrames: 30 });
     expect(clipOfStretch(asset({ kind: "image" }), c, { fromMs: 0, toMs: 5000 }, 0)).toMatchObject({ type: "image", durationInFrames: 90 * 100 / 3 });

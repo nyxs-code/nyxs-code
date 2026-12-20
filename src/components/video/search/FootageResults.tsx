@@ -207,7 +207,7 @@ function Picture({ workspace, slug, asset, secs, className }: { workspace: strin
 
 const SaidRow = memo(function SaidRow({ t, workspace, slug, hit, asset, fps }: { t: T; workspace: string; slug: string; hit: SaidHit; asset: Asset | undefined; fps: number }) {
   const { add, props, cursor } = useMoment(hit.place, asset?.id, stretchOf(hit));
-  const secs = asset ? hit.startMs / 1000 : (hit.place?.frame ?? 0) / fps;
+  const secs = asset ? hit.atMs / 1000 : (hit.place?.frame ?? 0) / fps;
   return (
     <div {...props} data-said className={cn(ROW, cursor)}>
       {asset ? (

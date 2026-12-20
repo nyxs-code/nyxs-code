@@ -42,7 +42,7 @@ async function saidText(t: VideoTarget, comp: Composition, query: string, most: 
       const text = h.parts.map((p) => p.text).join("");
       if (!h.assetId) return `- captions ${h.captionsId}: "${text}", ${placeText(h.place)}`;
       const { fromMs, toMs } = stretchOf(h);
-      return `- ${h.assetId} ("${nameOf(h.assetId)}") at ${clock(h.startMs / 1000)}: "${text}". ${placeText(h.place)}; that piece: ${pieceOf(comp, fromMs, toMs)}`;
+      return `- ${h.assetId} ("${nameOf(h.assetId)}") at ${clock(h.atMs / 1000)}: "${text}". ${placeText(h.place)}; that piece: ${pieceOf(comp, fromMs, toMs)}`;
     }),
     names.length ? `Files with it in their name: ${names.map(({ asset }) => `${asset.id} ("${asset.name}")`).join(", ")}.` : "",
     unheard.length

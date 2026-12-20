@@ -100,7 +100,9 @@ export interface SaidHit {
   assetId?: string;
   captionsId?: string;
   parts: TextPart[];
-  /** What is shown, in the file's time (or the captions'). */
+  /** Where the first word searched is said, in the file's time (or the captions'). */
+  atMs: number;
+  /** What is shown, in the same time: it starts some seconds before. */
   startMs: number;
   endMs: number;
   /** Null when that moment isn't in the composition. */
@@ -129,7 +131,7 @@ const BEFORE = 42;
 const SHOWN = 120;
 
 /** The part of a line around what was found, in whole words. */
-function excerpt(line: SaidLine, from: number, to: number, terms: readonly string[]): Pick<SaidHit, "parts" | "startMs" | "endMs"> {
+function excerpt(line: SaidLine, from: number, to: number, terms: readonly string[]): Pick<SaidHit, "parts" | "atMs" | "startMs" | "endMs"> {
   const { words, text } = line;
   // Where each word is in the sentence.
   const spans: [number, number][] = [];
@@ -143,6 +145,7 @@ function excerpt(line: SaidLine, from: number, to: number, terms: readonly strin
   let first = Math.max(0, spans.findIndex(([, end]) => end > from));
   let last = spans.filter(([start]) => start < to).length - 1;
   if (last < first) last = first;
+  const atMs = words[first].startMs;
   const center = spans[first][0];
   while (first > 0 && center - spans[first - 1][0] <= BEFORE) first--;
   // A couple of words left out at the start would be a worse reading than having them.
@@ -172,7 +175,7 @@ function excerpt(line: SaidLine, from: number, to: number, terms: readonly strin
   add(piece.slice(done), false);
   if (first > 0) parts.unshift({ text: "…", hit: false });
   if (last < words.length - 1) parts.push({ text: "…", hit: false });
-  return { parts, startMs: words[first].startMs, endMs: words[last].endMs };
+  return { parts, atMs, startMs: words[first].startMs, endMs: words[last].endMs };
 }
 
 interface Match {
@@ -219,13 +222,13 @@ export function searchSaid(lines: readonly SaidLine[], query: string, comp: Comp
     }
     const shown = excerpt(m.line, m.from, m.to, [whole, ...terms]);
     const captions = captionsId ? clips.get(captionsId) : undefined;
-    const place = assetId ? comp && placeOf(comp, assetId, shown.startMs) : captions && comp ? { clipId: captions.id, frame: captions.from + Math.round((shown.startMs * comp.fps) / 1000) } : null;
+    const place = assetId ? comp && placeOf(comp, assetId, shown.atMs) : captions && comp ? { clipId: captions.id, frame: captions.from + Math.round((shown.atMs * comp.fps) / 1000) } : null;
     if (place && comp) {
       if (captionsId && heardAt.some((f) => Math.abs(f - place.frame) < SAME_SECONDS * comp.fps)) continue;
       if (assetId) heardAt.push(place.frame);
     }
     total++;
-    if (hits.length < most) hits.push({ key: `${assetId ?? captionsId}-${Math.round(shown.startMs)}-${hits.length}`, assetId, captionsId, ...shown, place });
+    if (hits.length < most) hits.push({ key: `${assetId ?? captionsId}-${Math.round(shown.atMs)}-${hits.length}`, assetId, captionsId, ...shown, place });
   }
   return { hits, total };
 }
@@ -259,9 +262,15 @@ export interface Stretch {
 /** The air left around what is said, so no word is cut. */
 const LEAD_MS = 150;
 const TAIL_MS = 300;
+/** The most that is heard before the word that was searched. */
+const BEFORE_MS = 1000;
 
-/** The stretch of a sentence found, with a little air. */
-export const stretchOf = (hit: Pick<SaidHit, "startMs" | "endMs">): Stretch => ({ fromMs: Math.max(0, hit.startMs - LEAD_MS), toMs: hit.endMs + TAIL_MS });
+/** The stretch of a moment found, with a little air: from the word searched, or from the start of what is
+ *  shown when it's right there, to the end of it. */
+export function stretchOf(hit: Pick<SaidHit, "atMs" | "startMs" | "endMs">): Stretch {
+  const from = hit.atMs - hit.startMs <= BEFORE_MS - LEAD_MS ? hit.startMs : hit.atMs;
+  return { fromMs: Math.max(0, from - LEAD_MS), toMs: hit.endMs + TAIL_MS };
+}
 
 /** A clip with only that stretch of the file. */
 export function clipOfStretch(asset: Asset, comp: Composition, stretch: Stretch, frame: number): Clip | null {
