@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { invoke } from "@/lib/ipc";
 import { LruMap } from "@/lib/lruMap";
-import { onLightCopySettled } from "@/lib/video/lightCopies";
 
 export interface MediaProject {
   workspace: string;
@@ -12,18 +11,18 @@ export interface MediaProject {
 // The latest results are kept: the backend caches on disk too, but this avoids an IPC round trip
 // every time a clip scrolls back into view. Bounded, since an editing session goes over many
 // assets and zoom levels, and nothing else ever let them go.
-const thumbs = new LruMap<string, Promise<string[]>>(256);
+const thumbs = new LruMap<string, Promise<string | undefined>>(256);
 const waves = new LruMap<string, Promise<number[]>>(128);
 
-function thumbnails(p: MediaProject, assetId: string, count: number): Promise<string[]> {
-  const key = `${p.workspace}\n${p.slug}\n${assetId}\n${count}`;
+function thumbnail(p: MediaProject, assetId: string): Promise<string | undefined> {
+  const key = `${p.workspace}\n${p.slug}\n${assetId}`;
   let hit = thumbs.get(key);
   if (!hit) {
-    hit = invoke<string[]>("video_thumbnails", { workspace: p.workspace, slug: p.slug, assetId, count })
-      .then((paths) => paths.map((path) => convertFileSrc(path)))
+    hit = invoke<string[]>("video_thumbnails", { workspace: p.workspace, slug: p.slug, assetId, count: 1 })
+      .then((paths) => (paths[0] ? convertFileSrc(paths[0]) : undefined))
       .catch(() => {
         thumbs.delete(key);
-        return [];
+        return undefined;
       });
     thumbs.set(key, hit);
   }
@@ -43,38 +42,21 @@ function waveform(p: MediaProject, assetId: string, buckets: number): Promise<nu
   return hit;
 }
 
-/** How many times each asset's pictures were asked for again. The first ones of heavy footage are
- *  its nearest keyframes; the exact ones come quickly once its light copy is there. */
-const rounds = new Map<string, number>();
-const roundListeners = new Set<() => void>();
-const roundKey = (workspace: string, slug: string, assetId: string) => `${workspace}\n${slug}\n${assetId}`;
-onLightCopySettled((workspace, slug, assetId) => {
-  const key = roundKey(workspace, slug, assetId);
-  for (const k of thumbs.keys()) if (k.startsWith(`${key}\n`)) thumbs.delete(k);
-  rounds.set(key, (rounds.get(key) ?? 0) + 1);
-  for (const l of roundListeners) l();
-});
-const subscribeRounds = (l: () => void) => {
-  roundListeners.add(l);
-  return () => void roundListeners.delete(l);
-};
-
-/** Thumbnail URLs spread evenly over the asset, or [] while loading / on failure. */
-export function useThumbnails(project: MediaProject | null, assetId: string | null, count: number): string[] {
-  const [result, setResult] = useState<{ key: string; urls: string[] } | null>(null);
-  const round = useSyncExternalStore(subscribeRounds, () => (project && assetId ? rounds.get(roundKey(project.workspace, project.slug, assetId)) ?? 0 : 0), () => 0);
-  const key = project && assetId ? `${project.workspace}\n${project.slug}\n${assetId}\n${count}` : "";
+/** An image's small picture, or undefined while loading / on failure. */
+export function useImageThumbnail(project: MediaProject | null, assetId: string | null): string | undefined {
+  const [result, setResult] = useState<{ key: string; url?: string } | null>(null);
+  const key = project && assetId ? `${project.workspace}\n${project.slug}\n${assetId}` : "";
   useEffect(() => {
     if (!project || !assetId) return;
     let live = true;
-    void thumbnails(project, assetId, count).then((urls) => {
-      if (live) setResult({ key, urls });
+    void thumbnail(project, assetId).then((url) => {
+      if (live) setResult({ key, url });
     });
     return () => {
       live = false;
     };
-  }, [project, assetId, count, key, round]);
-  return result?.key === key ? result.urls : [];
+  }, [project, assetId, key]);
+  return result?.key === key ? result.url : undefined;
 }
 
 /** Frames of the frame strip are asked for in blocks this big, so scrolling reuses the ones

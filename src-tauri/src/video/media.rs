@@ -23,10 +23,8 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 const FFMPEG_TIMEOUT: Duration = Duration::from_secs(180);
 /// A card's picture while the pointer scrubs it.
 const SCRUB_HEIGHT: u32 = 240;
-/// How many pictures stand for a heavy video until its light copy is ready.
-const QUICK_THUMBS: usize = 6;
 /// Thumbnails are drawn in timeline rows; this height keeps them sharp on a 2× screen.
-const THUMB_HEIGHT: u32 = 96;
+pub(super) const THUMB_HEIGHT: u32 = 96;
 /// Sample rate for waveforms: plenty for peaks and 4× less data than 16 kHz.
 const WAVE_RATE: u32 = 4000;
 /// Audio assets have no frame rate of their own; their duration is counted at this one.
@@ -443,14 +441,22 @@ pub fn thumbnail_times(duration: f64, count: usize) -> Vec<f64> {
         .collect()
 }
 
-/// `count` places filled with the pictures there are, in order.
-fn spread(paths: &[PathBuf], count: usize) -> Vec<String> {
-    (0..count)
-        .map(|i| {
-            paths[i * paths.len() / count]
-                .to_string_lossy()
-                .into_owned()
-        })
+/// Where an asset's small pictures are kept, never inside the project.
+pub(super) fn thumbnail_dir(
+    workspace: &str,
+    slug: &str,
+    asset_id: &str,
+    file: &Path,
+) -> Result<PathBuf, String> {
+    Ok(project::cache_dir(workspace, slug)?
+        .join("thumbnails")
+        .join(format!("{}-{}", safe_id(asset_id), file_key(file))))
+}
+
+fn strings(paths: &[PathBuf]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
         .collect()
 }
 
@@ -473,36 +479,13 @@ pub fn thumbnails(
     } else {
         count.clamp(1, 64)
     } as usize;
-    let folder = project::cache_dir(workspace, slug)?
-        .join("thumbnails")
-        .join(format!("{}-{}", safe_id(asset_id), file_key(&file)));
-    // Heavy footage decodes hundreds of big pictures to reach each moment. Until its light copy is
-    // ready the strip shows the keyframe before it; the editor asks again then.
+    let out_dir = thumbnail_dir(workspace, slug, asset_id, &file)?.join(count.to_string());
     let light = light_copy::ready(workspace, slug, asset_id, &file);
-    let quick = kind == "video"
-        && count > 1
-        && light.is_none()
-        && light_copy::unsettled(workspace, slug, asset_id, &file)
-        && !folder.join(count.to_string()).join("000.jpg").is_file();
-    let out_dir = folder.join(if quick {
-        "keys".to_string()
-    } else {
-        count.to_string()
-    });
-    // A few are enough for the while they are seen; each fills the places of the ones it stands for.
-    let (wanted, count) = (
-        count,
-        if quick {
-            count.min(QUICK_THUMBS)
-        } else {
-            count
-        },
-    );
     let paths: Vec<PathBuf> = (0..count)
         .map(|i| out_dir.join(format!("{i:03}.jpg")))
         .collect();
     if paths.iter().all(|p| p.is_file()) {
-        return Ok(spread(&paths, wanted));
+        return Ok(strings(&paths));
     }
     fs::create_dir_all(&out_dir)
         .map_err(|e| format!("Couldn't create {}: {e}", out_dir.display()))?;
@@ -526,9 +509,6 @@ pub fn thumbnails(
             .iter()
             .map(|a| a.to_string())
             .collect();
-        if quick {
-            args.extend(["-skip_frame", "nokey", "-noaccurate_seek"].map(String::from));
-        }
         if kind == "video" {
             args.extend(["-ss".into(), format!("{time:.3}")]);
         }
@@ -553,7 +533,7 @@ pub fn thumbnails(
             ));
         }
     }
-    Ok(spread(&paths, wanted))
+    Ok(strings(&paths))
 }
 
 /// When ffmpeg should start reading to land on `frame`, rounded down: rounded up, the last
@@ -1287,13 +1267,6 @@ mod tests {
             args.last().map(String::as_str),
             Some("/cache/frames/%06d.jpg")
         );
-    }
-
-    #[test]
-    fn a_few_pictures_fill_every_place() {
-        let paths: Vec<PathBuf> = ["a", "b"].iter().map(PathBuf::from).collect();
-        assert_eq!(spread(&paths, 4), ["a", "a", "b", "b"]);
-        assert_eq!(spread(&paths, 2), ["a", "b"]);
     }
 
     #[test]

@@ -9,7 +9,9 @@ import { CLIP_INSET, isMusic, SELECTED_HANDLE_PX, TRIM_HANDLE_PX } from "./geome
 import { FRAME_STRIP_MIN_ZOOM, frameStrip } from "./frameStrip";
 import { ShotMarks } from "../search/ShotsPopover";
 import { BeatMarks } from "./BeatMarks";
-import { useFrames, useThumbnails, useWaveform, type MediaProject } from "./mediaCache";
+import { useFrames, useImageThumbnail, useWaveform, type MediaProject } from "./mediaCache";
+import { usePictures } from "./pictures";
+import { tileStrip } from "./tileStrip";
 
 export type ClipPart = "body" | "start" | "end";
 
@@ -242,42 +244,33 @@ function FrameStrip(p: StripProps) {
   );
 }
 
-/** Video frames (or the image) tiled along the clip, each tile showing the source frame at its
- *  position. Only tiles on screen are drawn. */
+/** The clip's picture in tiles: the moments of a video each tile stands for, or an image repeated. Only the
+ *  tiles on screen are drawn, and only their pictures are made. */
 function TileStrip(p: StripProps) {
   const tileH = p.height - CLIP_INSET * 2;
   const tileW = Math.max(24, Math.round((tileH * 16) / 9));
-  const isVideo = p.clip.type === "video";
-  const count = isVideo ? 24 : 1;
-  const urls = useThumbnails(p.project, p.asset?.id ?? null, count);
-  if (urls.length === 0 || p.visTo <= p.visFrom) return null;
-  const total = isVideo ? assetFramesInComp(p.asset, p.fps) : Infinity;
-  const rate = p.clip.type === "video" ? p.clip.playbackRate ?? 1 : 1;
-  const trimStart = p.clip.type === "video" ? p.clip.trimStart : 0;
-  const first = Math.floor(p.visFrom / tileW);
-  const last = Math.min(Math.ceil(p.visTo / tileW), first + 80);
-  const tiles: { x: number; url: string }[] = [];
-  for (let i = first; i < last; i++) {
-    const x = i * tileW;
-    let idx = 0;
-    if (isVideo && Number.isFinite(total) && total > 0) {
-      const srcFrame = trimStart + ((x + tileW / 2) / p.zoom) * rate;
-      idx = Math.min(urls.length - 1, Math.max(0, Math.floor((srcFrame / total) * urls.length)));
-    }
-    tiles.push({ x, url: urls[idx] });
-  }
+  return p.clip.type === "video" ? <VideoTiles {...p} clip={p.clip} tileW={tileW} /> : <ImageTiles {...p} tileW={tileW} />;
+}
+
+function VideoTiles(p: StripProps & { clip: VideoClip; tileW: number }) {
+  const plan = tileStrip(p.clip, p.asset, p);
+  const urls = usePictures(p.project, p.asset?.id ?? null, plan);
+  return <Tiles width={p.tileW} tiles={plan?.tiles.map((tile, i) => ({ x: tile.x, url: urls[i] })) ?? []} />;
+}
+
+function ImageTiles(p: StripProps & { tileW: number }) {
+  const url = useImageThumbnail(p.project, p.asset?.id ?? null);
+  const first = Math.floor(p.visFrom / p.tileW);
+  const count = p.visTo > p.visFrom ? Math.min(80, Math.ceil(p.visTo / p.tileW) - first) : 0;
+  return <Tiles width={p.tileW} tiles={Array.from({ length: count }, (_, i) => ({ x: (first + i) * p.tileW, url }))} />;
+}
+
+function Tiles({ width, tiles }: { width: number; tiles: { x: number; url?: string }[] }) {
   return (
     <div className="pointer-events-none absolute inset-0">
-      {tiles.map((tile) => (
-        <img
-          key={tile.x}
-          src={tile.url}
-          alt=""
-          draggable={false}
-          className="absolute top-0 h-full object-cover"
-          style={{ left: tile.x, width: tileW }}
-        />
-      ))}
+      {tiles.map((tile) =>
+        tile.url ? <img key={tile.x} src={tile.url} alt="" draggable={false} className="absolute top-0 h-full object-cover" style={{ left: tile.x, width }} /> : null,
+      )}
     </div>
   );
 }

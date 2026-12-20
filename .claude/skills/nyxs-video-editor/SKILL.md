@@ -79,8 +79,11 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   and an export, at 23.85. The asset keeps its own rate, which is what its frames are counted at.
 - **ffmpeg and ffprobe run straight from Remotion's package** (`Toolchain::bundled` in `env.rs`), never through its CLI:
   0.07 s against 1.6. The strip's 24 pictures of one video took about 38 s of Node start-up.
-- **Until a heavy video's copy is ready** the strip shows six keyframes (`thumbnails/…/keys`); `onLightCopySettled` asks
-  for the exact ones.
+- **The timeline's pictures are asked for by moment, only the ones on screen** (`timeline/tileStrip.ts` says which,
+  `pictures.ts` asks four at a time, `strip.rs` makes and keeps them). A fixed number per file showed the interview
+  over the orchestra in a short cut from it. Never a picture from outside what the clip plays. Only footage over
+  300 million pixels a second shows keyframes until its copy is ready: 8.5 s a picture in 8K at 60 fps; in 4K at
+  24 fps a keyframe takes the same 0.7 s and is of another moment. `onLightCopySettled` asks for the exact ones.
 - **A dropped file goes in 8 MB pieces** (`stageFile`), a big one on the same disk is hard-linked into the project
   (`bring`), and a frame that is only footage gets its poster from ffmpeg, not from Chrome (`plain_footage`).
 - **An unreadable video is refused before anything is made** (`check_readable`). Files already in `media/` aren't: they may

@@ -18,7 +18,7 @@ import type { RecordingInfo } from "@/lib/video/videoApi";
  * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. `left` has a
  * recording that wasn't finished, and `space` (`low`, `full`) says how the disk is while recording. `player` and `json` are
  * the address of a real player and of its project's timeline.json, and `cutouts` that of what it has ready without
- * its background (`{ sources, trial }`); `slowcut` leaves that work halfway and `busy` is a computer other programs use. The pictures come from Unsplash.
+ * its background (`{ sources, trial }`), and `pictures` where the footage's are (`<asset>/<ms>.jpg`); `slowcut` leaves that work halfway and `busy` is a computer other programs use. The pictures come from Unsplash.
  */
 
 const q = new URLSearchParams(location.search);
@@ -205,6 +205,10 @@ mockIPC(
       case "video_thumbnails": {
         const f = FOOTAGE.find(([id]) => id === args.assetId);
         return f ? Array.from({ length: Number(args.count) }, () => photo(f[2], 320)) : cutouts.frame ? Array.from({ length: Number(args.count) }, () => cutouts.frame) : [];
+      }
+      case "video_pictures": {
+        const f = FOOTAGE.find(([id]) => id === args.assetId);
+        return (args.times as number[]).map((ms) => ({ path: q.has("pictures") ? `${q.get("pictures")}/${args.assetId}/${ms}.jpg` : f ? photo(f[2], 320) : cutouts.frame ?? null, rough: false }));
       }
       case "video_waveform":
         return Array.from({ length: Number(args.buckets) }, (_, i) => Math.min(1, Math.abs(Math.sin(i * 0.037) * Math.sin(i * 0.0083 + String(args.assetId).length)) * 0.8 + Math.abs(Math.sin(i * 1.9)) * 0.2));

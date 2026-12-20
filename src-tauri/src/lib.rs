@@ -706,6 +706,7 @@ pub fn run() {
             video::video_import_media,
             video::video_list_media,
             video::video_thumbnails,
+            video::video_pictures,
             video::video_frames,
             video::video_prepare_sounds,
             video::video_voice_cleaner_mb,

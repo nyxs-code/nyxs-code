@@ -1,3 +1,4 @@
+import { clipTime } from "@/lib/video/clipTime";
 import type { Asset, Clip } from "@/lib/video/timelineSchema";
 
 /** From this zoom on (pixels per frame) every frame gets its own thumbnail: below it they
@@ -35,12 +36,13 @@ export function frameStrip(
   if (clip.type !== "video" || !asset?.durationInFrames || !(zoom > 0) || !(compFps > 0) || visTo <= visFrom) return null;
   const fps = asset.fps && asset.fps > 0 ? asset.fps : compFps;
   const rate = clip.playbackRate ?? 1;
+  const curve = clip.speedCurve ? clipTime(clip, compFps) : null;
   const first = Math.floor(visFrom / zoom);
   const last = Math.min(Math.ceil(visTo / zoom), first + MAX_TILES);
   const tiles: FrameTile[] = [];
   const blocks = new Set<number>();
   for (let i = first; i < last; i++) {
-    const inComp = clip.trimStart + i * rate;
+    const inComp = clip.trimStart + (curve ? (curve.toSourceMs((i * 1000) / compFps) * compFps) / 1000 : i * rate);
     const frame = Math.min(asset.durationInFrames - 1, Math.max(0, Math.round((inComp * fps) / compFps)));
     tiles.push({ x: i * zoom, frame });
     blocks.add(Math.floor(frame / FRAME_STRIP_BLOCK) * FRAME_STRIP_BLOCK);

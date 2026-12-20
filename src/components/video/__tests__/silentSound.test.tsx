@@ -11,7 +11,7 @@ vi.mock("@/lib/video/videoApi", async (original) => ({
     return Object.fromEntries(ids.filter((id) => found[id]).map((id) => [id, found[id]]));
   },
 }));
-vi.mock("../timeline/mediaCache", () => ({ useThumbnails: () => [], useWaveform: () => [0.5, 0.6], useFrames: () => new Map() }));
+vi.mock("../timeline/mediaCache", () => ({ useImageThumbnail: () => undefined, useWaveform: () => [0.5, 0.6], useFrames: () => new Map() }));
 
 import { getTranslations, setLanguage } from "@/lib/i18n";
 import { isUnreadable, resetSoundFormatsForTests, silentIn, soundTrouble } from "@/lib/video/soundFormat";

@@ -7,7 +7,7 @@ import type { Reordered } from "@/lib/video/reorder";
 import type { Clip, Timeline as Doc, Track } from "@/lib/video/timelineSchema";
 import { getTimelineState, openTimeline, resetTimelineStoreForTests, setTimelineIo, timelineActions, undo } from "@/lib/video/timelineStore";
 
-vi.mock("../timeline/mediaCache", () => ({ useThumbnails: () => [], useWaveform: () => [], useFrames: () => new Map() }));
+vi.mock("../timeline/mediaCache", () => ({ useImageThumbnail: () => undefined, useWaveform: () => [], useFrames: () => new Map() }));
 const { Timeline } = await import("../timeline/Timeline");
 const { tellReordered } = await import("../timeline/reorderTold");
 

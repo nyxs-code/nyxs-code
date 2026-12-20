@@ -8,7 +8,7 @@ import { flushSave, getTimelineState, openTimeline, resetTimelineStoreForTests, 
 import type { VideoProjectInfo } from "@/lib/video/videoApi";
 import type { ProjectActions } from "../useProjectActions";
 
-vi.mock("../timeline/mediaCache", () => ({ useThumbnails: () => [], useWaveform: () => [], useFrames: () => new Map() }));
+vi.mock("../timeline/mediaCache", () => ({ useImageThumbnail: () => undefined, useWaveform: () => [], useFrames: () => new Map() }));
 vi.mock("../useNewMedia", () => ({ useNewMedia: () => {} }));
 vi.mock("../useAssetThumbnail", () => ({ useAssetThumbnail: () => null }));
 vi.mock("../usePlayer", async (original) => ({

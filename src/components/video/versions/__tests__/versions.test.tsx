@@ -9,7 +9,7 @@ vi.mock("@/lib/ipc", async (original) => ({
   invoke: vi.fn(async (cmd: string, args: Record<string, unknown>) => video.command(cmd, args)),
 }));
 vi.mock("@/lib/fsWatch", () => ({ changeMayTouch: () => false, subscribeFsChange: () => () => {} }));
-vi.mock("../../timeline/mediaCache", () => ({ useThumbnails: () => [], useWaveform: () => [], useFrames: () => new Map() }));
+vi.mock("../../timeline/mediaCache", () => ({ useImageThumbnail: () => undefined, useWaveform: () => [], useFrames: () => new Map() }));
 vi.mock("../../useNewMedia", () => ({ useNewMedia: () => {} }));
 vi.mock("../../useAssetThumbnail", () => ({ useAssetThumbnail: () => null }));
 const pressed: string[] = [];

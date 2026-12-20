@@ -39,6 +39,7 @@ mod sfx_library;
 mod sound;
 mod sound_format;
 mod sources;
+mod strip;
 mod subtitles;
 mod sweep;
 mod templates;
@@ -371,6 +372,19 @@ pub async fn video_thumbnails(
     blocking(move || media::thumbnails(&app, &workspace, &slug, &asset_id, count)).await
 }
 
+/// The pictures of some moments of a video asset, for the part of the timeline on screen.
+#[tauri::command(async)]
+pub async fn video_pictures(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    times: Vec<u32>,
+    exact: bool,
+) -> Result<Vec<strip::Picture>, String> {
+    blocking(move || strip::pictures(&app, &workspace, &slug, &asset_id, &times, exact)).await
+}
+
 /// Consecutive frames of a video asset (the timeline's frame strip), cached outside the project.
 #[tauri::command(async)]
 pub async fn video_frames(
@@ -453,7 +467,9 @@ pub async fn video_cutout_try(
     download: bool,
 ) -> Result<serde_json::Value, String> {
     blocking(move || {
-        cutout::attempt(&app, &workspace, &slug, &asset_id, at_secs, job_id, download)
+        cutout::attempt(
+            &app, &workspace, &slug, &asset_id, at_secs, job_id, download,
+        )
     })
     .await
 }

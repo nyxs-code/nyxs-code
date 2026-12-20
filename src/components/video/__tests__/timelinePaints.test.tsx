@@ -22,7 +22,7 @@ vi.mock("../timeline/TimelineClip", async (importOriginal) => {
 });
 
 // The clips' thumbnails and waveforms ask the backend for media; the paint test needs none.
-vi.mock("../timeline/mediaCache", () => ({ useThumbnails: () => [], useWaveform: () => [], useFrames: () => new Map() }));
+vi.mock("../timeline/mediaCache", () => ({ useImageThumbnail: () => undefined, useWaveform: () => [], useFrames: () => new Map() }));
 
 const { Timeline } = await import("../timeline/Timeline");
 

@@ -13,7 +13,7 @@ vi.mock("@/lib/video/videoApi", async (original) => ({
 }));
 const improveSounds = vi.fn();
 vi.mock("@/lib/video/clipSound", async (original) => ({ ...(await original<typeof import("@/lib/video/clipSound")>()), improveSounds }));
-vi.mock("../../timeline/mediaCache", () => ({ useThumbnails: () => [], useWaveform: () => [], useFrames: () => new Map() }));
+vi.mock("../../timeline/mediaCache", () => ({ useImageThumbnail: () => undefined, useWaveform: () => [], useFrames: () => new Map() }));
 vi.mock("../../useAssetThumbnail", () => ({ useAssetThumbnail: () => null }));
 
 const { Timeline: TimelineView } = await import("../../timeline/Timeline");
