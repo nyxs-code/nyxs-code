@@ -27,6 +27,9 @@ const PIECE_MS = 5 * 60_000;
 /** How long a piece is on average once cut at its quietest moments (measured: 31 to 39 s). */
 const TYPICAL_CHUNK_MS = 35_000;
 const SAVE_EVERY_MS = 10_000;
+/** Nobody says anything in what is left when it's less than this: the file is listened to. A video's length is
+ *  rarely a round number (8,785 frames at 29.97 are 293,126.46 ms) and its sound rarely ends with it. */
+const TAIL_MS = 250;
 
 /** Minutes the transcription will take, for what is left of a file. */
 export const estimateMinutes = (ms: number): number => Math.max(1, Math.round(ms / TYPICAL_CHUNK_MS / PER_MINUTE));
@@ -69,7 +72,7 @@ export const readAssetTranscript = (workspace: string, slug: string, assetId: st
 
 /** A transcript listened to until the end of the file. */
 export type WholeTranscript = AssetTranscript & { readonly __whole: true };
-export const isWhole = (t: AssetTranscript | null): t is WholeTranscript => !!t && t.durationMs > 0 && t.doneMs >= t.durationMs;
+export const isWhole = (t: AssetTranscript | null): t is WholeTranscript => !!t && t.durationMs > 0 && t.durationMs - t.doneMs <= TAIL_MS;
 
 export class TranscriptError extends Error {
   reason: "too-long" | "no-length" | "no-audio" | "no-speech" | "not-signed-in" | "unavailable" | "failed";
@@ -173,10 +176,12 @@ async function listen(samples: Float32Array, transcribe: ChunkTranscriber, signa
 }
 
 const NO_STREAM = /does not contain any stream|matches no streams|no audio/i;
+/** What asking for sound past its end answers. */
+const PAST_THE_END = /does not contain any stream|nothing was encoded|output file is empty|empty audio range/i;
 
 async function run(job: Job, workspace: string, slug: string, asset: Asset, start: AssetTranscript | null, transcribe: ChunkTranscriber): Promise<AssetTranscript> {
   const { signal } = job.stop;
-  const durationMs = assetMs(asset);
+  const durationMs = Math.round(assetMs(asset));
   const done: AssetTranscript = start ? { ...start, durationMs, words: [...start.words] } : { words: [], durationMs, doneMs: 0 };
   const health: ServiceHealth = { answered: false, failedInRow: 0 };
   let saved = Date.now();
@@ -198,7 +203,7 @@ async function run(job: Job, workspace: string, slug: string, asset: Asset, star
   };
   try {
     let at = done.doneMs;
-    while (at < durationMs) {
+    while (durationMs - at > TAIL_MS) {
       signal.throwIfAborted();
       const until = Math.min(durationMs, at + PIECE_MS);
       let samples: Float32Array;
@@ -206,6 +211,8 @@ async function run(job: Job, workspace: string, slug: string, asset: Asset, star
         samples = decodeWav(await takeAudio(workspace, slug, asset.id, at, until)).samples;
       } catch (e) {
         const text = e instanceof Error ? e.message : String(e);
+        // The picture goes on and the sound is over: all there was to hear was heard.
+        if (at > 0 && PAST_THE_END.test(text)) break;
         throw new TranscriptError(NO_STREAM.test(text) ? "no-audio" : "failed", text);
       }
       const heardMs = (samples.length / SAMPLE_RATE) * 1000;
@@ -255,7 +262,7 @@ export async function transcribeAsset(o: { workspace: string; slug: string; asse
     signal?.throwIfAborted();
     job = jobs.get(key);
     if (!job) {
-      const mine: Job = { key, doneMs: start?.doneMs ?? 0, durationMs: assetMs(asset), stop: new AbortController(), promise: Promise.resolve(null as never) };
+      const mine: Job = { key, doneMs: start?.doneMs ?? 0, durationMs: Math.round(assetMs(asset)), stop: new AbortController(), promise: Promise.resolve(null as never) };
       jobs.set(key, mine);
       mine.promise = run(mine, workspace, slug, asset, start, o.transcribe ?? transcribeChunk).finally(() => {
         jobs.delete(key);

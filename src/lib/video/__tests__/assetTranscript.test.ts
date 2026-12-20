@@ -30,7 +30,7 @@ vi.mock("@/lib/video/videoApi", () => ({
 }));
 
 import { CaptionsError, type ChunkTranscriber } from "@/lib/video/captions";
-import { estimateMinutes, readAssetTranscript, resetTranscriptionsForTests, stopTranscription, transcribeAsset, transcriptionOf } from "@/lib/video/assetTranscript";
+import { estimateMinutes, isWhole, readAssetTranscript, resetTranscriptionsForTests, stopTranscription, transcribeAsset, transcriptionOf } from "@/lib/video/assetTranscript";
 import type { Asset } from "@/lib/video/timelineSchema";
 
 const asset = (minutes: number): Asset => ({ id: "a", kind: "video", src: "media/a.mp4", name: "charla", fps: 30, durationInFrames: minutes * 1800 });
@@ -141,6 +141,43 @@ describe("transcribeAsset", () => {
     });
     await expect(through(run(73, down))).rejects.toMatchObject({ reason: "unavailable" });
     expect(down.mock.calls.length).toBeLessThanOrEqual(8);
+  });
+
+  it.each([
+    ["29.97", 8785, 29.97],
+    ["30000/1001", 5395, 30000 / 1001],
+    ["23.976", 4321, 24000 / 1001],
+  ])("knows a file at %s a second as whole once it's back from the disk", async (_, durationInFrames, fps) => {
+    const odd = { ...asset(1), durationInFrames, fps };
+    const ask = vi.fn(heard);
+    const go = () => through(transcribeAsset({ workspace: "/w", slug: "p", asset: odd, transcribe: ask }));
+    const words = (await go()).words.length;
+    const asked = ask.mock.calls.length;
+    const kept = await readAssetTranscript("/w", "p", "a");
+    expect(isWhole(kept)).toBe(true);
+    disk.fail = "Empty audio range 293126-293126 ms.";
+    expect((await go()).words).toHaveLength(words);
+    expect(ask).toHaveBeenCalledTimes(asked);
+    // As it was written before: the length with its decimals and what was heard without them.
+    const note = JSON.parse(disk.note!);
+    disk.note = JSON.stringify({ ...note, durationMs: (durationInFrames / fps) * 1000, doneMs: Math.floor((durationInFrames / fps) * 1000) });
+    expect((await go()).words).toHaveLength(words);
+  });
+
+  it("ends well when the sound is over before the picture", async () => {
+    await through(run(6));
+    const note = JSON.parse(disk.note!);
+    disk.note = JSON.stringify({ ...note, doneMs: 350_000 });
+    for (const answer of ["Empty audio range 350000-350000 ms.", "ffmpeg couldn't extract the audio: Output file does not contain any stream", "Output file is empty, nothing was encoded"]) {
+      disk.fail = answer;
+      const t = await through(run(6));
+      expect(t.words).toHaveLength(note.words.length);
+      expect(isWhole(await readAssetTranscript("/w", "p", "a"))).toBe(true);
+      disk.note = JSON.stringify({ ...note, doneMs: 350_000 });
+    }
+    // Any other failure there is still one.
+    disk.fail = "the disk is gone";
+    await expect(through(run(6))).rejects.toMatchObject({ reason: "failed" });
   });
 
   it("says what is wrong before sending anything", async () => {

@@ -30,7 +30,8 @@ export function captionPages(clip, fps) {
   const pages = [];
   let page = null;
   let words = 0;
-  const limit = clip.captions.some((c) => c.phraseEnd) ? Infinity : clip.mode === "line" ? 2400 : 1200;
+  const marked = !clip.maxWords && clip.mode === "line" && clip.captions.some((c) => c.pageEnd);
+  const limit = clip.captions.some((c) => c.phraseEnd) ? Infinity : marked ? 5500 : clip.mode === "line" ? 2400 : 1200;
   for (const c of [...clip.captions].sort((a, b) => a.startMs - b.startMs)) {
     if (!page || (!clip.maxWords && c.startMs - page.startMs > limit)) pages.push((page = { text: "", startMs: c.startMs, endMs: c.endMs }));
     page.text = `${page.text} ${c.text.trim()}`.trim();
@@ -38,6 +39,9 @@ export function captionPages(clip, fps) {
     words += c.text.trim().split(/\s+/).length;
     if (c.phraseEnd) {
       page.whole = true;
+      page = null;
+      words = 0;
+    } else if (marked && c.pageEnd) {
       page = null;
       words = 0;
     } else if (clip.maxWords && (words >= clip.maxWords || /[.!?…]["'”’)]*$/.test(c.text.trim()))) {

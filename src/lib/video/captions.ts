@@ -2,9 +2,10 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { AUTH_BASE, checkSession, getToken } from "@/lib/auth";
 import { invoke } from "@/lib/ipc";
 import { encodeWavBase64, isSilenceHallucination } from "@/lib/transcribe";
+import { withPageEnds } from "./captionBreaks";
 import { needsSpace } from "./captionLook";
 import { clipTime } from "./clipTime";
-import { alignWords, pausesOf, splitWords, spreadPhrases, spreadWords, type HeardPhrase } from "./wordAlign";
+import { alignWords, pausesOf, splitWords, spreadPhrases, spreadWords, tightPhrases, type HeardPhrase } from "./wordAlign";
 import {
   newId,
   validateTimeline,
@@ -341,7 +342,8 @@ export const transcribeChunk: ChunkTranscriber = async (audio, language, signal)
   if (res.status >= 500) throw new CaptionsError("unavailable", `The transcription service isn't answering (HTTP ${res.status}). It isn't the video: try again later.`, res.status);
   if (!res.ok) throw new CaptionsError("failed", `Transcription failed (HTTP ${res.status}).`, res.status);
   const data = (await res.json()) as { text?: string; segments?: unknown };
-  return { text: (data.text ?? "").trim(), words: parseBackendWords(data), phrases: parsePhrases(data.segments) };
+  const phrases = withoutTrails(parsePhrases(data.segments));
+  return { text: phrases.length ? phrases.map((p) => p.text).join(" ") : (data.text ?? "").trim(), words: parseBackendWords(data), phrases };
 };
 
 const RETRY_MS = [1500, 4000];
@@ -406,6 +408,20 @@ export function parsePhrases(segments: unknown): HeardText[] {
   return out;
 }
 
+const LEADING_DOTS = /^(?:\.{2,}|…)\s*/;
+
+/** Without the dots the service puts at both sides of the cut when it ends a phrase halfway ("que aprendí..."
+ *  "...que eso existía"): nobody paused there. The ones of who does stay. */
+export function withoutTrails(phrases: readonly HeardText[]): HeardText[] {
+  return phrases
+    .map((p, i) => {
+      const goesOn = LEADING_DOTS.test(phrases[i + 1]?.text ?? "");
+      const text = p.text.replace(LEADING_DOTS, "");
+      return { ...p, text: goesOn ? text.replace(/\s*(?:\.{2,}|…)$/, "") : text };
+    })
+    .filter((p) => p.text);
+}
+
 /** The words of a chunk in their place: by the pauses of its sound and about where each phrase was heard.
  *  When the text doesn't fit the pauses, each phrase over its own voice; without phrases, over all of it.
  *  `sure`: both agreed, and the times can be trusted. */
@@ -421,8 +437,9 @@ export function placeWords(text: string, samples: Float32Array, sampleRate: numb
     for (const w of splitWords(p.text)) words.push(w);
   }
   const ends = new Set(heard.map((p) => p.first - 1));
-  const aligned = alignWords(words, durationMs, pauses, heard);
-  const placed = aligned ?? spreadPhrases(words, heard, durationMs, pauses) ?? spreadWords(words, durationMs, voiced);
+  const tight = tightPhrases(words, heard, durationMs, pauses);
+  const aligned = alignWords(words, durationMs, tight.pauses, tight.phrases);
+  const placed = aligned ?? spreadPhrases(words, tight.phrases, durationMs, tight.pauses) ?? spreadWords(words, durationMs, voiced);
   return {
     words: placed.map((w, i) => ({ ...w, text: w.text.trim(), ...(same && (ends.has(i) || i === placed.length - 1) ? { ends: true } : {}) })),
     sure: same && aligned !== null,
@@ -521,7 +538,8 @@ export async function captionsClipFor(timeline: Timeline, opts: GenerateCaptions
   const { words, timing } = await transcribeSamples(samples, SAMPLE_RATE, { language, transcribe, signal });
   if (words.length === 0) throw new CaptionsError("empty", "No speech was found in the clip's audio.");
   signal?.throwIfAborted();
-  return { clip: buildCaptionsClip(clip, comp, toCaptions(words, time.toClipMs), mode), words: words.length, timing };
+  const ends = new Set(words.flatMap((w, i) => (w.ends ? [i] : [])));
+  return { clip: buildCaptionsClip(clip, comp, withPageEnds(toCaptions(words, time.toClipMs), ends), mode), words: words.length, timing };
 }
 
 /** Transcribes a clip's audio and saves a captions clip covering it in timeline.json. */

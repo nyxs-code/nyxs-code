@@ -104,6 +104,10 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   beside the other measurements) half the words land within 68 ms and 99 in 100 within 480; by the pauses alone, 70 and
   1,098; spread over the voice, 403 and 2,456. It leaves the phrases aside when following them fits the sound over 1.2
   times worse (right ones, 1.13 at most; all of them wrong, 1.6 and up). When nothing fits, `spreadPhrases`, then `spreadWords`.
+- **`tightPhrases`**: the service stretches a phrase over the music beside it, which has no pauses (a title sequence: 9 s for
+  eight words). One over twice as slow as the rest goes to their pace, by its end when nothing goes before it.
+- **Screens of captions read line by line** are chosen as they're made (`withPageEnds`, `pageEnd` on a word): after a sentence,
+  a comma or a pause, never after a short word. Captions without marks still change by time (2.4 s), as they always did.
 - **`ends`** on a word marks where a phrase ended: `sentencesOf` cuts there when the text has no punctuation. It's kept in the
   transcript and never goes into a captions clip.
 - **Paging is ours** (`captionPages` in `captionLook.ts`), equal to `createTikTokStyleCaptions` on the 5,883 pages of the

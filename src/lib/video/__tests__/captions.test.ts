@@ -17,6 +17,7 @@ import { encodeWavBase64 } from "@/lib/transcribe";
 import {
   CaptionsError,
   parsePhrases,
+  withoutTrails,
   SAMPLE_RATE,
   decodeWav,
   estimateWordTimings,
@@ -221,6 +222,12 @@ describe("transcribeSamples", () => {
   it("reads the phrases of the answer, or none if they aren't what they should be", () => {
     expect(parsePhrases([{ text: " Hola. ", start: 0.2, end: 1.5 }, { text: " ", start: 2, end: 3 }])).toEqual([{ text: "Hola.", startMs: 200, endMs: 1500 }]);
     for (const bad of [undefined, null, "x", [{ text: "a", start: "0", end: 1 }], [{ text: "a", start: 0 }], [null]]) expect(parsePhrases(bad)).toEqual([]);
+  });
+
+  it("takes out the dots the service puts where it cut a phrase halfway, and leaves the speaker's", () => {
+    const of = (...texts: string[]) => withoutTrails(texts.map((text, i) => ({ text, startMs: i * 1000, endMs: i * 1000 + 900 }))).map((p) => p.text);
+    expect(of("pues aprendí...", "...que eso existía y pues...", "...", "…él lo hacía.")).toEqual(["pues aprendí", "que eso existía y pues", "él lo hacía."]);
+    expect(of("Me sentí...", "Sentí bien apoyado.")).toEqual(["Me sentí...", "Sentí bien apoyado."]);
   });
 
   it("skips silent chunks without calling the backend", async () => {

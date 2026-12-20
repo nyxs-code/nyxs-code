@@ -347,6 +347,8 @@ export interface Caption {
   /** The last word of a phrase that came whole (from a subtitle file): the phrase never shares the
    *  screen with the next one and goes away at its own time. */
   phraseEnd?: boolean;
+  /** The last word of a screen, in captions read line by line; without any, they change by time. */
+  pageEnd?: boolean;
 }
 
 export interface TextStyle {
@@ -961,6 +963,7 @@ function checkCaptions(c: Checker, captions: unknown, path: string) {
     c.number(cap.timestampMs, `${p}.timestampMs`, { optional: true, min: 0 });
     c.number(cap.confidence, `${p}.confidence`, { optional: true, min: 0, max: 1 });
     c.bool(cap.phraseEnd, `${p}.phraseEnd`);
+    c.bool(cap.pageEnd, `${p}.pageEnd`);
   });
 }
 

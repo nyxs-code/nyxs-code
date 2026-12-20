@@ -316,10 +316,66 @@ function astrayBy(phrases: readonly HeardPhrase[], pauses: readonly Range[], wor
   return out;
 }
 
+/** A phrase this many times slower than the rest, and this much longer than it should be, has music or noise
+ *  in its time. */
+const TOO_SLOW = 2;
+const TOO_LONG_MS = 1500;
+/** Phrases needed to know how fast someone speaks. */
+const ENOUGH_PHRASES = 4;
+/** Closer than this, one phrase goes on from the other. */
+const NEXT_TO_MS = 400;
+
+/** The service stretches a phrase over the music or the noise beside it, which have no pauses to tell them from
+ *  the voice. Phrases much slower than the rest are brought to the pace of whoever speaks, at the end that
+ *  follows on from another phrase, or at their own end when they are the first after a while (a title
+ *  sequence). Answers the phrases, and the pauses with what was taken from them. */
+export function tightPhrases(words: readonly string[], phrases: readonly HeardPhrase[], durationMs: number, pauses: readonly Range[]): { phrases: HeardPhrase[]; pauses: Range[] } {
+  const same = { phrases: [...phrases], pauses: [...pauses] };
+  if (phrases.length < ENOUGH_PHRASES) return same;
+  const said = phrases.map((p, k) => {
+    const from = Math.max(0, p.startMs);
+    const to = Math.min(durationMs, p.endMs);
+    const quiet = to > from ? pausesWithin(pauses, from, to) : [];
+    const weight = words.slice(p.first, phrases[k + 1]?.first ?? words.length).reduce((n, w) => n + wordWeight(w), 0);
+    return { from, to, quiet, weight, voiced: to - from - quiet.reduce((n, [a, b]) => n + b - a, 0) };
+  });
+  const paces = said.filter((s) => s.voiced > 0 && s.weight > 0).map((s) => s.voiced / s.weight).sort((a, b) => a - b);
+  const pace = paces[Math.floor(paces.length / 2)];
+  if (!pace) return same;
+  const taken: Range[] = [];
+  const out = phrases.map((p, k) => {
+    const { from, to, quiet, weight, voiced } = said[k];
+    const need = weight * pace;
+    if (voiced <= need * TOO_SLOW || voiced - need <= TOO_LONG_MS) return p;
+    // One that runs into another has its times wrong, and `alignWords` knows what to do with those.
+    if (from < (said[k - 1]?.to ?? 0) || to > (said[k + 1]?.from ?? durationMs)) return p;
+    // The pauses inside are of who speaks: they stay within what is kept.
+    const follows = k > 0 && from - said[k - 1].to <= NEXT_TO_MS;
+    let left = need;
+    let edge = follows ? from : to;
+    for (let t = edge; left > 0 && t > from - 1 && t < to + 1; t += follows ? 20 : -20) {
+      edge = t;
+      const at = t - from;
+      if (!quiet.some(([a, b]) => at >= a && at < b)) left -= 20;
+    }
+    taken.push(follows ? [edge, to] : [from, edge]);
+    return follows ? { ...p, startMs: from, endMs: edge } : { ...p, startMs: edge, endMs: to };
+  });
+  if (!taken.length) return same;
+  const merged: Range[] = [];
+  for (const [a, b] of [...pauses, ...taken].sort((x, y) => x[0] - y[0])) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  return { phrases: out, pauses: merged };
+}
+
 /** No one says a word this fast: a phrase with less time has a wrong one. */
 const FASTEST_WORD_MS = 60;
 
-/** Each phrase's words over its own voice, for a text that doesn't fit the pauses. The silence at its ends is
+/** Each phrase's words by the pauses inside it, or over its own voice, for a text that doesn't fit them as a
+ *  whole. The silence at its ends is
  *  left out: the service tends to stretch a phrase's end over it. Null when the phrases' times can't be. */
 export function spreadPhrases(words: readonly string[], phrases: readonly HeardPhrase[], durationMs: number, pauses: readonly Range[]): TimedWord[] | null {
   if (phrases.length < 2) return null;
@@ -329,14 +385,16 @@ export function spreadPhrases(words: readonly string[], phrases: readonly HeardP
     const from = Math.max(0, p.startMs, out[out.length - 1]?.endMs ?? 0);
     const to = Math.min(durationMs, p.endMs, phrases[k + 1]?.startMs ?? durationMs);
     if (to - from < said.length * FASTEST_WORD_MS) return null;
+    const quiet = pausesWithin(pauses, from, to);
+    const fitted = alignWords(said, to - from, quiet);
     const voiced: Range[] = [];
     let at = 0;
-    for (const [a, b] of pausesWithin(pauses, from, to)) {
+    for (const [a, b] of quiet) {
       if (a > at) voiced.push([at, a]);
       at = b;
     }
     if (at < to - from) voiced.push([at, to - from]);
-    out.push(...spreadWords(said, to - from, voiced).map((w) => ({ ...w, startMs: w.startMs + from, endMs: w.endMs + from })));
+    out.push(...(fitted ?? spreadWords(said, to - from, voiced)).map((w) => ({ ...w, startMs: w.startMs + from, endMs: w.endMs + from })));
   }
   return out;
 }

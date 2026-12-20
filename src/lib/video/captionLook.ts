@@ -79,14 +79,19 @@ interface TimedCaption {
   startMs: number;
   endMs: number;
   phraseEnd?: boolean;
+  pageEnd?: boolean;
 }
+
+/** With its screens marked, one only ends by time when a cut took its mark away. */
+const MARKED_PAGE_MS = 5500;
 
 /** The words as the screens they are shown in: `maxWords` at a time, or by time without it. A sentence's
  *  end also ends a page, so two never share one, and a phrase that came whole from a file is kept whole.
  *  A page stays until the next one, or until the end of its phrase. */
 export function captionPages({ captions, mode, maxWords }: { captions: readonly TimedCaption[]; mode: CaptionLookInput["mode"]; maxWords?: number }): CaptionPage[] {
   const sorted = [...captions].sort((a, b) => a.startMs - b.startMs);
-  const byTime = maxWords || sorted.some((c) => c.phraseEnd) ? Infinity : mode === "line" ? 2400 : 1200;
+  const marked = !maxWords && mode === "line" && sorted.some((c) => c.pageEnd);
+  const byTime = maxWords || sorted.some((c) => c.phraseEnd) ? Infinity : marked ? MARKED_PAGE_MS : mode === "line" ? 2400 : 1200;
   const pages: (CaptionPage & { whole: boolean })[] = [];
   let tokens: CaptionToken[] = [];
   let count = 0;
@@ -107,6 +112,7 @@ export function captionPages({ captions, mode, maxWords }: { captions: readonly 
       count += word.split(/\s+/).length;
     }
     if (c.phraseEnd) close(true);
+    else if (marked && c.pageEnd) close(false);
     else if (maxWords && (count >= maxWords || /[.!?…。！？]["'”’)」』]*$/.test(word))) close(false);
   }
   close(false);

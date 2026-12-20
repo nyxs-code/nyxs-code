@@ -45,12 +45,26 @@ describe("sentencesOf", () => {
   });
 
   it("cuts unpunctuated talk where the service ended its phrases, and leaves written sentences whole", () => {
-    const flat = speech(Array.from({ length: 60 }, (_, i) => `w${i}`).join(" ")).map((w, i) => (i % 10 === 9 ? { ...w, ends: true } : w));
+    const flat = speech(Array.from({ length: 120 }, (_, i) => `w${i}`).join(" ")).map((w, i) => (i % 10 === 9 ? { ...w, ends: true } : w));
     const cut = sentencesOf(flat);
     expect(cut.length).toBeGreaterThan(2);
     expect(cut.every((s) => (s.words[1] + 1) % 10 === 0)).toBe(true);
     const written = speech(`${"dice una cosa, y sigue ".repeat(6)}hasta aquí.`).map((w, i) => (i % 5 === 4 ? { ...w, ends: true } : w));
     expect(sentencesOf(written)).toHaveLength(1);
+  });
+});
+
+describe("sentences of who thinks aloud", () => {
+  const cut = (text: string) => sentencesOf(speech(text).map((w, i, all) => ({ ...w, startMs: i * 400, endMs: i * 400 + (i === all.length - 1 ? 400 : 390) }))).map((s) => s.text);
+
+  it("go on after three dots, unless another sentence starts", () => {
+    expect(cut("Y fue a través de él que... pues aprendí eso. Me sentí... Sentí bien apoyado.")).toEqual(["Y fue a través de él que... pues aprendí eso.", "Me sentí...", "Sentí bien apoyado."]);
+    expect(cut("No lo sé… ¿Y tú?")).toEqual(["No lo sé…", "¿Y tú?"]);
+  });
+
+  it("are never left in tiny pieces when nothing is written", () => {
+    const flat = speech(Array.from({ length: 90 }, (_, i) => `w${i}`).join(" ")).map((w, i) => (i % 4 === 3 ? { ...w, ends: true } : w));
+    for (const s of sentencesOf(flat)) expect(s.endMs - s.startMs).toBeGreaterThan(5000);
   });
 });
 
@@ -83,15 +97,19 @@ describe("asking for moments", () => {
     const prompt = momentPrompt(sentences, [0, 6], { ...request, about: "consejos", known: [{ title: "El micro", startMs: 0, endMs: 9000 }] });
     expect(prompt).toContain("30 to 60 seconds");
     expect(prompt).toContain("looking for: consejos");
-    expect(prompt).toContain("0:00 to 0:09: El micro");
-    expect(prompt).toContain("2. [0:");
+    expect(prompt).toContain("- 0-9 s: El micro");
+    // Told the reasons' language only, a model wrote the titles in it too.
+    expect(momentPrompt(sentences, [0, 6], { ...request, language: "German" })).toMatch(/in Spanish, the language of the video[\s\S]*sentence in German/);
+    // A name of its own for each sentence: with a bare number, a model answered with their seconds.
+    expect(prompt).toMatch(/\nS1 \[1-\d+ s\] Bueno, eso ya lo vimos\.\nS2 \[\d+-\d+ s\] Lo primero/);
   });
 
   it("reads the answer however it's dressed, and leaves out what can't be", () => {
     const got = readMoments(`Here are the best:
-2-5 | 9 | "El error de comprar el micro." | Empieza con una equivocación común.
+S2-S5 | 9 | "El error de comprar el micro." | Empieza con una equivocación común.
 - [4] – [5] | 7/10 | La habitación | Un consejo | con raya.
 1-1 | 8 | Corto | Dura dos segundos.
+3-5 | 4 | Flojo | Ni él lo ve.
 2-99 | 9 | Inventado | No existe.
 nada`, sentences, [0, 6]);
     expect(got.map((m) => [m.title, m.score])).toEqual([["El error de comprar el micro", 9], ["La habitación", 7]]);

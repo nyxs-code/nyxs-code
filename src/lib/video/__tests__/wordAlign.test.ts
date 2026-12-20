@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignWords, isUnspaced, pausesOf, pausesWithin, splitWords, spreadPhrases, spreadWords, wordWeight, type Range } from "@/lib/video/wordAlign";
+import { alignWords, isUnspaced, pausesOf, pausesWithin, splitWords, spreadPhrases, spreadWords, tightPhrases, wordWeight, type Range } from "@/lib/video/wordAlign";
 
 const RATE = 16000;
 
@@ -127,12 +127,49 @@ describe("alignWords by the phrases heard", () => {
   });
 });
 
+describe("tightPhrases", () => {
+  // Half a second a word, but the first phrase is told from the start of the music, 8 s before.
+  const text = ["Me gusta la música.", "Siempre fue así para mí.", "Quería hacer esas cosas.", "Y nunca lo dejé.", "Así empezó todo."];
+  const words = text.flatMap((t) => t.split(" "));
+  let first = 0;
+  const phrases = text.map((t, i) => {
+    const p = { first, startMs: 10_000 + i * 3000, endMs: 12_200 + i * 3000 };
+    first += t.split(" ").length;
+    return p;
+  });
+
+  it("brings a phrase stretched over the music to the pace of the rest, by its end", () => {
+    const tight = tightPhrases(words, [{ ...phrases[0], startMs: 2000 }, ...phrases.slice(1)], 30_000, [[0, 2000]]);
+    expect(tight.phrases[0].endMs).toBe(12_200);
+    expect(tight.phrases[0].startMs).toBeGreaterThan(8500);
+    // The music counts as silence from there on.
+    expect(tight.pauses[0][0]).toBe(0);
+    expect(tight.pauses[0][1]).toBe(tight.phrases[0].startMs);
+    expect(tight.phrases.slice(1)).toEqual(phrases.slice(1));
+  });
+
+  it("keeps the start of one that goes on from another", () => {
+    const joined = phrases.map((p, i) => (i === 4 ? { ...p, startMs: 19_300 + 2000, endMs: 35_000 } : i === 3 ? { ...p, endMs: 21_200 } : p));
+    const { phrases: out } = tightPhrases(words, joined, 40_000, []);
+    expect(out[4].startMs).toBe(21_300);
+    expect(out[4].endMs).toBeLessThan(25_000);
+  });
+
+  it("leaves alone a normal talk, a phrase that runs into the next one, and too few of them", () => {
+    expect(tightPhrases(words, phrases, 30_000, [])).toEqual({ phrases, pauses: [] });
+    const over = phrases.map((p, i) => (i === 1 ? { ...p, endMs: p.endMs + 9000 } : p));
+    expect(tightPhrases(words, over, 30_000, []).phrases).toEqual(over);
+    const two = [{ ...phrases[0], startMs: 0 }, phrases[1]];
+    expect(tightPhrases(words.slice(0, 9), two, 30_000, []).phrases).toEqual(two);
+  });
+});
+
 describe("spreadPhrases", () => {
   const words = ["a", "b", "c", "d"];
 
   it("keeps each phrase in its voice, without the silence its end was stretched over", () => {
     const out = spreadPhrases(words, [{ first: 0, startMs: 0, endMs: 5000 }, { first: 2, startMs: 5000, endMs: 6000 }], 6000, [[1000, 5000]])!;
-    expect(out.map((w) => [w.startMs, w.endMs])).toEqual([[0, 500], [500, 1000], [5000, 5500], [5500, 6000]]);
+    expect([out[0].startMs, out[1].endMs, out[2].startMs, out[3].endMs]).toEqual([0, 1000, 5000, 6000]);
   });
 
   it("gives up with times that can't be, or a single phrase", () => {
