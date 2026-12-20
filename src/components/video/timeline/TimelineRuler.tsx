@@ -2,7 +2,7 @@ import { memo, useState, type MouseEvent as ReactMouseEvent, type PointerEvent a
 import type { Marker, TimelineComment } from "@/lib/video/timelineSchema";
 import { usePlayhead } from "@/lib/video/timelineStore";
 import { cn } from "@/lib/utils";
-import { RULER_HEIGHT, rulerLabel, rulerStep } from "./geometry";
+import { RULER_HEIGHT, playheadLeft, rulerLabel, rulerStep } from "./geometry";
 import { TimelineCommentPin } from "./TimelineCommentPin";
 
 export interface TimelineRulerProps {
@@ -175,15 +175,17 @@ function MarkerInput({ marker, onDone }: { marker: Marker; onDone(label: string 
 function PlayheadHead({ zoom, fps, withFrames }: { zoom: number; fps: number; withFrames: boolean }) {
   const frame = usePlayhead();
   return (
-    <div className="pointer-events-none absolute inset-y-0 z-20 w-0" style={{ left: frame * zoom }}>
-      <span className="absolute -left-px bottom-0 top-3 w-0.5 bg-text-100" />
-      {/* Centred on the playhead, except at the start, where the track headers would cover half of it. */}
-      <span className="absolute left-0 top-1" style={{ transform: `translateX(max(-50%, ${-Math.round(frame * zoom)}px))` }}>
-        <span aria-hidden className="absolute -inset-x-8 inset-y-0 bg-[linear-gradient(90deg,transparent,var(--bg-100)_22px,var(--bg-100)_calc(100%-22px),transparent)]" />
-        <span className="relative block whitespace-nowrap rounded-[4px] bg-text-100 px-1.5 py-[2px] text-[10.5px] font-bold leading-[14px] tabular-nums text-bg-100">
-          {rulerLabel(frame, fps, withFrames)}
+    <>
+      <span data-playhead className="pointer-events-none absolute bottom-0 top-3 z-20 w-0.5 bg-text-100" style={{ left: playheadLeft(frame, zoom) }} />
+      <div className="pointer-events-none absolute inset-y-0 z-20 w-0" style={{ left: frame * zoom }}>
+        {/* Centred on the playhead, except at the start, where the track headers would cover half of it. */}
+        <span className="absolute left-0 top-1" style={{ transform: `translateX(max(-50%, ${-Math.round(frame * zoom)}px))` }}>
+          <span aria-hidden className="absolute -inset-x-8 inset-y-0 bg-[linear-gradient(90deg,transparent,var(--bg-100)_22px,var(--bg-100)_calc(100%-22px),transparent)]" />
+          <span className="relative block whitespace-nowrap rounded-[4px] bg-text-100 px-1.5 py-[2px] text-[10.5px] font-bold leading-[14px] tabular-nums text-bg-100">
+            {rulerLabel(frame, fps, withFrames)}
+          </span>
         </span>
-      </span>
-    </div>
+      </div>
+    </>
   );
 }

@@ -77,7 +77,7 @@ import { revealClipSection } from "@/lib/video/inspectorFocus";
 import { useTranscriptSelectionFrames } from "@/lib/video/transcriptSelection";
 import { useSilencePreview } from "@/lib/video/silencePreview";
 import { askNyxsAboutVideo, selectionOf, type VideoSelection } from "@/lib/video/editorSelection";
-import { CLIP_INSET, HEADER_WIDTH, RULER_HEIGHT, TAIL_PX, fitZoom, layoutRows, rowAt, visibleClips } from "./geometry";
+import { CLIP_INSET, HEADER_WIDTH, RULER_HEIGHT, TAIL_PX, fitZoom, layoutRows, playheadLeft, rowAt, visibleClips } from "./geometry";
 import { TimelineClip } from "./TimelineClip";
 import { TimelineRuler } from "./TimelineRuler";
 import { TrackHeader } from "./TrackHeader";
@@ -940,8 +940,10 @@ export function Timeline({ className }: TimelineProps) {
 
             <div
               ref={lanesRef}
+              data-lanes
               data-making-room={insertion ? "" : undefined}
-              className="group/lanes relative"
+              // Layers of its own: scrolled away, nothing in it is drawn over the track icons.
+              className="group/lanes relative isolate"
               style={{ width: laneWidth, height: lanesHeight }}
               onPointerDown={act.lanePointerDown}
               onContextMenu={(e) => {
@@ -1156,5 +1158,5 @@ function InsertionPlace({ at, zoom }: { at: Insertion; zoom: number }) {
 /** Playhead line over the lanes; the only part of the lanes that re-renders during playback. */
 function PlayheadLine({ zoom }: { zoom: number }) {
   const frame = usePlayhead();
-  return <div className="pointer-events-none absolute inset-y-0 z-20 -ml-px w-0.5 bg-text-100" style={{ left: frame * zoom }} />;
+  return <div data-playhead className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-text-100" style={{ left: playheadLeft(frame, zoom) }} />;
 }

@@ -107,3 +107,6 @@ export function visibleClips<T extends { from: number; durationInFrames: number 
   for (let i = lo; i < clips.length && clips[i].from < toFrame; i++) out.push(clips[i]);
   return out;
 }
+
+/** Where the playhead's 2 px line starts: centred on its frame and, at the first one, whole beside the track icons. */
+export const playheadLeft = (frame: number, zoom: number): number => Math.max(0, frame * zoom - 1);
