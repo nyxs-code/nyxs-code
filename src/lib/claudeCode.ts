@@ -1,4 +1,5 @@
 import type { ModelMessage } from "ai";
+import { LocalizedError } from "./localizedError";
 import { endAcpChat } from "./acpProcesses";
 import { projectInstructionsSection } from "./systemPrompt";
 import { claudeCodeSessionOf } from "./claudeCodeUsage";
@@ -79,11 +80,8 @@ export function closeClaudeCodeChat(chatKey: string, replies: (ModelMessage[] | 
   endAcpChat(chatKey);
 }
 
-export class ClaudeCodeAuthError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ClaudeCodeAuthError";
-  }
+export class ClaudeCodeAuthError extends LocalizedError {
+  override name = "ClaudeCodeAuthError";
 }
 
 export type { ClaudeCodeTurn } from "./claudeCodeStream";

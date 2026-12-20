@@ -1,5 +1,7 @@
 import { invoke } from "@/lib/ipc";
+import { agentFailed, agentNoReply, endOfStderr, noUserMessage } from "./agentCli";
 import { appendPromptFor, ClaudeCodeAuthError } from "./claudeCode";
+import { LocalizedError } from "./localizedError";
 import { BROWSER_MCP_SERVER } from "./browserTools";
 import { CLI_VIDEO_PROMPT, VIDEO_MCP_SERVER } from "./videoToolCatalog";
 import { CLI_SESSIONS_PROMPT as CLAUDE_SESSIONS_PROMPT, SESSIONS_MCP_SERVER } from "./sessionTools";
@@ -88,7 +90,7 @@ async function readyRemoteMachine(t: ClaudeCodeTurn): Promise<void> {
   const host = remoteHostOf(t.workspace);
   if (!host || t.ephemeral) return;
   if (!t.onRemoteSetup) {
-    if (!(await ensureRemoteClaudeUnattended(host))) throw new ClaudeCodeAuthError(`Claude Code no tiene una sesión iniciada en ${host}`);
+    if (!(await ensureRemoteClaudeUnattended(host))) throw new ClaudeCodeAuthError("agentSignedOutOn", { agent: AGENT, host }, `${AGENT} isn't signed in on ${host}.`);
     return;
   }
   t.onRemoteSetup(host);
@@ -100,6 +102,8 @@ async function readyRemoteMachine(t: ClaudeCodeTurn): Promise<void> {
 }
 
 const INTERRUPT_GRACE_MS = 4000;
+/** What its errors call it. */
+const AGENT = "Claude Code";
 /** The head of a session whose last turn left nothing in the chat: no reply's message is it. */
 const STOPPED_HEAD = "stopped";
 
@@ -181,8 +185,7 @@ async function runTurn(t: ClaudeCodeTurn, proc: LiveProcess, content: Json[] | n
       // input: one it can't find (a message from before an auto-compaction) ends it at start.
       if (resume && RESUME_MISSING_RE.test(proc.stderrTail.join("\n"))) return { output: "", resumeMissing: true };
       forgetRemoteClaude(remoteHostOf(t.workspace));
-      const tail = proc.stderrTail.slice(-5).join("\n").trim();
-      throw new Error(`Claude Code terminó antes de recibir el mensaje${tail ? `: ${tail}` : ""}`);
+      throw new LocalizedError("agentEndedEarly", { agent: AGENT }, `${AGENT} ended before it got the message`, { detail: endOfStderr(proc.stderrTail) });
     }
     if (content) await sendTo(proc, { type: "user", session_id: "", message: { role: "user", content }, parent_tool_use_id: null });
     if (t.signal?.aborted) onAbort();
@@ -230,13 +233,15 @@ async function runTurn(t: ClaudeCodeTurn, proc: LiveProcess, content: Json[] | n
       return { output: st.full, resumeMissing: true };
     }
     if (isAuthFailure(reported, st.apiError)) {
-      throw new ClaudeCodeAuthError(st.apiErrorText || "Claude Code no tiene una sesión iniciada");
+      throw st.apiErrorText
+        ? new ClaudeCodeAuthError("agentSignInRefused", { agent: AGENT }, `${AGENT} couldn't sign in`, { detail: st.apiErrorText })
+        : new ClaudeCodeAuthError("agentSignedOut", { agent: AGENT }, `${AGENT} isn't signed in.`);
     }
     if (!finalResult) {
-      const tail = proc.stderrTail.slice(-5).join("\n").trim();
-      throw new Error(`Claude Code terminó sin respuesta (código ${st.exitCode ?? "?"})${tail ? `: ${tail}` : ""}`);
+      throw agentNoReply(AGENT, st.exitCode, endOfStderr(proc.stderrTail));
     }
-    throw new Error(st.apiErrorText || finalResult.result || `Claude Code falló (${finalResult.subtype ?? "error"})`);
+    const said = st.apiErrorText || finalResult.result;
+    throw said ? new Error(said) : agentFailed(AGENT, finalResult.subtype ?? "error");
   }
 
   if (!st.assistantText.trim() && finalResult.result) emit(c, finalResult.result);
@@ -293,7 +298,7 @@ export async function streamClaudeCode(t: ClaudeCodeTurn): Promise<string> {
     return (await runTurn(t, proc, null, t.attachSession)).output;
   }
   const current = t.history[t.history.length - 1];
-  if (!current || current.role !== "user") throw new Error("No hay mensaje del usuario para Claude Code");
+  if (!current || current.role !== "user") throw noUserMessage(AGENT);
   const prior = t.history.slice(0, -1);
 
   let resumeIndex = -1;
@@ -764,6 +769,6 @@ export async function compactClaudeCodeSession(
   };
   const proc = await acquireProcess(t, sessionId);
   const outcome = await runTurn(t, proc, [{ type: "text", text: focus?.trim() ? `/compact ${focus.trim()}` : "/compact" }], sessionId);
-  if (outcome.resumeMissing) throw new Error("Claude Code ya no tiene esta sesión, así que no hay nada que compactar.");
+  if (outcome.resumeMissing) throw new LocalizedError("agentSessionGone", { agent: AGENT }, `${AGENT} no longer has this session, so there is nothing to compact.`);
   return fetchClaudeCodeContext(proc.sessionId ?? sessionId);
 }

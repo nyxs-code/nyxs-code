@@ -70,7 +70,7 @@ const uid = () => Math.random().toString(36).slice(2, 11);
 export function missingKeyMessage(err: MissingKeyError): string {
   const t = getTranslations(getLanguage());
   const name = err.providerId === "custom" ? t.settings.customProviderName : err.providerName;
-  const what = err.detail ?? t.chatUi.missingApiKey.replace("{provider}", name);
+  const what = err.detail?.text(t) ?? t.chatUi.missingApiKey.replace("{provider}", name);
   return `${what} ${t.chatUi.fixInSettings}`;
 }
 
@@ -239,6 +239,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
 
   let turnUsage: CacheStats | null = null;
   let turnErrorBody: string | null = null;
+  let turnError: unknown = null;
   let limitHit: { until: number | null } | null = null;
   let turnEditedFiles = false;
   // Only a call that opened a PR (gh pr create) links the session to it.
@@ -535,6 +536,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
     } else {
       const msg = err instanceof MissingKeyError ? `⚠️ ${missingKeyMessage(err)}` : `⚠️ Error: ${localizedError(err)}`;
       turnErrorBody = msg;
+      turnError = err;
       limitHit = usageLimitHit(err, getModel(turn.modelId, env.settings)?.provider);
       // After what the reply had already written too, or a failure mid-turn only shows as a
       // notification. A tool still running when it failed shows as stopped, as after a stop.
@@ -577,7 +579,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
     if (continueAt) patchChat((c) => ({ ...c, messages: [...c.messages, limitWaitNotice(continueAt)] }));
     roomTurnEnded(chatId, roomWs, outcome === "done");
     noteTurnEnded(chatId, outcome);
-    const failure: TurnFailure | undefined = outcome === "error" ? { message: turnErrorBody ?? "", usageLimit: !!hit } : undefined;
+    const failure: TurnFailure | undefined = outcome === "error" ? { error: turnError, message: turnErrorBody ?? "", usageLimit: !!hit } : undefined;
     setTimeout(() => env.turnEnded(chatId, outcome, failure), 0);
     env.filesChanged();
     if (turnEditedFiles) env.reindexRag(workspace);

@@ -58,6 +58,7 @@ vi.mock("@/lib/interruptedTurns", () => ({
 }));
 
 import { missingKeyMessage, runAssistantTurn, type TurnEnv } from "@/lib/assistantTurn";
+import { LocalizedError } from "@/lib/localizedError";
 
 function setup() {
   let chats: Chat[] = [{ id: "c1", title: "t", messages: [{ id: "u1", role: "user", content: "hola", createdAt: 0 }] }];
@@ -379,7 +380,8 @@ describe("missingKeyMessage", () => {
     expect(missingKeyMessage(err({ providerId: "custom" }))).toBe(missing(t.settings.customProviderName));
     expect(missingKeyMessage(err({ providerId: "openai", providerName: "OpenAI" }))).toBe(missing("OpenAI"));
     // A CLI that isn't signed in says why itself.
-    expect(missingKeyMessage(err({ providerId: "claude-code", detail: "Claude Code: Not logged in" }))).toBe(`Claude Code: Not logged in ${t.chatUi.fixInSettings}`);
+    const notLoggedIn = new LocalizedError("agentSignInRefused", { agent: "Claude Code" }, "Claude Code couldn't sign in", { detail: "Not logged in" });
+    expect(missingKeyMessage(err({ providerId: "claude-code", detail: notLoggedIn }))).toBe(`${notLoggedIn.text(t)} ${t.chatUi.fixInSettings}`);
     // Every language has both texts, with the provider's place in the first.
     for (const code of ["es-ES", "en-US", "de-DE", "ja-JP"]) {
       expect(getTranslations(code).chatUi.missingApiKey).toContain("{provider}");

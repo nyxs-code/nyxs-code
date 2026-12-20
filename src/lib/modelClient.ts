@@ -16,6 +16,7 @@ import {
   withUsageAccounting,
 } from "./providerFetch";
 import { isTauri, MissingKeyError, modelHttpFetch } from "./modelBasics";
+import { LocalizedError } from "./localizedError";
 import { withToolMedia } from "./toolMedia";
 import type { ModelCallOptions } from "./callModel";
 
@@ -166,7 +167,7 @@ export function buildModel(model: ModelInfo, settings: Settings, onWaiting?: (wa
     }
     case "claude-code":
     case "agent-cli":
-      throw new Error(`${provider.name} solo está disponible en el chat principal`);
+      throw new LocalizedError("agentOnlyMainChat", { agent: provider.name }, `${provider.name} is only available in the main chat`);
   }
 }
 

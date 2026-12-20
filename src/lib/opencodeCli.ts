@@ -1,4 +1,4 @@
-import type { AgentCliTurn } from "./agentCli";
+import { AgentCliAuthError, type AgentCliTurn } from "./agentCli";
 import { streamAcpAgent, type AcpSpec } from "./acpAgent";
 
 /**
@@ -15,7 +15,8 @@ export const OPENCODE_ACP: AcpSpec = {
   authMethods: [],
   // It runs on the providers `opencode auth login` saved (or keys in the environment).
   authenticate: false,
-  loginHint: "Inicia sesión en un proveedor con «opencode auth login».",
+  notSignedIn: (options) =>
+    new AgentCliAuthError("agentSignInProvider", { agent: "OpenCode", command: "opencode auth login" }, 'OpenCode isn\'t signed in to a provider. Sign in to one with "opencode auth login".', options),
 };
 
 export function streamOpenCodeCli(t: AgentCliTurn): Promise<string> {

@@ -1,4 +1,4 @@
-import { startCliProcess, type AgentCliTurn } from "./agentCli";
+import { AgentCliAuthError, agentEnded, startCliProcess, type AgentCliTurn } from "./agentCli";
 import { configValues, initializeParams, Rpc, streamAcpAgent, STARTUP_TIMEOUT_MS, type AcpSpec, type Json } from "./acpAgent";
 import type { ModelInfo } from "./models";
 
@@ -14,7 +14,8 @@ export const DEEPSEEK_ACP: AcpSpec = {
   label: "DeepSeek Harness",
   args: () => ["acp"],
   authMethods: [],
-  loginHint: "Revisa la API key de DeepSeek en Ajustes → Proveedores → DeepSeek Harness.",
+  notSignedIn: (options) =>
+    new AgentCliAuthError("agentCheckKey", { agent: "DeepSeek Harness", service: "DeepSeek" }, "DeepSeek Harness couldn't sign in. Check the DeepSeek API key in Settings → Providers → DeepSeek Harness.", options),
 };
 
 export function deepseekEnv(apiKey: string | undefined): Record<string, string> | undefined {
@@ -35,7 +36,7 @@ export async function fetchDeepseekModels(apiKey?: string): Promise<ModelInfo[]>
   const rpc = new Rpc("DeepSeek Harness");
   const proc = await startCliProcess("deepseek", ["acp"], null, (line) => rpc.line(line), deepseekEnv(apiKey));
   rpc.proc = proc;
-  void proc.exited.then(() => rpc.fail(new Error("DeepSeek Harness terminó")));
+  void proc.exited.then((code) => rpc.fail(agentEnded("DeepSeek Harness", code, proc.stderrTail)));
   try {
     await rpc.request("initialize", await initializeParams(), STARTUP_TIMEOUT_MS);
     const session = await rpc.request("session/new", { cwd: proc.cwd, mcpServers: [] }, STARTUP_TIMEOUT_MS);

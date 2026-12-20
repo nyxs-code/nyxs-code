@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
+import { LocalizedError } from "@/lib/localizedError";
 import { claudeCodeNeedsUpdate } from "./claudeCodeCli";
 import { openExternalUrl } from "./openExternal";
 
@@ -177,7 +178,7 @@ export async function ensureRemoteClaudeUnattended(host: string): Promise<boolea
   let status = await invoke<RemoteStatus>("claude_code_remote_status", { host });
   if (!status.installed) {
     const outcome = await invoke<RemoteOutcome>("claude_code_remote_install", { host });
-    if (!outcome.ok) throw new Error(`No se pudo instalar Claude Code en ${host}${outcome.detail ? `: ${outcome.detail}` : ""}`);
+    if (!outcome.ok) throw new LocalizedError("agentInstallFailedOn", { agent: "Claude Code", host }, `Couldn't install Claude Code on ${host}`, { detail: outcome.detail });
     status = await invoke<RemoteStatus>("claude_code_remote_status", { host });
   }
   if (status.loggedIn === false) return false;

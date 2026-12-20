@@ -16,7 +16,10 @@ vi.mock("@/lib/ai", () => ({
 }));
 vi.mock("@/lib/settings", () => ({ hasKey: () => true }));
 
-const { goalTurnEnded, judgeGoal, setPendingGoal, takePendingGoal } = await import("@/lib/goalMode");
+const { LocalizedError } = await import("@/lib/localizedError");
+const { MissingKeyError } = await import("@/lib/modelBasics");
+const { BackendError } = await import("@/lib/ipc");
+const { goalTurnEnded, isRecoverableFailure, judgeGoal, setPendingGoal, takePendingGoal } = await import("@/lib/goalMode");
 const { MAX_GOAL_TURNS, newGoal, goalKickoff } = await import("@/lib/goal");
 type BackgroundJob = import("@/lib/goal").BackgroundJob;
 
@@ -214,11 +217,11 @@ describe("the goal loop", () => {
     vi.useFakeTimers();
     try {
       const { env, turns, chat } = setup({ goal: newGoal("x") }, { met: false, reason: "r" });
-      await goalTurnEnded("c", "error", env, { message: "⚠️ Error: Claude Code terminó sin respuesta (código 1)", usageLimit: false });
+      await goalTurnEnded("c", "error", env, { error: new LocalizedError("agentNoReply", { agent: "Claude Code", code: "1" }, "Claude Code ended without a reply (code 1)"), message: "⚠️ Error: Claude Code terminó sin respuesta (código 1)", usageLimit: false });
       expect(turns).toHaveLength(0);
       await vi.advanceTimersByTimeAsync(1000);
       expect(turns).toHaveLength(1);
-      expect(turns[0].history.at(-1)?.content).toContain("ended before the goal could be checked: Claude Code terminó sin respuesta (código 1)");
+      expect(turns[0].history.at(-1)?.content).toContain("ended before the goal could be checked: Claude Code ended without a reply (code 1)");
       expect(chat().messages.at(-1)?.notice?.goal).toMatchObject({ state: "retry", cause: "Claude Code terminó sin respuesta (código 1)" });
       // A good check starts the count over.
       await goalTurnEnded("c", "done", env);
@@ -229,12 +232,26 @@ describe("the goal loop", () => {
       expect(chat().messages.at(-1)?.notice?.goal).toMatchObject({ state: "paused", pausedBy: "usage" });
 
       // A failure a new turn can't get past (a sign-in) pauses it.
+      const signedOut = new MissingKeyError("Claude Code", { detail: new LocalizedError("agentSignedOut", { agent: "Claude Code" }, "Claude Code isn't signed in.") });
       const auth = setup({ goal: newGoal("x") }, { met: false, reason: "r" });
-      await goalTurnEnded("c", "error", auth.env, { message: "Claude Code no tiene una sesión iniciada", usageLimit: false });
+      await goalTurnEnded("c", "error", auth.env, { error: signedOut, message: signedOut.message, usageLimit: false });
       expect(auth.chat().goal).toMatchObject({ status: "paused", pausedBy: "error" });
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("decides by the error itself, not by the sentence the chat shows", () => {
+    const said = (key: ConstructorParameters<typeof LocalizedError>[0], message: string, detail?: string) => new LocalizedError(key, { agent: "Codex CLI" }, message, { detail });
+    expect(isRecoverableFailure(said("agentEnded", "Codex CLI ended (code 1)"))).toBe(true);
+    expect(isRecoverableFailure(said("agentEndedEarly", "Codex CLI ended before it got the message"))).toBe(true);
+    expect(isRecoverableFailure(new BackendError({ code: "cliSessionEnded", message: "The Codex CLI session has already ended", params: {} }))).toBe(true);
+    // What the process said last counts: it wouldn't go better the second time.
+    expect(isRecoverableFailure(said("agentEnded", "Codex CLI ended (code 1)", "401 Unauthorized"))).toBe(false);
+    expect(isRecoverableFailure(said("agentRefused", "Codex CLI refused to answer this message."))).toBe(false);
+    expect(isRecoverableFailure(new Error("Failed after 3 attempts. Last error: Overloaded"))).toBe(true);
+    expect(isRecoverableFailure(new MissingKeyError("OpenAI"))).toBe(false);
+    expect(isRecoverableFailure(undefined)).toBe(false);
   });
 
   it("tells the user once, when the goal's work is done, not after every turn on the way", async () => {

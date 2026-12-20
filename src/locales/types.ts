@@ -2506,6 +2506,26 @@ export interface Translations {
     nyxsNoAccess: string;
     sessionEnded: string;
     agentModelRefused: string;
+    agentNoAnswer: string;
+    agentNotRunning: string;
+    agentNoUserMessage: string;
+    agentEnded: string;
+    agentNoReply: string;
+    agentEndedEarly: string;
+    agentFailed: string;
+    agentNoSession: string;
+    agentRefused: string;
+    agentRulesUnchecked: string;
+    agentSignedOut: string;
+    agentSignedOutOn: string;
+    agentSignInRefused: string;
+    agentSignIn: string;
+    agentSignInProvider: string;
+    agentOpenToSignIn: string;
+    agentCheckKey: string;
+    agentSessionGone: string;
+    agentInstallFailedOn: string;
+    agentOnlyMainChat: string;
   };
   helpModal: {
     availableCommands: string;

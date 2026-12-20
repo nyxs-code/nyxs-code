@@ -1,5 +1,9 @@
 import {
   AgentCliAuthError,
+  agentEnded,
+  agentFailed,
+  noUserMessage,
+  signInWith,
   createTurnOutput,
   guideChanged,
   guideFingerprint,
@@ -28,6 +32,7 @@ import { registerChatTurn } from "./chatMcp";
 import { hostedConnectors, lendConnectorAsk } from "./connectorsMcp";
 import { splitAnswer } from "./questionAnswers";
 import { invoke } from "./ipc";
+import { LocalizedError } from "./localizedError";
 import { currentUserProfilePrompt } from "./prompts/userProfile";
 import { cliNotesPrompt, notesToolsFor } from "./memory/memoryPrompt";
 import { codexCheckLine, codexHookArgs, codexHookReady } from "./codexHook";
@@ -45,7 +50,7 @@ import type { InboxMessage } from "./turnInbox";
 const PRIOR_CONTEXT_CHAR_BUDGET = 60_000;
 const INTERRUPT_GRACE_MS = 4000;
 const LABEL = "Codex CLI";
-const LOGIN_HINT = "Inicia sesión con «codex login».";
+const notSignedIn = signInWith(LABEL, "codex login");
 /** As long as the bridge waits for the page's answer (an hour). */
 const TOOL_TIMEOUT_SEC = 3600;
 
@@ -72,8 +77,7 @@ async function openAppServer(cwd: string | null | undefined, onLine: (rpc: Rpc) 
   const proc = await startCliProcess("codex", ["app-server", ...(provider ? [...CLOUD_ARGS, "-c", `model_provider="${provider}"`] : []), ...args], cwd, onLine(rpc));
   rpc.proc = proc;
   void proc.exited.then((code) => {
-    const tail = proc.stderrTail.slice(-5).join("\n").trim();
-    rpc.fail(new Error(`${LABEL} terminó (código ${code ?? "?"})${tail ? `: ${tail}` : ""}`));
+    rpc.fail(agentEnded(LABEL, code, proc.stderrTail));
   });
   await rpc.request("initialize", { clientInfo: { name: "nyxs", title: "Nyxs", version: await appVersion() } }, STARTUP_TIMEOUT_MS);
   rpc.notify("initialized", {});
@@ -195,7 +199,7 @@ export async function streamCodexCli(t: AgentCliTurn): Promise<string> {
 
 async function runCodexTurn(t: AgentCliTurn): Promise<string> {
   const current = t.history[t.history.length - 1];
-  if (!current || current.role !== "user") throw new Error(`No hay mensaje del usuario para ${LABEL}`);
+  if (!current || current.role !== "user") throw noUserMessage(LABEL);
   const prior = t.history.slice(0, -1);
   let resume = t.ephemeral ? { since: prior } : resumePoint("codex", prior, t.chatKey);
   // Who the user is and their own instructions, as the thread's developer instructions. A thread
@@ -305,7 +309,7 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
         const run = (params.run ?? {}) as Json;
         if (check && run.source === "sessionFlags" && run.eventName === "preToolUse" && run.status === "failed") {
           if (threadId && turnId) void (rpcNow as Rpc | null)?.request("turn/interrupt", { threadId, turnId }).catch(() => undefined);
-          finish({ status: "failed", error: { message: `${LABEL} no pudo comprobar tus reglas de permisos antes de un comando, así que se ha parado.` } });
+          finish({ status: "failed", error: new LocalizedError("agentRulesUnchecked", { agent: LABEL }, `${LABEL} couldn't check your permission rules before a command, so it was stopped.`) });
         }
         break;
       }
@@ -422,9 +426,10 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
   if (t.signal?.aborted) onAbort();
   else t.signal?.addEventListener("abort", onAbort, { once: true });
   let exited = false;
-  void proc.exited.then(() => {
+  void proc.exited.then((code) => {
     exited = true;
-    finish({ status: "failed", error: { message: proc.stderrTail.slice(-5).join("\n") || `${LABEL} terminó` } });
+    const said = proc.stderrTail.slice(-5).join("\n");
+    finish({ status: "failed", error: said ? { message: said } : agentEnded(LABEL, code, []) });
   });
   // Codex calls the MCP servers Nyxs hosts without asking first: while the turn runs, its calls
   // (and its sub-agents', which come from the same chat) go through the chat's permission check.
@@ -435,7 +440,7 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
 
   try {
     const account = await rpc.request("account/read", { refreshToken: false }, STARTUP_TIMEOUT_MS);
-    if (!account.account && account.requiresOpenaiAuth !== false) throw new AgentCliAuthError(`${LABEL} no tiene una sesión iniciada. ${LOGIN_HINT}`);
+    if (!account.account && account.requiresOpenaiAuth !== false) throw notSignedIn();
 
     const policy = policyFor(t, hook !== "yes");
     const config = await mcpConfig(t.workspace, t.chatKey, !!t.gate);
@@ -451,7 +456,7 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
     if (!threadId) {
       const started = await rpc.request("thread/start", { ...threadParams, ephemeral: !!t.ephemeral }, STARTUP_TIMEOUT_MS);
       threadId = String(((started.thread ?? {}) as Json).id ?? "");
-      if (!threadId) throw new Error(`${LABEL} no abrió una conversación`);
+      if (!threadId) throw new LocalizedError("agentNoSession", { agent: LABEL }, `${LABEL} didn't open a session`);
       since = prior;
       threadProfile = profilePrint;
     }
@@ -480,9 +485,12 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
     const turn = await done;
     if (t.signal?.aborted || turn.status === "interrupted") throw new DOMException("Aborted", "AbortError");
     if (turn.status === "failed") {
-      const message = String(((turn.error ?? {}) as Json).message ?? `${LABEL} falló`);
-      if (isAgentCliAuthFailure(message)) throw new AgentCliAuthError(`${LABEL} no tiene una sesión iniciada. ${LOGIN_HINT}`);
-      throw new Error(message);
+      // Nyxs' own, or what Codex said.
+      if (turn.error instanceof LocalizedError) throw turn.error;
+      const { message } = (turn.error ?? {}) as Json;
+      if (message === undefined || message === null) throw agentFailed(LABEL);
+      if (isAgentCliAuthFailure(String(message))) throw notSignedIn();
+      throw new Error(String(message));
     }
     out.endOpenTools(true);
     const usage = lastUsage as Json | null;
@@ -507,7 +515,7 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
     if (t.signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) throw new DOMException("Aborted", "AbortError");
     if (err instanceof AgentCliAuthError) throw err;
     const said = cliFailureText(err instanceof Error ? err.message : String(err), proc.stderrTail, exited);
-    if (isAgentCliAuthFailure(said)) throw new AgentCliAuthError(`${LABEL} no tiene una sesión iniciada. ${LOGIN_HINT}`, { cause: err });
+    if (isAgentCliAuthFailure(said)) throw notSignedIn({ cause: err });
     throw err;
   } finally {
     offInbox?.();

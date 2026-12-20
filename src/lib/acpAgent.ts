@@ -1,5 +1,10 @@
 import {
   AgentCliAuthError,
+  agentEnded,
+  agentNoReply,
+  endOfStderr,
+  noUserMessage,
+  type AuthErrorOptions,
   attachCliProcess,
   cliLineJson,
   createTurnOutput,
@@ -118,7 +123,7 @@ export class Rpc {
       if (timeoutMs) {
         timer = setTimeout(() => {
           this.pending.delete(id);
-          reject(new Error(`${this.label} no respondió a ${method}`));
+          reject(new LocalizedError("agentNoAnswer", { agent: this.label, request: method }, `${this.label} didn't answer ${method}`));
         }, timeoutMs);
       }
       this.pending.set(id, {
@@ -149,7 +154,7 @@ export class Rpc {
   }
 
   private write(msg: Json): Promise<void> {
-    if (!this.proc) return Promise.reject(new Error(`${this.label} no está en marcha`));
+    if (!this.proc) return Promise.reject(new LocalizedError("agentNotRunning", { agent: this.label }, `${this.label} isn't running`));
     if (this.bare) {
       const { jsonrpc: _version, ...rest } = msg;
       return this.proc.send(JSON.stringify(rest));
@@ -194,8 +199,8 @@ export interface AcpSpec {
   args: (t: AgentCliTurn) => string[];
   /** Auth methods to use, in order of preference; the agent's first one otherwise. */
   authMethods: string[];
-  /** How to sign in, for the error when there's no session. */
-  loginHint: string;
+  /** The error when it isn't signed in, which says how to. */
+  notSignedIn: (options?: AuthErrorOptions) => AgentCliAuthError;
   /** False: never `authenticate` in a turn, the CLI uses the sign-in it saved (Devin's only
    *  method opens a browser sign-in). */
   authenticate?: boolean;
@@ -383,7 +388,7 @@ function permissionOption(options: Json[], allow: boolean): string | undefined {
 
 export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<string> {
   const current = t.history[t.history.length - 1];
-  if (!current || current.role !== "user") throw new Error(`No hay mensaje del usuario para ${spec.label}`);
+  if (!current || current.role !== "user") throw noUserMessage(spec.label);
   const prior = t.history.slice(0, -1);
   const resume = t.ephemeral ? { since: prior } : resumePoint(spec.cli, prior, t.chatKey);
 
@@ -468,8 +473,7 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
   let exitCode: number | null | undefined;
   void started.exited.then((code) => {
     exitCode = code;
-    const tail = started.stderrTail.slice(-5).join("\n").trim();
-    rpc.fail(new Error(`${spec.label} terminó (código ${code ?? "?"})${tail ? `: ${tail}` : ""}`));
+    rpc.fail(agentEnded(spec.label, code, started.stderrTail));
   });
   // What the process keeps for the chat's next turn; a new one is watched from now on.
   const entry: LiveAcp<Rpc> | undefined = keep
@@ -488,7 +492,6 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
   if (t.signal?.aborted) onAbort();
   else t.signal?.addEventListener("abort", onAbort, { once: true });
 
-  const notSignedIn = () => `${spec.label} no tiene una sesión iniciada. ${spec.loginHint}`;
   let releaseChat: (() => void) | undefined;
   try {
     let init: Json;
@@ -506,7 +509,7 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
         try {
           await rpc.request("authenticate", { methodId, _meta: { headless: true } }, STARTUP_TIMEOUT_MS);
         } catch (err) {
-          throw new AgentCliAuthError(`${notSignedIn()} (${err instanceof Error ? err.message : String(err)})`, { cause: err });
+          throw spec.notSignedIn({ cause: err, detail: err instanceof Error ? err.message : String(err) });
         }
       }
       // Nyxs' own tools (the built-in browser…), served over HTTP by the app.
@@ -573,7 +576,7 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
     if (!sessionId) {
       session = await rpc.request("session/new", { cwd: started.cwd, mcpServers, ...newSessionMeta() }, STARTUP_TIMEOUT_MS);
       sessionId = String(session.sessionId ?? "");
-      if (!sessionId) throw new Error(`${spec.label} no abrió una sesión`);
+      if (!sessionId) throw new LocalizedError("agentNoSession", { agent: spec.label }, `${spec.label} didn't open a session`);
       since = prior;
       startedNew = true;
     }
@@ -625,7 +628,7 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
     // A plan handed over for review ends the turn as Nyxs' own plan mode does.
     if (t.signal?.aborted || (result.stopReason === "cancelled" && !out.planShown)) throw new DOMException("Aborted", "AbortError");
     out.endOpenTools(true);
-    if (result.stopReason === "refusal" && !out.reply.trim()) throw new Error(`${spec.label} se negó a responder a este mensaje.`);
+    if (result.stopReason === "refusal" && !out.reply.trim()) throw new LocalizedError("agentRefused", { agent: spec.label }, `${spec.label} refused to answer this message.`);
     reportUsage(t, (result._meta ?? {}) as Json);
 
     keepSession();
@@ -646,10 +649,9 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
     if (prompted && sessionId && !t.ephemeral) sessionLeftBehind(spec.cli, sessionId, t.chatKey);
     if (t.signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) throw new DOMException("Aborted", "AbortError");
     const said = cliFailureText(err instanceof Error ? err.message : String(err), started.stderrTail, exitCode !== undefined);
-    if (!(err instanceof AgentCliAuthError) && isAgentCliAuthFailure(said)) throw new AgentCliAuthError(notSignedIn(), { cause: err });
+    if (!(err instanceof AgentCliAuthError) && isAgentCliAuthFailure(said)) throw spec.notSignedIn({ cause: err });
     if (exitCode !== undefined && !(err instanceof AgentCliAuthError)) {
-      const tail = started.stderrTail.slice(-5).join("\n").trim();
-      throw new Error(`${spec.label} terminó sin respuesta (código ${exitCode ?? "?"})${tail ? `: ${tail}` : ""}`, { cause: err });
+      throw agentNoReply(spec.label, exitCode, endOfStderr(started.stderrTail), { cause: err });
     }
     throw err;
   } finally {

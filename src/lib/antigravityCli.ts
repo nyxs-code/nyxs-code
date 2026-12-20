@@ -1,5 +1,9 @@
 import {
   AgentCliAuthError,
+  agentFailed,
+  agentNoReply,
+  endOfStderr,
+  noUserMessage,
   createTurnOutput,
   guideChanged,
   guideFingerprint,
@@ -77,7 +81,7 @@ function runArgs(t: AgentCliTurn, conversation: string | undefined, settings: st
 
 export async function streamAntigravityCli(t: AgentCliTurn): Promise<string> {
   const current = t.history[t.history.length - 1];
-  if (!current || current.role !== "user") throw new Error("No hay mensaje del usuario para Antigravity CLI");
+  if (!current || current.role !== "user") throw noUserMessage("Antigravity CLI");
   const prior = t.history.slice(0, -1);
   let resume: ReturnType<typeof resumePoint> = t.ephemeral ? { since: prior } : resumePoint("antigravity", prior, t.chatKey);
 
@@ -243,15 +247,19 @@ export async function streamAntigravityCli(t: AgentCliTurn): Promise<string> {
     // Its own error, else how its stderr ends: never the reply, which is the model's words.
     const reported = outputText(final?.error).trim() || cliFailureText("", proc.stderrTail, true);
     if (isAgentCliAuthFailure(reported)) {
-      throw new AgentCliAuthError("Antigravity CLI no tiene una sesión iniciada. Ábrelo una vez en una terminal («agy») para iniciar sesión.");
+      throw new AgentCliAuthError(
+        "agentOpenToSignIn",
+        { agent: "Antigravity CLI", command: "agy" },
+        'Antigravity CLI isn\'t signed in. Open it once in a terminal ("agy") to sign in.',
+      );
     }
     if (resume.sessionId && /conversation.*(not found|unknown|invalid)/i.test(reported)) {
       // The CLI no longer has this conversation: start a new one with the chat so far.
       return out.full + (await streamAntigravityCli({ ...t, ephemeral: false, history: t.history.map(stripSession) }));
     }
-    const said = outputText(final?.error).trim() || proc.stderrTail.slice(-5).join("\n").trim();
-    if (!final) throw new Error(`Antigravity CLI terminó sin respuesta (código ${exitCode ?? "?"})${said ? `: ${said}` : ""}`);
-    throw new Error(`Antigravity CLI falló (${status})${said ? `: ${said}` : ""}`);
+    const said = outputText(final?.error).trim() || endOfStderr(proc.stderrTail);
+    if (!final) throw agentNoReply("Antigravity CLI", exitCode, said);
+    throw agentFailed("Antigravity CLI", said ? `${status}: ${said}` : String(status));
   }
   out.endOpenTools(true);
 

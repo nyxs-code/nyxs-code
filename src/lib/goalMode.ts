@@ -27,6 +27,9 @@ import {
   type GoalNotice,
 } from "@/lib/goal";
 import { getLanguage, LANGUAGES } from "@/lib/i18n";
+import { BackendError } from "@/lib/ipc";
+import { LocalizedError } from "@/lib/localizedError";
+import { MissingKeyError } from "@/lib/modelBasics";
 import { getModel } from "@/lib/models";
 import { hasKey, type Settings } from "@/lib/settings";
 import { notifyTurnDone } from "@/lib/notify";
@@ -38,7 +41,9 @@ export type TurnOutcome = "done" | "stopped" | "error";
 
 /** Why a turn failed, for the goal: some failures send the agent on, others pause it. */
 export interface TurnFailure {
-  /** The error the chat shows. */
+  /** What was thrown: it decides whether a new turn helps, and the agent reads it (in English). */
+  error?: unknown;
+  /** The error as the chat shows it, in the user's language. */
   message: string;
   /** The plan's usage limit stopped it. */
   usageLimit: boolean;
@@ -47,16 +52,25 @@ export interface TurnFailure {
 // Failures a new turn can get past, as the ones Claude Code's goal re-prompts after (a request
 // that failed on the way, the output limit, an image that couldn't be sent); others (a sign-in, a
 // refused request) pause the goal.
-const RECOVERABLE = /overload|\b5\d\d\b|unexpected|inesperad|stream|ECONNRESET|socket|network|red\b|fetch failed|timed? ?out|timeout|tiempo de espera|terminó|ended without|max[_ ]?tokens|output limit|límite de salida|image|imagen/i;
-const UNRECOVERABLE = /api key|clave|sesión iniciada|sign(ed)? in|log ?in|unauthori[sz]ed|\b40[13]\b|forbidden|invalid_request|\b400\b/i;
+const RECOVERABLE = /overload|\b5\d\d\b|unexpected|stream|ECONNRESET|socket|network|fetch failed|timed? ?out|timeout|ended without|max[_ ]?tokens|output limit|image/i;
+const UNRECOVERABLE = /api key|sign(ed)? in|log ?in|unauthori[sz]ed|\b40[13]\b|forbidden|invalid_request|\b400\b/i;
+
+/** The agent's process went away: another turn starts it again. */
+const ENDED: readonly string[] = ["agentEnded", "agentNoReply", "agentEndedEarly", "cliSessionEnded"];
 
 /** The failure as the agent and the chat read it: its first line, without the chat's prefix. */
 export function failureCause(message: string): string {
   return message.replace(/^⚠️\s*(Error:\s*)?/, "").split("\n")[0].trim().slice(0, 200);
 }
 
-export function isRecoverableFailure(message: string): boolean {
-  return RECOVERABLE.test(message) && !UNRECOVERABLE.test(message);
+const englishOf = (error: unknown) => (error instanceof Error ? error.message : String(error ?? ""));
+
+/** By the error itself and its English text: what the chat shows changes with the language. */
+export function isRecoverableFailure(error: unknown): boolean {
+  if (error instanceof MissingKeyError) return false;
+  const code = error instanceof LocalizedError ? error.key : error instanceof BackendError ? error.code : "";
+  const text = englishOf(error);
+  return (ENDED.includes(code) || RECOVERABLE.test(text)) && !UNRECOVERABLE.test(text);
 }
 
 export type Verdict = { met: boolean; impossible?: boolean; reason: string };
@@ -291,7 +305,7 @@ export async function goalTurnEnded(chatId: string, outcome: TurnOutcome, env: G
     if (goal.status !== "active") return;
     const message = failure?.message ?? "";
     // A failure a new turn can get past sends the agent on; the usage limit and the rest pause it.
-    if (!failure?.usageLimit && isRecoverableFailure(message) && reprompt(chatId, env, goal, failureCause(message))) return;
+    if (!failure?.usageLimit && isRecoverableFailure(failure?.error) && reprompt(chatId, env, goal, failureCause(message), failureCause(englishOf(failure?.error)))) return;
     const pausedBy = failure?.usageLimit ? "usage" : "error";
     patchGoal(env, chatId, { status: "paused", pausedBy, waiting: undefined, interruptions: undefined });
     addNotice(env, chatId, goalNotice({ state: "paused", pausedBy, turns: goal.turns, ...progress(goal, chat) }));

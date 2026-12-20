@@ -1,4 +1,4 @@
-import { AGENT_CLI_DEFAULT_MODEL, type AgentCliTurn } from "./agentCli";
+import { AGENT_CLI_DEFAULT_MODEL, signInWith, type AgentCliTurn } from "./agentCli";
 import { streamAcpAgent, type AcpContext, type AcpSpec, type Json } from "./acpAgent";
 import type { AskQuestion, Todo } from "./agentTools";
 import { splitAnswer } from "./questionAnswers";
@@ -91,7 +91,7 @@ export const CURSOR_ACP: AcpSpec = {
   label: "Cursor CLI",
   args: agentArgs,
   authMethods: ["cursor_login"],
-  loginHint: "Inicia sesión con «cursor-agent login».",
+  notSignedIn: signInWith("Cursor CLI", "cursor-agent login"),
   request: (ctx, method, params) => {
     if (method === "cursor/ask_question") return askQuestion(ctx, params);
     if (method === "cursor/create_plan") return Promise.resolve(createPlan(ctx, params));

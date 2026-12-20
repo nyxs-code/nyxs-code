@@ -1,4 +1,4 @@
-import type { AgentCliTurn } from "./agentCli";
+import { signInWith, type AgentCliTurn } from "./agentCli";
 import { streamAcpAgent, type AcpSpec } from "./acpAgent";
 import type { ModelInfo } from "./models";
 
@@ -14,7 +14,7 @@ export const DEVIN_ACP: AcpSpec = {
   args: () => ["acp"],
   authMethods: [],
   authenticate: false,
-  loginHint: "Inicia sesión con «devin auth login».",
+  notSignedIn: signInWith("Devin", "devin auth login"),
   // Its session starts from a bundled catalog and offers the account's models a moment later.
   modelWaitMs: 10_000,
 };

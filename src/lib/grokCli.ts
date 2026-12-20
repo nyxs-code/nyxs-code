@@ -1,4 +1,4 @@
-import { startCliProcess, cliEffortFor, AGENT_CLI_DEFAULT_MODEL, type AgentCliTurn } from "./agentCli";
+import { agentEnded, startCliProcess, cliEffortFor, AGENT_CLI_DEFAULT_MODEL, signInWith, type AgentCliTurn } from "./agentCli";
 import { initializeParams, Rpc, streamAcpAgent, STARTUP_TIMEOUT_MS, toolOf, type AcpContext, type AcpSpec, type Json } from "./acpAgent";
 import { createGrokSubagents } from "./grokSubagents";
 import { grokDenyArgs } from "./agentRules";
@@ -59,7 +59,7 @@ export const GROK_ACP: AcpSpec = {
   label: "Grok CLI",
   args: agentArgs,
   authMethods: ["cached_token"],
-  loginHint: "Inicia sesión con «grok login».",
+  notSignedIn: signInWith("Grok CLI", "grok login"),
   guide: "grok",
   chatTools: true,
   notification: grokNotification,
@@ -85,7 +85,7 @@ export async function fetchGrokModels(): Promise<ModelInfo[]> {
   const rpc = new Rpc("Grok CLI");
   const proc = await startCliProcess("grok", ["agent", "stdio"], null, (line) => rpc.line(line));
   rpc.proc = proc;
-  void proc.exited.then(() => rpc.fail(new Error("Grok CLI terminó")));
+  void proc.exited.then((code) => rpc.fail(agentEnded("Grok CLI", code, proc.stderrTail)));
   try {
     const init = await rpc.request("initialize", await initializeParams(), STARTUP_TIMEOUT_MS);
     const state = (((init._meta ?? {}) as Json).modelState ?? {}) as Json;

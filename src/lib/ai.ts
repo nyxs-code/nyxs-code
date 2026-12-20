@@ -316,7 +316,7 @@ async function streamTurn(chatOptions: StreamChatOptions): Promise<string> {
     } catch (err) {
       if (!(err instanceof ClaudeCodeAuthError)) throw err;
       const name = PROVIDERS["claude-code"].name;
-      throw new MissingKeyError(name, { providerId: "claude-code", detail: `${name}: ${err.message}` });
+      throw new MissingKeyError(name, { providerId: "claude-code", detail: err });
     }
   }
 
@@ -356,7 +356,7 @@ async function streamTurn(chatOptions: StreamChatOptions): Promise<string> {
     } catch (err) {
       if (!(err instanceof AgentCliAuthError)) throw err;
       const name = PROVIDERS[model.provider].name;
-      throw new MissingKeyError(name, { providerId: model.provider, detail: err.message.startsWith(name) ? err.message : `${name}: ${err.message}` });
+      throw new MissingKeyError(name, { providerId: model.provider, detail: err });
     }
   }
 

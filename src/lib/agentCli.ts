@@ -1,5 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "@/lib/ipc";
+import { LocalizedError } from "@/lib/localizedError";
 import type { ModelMessage } from "ai";
 import type { ModelInfo, ProviderId } from "./models";
 import { EFFORT_LEVELS, type EffortLevel } from "./effort";
@@ -80,12 +81,30 @@ export function cancelCliInstall(cli: AgentCliId | "claude-code"): Promise<void>
   return invoke("cli_install_cancel", { cli });
 }
 
-export class AgentCliAuthError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = "AgentCliAuthError";
-  }
+/** Nobody is signed in to the CLI, or its key isn't good: the turn's error says how to fix it. */
+export class AgentCliAuthError extends LocalizedError {
+  override name = "AgentCliAuthError";
 }
+
+export type AuthErrorOptions = ErrorOptions & { detail?: string };
+
+/** The error of a CLI that signs in with a command of its own. */
+export const signInWith = (agent: string, command: string) => (options?: AuthErrorOptions) =>
+  new AgentCliAuthError("agentSignIn", { agent, command }, `${agent} isn't signed in. Sign in with "${command}".`, options);
+
+/** The process ended while something waited for it, with the end of its stderr. */
+export const agentEnded = (agent: string, code: number | null | undefined, stderrTail: string[]) =>
+  new LocalizedError("agentEnded", { agent, code: String(code ?? "?") }, `${agent} ended (code ${code ?? "?"})`, { detail: endOfStderr(stderrTail) });
+
+/** It ended and the turn got no reply. */
+export const agentNoReply = (agent: string, code: number | null | undefined, said: string, options?: ErrorOptions) =>
+  new LocalizedError("agentNoReply", { agent, code: String(code ?? "?") }, `${agent} ended without a reply (code ${code ?? "?"})`, { ...options, detail: said });
+
+export const agentFailed = (agent: string, detail?: string) => new LocalizedError("agentFailed", { agent }, `${agent} failed`, { detail });
+
+export const noUserMessage = (agent: string) => new LocalizedError("agentNoUserMessage", { agent }, `There is no user message for ${agent}`);
+
+export const endOfStderr = (stderrTail: string[]) => stderrTail.slice(-5).join("\n").trim();
 
 /** What a failed run says about itself, to tell a sign-in problem by: the CLI's own error, and
  *  the end of its stderr only once it has exited. While it runs, stderr carries the logs of the
