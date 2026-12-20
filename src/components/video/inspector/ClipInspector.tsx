@@ -660,6 +660,7 @@ function AudioSection({ ed, t, workspace, slug }: { ed: ClipEditor; t: T; worksp
         reason === "not-signed-in" ? tAgent.captionsNotSignedIn
         : reason === "empty" ? tAgent.captionsNoSpeech
         : reason === "no-audio" ? tAgent.captionsNoAudio
+        : reason === "unavailable" ? tAgent.captionsServiceDown
         : tAgent.captionsFailed.replace("{error}", text),
       );
     } finally {

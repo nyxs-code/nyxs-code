@@ -51,8 +51,9 @@ export interface CaptionsResult {
 }
 
 export class CaptionsError extends Error {
-  reason: "not-found" | "no-audio" | "not-signed-in" | "empty" | "failed";
-  /** What the service answered, when it answered: 429 is asking too fast. */
+  reason: "not-found" | "no-audio" | "not-signed-in" | "empty" | "unavailable" | "failed";
+  /** What the service answered, when it answered: 429 is asking too fast. "unavailable" is a service that
+   *  fails or can't be reached. */
   status?: number;
   constructor(reason: CaptionsError["reason"], message: string, status?: number) {
     super(message);
@@ -318,15 +319,34 @@ export const transcribeChunk: ChunkTranscriber = async (audio, language, signal)
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ audio, language, timestamps: "word" }),
     signal,
+  }).catch((e: unknown) => {
+    signal?.throwIfAborted();
+    throw new CaptionsError("unavailable", `The transcription service can't be reached (${e instanceof Error ? e.message : String(e)}). Try again later.`);
   });
   if (res.status === 401) {
     void checkSession();
     throw new CaptionsError("not-signed-in", "Sign in to Nyxs to transcribe audio.");
   }
+  if (res.status >= 500) throw new CaptionsError("unavailable", `The transcription service isn't answering (HTTP ${res.status}). It isn't the video: try again later.`, res.status);
   if (!res.ok) throw new CaptionsError("failed", `Transcription failed (HTTP ${res.status}).`, res.status);
   const data = (await res.json()) as { text?: string };
   return { text: (data.text ?? "").trim(), words: parseBackendWords(data) };
 };
+
+const RETRY_MS = [1500, 4000];
+
+/** A failure of the service that passes isn't worth losing the work already done. */
+async function withRetries(ask: () => Promise<ChunkTranscript>, signal?: AbortSignal): Promise<ChunkTranscript> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await ask();
+    } catch (e) {
+      signal?.throwIfAborted();
+      if (!(e instanceof CaptionsError) || e.reason !== "unavailable" || tries >= RETRY_MS.length) throw e;
+      await new Promise((r) => setTimeout(r, RETRY_MS[tries]));
+    }
+  }
+}
 
 /** Word timings for mono samples, chunk by chunk. */
 export async function transcribeSamples(
@@ -342,7 +362,8 @@ export async function transcribeSamples(
     const voiced = voicedRanges(part, sampleRate);
     if (voiced.length === 0) continue;
     const offsetMs = (start / sampleRate) * 1000;
-    const res = await transcribe(encodeWavBase64(part, sampleRate), language, signal);
+    const wav = encodeWavBase64(part, sampleRate);
+    const res = await withRetries(() => transcribe(wav, language, signal), signal);
     const voicedMs = voiced.reduce((n, [s, e]) => n + (e - s), 0);
     if (!res.text || (voicedMs < 1000 && isSilenceHallucination(res.text))) continue;
     if (res.words && res.words.length > 0) {

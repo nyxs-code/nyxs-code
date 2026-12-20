@@ -654,6 +654,14 @@ pub async fn video_take_audio(
         .map(tauri::ipc::Response::new)
 }
 
+/// A subtitle file's bytes, from any folder the user names, as `video_import_media` takes footage.
+#[tauri::command(async)]
+pub async fn video_read_subtitles(path: String) -> Result<tauri::ipc::Response, String> {
+    blocking(move || subtitles::read(&path))
+        .await
+        .map(tauri::ipc::Response::new)
+}
+
 /// Saves a subtitle file. `picked`: the user chose where, in the system's dialog.
 #[tauri::command(async)]
 pub async fn video_write_subtitles(

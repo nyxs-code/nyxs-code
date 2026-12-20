@@ -116,6 +116,7 @@ function problemText(e: unknown): string {
     if (e.reason === "no-length") return t.shortsNoLength;
     if (e.reason === "no-audio" || e.reason === "no-speech") return t.shortsNoVoice;
     if (e.reason === "not-signed-in") return t.shortsNotSignedIn;
+    if (e.reason === "unavailable") return t.shortsServiceDown;
     return t.shortsListenFailed.replace("{error}", e.message);
   }
   if (e instanceof TranslateError && e.reason === "no-model") return noShortsModel();

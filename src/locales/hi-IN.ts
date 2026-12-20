@@ -4162,6 +4162,7 @@ const t: Translations = {
     shortsCreateNone: "शॉर्ट बनाएँ",
     soundSentNote: "ट्रांसक्रिप्ट बनाने के लिए आवाज़ Nyxs को भेजी जाती है।",
     shortsNoLength: "इस वीडियो की लंबाई पता नहीं चल सकती। इसे MP4 में बदलकर फिर से इंपोर्ट करें।",
+    shortsServiceDown: "ट्रांसक्रिप्शन सेवा जवाब नहीं दे रही है। कुछ देर बाद फिर कोशिश करें: जो हो चुका है, वह सुरक्षित है।",
   },
   videoAgent: {
     frameThumbnailAlt: "रेंडर किया गया फ़्रेम",
@@ -4171,6 +4172,7 @@ const t: Translations = {
     captionsNoSpeech: "इस क्लिप में कोई आवाज़ नहीं मिली",
     captionsNoAudio: "इस क्लिप का ऑडियो पढ़ा नहीं जा सका",
     captionsFailed: "कैप्शन नहीं बन सके: {error}",
+    captionsServiceDown: "ट्रांसक्रिप्शन सेवा जवाब नहीं दे रही है। कुछ देर बाद फिर कोशिश करें।",
   },
   videoTimeline: {
     label: "टाइमलाइन",

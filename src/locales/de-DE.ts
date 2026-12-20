@@ -4162,6 +4162,7 @@ const t: Translations = {
     shortsCreateNone: "Shorts erstellen",
     soundSentNote: "Der Ton wird zum Transkribieren an Nyxs gesendet.",
     shortsNoLength: "Die Länge dieses Videos lässt sich nicht ermitteln. Wandle es in MP4 um und importiere es erneut.",
+    shortsServiceDown: "Der Transkriptionsdienst antwortet nicht. Versuche es später noch einmal: Was schon transkribiert ist, bleibt erhalten.",
   },
   videoAgent: {
     frameThumbnailAlt: "Gerendertes Bild",
@@ -4171,6 +4172,7 @@ const t: Translations = {
     captionsNoSpeech: "In diesem Clip wurde keine Sprache gefunden",
     captionsNoAudio: "Der Ton dieses Clips konnte nicht gelesen werden",
     captionsFailed: "Untertitel konnten nicht erstellt werden: {error}",
+    captionsServiceDown: "Der Transkriptionsdienst antwortet nicht. Versuche es später noch einmal.",
   },
   videoTimeline: {
     label: "Zeitleiste",

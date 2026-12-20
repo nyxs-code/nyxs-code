@@ -15,6 +15,7 @@ vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (p: string) => `asset:/
 import { invoke } from "@tauri-apps/api/core";
 import { encodeWavBase64 } from "@/lib/transcribe";
 import {
+  CaptionsError,
   SAMPLE_RATE,
   decodeWav,
   estimateWordTimings,
@@ -204,6 +205,24 @@ describe("transcribeSamples", () => {
     const { words } = await transcribeSamples(new Float32Array(SAMPLE_RATE * 5), SAMPLE_RATE, { transcribe });
     expect(words).toEqual([]);
     expect(transcribe).not.toHaveBeenCalled();
+  });
+
+  it("tries again a failure of the service that passes, and says it when it doesn't", async () => {
+    vi.useFakeTimers();
+    try {
+      const down = new CaptionsError("unavailable", "HTTP 502", 502);
+      const transcribe = vi.fn<ChunkTranscriber>().mockRejectedValueOnce(down).mockResolvedValue({ text: "hi", words: null });
+      const once = transcribeSamples(speechLike(3, [[1, 2]]), SAMPLE_RATE, { transcribe });
+      await vi.runAllTimersAsync();
+      expect((await once).words).toHaveLength(1);
+      const never = vi.fn<ChunkTranscriber>().mockRejectedValue(down);
+      const failed = expect(transcribeSamples(speechLike(90, [[1, 80]]), SAMPLE_RATE, { transcribe: never })).rejects.toBe(down);
+      await vi.runAllTimersAsync();
+      await failed;
+      expect(never).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses the backend's word times when it sends them", async () => {

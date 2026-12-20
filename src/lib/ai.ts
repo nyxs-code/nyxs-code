@@ -25,6 +25,7 @@ import { streamOpenCodeCli } from "./opencodeCli";
 import { assertGoogleDataAllowed } from "./googleDataPolicy";
 import { envForSession } from "./environments";
 import { layerEnv, turnEnv } from "./settingsEnv";
+import { noteWorkingChat } from "./video/videoChats";
 
 const CLI_MARKER_RE = /⟦(TOOL|TOOLEND|REASONING)⟧[\s\S]*?⟦\/\1⟧|⟦(?:TODO|PLAN)⟧/g;
 
@@ -236,6 +237,16 @@ export async function askModelOnce(
 }
 
 export async function streamChat(chatOptions: StreamChatOptions): Promise<string> {
+  const { sessionKey, modelId, settings, workspace } = chatOptions;
+  const ended = noteWorkingChat(sessionKey, { modelId, settings, workspace });
+  try {
+    return await streamTurn(chatOptions);
+  } finally {
+    ended();
+  }
+}
+
+async function streamTurn(chatOptions: StreamChatOptions): Promise<string> {
   const {
     modelId,
     history,

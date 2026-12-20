@@ -4132,6 +4132,7 @@ export interface Translations {
     shortsCreateNone: string;
     soundSentNote: string;
     shortsNoLength: string;
+    shortsServiceDown: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;
@@ -4141,6 +4142,7 @@ export interface Translations {
     captionsNoSpeech: string;
     captionsNoAudio: string;
     captionsFailed: string;
+    captionsServiceDown: string;
   };
   videoTimeline: {
     label: string;

@@ -725,6 +725,7 @@ pub fn run() {
             video::video_detect_silences,
             video::video_reframe_detect,
             video::video_extract_audio,
+            video::video_read_subtitles,
             video::video_write_subtitles,
             video::video_read_transcript,
             video::video_write_transcript,

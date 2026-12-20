@@ -111,7 +111,7 @@ describe("shorts", () => {
 
   it("says what is missing before using anything", async () => {
     setVideoModelSource(() => null);
-    await expect(run({ action: "propose" })).rejects.toThrow(/No model is connected/);
+    await expect(run({ action: "propose" })).rejects.toThrow(/no model chosen/);
     fake.signedIn = false;
     await expect(run({ action: "transcribe" })).rejects.toThrow(/Sign in to Nyxs/);
     expect(fake.asked).toBe(0);

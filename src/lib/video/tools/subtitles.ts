@@ -1,6 +1,5 @@
 // Subtitle files and the captions' second language, the same functions the editor's Subtitles tab uses.
 
-import { invoke } from "@/lib/ipc";
 import { reportToolProgress } from "@/lib/toolProgress";
 import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
@@ -13,7 +12,7 @@ import { subtitleLanguageCode } from "@/lib/video/subtitleLanguages";
 import { TranslateError } from "@/lib/video/subtitleTranslate";
 import { formatTranscriptTime } from "@/lib/video/transcript";
 import type { Composition, SecondCaptions, Timeline } from "@/lib/video/timelineSchema";
-import { writeSubtitleFile } from "@/lib/video/videoApi";
+import { readSubtitleBytes, writeSubtitleFile } from "@/lib/video/videoApi";
 import { targetFor, type VideoCallContext, type VideoTarget } from "@/lib/video/videoControl";
 import { absolute, clip as short, compOf, edit, errText } from "./shared";
 import { ensureRuntime } from "./jobs";
@@ -48,7 +47,7 @@ async function importFile(input: Json, ctx: VideoCallContext, t: VideoTarget): P
   const as = (input.as ?? (existing ? undefined : "new")) as PutSubtitles["as"] | undefined;
   if (!as) throw new VideoToolError(`There are captions already (track "${existing!.trackId}"): pass as "second" (this file is another language, shown with them), "replace" or "new" (a track of its own).`);
   if (as !== "new") trackOf(comp, input.captions_clip_id);
-  const bytes = new Uint8Array(await invoke<ArrayBuffer>("agent_read_media_bytes", { path, scope: null }));
+  const bytes = await readSubtitleBytes(path);
   let read: ReturnType<typeof readSubtitleFile>;
   try {
     read = readSubtitleFile(bytes, typeof input.encoding === "string" && input.encoding ? input.encoding : undefined);
@@ -128,7 +127,7 @@ async function translate(input: Json, ctx: VideoCallContext, t: VideoTarget): Pr
       message: `Translated ${count} phrases into ${language} with ${name}, shown as a second language under the first. Read them with action read, and fix one with set_translation.`,
     }));
   } catch (e) {
-    if (e instanceof TranslateError) throw new VideoToolError(`${e.message} Nothing was changed.${e.reason === "no-model" ? "" : " You can translate them yourself: read, then set_translation."}`);
+    if (e instanceof TranslateError) throw new VideoToolError(`${e.message} Nothing was changed. You can translate them yourself: read, then set_translation.`);
     throw e;
   }
 }

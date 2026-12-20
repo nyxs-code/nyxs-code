@@ -4162,6 +4162,7 @@ const t: Translations = {
     shortsCreateNone: "Buat short",
     soundSentNote: "Suaranya dikirim ke Nyxs untuk ditranskripsikan.",
     shortsNoLength: "Durasi video ini tidak bisa diketahui. Ubah ke MP4 lalu impor lagi.",
+    shortsServiceDown: "Layanan transkripsi tidak merespons. Coba lagi nanti: yang sudah ditranskripsi tetap tersimpan.",
   },
   videoAgent: {
     frameThumbnailAlt: "Frame yang dirender",
@@ -4171,6 +4172,7 @@ const t: Translations = {
     captionsNoSpeech: "Tidak ada suara di klip ini",
     captionsNoAudio: "Tidak dapat membaca audio klip ini",
     captionsFailed: "Tidak dapat membuat teks: {error}",
+    captionsServiceDown: "Layanan transkripsi tidak merespons. Coba lagi nanti.",
   },
   videoTimeline: {
     label: "Linimasa",

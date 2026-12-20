@@ -4162,6 +4162,7 @@ const t: Translations = {
     shortsCreateNone: "쇼츠 만들기",
     soundSentNote: "소리는 받아쓰기를 위해 Nyxs로 전송됩니다.",
     shortsNoLength: "이 동영상의 길이를 알 수 없습니다. MP4로 변환한 뒤 다시 가져오세요.",
+    shortsServiceDown: "음성 변환 서비스가 응답하지 않습니다. 나중에 다시 시도해 주세요. 이미 변환된 부분은 보관됩니다.",
   },
   videoAgent: {
     frameThumbnailAlt: "렌더링된 프레임",
@@ -4171,6 +4172,7 @@ const t: Translations = {
     captionsNoSpeech: "이 클립에서 음성을 찾지 못했습니다",
     captionsNoAudio: "이 클립의 오디오를 읽을 수 없습니다",
     captionsFailed: "자막을 만들 수 없습니다: {error}",
+    captionsServiceDown: "음성 변환 서비스가 응답하지 않습니다. 나중에 다시 시도해 주세요.",
   },
   videoTimeline: {
     label: "타임라인",

@@ -10,10 +10,16 @@ export interface ChatModel {
   settings: Settings;
 }
 
+/** What a chat's turn runs with. */
+export interface WorkingChat extends ChatModel {
+  workspace?: string | null;
+}
+
 let activeChat: () => string | undefined = () => undefined;
 let workspaceOfChat: (chat: string) => string | null | undefined = () => undefined;
 let abortChat: (chat: string) => void = () => undefined;
 let modelOfChat: (chat: string | undefined) => ChatModel | null = () => null;
+const working = new Map<string, WorkingChat>();
 
 const planChats = new Set<string>();
 const stoppedChats = new Set<string>();
@@ -34,8 +40,21 @@ export function setVideoModelSource(source: (chat: string | undefined) => ChatMo
   modelOfChat = source;
 }
 
-/** The model of `chat`, or of the chat on screen. */
-export const videoChatModel = (chat = activeChat()): ChatModel | null => modelOfChat(chat);
+/** A turn starts in `chat` with this model and folder; call what it returns when the turn ends. A run
+ *  without the window has nothing else to tell the agent's tools: they would work in the folder the window
+ *  had open last. */
+export function noteWorkingChat(chat: string | undefined, turn: WorkingChat): () => void {
+  if (!chat) return () => undefined;
+  working.set(chat, turn);
+  return () => {
+    if (working.get(chat) === turn) working.delete(chat);
+  };
+}
+
+/** The model `chat` (or the chat on screen) is working with, or the one it would answer with. */
+export function videoChatModel(chat = activeChat()): ChatModel | null {
+  return (chat && working.get(chat)) || modelOfChat(chat);
+}
 
 /** A turn starts in `chat`: the user's Stop lasts until they send something, and the MCP path
  *  has no other way to learn the chat's permission mode. */
@@ -55,9 +74,9 @@ export function isVideoChatOnScreen(chat: string | undefined): boolean {
   return !chat || chat === activeChat();
 }
 
-/** The folder `chat` works in, as the app knows it. */
+/** The folder `chat` works in, as the app knows it or as its turn started. */
 export function workspaceOfVideoChat(chat: string): string | null | undefined {
-  return workspaceOfChat(chat);
+  return workspaceOfChat(chat) ?? working.get(chat)?.workspace;
 }
 
 /** Ends `chat`'s turn, and refuses its video edits until the user writes to it again. */
@@ -74,6 +93,7 @@ export function videoChatStopped(chat: string | undefined): boolean {
 export function resetVideoChatsForTests(): void {
   planChats.clear();
   stoppedChats.clear();
+  working.clear();
   activeChat = () => undefined;
   workspaceOfChat = () => undefined;
   modelOfChat = () => null;

@@ -111,7 +111,7 @@ describe("transcribeAsset", () => {
     const answers = [429, 429, 502, 0];
     const t = await through(run(0.5, async (...a) => {
       const status = answers.shift();
-      if (status) throw new CaptionsError("failed", `HTTP ${status}`, status);
+      if (status) throw new CaptionsError(status === 502 ? "unavailable" : "failed", `HTTP ${status}`, status);
       return heard(...a);
     }));
     expect(answers).toEqual([]);
@@ -120,7 +120,7 @@ describe("transcribeAsset", () => {
 
   it("halves a piece the service can't take", async () => {
     const t = await through(run(0.8, async (wav, l, s) => {
-      if (wav.length > 1_200_000) throw new CaptionsError("failed", "HTTP 502", 502);
+      if (wav.length > 1_200_000) throw new CaptionsError("unavailable", "HTTP 502", 502);
       return heard(wav, l, s);
     }));
     expect(t.words.filter((w) => w.text === "Oí")).toHaveLength(2);
@@ -130,11 +130,19 @@ describe("transcribeAsset", () => {
   it("gives up after a while with what it has kept, and says why", async () => {
     let asked = 0;
     const failing = run(6, async (...a) => {
-      if (asked++ > 3) throw new CaptionsError("failed", "Transcription failed (HTTP 502).", 502);
+      if (asked++ > 3) throw new CaptionsError("unavailable", "HTTP 502", 502);
       return heard(...a);
     });
-    await expect(through(failing)).rejects.toMatchObject({ reason: "failed" });
+    await expect(through(failing)).rejects.toMatchObject({ reason: "unavailable" });
     expect((await readAssetTranscript("/w", "p", "a"))!.doneMs).toBeGreaterThan(0);
+  });
+
+  it("stops after the first pieces of a long file when the service never answers", async () => {
+    const down = vi.fn<ChunkTranscriber>(async () => {
+      throw new CaptionsError("unavailable", "HTTP 502", 502);
+    });
+    await expect(through(run(73, down))).rejects.toMatchObject({ reason: "unavailable" });
+    expect(down.mock.calls.length).toBeLessThanOrEqual(8);
   });
 
   it("says what is wrong before sending anything", async () => {

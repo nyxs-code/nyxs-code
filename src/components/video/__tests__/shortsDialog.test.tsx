@@ -158,6 +158,7 @@ describe("making shorts", () => {
     ["too-long", t.shortsTooLong],
     ["not-signed-in", t.shortsNotSignedIn],
     ["no-audio", t.shortsNoVoice],
+    ["unavailable", t.shortsServiceDown],
   ] as const)("says why it can't before using the model (%s)", async (reason, text) => {
     fake.problem = new TranscriptError(reason, "x");
     await find();

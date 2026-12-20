@@ -283,6 +283,9 @@ export const detectSilences = (workspace: string, slug: string, assetId: string,
 export const extractAudio = (workspace: string, slug: string, assetId: string, startMs?: number, endMs?: number) =>
   invoke<string>("video_extract_audio", { workspace, slug, assetId, startMs: startMs ?? null, endMs: endMs ?? null });
 
+/** A subtitle file's bytes, from any folder. */
+export const readSubtitleBytes = async (path: string) => new Uint8Array(await invoke<ArrayBuffer>("video_read_subtitles", { path }));
+
 /** Saves a subtitle file; `picked` when the user chose its place in the system's dialog. */
 export const writeSubtitleFile = (path: string, content: string, picked: boolean) => invoke<void>("video_write_subtitles", { path, content, picked });
 

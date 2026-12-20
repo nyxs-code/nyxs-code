@@ -10,7 +10,7 @@ vi.mock("@/lib/ipc", () => ({
     if (cmd === "video_write_timeline") return void (disk.timeline = args.json as string);
     if (cmd === "video_runtime_status") return { installed: true };
     if (cmd === "video_write_subtitles") return void disk.written.set(args.path as string, args.content as string);
-    if (cmd === "agent_read_media_bytes") {
+    if (cmd === "video_read_subtitles") {
       const bytes = disk.files.get(args.path as string);
       if (!bytes) throw new Error(`Couldn't read ${String(args.path)}`);
       return bytes.buffer;
@@ -30,7 +30,7 @@ vi.mock("@/lib/models", async (original) => ({ ...(await original<object>()), ge
 import { SUBTITLE_TOOLS } from "@/lib/video/tools/subtitles";
 import { emptyTimeline, type CaptionsClip, type Timeline } from "@/lib/video/timelineSchema";
 import { resetVideoControlForTests, targetFor } from "@/lib/video/videoControl";
-import { setVideoModelSource } from "@/lib/video/videoChats";
+import { noteWorkingChat, setVideoModelSource } from "@/lib/video/videoChats";
 import { resetTimelineStoreForTests, setTimelineIo } from "@/lib/video/timelineStore";
 
 const SRT = "1\r\n00:00:01,000 --> 00:00:03,000\r\nHola a todos\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,000\r\n¿Qué tal estáis?\r\n";
@@ -110,12 +110,21 @@ describe("subtitles", () => {
     await run({ action: "import", path: "a.srt" });
     const before = disk.timeline;
     setVideoModelSource(() => null);
-    await expect(run({ action: "translate", language: "en" })).rejects.toThrow(/No model is connected.*Nothing was changed/s);
+    await expect(run({ action: "translate", language: "en" })).rejects.toThrow(/no model chosen.*Nothing was changed.*yourself/s);
     setVideoModelSource(() => ({ modelId: "m", settings: {} as never }));
     disk.answer = () => "1| Only one";
     await expect(run({ action: "translate", language: "en" })).rejects.toThrow(/left 1 of 2.*set_translation/s);
     await expect(run({ action: "translate", language: "Klingonese??" })).rejects.toThrow(/Pass language/);
     expect(disk.timeline).toBe(before);
+  });
+
+  it("translates with the model its chat is working with, where no window says which one is chosen", async () => {
+    await run({ action: "import", path: "a.srt" });
+    setVideoModelSource(() => null);
+    const ended = noteWorkingChat("c", { modelId: "m", settings: {} as never });
+    expect(await run({ action: "translate", language: "en" })).toContain("Modelo");
+    ended();
+    await expect(run({ action: "translate", language: "fr" })).rejects.toThrow(/no model chosen/);
   });
 
   it("exports each language or both, to the project's folder or where it's told", async () => {

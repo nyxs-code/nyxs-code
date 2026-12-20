@@ -4162,6 +4162,7 @@ const t: Translations = {
     shortsCreateNone: "Créer des shorts",
     soundSentNote: "Le son est envoyé à Nyxs pour être transcrit.",
     shortsNoLength: "Impossible de connaître la durée de cette vidéo. Convertissez-la en MP4 et réimportez-la.",
+    shortsServiceDown: "Le service de transcription ne répond pas. Réessayez plus tard : ce qui est déjà transcrit est conservé.",
   },
   videoAgent: {
     frameThumbnailAlt: "Image rendue",
@@ -4171,6 +4172,7 @@ const t: Translations = {
     captionsNoSpeech: "Aucune voix détectée dans ce clip",
     captionsNoAudio: "Impossible de lire l'audio de ce clip",
     captionsFailed: "Impossible de générer les sous-titres : {error}",
+    captionsServiceDown: "Le service de transcription ne répond pas. Réessayez plus tard.",
   },
   videoTimeline: {
     label: "Timeline",

@@ -48,6 +48,7 @@ export function CaptionsPanel({ workspace, slug }: { workspace: string; slug: st
         : notice.reason === "not-signed-in" ? t.captionNotSignedIn
         : notice.reason === "no-speech" ? t.captionNoSpeech
         : notice.reason === "no-audio" ? t.captionNoAudio
+        : notice.reason === "unavailable" ? tr.videoAgent.captionsServiceDown
         : t.captionFailed.replace("{error}", notice.message ?? "")
       : null;
 

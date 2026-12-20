@@ -78,7 +78,7 @@ export type WholeTranscript = AssetTranscript & { readonly __whole: true };
 export const isWhole = (t: AssetTranscript | null): t is WholeTranscript => !!t && t.durationMs > 0 && t.doneMs >= t.durationMs;
 
 export class TranscriptError extends Error {
-  reason: "too-long" | "no-length" | "no-audio" | "no-speech" | "not-signed-in" | "failed";
+  reason: "too-long" | "no-length" | "no-audio" | "no-speech" | "not-signed-in" | "unavailable" | "failed";
   constructor(reason: TranscriptError["reason"], message: string) {
     super(message);
     this.name = "TranscriptError";
@@ -154,9 +154,20 @@ const RETRY_MS = [2000, 6000, 15_000];
 const BUSY_MS = 20_000;
 const BUSY_TRIES = 6;
 
+/** Failures in a row of a service that isn't answering before the whole work stops: a few when it hasn't
+ *  answered once, more when it was answering. */
+const DOWN_AFTER = { never: 6, answered: 12 };
+
+/** How the service is doing in a job, seen by all its chunks: one that fails while the others go through is
+ *  the chunk's fault, and all of them failing is the service's. */
+interface ServiceHealth {
+  answered: boolean;
+  failedInRow: number;
+}
+
 /** The text of a chunk, with the failures that pass tried again. One that never goes through is halved:
  *  some sounds take the service longer than it allows itself. */
-async function listen(samples: Float32Array, transcribe: ChunkTranscriber, signal: AbortSignal): Promise<WordTiming[]> {
+async function listen(samples: Float32Array, transcribe: ChunkTranscriber, signal: AbortSignal, health: ServiceHealth): Promise<WordTiming[]> {
   const voiced = voicedRanges(samples, SAMPLE_RATE);
   if (voiced.length === 0) return [];
   let tries = 0;
@@ -165,21 +176,26 @@ async function listen(samples: Float32Array, transcribe: ChunkTranscriber, signa
     await requestTurn(signal);
     try {
       const res = await transcribe(encodeWavBase64(samples, SAMPLE_RATE), "multi", signal);
+      health.answered = true;
+      health.failedInRow = 0;
       const voicedMs = voiced.reduce((n, [s, e]) => n + (e - s), 0);
       if (!res.text || (voicedMs < 1000 && isSilenceHallucination(res.text))) return [];
       return res.words?.length ? res.words : placeWords(res.text, samples, SAMPLE_RATE, voiced);
     } catch (e) {
       signal.throwIfAborted();
       if (e instanceof CaptionsError && e.reason === "not-signed-in") throw new TranscriptError("not-signed-in", e.message);
+      if (e instanceof CaptionsError && e.reason === "unavailable" && ++health.failedInRow >= (health.answered ? DOWN_AFTER.answered : DOWN_AFTER.never)) {
+        throw new TranscriptError("unavailable", e.message);
+      }
       if (e instanceof CaptionsError && e.status === 429 && busy++ < BUSY_TRIES) await pause(BUSY_MS, signal);
       else if (tries < RETRY_MS.length) await pause(RETRY_MS[tries++], signal);
       else if (samples.length > 20 * SAMPLE_RATE) {
         const [a, b] = planChunks(samples, SAMPLE_RATE, { maxSeconds: samples.length / SAMPLE_RATE / 2 + 3, minSeconds: samples.length / SAMPLE_RATE / 2 - 3 });
-        const first = await listen(samples.subarray(a.start, a.end), transcribe, signal);
-        const second = await listen(samples.subarray(a.end, samples.length), transcribe, signal);
+        const first = await listen(samples.subarray(a.start, a.end), transcribe, signal, health);
+        const second = await listen(samples.subarray(a.end, samples.length), transcribe, signal, health);
         const offset = ((b?.start ?? a.end) / SAMPLE_RATE) * 1000;
         return [...first, ...second.map((w) => ({ ...w, startMs: w.startMs + offset, endMs: w.endMs + offset }))];
-      } else throw new TranscriptError("failed", e instanceof Error ? e.message : String(e));
+      } else throw new TranscriptError(e instanceof CaptionsError && e.reason === "unavailable" ? "unavailable" : "failed", e instanceof Error ? e.message : String(e));
     }
   }
 }
@@ -190,6 +206,7 @@ async function run(job: Job, workspace: string, slug: string, asset: Asset, star
   const { signal } = job.stop;
   const durationMs = assetMs(asset);
   const done: AssetTranscript = start ? { ...start, durationMs, words: [...start.words] } : { words: [], durationMs, doneMs: 0 };
+  const health: ServiceHealth = { answered: false, failedInRow: 0 };
   let saved = Date.now();
   const save = async () => {
     saved = Date.now();
@@ -228,7 +245,7 @@ async function run(job: Job, workspace: string, slug: string, asset: Asset, star
       for (const c of whole) {
         signal.throwIfAborted();
         const offset = at + (c.start / SAMPLE_RATE) * 1000;
-        const words = listen(samples.subarray(c.start, c.end), transcribe, signal).then((list) => list.map((w) => ({ ...w, startMs: w.startMs + offset, endMs: w.endMs + offset })));
+        const words = listen(samples.subarray(c.start, c.end), transcribe, signal, health).then((list) => list.map((w) => ({ ...w, startMs: w.startMs + offset, endMs: w.endMs + offset })));
         // Awaited in its turn: until then a failure mustn't count as nobody's.
         words.catch(() => undefined);
         waiting.push({ endMs: at + (c.end / SAMPLE_RATE) * 1000, words });

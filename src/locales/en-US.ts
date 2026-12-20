@@ -4162,6 +4162,7 @@ const t: Translations = {
     shortsCreateNone: "Make shorts",
     soundSentNote: "The sound is sent to Nyxs to transcribe it.",
     shortsNoLength: "How long this video is can't be told from its file. Convert it to MP4 and import it again.",
+    shortsServiceDown: "The transcription service isn't responding. Try again later: what was already transcribed is kept.",
   },
   videoAgent: {
     frameThumbnailAlt: "Rendered frame",
@@ -4171,6 +4172,7 @@ const t: Translations = {
     captionsNoSpeech: "No speech was found in this clip",
     captionsNoAudio: "Couldn't read this clip's audio",
     captionsFailed: "Couldn't generate captions: {error}",
+    captionsServiceDown: "The transcription service isn't responding. Try again later.",
   },
   videoTimeline: {
     label: "Timeline",

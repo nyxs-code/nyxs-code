@@ -187,7 +187,8 @@ export function videoModelName(chat?: string): string | null {
 export async function translatorModel(chat?: string): Promise<TranslatorModel> {
   const source = videoChatModel(chat);
   const model = source && getModel(source.modelId, source.settings);
-  if (!source || !model) throw new TranslateError("no-model", "No model is connected: connect one in Settings › Providers.");
+  if (!source?.modelId) throw new TranslateError("no-model", "This chat has no model chosen to ask.");
+  if (!model) throw new TranslateError("no-model", `This chat's model, "${source.modelId}", isn't available any more: choose another one in the chat.`);
   return {
     name: model.name,
     ask: async (prompt, signal) => {

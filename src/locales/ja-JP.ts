@@ -4162,6 +4162,7 @@ const t: Translations = {
     shortsCreateNone: "ショートを作成",
     soundSentNote: "音声は文字起こしのために Nyxs に送信されます。",
     shortsNoLength: "この動画の長さが分かりません。MP4 に変換して、もう一度読み込んでください。",
+    shortsServiceDown: "文字起こしサービスが応答していません。しばらくしてからもう一度お試しください。文字起こし済みの部分は保存されています。",
   },
   videoAgent: {
     frameThumbnailAlt: "レンダリングしたフレーム",
@@ -4171,6 +4172,7 @@ const t: Translations = {
     captionsNoSpeech: "このクリップに音声が見つかりません",
     captionsNoAudio: "このクリップの音声を読み込めませんでした",
     captionsFailed: "字幕を生成できませんでした: {error}",
+    captionsServiceDown: "文字起こしサービスが応答していません。しばらくしてからもう一度お試しください。",
   },
   videoTimeline: {
     label: "タイムライン",

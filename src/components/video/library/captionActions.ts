@@ -12,7 +12,7 @@ import type { Clip, Composition, Timeline } from "@/lib/video/timelineSchema";
 
 export type CaptionStyleNotice =
   | { kind: "working" }
-  | { kind: "error"; reason: "no-clip" | "not-signed-in" | "no-speech" | "no-audio" | "failed"; message?: string }
+  | { kind: "error"; reason: "no-clip" | "not-signed-in" | "no-speech" | "no-audio" | "unavailable" | "failed"; message?: string }
   | { kind: "done"; words: number; created: boolean }
   | null;
 
@@ -90,9 +90,9 @@ export async function applyCaptionStyle(id: CaptionStyleId, clipId?: string): Pr
     setNotice({ kind: "done", words: r.words, created: true });
     return true;
   } catch (e) {
-    const reason: "no-clip" | "not-signed-in" | "no-speech" | "no-audio" | "failed" =
+    const reason: "no-clip" | "not-signed-in" | "no-speech" | "no-audio" | "unavailable" | "failed" =
       e instanceof CaptionsError
-        ? e.reason === "not-signed-in" ? "not-signed-in" : e.reason === "empty" ? "no-speech" : e.reason === "no-audio" ? "no-audio" : e.reason === "not-found" ? "no-clip" : "failed"
+        ? e.reason === "not-signed-in" ? "not-signed-in" : e.reason === "empty" ? "no-speech" : e.reason === "no-audio" ? "no-audio" : e.reason === "not-found" ? "no-clip" : e.reason
         : "failed";
     setNotice({ kind: "error", reason, message: e instanceof Error ? e.message : String(e) });
     return false;
