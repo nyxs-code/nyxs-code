@@ -4095,6 +4095,11 @@ export interface Translations {
     verFilesLeft: string;
     verFilesGone: string;
     verUnreadable: string;
+    soundUnreadableOne: string;
+    soundUnreadableMany: string;
+    soundUnreadableHint: string;
+    soundCantRead: string;
+    soundNone: string;
     place: string;
     placeFull: string;
     placeFinding: string;

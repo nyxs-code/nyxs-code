@@ -9,7 +9,7 @@ import { VideoToolError } from "@/lib/video/agentEdits";
 import { exportStandalone, still } from "@/lib/video/videoApi";
 import { logVideoEvent, targetFor, type VideoCallContext } from "@/lib/video/videoControl";
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
-import { compOf, frameArg, inComposition, absolute, wait } from "./shared";
+import { compOf, frameArg, inComposition, absolute, silentInLine, wait } from "./shared";
 import { ensureRuntime } from "./jobs";
 import { renderLine } from "./describe";
 
@@ -84,9 +84,10 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
   const crfIgnored = typeof input.crf === "number" && !CRF[format];
   const crfNote = crfIgnored ? ` crf was ignored: only ${Object.keys(CRF).join(", ")} use it.` : "";
   await t.flush();
+  const silent = input.include_audio !== false && format !== "gif" ? await silentInLine(t, comp) : "";
   const id = await startRender(t.workspace, t.slug, `${comp.name || comp.id} · ${format}`, opts);
   if (id.startsWith("local-")) return { text: "The render was cancelled before it started." };
-  const started = `Render ${id} started (${comp.id}, ${format}${frameRange ? `, frames ${frameRange[0]}–${frameRange[1]}` : ""}), in the editor's queue.${crfNote}`;
+  const started = `Render ${id} started (${comp.id}, ${format}${frameRange ? `, frames ${frameRange[0]}–${frameRange[1]}` : ""}), in the editor's queue.${crfNote}${silent}`;
   const leveled = input.normalize_lufs === true ? ", leveled to -14 LUFS when it ends" : "";
   if (input.wait === false) return { text: `${started}${leveled} Follow it with render_status.` };
   const startedAt = Date.now();
@@ -106,7 +107,7 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
     const [a, b] = frameRange ?? [0, comp.durationInFrames - 1];
     const thumbnail = await still(t.workspace, t.slug, comp.id, Math.round(a + (b - a) / 3)).catch(() => undefined);
     const sound = input.normalize_lufs === true ? await loudnessLine(id) : "";
-    return { text: `Rendered "${comp.id}" (${end.totalFrames || comp.durationInFrames} frames, ${format}) in ${Math.round((Date.now() - startedAt) / 1000)} s: ${end.outputPath}${sound}.${crfNote}`, thumbnail };
+    return { text: `Rendered "${comp.id}" (${end.totalFrames || comp.durationInFrames} frames, ${format}) in ${Math.round((Date.now() - startedAt) / 1000)} s: ${end.outputPath}${sound}.${crfNote}${silent}`, thumbnail };
   } finally {
     clearInterval(progress);
   }

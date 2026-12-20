@@ -33,6 +33,7 @@ mod scene_preview_e2e_tests;
 mod scene_source;
 mod sfx_library;
 mod sound;
+mod sound_format;
 mod sources;
 mod subtitles;
 mod sweep;
@@ -410,6 +411,17 @@ pub async fn video_prepare_sounds(
 #[tauri::command(async)]
 pub async fn video_voice_cleaner_mb() -> Result<u64, String> {
     blocking(|| Ok(sound::cleaner_download_mb())).await
+}
+
+/// Those of these assets whose sound is in a format that can't be read, with its name.
+#[tauri::command(async)]
+pub async fn video_unreadable_sounds(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    blocking(move || sound_format::of_assets(&app, &workspace, &slug, &asset_ids)).await
 }
 
 /// The beats of an asset's sound (`beats::find`). Null when `only_kept` and nobody looked for them yet.

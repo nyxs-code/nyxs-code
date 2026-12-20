@@ -22,6 +22,7 @@ import type { ProjectActions } from "./useProjectActions";
 import { IconBtn, PlayerPane } from "./PlayerPane";
 import { ReplaceHost } from "./replace/ReplaceHost";
 import { MadeNotice } from "./templates/MadeNotice";
+import { SilentNotice } from "./SilentNotice";
 import { ShortsHost } from "./shorts/ShortsHost";
 import { CompositionMenu } from "./CompositionMenu";
 import { VersionsButton, VersionsHost } from "./versions/VersionsHost";
@@ -415,6 +416,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         <>
           <VersionsHost workspace={workspace} slug={slug} visible={visible} />
           <MadeNotice workspace={workspace} slug={slug} />
+          <SilentNotice workspace={workspace} slug={slug} />
           {menuError && (
             <div className="flex shrink-0 items-start gap-2 border-b border-red-500/30 bg-red-500/10 px-3 py-1.5">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-500" />

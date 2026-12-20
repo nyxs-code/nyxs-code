@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { getLanguage, getTranslations } from "@/lib/i18n";
+import { soundTrouble } from "@/lib/video/soundFormat";
 import { CaptionsError, captionsClipFor, insertCaptionsClip } from "@/lib/video/captions";
 import { captionStyleById, withCaptionStyle, type CaptionStyleDef, type CaptionStyleId } from "@/lib/video/captionStyles";
 import { getTimelineState, timelineActions } from "@/lib/video/timelineStore";
@@ -94,7 +96,7 @@ export async function applyCaptionStyle(id: CaptionStyleId, clipId?: string): Pr
       e instanceof CaptionsError
         ? e.reason === "not-signed-in" ? "not-signed-in" : e.reason === "empty" ? "no-speech" : e.reason === "no-audio" ? "no-audio" : e.reason === "not-found" ? "no-clip" : e.reason
         : "failed";
-    setNotice({ kind: "error", reason, message: e instanceof Error ? e.message : String(e) });
+    setNotice({ kind: "error", reason, message: soundTrouble(e, getTranslations(getLanguage())) });
     return false;
   }
 }

@@ -7,7 +7,7 @@ import type { SceneClip } from "@/lib/video/timelineSchema";
 import { importMedia, listProjects } from "@/lib/video/videoApi";
 import { targetFor, type VideoTarget } from "@/lib/video/videoControl";
 import { type VideoToolDef, schema } from "./toolDef";
-import { edit, absolute } from "./shared";
+import { edit, absolute, silentLine } from "./shared";
 import { ensureRuntime } from "./jobs";
 
 /** A path ready for the player, or a refusal the model understands: scenes live in one folder. */
@@ -58,12 +58,13 @@ export const SCENE_TOOLS: VideoToolDef[] = [
       const t = await targetFor(ctx);
       await ensureRuntime(ctx.toolCallId);
       const assets = await importMedia(t.workspace, t.slug, list.map((p) => absolute(ctx, t.workspace, p)));
+      const silent = await silentLine(t, assets);
       return edit(ctx, (tl) => {
         const known = new Set(tl.assets.map((a) => a.id));
         const added = assets.filter((a) => !known.has(a.id));
         return {
           timeline: added.length ? { ...tl, assets: [...tl.assets, ...added] } : tl,
-          message: `Imported (no clips yet; add them with add_clip):\n${assets.map((a) => `${a.id} ${a.kind} "${a.name}"${a.durationInFrames ? ` ${a.durationInFrames}f@${a.fps}` : ""}${a.width ? ` ${a.width}×${a.height}` : ""}`).join("\n")}`,
+          message: `Imported (no clips yet; add them with add_clip):\n${assets.map((a) => `${a.id} ${a.kind} "${a.name}"${a.durationInFrames ? ` ${a.durationInFrames}f@${a.fps}` : ""}${a.width ? ` ${a.width}×${a.height}` : ""}`).join("\n")}${silent}`,
         };
       });
     },

@@ -5,7 +5,8 @@ import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
 import { transcriptOf, type Transcript } from "@/lib/video/transcript";
 import * as ops from "@/lib/video/timelineOps";
-import type { Composition } from "@/lib/video/timelineSchema";
+import { askUnreadable, silentIn } from "@/lib/video/soundFormat";
+import type { Asset, Composition } from "@/lib/video/timelineSchema";
 import type { RenderNotice } from "@/lib/video/videoApi";
 import { runEdit, type VideoCallContext, type VideoTarget } from "@/lib/video/videoControl";
 import type { VideoToolResult, Json } from "./toolDef";
@@ -46,6 +47,20 @@ export const atTime = (frame: number, fps: number) => `frame ${frame} (${formatT
 /** A review that waited its turn says so: starting another meanwhile only queues it behind. */
 export function waitedLine(waitedSecs: number | undefined): string {
   return waitedSecs ? ` It waited ${waitedSecs} s for another render or review on this computer to finish first.` : "";
+}
+
+/** The files among these whose sound can't be read, for the agent to tell the user; nothing when there are none. */
+export async function silentLine(t: VideoTarget, assets: readonly Asset[]): Promise<string> {
+  const found = await askUnreadable(t.workspace, t.slug, assets);
+  if (!found.length) return "";
+  return `\nNo sound: Nyxs can't read the sound format of ${found.map((f) => `"${f.asset.name}" (${f.format})`).join(", ")}, so ${found.length > 1 ? "they play and export" : "it plays and exports"} without sound. Tell the user: captions, shorts, beats, silences and improve_sound can't use it either. If they need it, the file has to be converted to MP4 in another program and put in its place with replace_media.`;
+}
+
+/** The same for what is heard in a composition, before it's exported. */
+export async function silentInLine(t: VideoTarget, comp: Composition): Promise<string> {
+  const timed = t.timeline().assets.filter((a) => a.kind === "video" || a.kind === "audio");
+  const any = Object.fromEntries(timed.map((a) => [a.id, "?"]));
+  return silentLine(t, silentIn(comp, t.timeline(), any));
 }
 
 /** What a render, a proxy or a sheet couldn't do on the graphics card, for the agent. */

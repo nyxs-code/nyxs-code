@@ -4,7 +4,7 @@ import { VideoToolError } from "@/lib/video/agentEdits";
 import { adoptProject, createFromMedia, createProject, listProjects, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { noteSeen, openProjectFor, readVideoLog, targetFor, workspaceFor, type VideoTarget } from "@/lib/video/videoControl";
 import { type VideoToolDef, schema } from "./toolDef";
-import { clip, absolute } from "./shared";
+import { clip, absolute, silentLine } from "./shared";
 import { ensureRuntime } from "./jobs";
 import { projectFromTemplate } from "./templates";
 import { snapshotText } from "./describe";
@@ -113,7 +113,7 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
       }
       const t = await openProjectFor(ctx, info.slug);
       noteSeen(ctx, t);
-      return { text: `${note}${afterOpen(t, "Created")}` };
+      return { text: `${note}${afterOpen(t, "Created")}${await silentLine(t, t.timeline().assets)}` };
     },
   },
   {
@@ -129,7 +129,7 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
       const slug = inProject ? inProject[1] : (await createFromMedia(workspace, [file])).slug;
       const t = await openProjectFor(ctx, slug);
       noteSeen(ctx, t);
-      return { text: afterOpen(t, inProject ? "Opened" : `Created from ${file}:`) };
+      return { text: `${afterOpen(t, inProject ? "Opened" : `Created from ${file}:`)}${inProject ? "" : await silentLine(t, t.timeline().assets)}` };
     },
   },
 ];

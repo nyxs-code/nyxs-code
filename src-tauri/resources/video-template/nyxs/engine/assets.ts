@@ -31,6 +31,10 @@ export function setSoundSources(map: SoundSources | undefined | null, original?:
   originalClip = original ?? null;
 }
 
+/** The asset's sound is in a format that can't be read: it goes out without any. Asked for it, a render
+ *  would fail whole. */
+export const isSilent = (asset: Pick<Asset, "id">): boolean => soundSources[asset.id]?.silent !== undefined;
+
 /** The sound a clip plays instead of its file's; undefined while the app hasn't made it. */
 export function soundUrl(clip: VideoClip | AudioClip, fps: number): string | undefined {
   const key = soundKey(clip);

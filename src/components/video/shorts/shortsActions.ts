@@ -6,6 +6,7 @@ import type { ReframeAnalysis } from "@/lib/video/reframe";
 import type { Moment, ShortLength } from "@/lib/video/shorts";
 import { coversMoment, facesOf, findMoments, makeShorts, saveMoments, savedMoments, spokenIn, type Spoken } from "@/lib/video/shortsJob";
 import { translatorModel, videoModelName } from "@/lib/video/subtitleActions";
+import { isUnreadable } from "@/lib/video/soundFormat";
 import { TranslateError } from "@/lib/video/subtitleTranslate";
 import { subtitleLanguageName } from "@/lib/video/subtitleLanguages";
 import { getTimelineState } from "@/lib/video/timelineStore";
@@ -111,6 +112,7 @@ export const editShorts = (key: string, p: Partial<Pick<ShortsSession, "length" 
 function problemText(e: unknown): string {
   const all = getTranslations(getLanguage());
   const t = all.videoPanel;
+  if (isUnreadable(e)) return t.soundCantRead;
   if (e instanceof TranscriptError) {
     if (e.reason === "too-long") return t.shortsTooLong;
     if (e.reason === "no-length") return t.shortsNoLength;

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{media, models, project, runtime, tools};
+use super::{media, models, project, runtime, sound_format, tools};
 
 /// Under the project's cache.
 pub const DIR: &str = "sound";
@@ -204,6 +204,31 @@ fn needs(timeline: &Value, composition: Option<&str>) -> Vec<Need> {
         .collect()
 }
 
+/// The assets the clips of a timeline, or of one of its compositions, take their sound from.
+fn played(timeline: &Value, composition: Option<&str>) -> Vec<String> {
+    let list = |v: &Value, k: &str| {
+        v.get(k)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut out = BTreeSet::new();
+    for comp in list(timeline, "compositions") {
+        if composition.is_some_and(|id| comp.get("id").and_then(Value::as_str) != Some(id)) {
+            continue;
+        }
+        for clip in list(&comp, "tracks").iter().flat_map(|t| list(t, "clips")) {
+            let kind = clip.get("type").and_then(Value::as_str);
+            if let (Some("video" | "audio"), Some(id)) =
+                (kind, clip.get("assetId").and_then(Value::as_str))
+            {
+                out.insert(id.to_string());
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
 /// The blocks as stretches of seconds, together where they touch.
 fn spans_of(blocks: &BTreeSet<u32>) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::new();
@@ -378,6 +403,7 @@ impl<'a> Work<'a> {
         if kind != "video" && kind != "audio" {
             return Err(format!("Asset {asset_id:?} has no sound."));
         }
+        sound_format::check(&runtime::tools_for(self.app, &self.dir)?, &asset, &file)?;
         let folder = folder(&self.cache, asset_id, &file);
         fs::create_dir_all(&folder)
             .map_err(|e| format!("Couldn't create {}: {e}", folder.display()))?;
@@ -468,7 +494,8 @@ pub fn cleaner_download_mb() -> u64 {
 }
 
 /// The sounds the clips of `timeline` need, making what is missing. The editor gives the document as
-/// it is on screen, saved or not.
+/// it is on screen, saved or not. With a `composition`, for an export, the files whose sound can't be
+/// read are left out; otherwise they are an error.
 pub fn prepare(
     app: &AppHandle,
     workspace: &str,
@@ -480,7 +507,17 @@ pub fn prepare(
 ) -> Result<Sources, String> {
     let work = Work::new(app, workspace, slug, job, download)?;
     let mut out = Sources::new();
-    for need in needs(timeline, composition) {
+    let needs = needs(timeline, composition);
+    let silent = if composition.is_some() && !needs.is_empty() {
+        let ids: Vec<String> = needs.iter().map(|n| n.asset_id.clone()).collect();
+        sound_format::of_assets(app, workspace, slug, &ids)?
+    } else {
+        BTreeMap::new()
+    };
+    for need in needs {
+        if silent.contains_key(&need.asset_id) {
+            continue;
+        }
         let source = work.make(&need)?;
         out.entry(need.asset_id.clone())
             .or_default()
@@ -489,9 +526,13 @@ pub fn prepare(
     Ok(out)
 }
 
+/// Among the sounds of a render, an asset without any: its format can't be read (`sound_format.rs`), and
+/// its clips go out in silence (`isSilent` in engine/assets.ts).
+const SILENT: &str = "silent";
+
 /// The sounds a render of the saved timeline needs, for its options; None when no clip asks for any.
 /// A sound that can't be made stops the render: it never goes out with another sound and no word
-/// about it.
+/// about it. One whose format can't be read was told before, and is marked.
 pub fn for_render(
     app: &AppHandle,
     workspace: &str,
@@ -503,12 +544,31 @@ pub fn for_render(
         return Ok(None);
     }
     let timeline = project::read_timeline_value(&dir)?;
-    if needs(&timeline, composition).is_empty() {
-        return Ok(None);
+    let silent = sound_format::of_assets(app, workspace, slug, &played(&timeline, composition))?;
+    let mut sources = Sources::new();
+    let comps = timeline.get("compositions").and_then(Value::as_array);
+    // One by one, so a whole project (`for_copy`) leaves the same files out as one composition.
+    for comp in comps.into_iter().flatten() {
+        let Some(id) = comp.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        if composition.is_some_and(|c| c != id) || needs(&timeline, Some(id)).is_empty() {
+            continue;
+        }
+        let made = prepare(app, workspace, slug, &timeline, Some(id), None, false)
+            .map_err(|e| format!("The sound of a clip couldn't be prepared: {e}"))?;
+        for (asset, by_key) in made {
+            sources.entry(asset).or_default().extend(by_key);
+        }
     }
-    let sources = prepare(app, workspace, slug, &timeline, composition, None, false)
-        .map_err(|e| format!("The sound of a clip couldn't be prepared: {e}"))?;
-    Ok(Some(json!(sources)))
+    for asset in silent.into_keys() {
+        let mark = Source {
+            path: String::new(),
+            spans: Vec::new(),
+        };
+        sources.insert(asset, BTreeMap::from([(SILENT.to_string(), mark)]));
+    }
+    Ok((!sources.is_empty()).then(|| json!(sources)))
 }
 
 /// The same for a copy of the project that runs on its own: the files go to its `public/`, and the answer
@@ -535,6 +595,10 @@ fn put_copies(sources: &Sources, public: &Path) -> Result<Value, String> {
     let mut out = json!({});
     for (asset, by_key) in sources {
         for (key, source) in by_key {
+            if key == SILENT {
+                out[asset][key] = json!({ "url": "", "spans": [] });
+                continue;
+            }
             let from = Path::new(&source.path);
             let name = from.file_name().unwrap_or_default().to_string_lossy();
             fs::copy(from, dir.join(&*name))
@@ -714,6 +778,35 @@ mod tests {
         assert_eq!(url, "nyxs-sound/85_0_0--mix1.m4a");
         assert!(public.join(url).is_file());
         assert_eq!(said["a"]["85_0_0"]["spans"], json!([[0.0, 30.0]]));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_goes_as_silence() {
+        let temp = temp();
+        let mark = Source {
+            path: String::new(),
+            spans: Vec::new(),
+        };
+        let sources = Sources::from([(
+            "a".to_string(),
+            BTreeMap::from([(SILENT.to_string(), mark)]),
+        )]);
+        // No file to copy: only the word the engine knows it by.
+        let said = put_copies(&sources, &temp.0).unwrap();
+        assert_eq!(
+            said,
+            json!({ "a": { "silent": { "url": "", "spans": [] } } })
+        );
+        let tl = timeline(
+            json!({}),
+            json!([
+                { "type": "video", "assetId": "a" },
+                { "type": "image", "assetId": "c" },
+                { "type": "video", "assetId": "a" }
+            ]),
+        );
+        assert_eq!(played(&tl, Some("Main")), ["a"]);
+        assert_eq!(played(&tl, None), ["a", "b"]);
     }
 
     #[test]

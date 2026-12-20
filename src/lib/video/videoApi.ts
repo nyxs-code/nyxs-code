@@ -289,6 +289,10 @@ export const beatFinderMb = () => invoke<number>("video_beat_finder_mb");
 export const detectSilences = (workspace: string, slug: string, assetId: string, thresholdDb: number, minDurationMs: number) =>
   invoke<[number, number][]>("video_detect_silences", { workspace, slug, assetId, thresholdDb, minDurationMs });
 
+/** Those of these assets whose sound is in a format that can't be read, with its name ("E-AC-3"). */
+export const unreadableSounds = (workspace: string, slug: string, assetIds: string[]) =>
+  invoke<Record<string, string>>("video_unreadable_sounds", { workspace, slug, assetIds });
+
 /** Path of a 16 kHz mono 16-bit WAV of the asset's audio between the two times (cached). */
 export const extractAudio = (workspace: string, slug: string, assetId: string, startMs?: number, endMs?: number) =>
   invoke<string>("video_extract_audio", { workspace, slug, assetId, startMs: startMs ?? null, endMs: endMs ?? null });

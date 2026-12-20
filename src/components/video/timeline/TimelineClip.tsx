@@ -1,8 +1,10 @@
 import { memo, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { Plus } from "lucide-react";
+import { Plus, VolumeX } from "lucide-react";
 import { speedAtFrame, type Asset, type Clip, type ClipType, type VideoClip } from "@/lib/video/timelineSchema";
 import { assetFramesInComp, keyframeFrames } from "@/lib/video/timelineOps";
+import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useUnreadableSound } from "@/lib/video/soundFormat";
 import { CLIP_INSET, isMusic, SELECTED_HANDLE_PX, TRIM_HANDLE_PX } from "./geometry";
 import { FRAME_STRIP_MIN_ZOOM, frameStrip } from "./frameStrip";
 import { BeatMarks } from "./BeatMarks";
@@ -68,6 +70,8 @@ function clipLabel(clip: Clip, asset: Asset | undefined, typeLabel: string): str
 
 export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
   const { clip, zoom, height } = p;
+  const t = useTranslations().videoPanel;
+  const silent = useUnreadableSound(p.project, clip.type === "video" || clip.type === "audio" ? clip.assetId : undefined);
   const left = clip.from * zoom;
   const width = Math.max(2, clip.durationInFrames * zoom);
   const style = styleOf(clip);
@@ -102,7 +106,7 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
       {picture && (
         <ThumbStrip {...p} width={width} visFrom={visFrom} visTo={visTo} />
       )}
-      {clip.type === "audio" && <Waveform {...p} width={width} visFrom={visFrom} visTo={visTo} className={style.wave} />}
+      {clip.type === "audio" && !silent && <Waveform {...p} width={width} visFrom={visFrom} visTo={visTo} className={style.wave} />}
       <BeatMarks clip={clip} project={p.project} fps={p.fps} zoom={zoom} height={boxH} visFrom={visFrom} visTo={visTo} />
 
       {transition && transition.kind !== "none" && (
@@ -134,6 +138,19 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
         >
           <span className={cn("truncate rounded-[4px] px-1.5 py-px text-[11px] font-semibold leading-[15px]", style.name)}>{label}</span>
         </div>
+      )}
+
+      {silent && width > 24 && (
+        // Said on the clip: without a wave, a sound that isn't there would look like a failure.
+        <span
+          role="img"
+          aria-label={t.soundCantRead}
+          data-tooltip={t.soundCantRead}
+          className={cn("absolute right-[10px] flex h-[18px] items-center gap-1 rounded-[5px] bg-black/60 px-1 text-[10.5px] font-medium text-white", picture ? "top-[5px]" : "top-1/2 -translate-y-1/2")}
+        >
+          <VolumeX className="h-3 w-3 shrink-0" />
+          {width > 190 && t.soundNone}
+        </span>
       )}
 
       {p.canTransition && !transition && !p.locked && width > 28 && (

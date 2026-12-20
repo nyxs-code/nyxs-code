@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AudioWaveform } from "lucide-react";
-import { useTranslations } from "@/lib/i18n";
+import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { beatSteps, clipsToCut, cutToBeats, nearestStep } from "@/lib/video/beatCut";
 import { beatsOfClip, isSongClip, songOf, tempoOf } from "@/lib/video/beats";
 import { BeatsNeedDownload, cancelSearch, keptSong, searchSong, useSong } from "@/lib/video/beatStore";
+import { soundTrouble } from "@/lib/video/soundFormat";
 import { clipEnd, type ClipBeats, type Composition, type Timeline } from "@/lib/video/timelineSchema";
 import { getComposition, locateClip, updateClip } from "@/lib/video/timelineOps";
 import { timelineActions, useTimeline, useTimelineStore } from "@/lib/video/timelineStore";
@@ -96,7 +97,7 @@ export function BeatButton({ workspace, slug, comp }: { workspace: string; slug:
       },
       (e: unknown) => {
         if (e instanceof JobCancelled) setOpen(false);
-        else setTrouble(e instanceof BeatsNeedDownload ? { assetId, mb: e.mb } : { assetId, error: e instanceof Error ? e.message : String(e) });
+        else setTrouble(e instanceof BeatsNeedDownload ? { assetId, mb: e.mb } : { assetId, error: soundTrouble(e, getTranslations(getLanguage())) });
       },
     );
   };

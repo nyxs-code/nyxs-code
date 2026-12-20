@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils";
 import type { Composition } from "@/lib/video/timelineSchema";
 import { Button } from "@/components/ui/button";
 import { acceptSoundDownload, soundWants } from "@/lib/video/soundSources";
+import { silentIn, unreadableText, useUnreadableSounds } from "@/lib/video/soundFormat";
 import { voiceCleanerMb } from "@/lib/video/videoApi";
-import { usePlayhead } from "@/lib/video/timelineStore";
+import { usePlayhead, useTimeline } from "@/lib/video/timelineStore";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NumberInput, Select, Toggle } from "../inspector/fields";
 import { formatDuration, formatTimecode } from "../timecode";
@@ -75,6 +76,11 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
     void voiceCleanerMb().then((mb) => { if (live) setCleanerMb(mb); }, () => undefined);
     return () => { live = false; };
   }, [cleans]);
+
+  const timeline = useTimeline();
+  const unreadable = useUnreadableSounds(workspace, slug);
+  // Told here and not while it renders: it goes on, with those files in silence.
+  const silent = !isStill && format !== "gif" && includeAudio && timeline ? silentIn(comp, timeline, unreadable) : [];
 
   const start = async () => {
     if (cleans && cleanerMb > 0) acceptSoundDownload();
@@ -250,6 +256,7 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
           </div>
         </Field>
         {cleans && cleanerMb > 0 && <p className="text-[11.5px] leading-snug text-text-300">{t.soundRenderDownload.replace("{n}", String(cleanerMb))}</p>}
+        {silent.length > 0 && <p role="status" className="rounded-[6px] bg-amber-500/10 px-2.5 py-2 text-[12px] leading-snug text-text-200">{unreadableText(silent, t)}</p>}
         {error && <p className="rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
       </div>
       <DialogFooter>

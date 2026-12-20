@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Loader2 } from "lucide-react";
-import { getLanguage, useTranslations } from "@/lib/i18n";
+import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 import type { FrameRange } from "@/lib/video/cutRanges";
+import { soundTrouble } from "@/lib/video/soundFormat";
 import { detectSilences } from "@/lib/video/videoApi";
 import type { Composition } from "@/lib/video/timelineSchema";
 import { timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
@@ -83,7 +84,7 @@ export function SilenceButton({ workspace, slug, comp }: { workspace: string; sl
         .catch((e: unknown) => {
           setDetectState((s) =>
             s.req && s.req.clipId === asked.clipId && s.req.threshold === asked.threshold && s.req.min === asked.min
-              ? { ...s, result: { ...asked, ranges: [], error: e instanceof Error ? e.message : String(e) } }
+              ? { ...s, result: { ...asked, ranges: [], error: soundTrouble(e, getTranslations(getLanguage())) } }
               : s,
           );
         });

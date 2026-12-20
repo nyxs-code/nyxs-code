@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Camera, Loader2, Scissors, Snowflake, Unlink } from "lucide-react";
 import type { Translations } from "@/lib/i18n";
 import { cutRanges, silencesInClip, type FrameRange } from "@/lib/video/cutRanges";
+import { isUnreadable } from "@/lib/video/soundFormat";
 import { clipEnd, type Clip, type Composition, type Timeline } from "@/lib/video/timelineSchema";
 import { getPlayhead, subscribePlayhead, timelineActions } from "@/lib/video/timelineStore";
 import * as videoApi from "@/lib/video/videoApi";
@@ -67,7 +68,7 @@ export function FootageSection({ part, clip, comp, timeline, workspace, slug, t 
       const text = await fn();
       if (text) setNote({ text });
     } catch (e) {
-      setNote({ text: e instanceof Error ? e.message : String(e), error: true });
+      setNote({ text: isUnreadable(e) ? t.soundCantRead : e instanceof Error ? e.message : String(e), error: true });
     } finally {
       setBusy(null);
     }

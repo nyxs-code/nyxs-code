@@ -8,7 +8,7 @@ import { newId, type Asset } from "@/lib/video/timelineSchema";
 import { importMedia } from "@/lib/video/videoApi";
 import { targetFor, type VideoCallContext } from "@/lib/video/videoControl";
 import { type Json, type VideoToolDef, type VideoToolResult, schema } from "./toolDef";
-import { absolute, compOf, edit, errText } from "./shared";
+import { absolute, compOf, edit, errText, silentLine } from "./shared";
 import { ensureRuntime } from "./jobs";
 
 /** Replaces, and measures the new file where the clip's volume was matched to the others', all in one
@@ -64,7 +64,8 @@ export const REPLACE_TOOLS: VideoToolDef[] = [
       await ensureRuntime(ctx.toolCallId);
       const [asset] = await importMedia(t.workspace, t.slug, [absolute(ctx, t.workspace, input.path)]);
       if (!asset) throw new VideoToolError("The file couldn't be imported.");
-      return replace(input, ctx, asset);
+      const done = await replace(input, ctx, asset);
+      return { ...done, text: `${done.text}${await silentLine(t, [asset])}` };
     },
   },
 ];

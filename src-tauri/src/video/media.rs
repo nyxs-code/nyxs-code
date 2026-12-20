@@ -16,6 +16,7 @@ use super::env::{self, Toolchain};
 use super::light_copy;
 use super::project;
 use super::runtime;
+use super::sound_format;
 use crate::error::CmdError;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -810,6 +811,9 @@ pub fn waveform(
     {
         Vec::new()
     } else {
+        if let Some(why) = sound_format::explain(&asset, &out.stderr) {
+            return Err(why);
+        }
         return Err(format!(
             "ffmpeg couldn't read the audio of {}: {}",
             file.display(),
@@ -888,6 +892,9 @@ pub fn extract_audio(
     let res = env::run_capture(tc_remotion(&tools, &args)?, FFMPEG_TIMEOUT)?;
     if !res.ok() || !partial.is_file() {
         let _ = fs::remove_file(&partial);
+        if let Some(why) = sound_format::explain(&asset, &res.stderr) {
+            return Err(why);
+        }
         return Err(format!(
             "ffmpeg couldn't extract the audio of {}: {}",
             file.display(),
@@ -968,6 +975,9 @@ pub fn detect_silences(
             || res.stderr.contains("matches no streams")
         {
             return Ok(Vec::new());
+        }
+        if let Some(why) = sound_format::explain(&asset, &res.stderr) {
+            return Err(why);
         }
         return Err(format!(
             "ffmpeg couldn't analyse the audio of {}: {}",

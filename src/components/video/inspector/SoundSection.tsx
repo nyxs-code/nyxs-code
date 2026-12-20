@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { getLanguage, type Translations } from "@/lib/i18n";
 import { canImprove, DEFAULT_CLEAN, trackOf, type SoundProgress } from "@/lib/video/clipSound";
 import { cancelImprove, forgetEnd, hearOriginal, startImprove, useSoundJobs } from "@/lib/video/soundJobs";
+import { useUnreadableSound } from "@/lib/video/soundFormat";
 import { acceptSoundDownload, retrySounds, useClipSoundState } from "@/lib/video/soundSources";
 import type { Clip, Composition } from "@/lib/video/timelineSchema";
 import { timelineActions } from "@/lib/video/timelineStore";
@@ -56,7 +57,16 @@ function AskDownload({ mb, t, onYes, onNo }: { mb: number; t: T; onYes: () => vo
 /** "Improve the sound": the voice without its noise and at the volume every clip shares. What it does is
  *  in `clipSound.ts`, the same as the agent's `improve_sound`. */
 export function SoundSection({ clip, comp, workspace, slug, t }: { clip: Clip; comp: Composition; workspace: string; slug: string; t: T }) {
-  return canImprove(clip) && clip.volume !== 0 ? <Improve key={clip.id} clip={clip} comp={comp} workspace={workspace} slug={slug} t={t} /> : null;
+  const silent = useUnreadableSound({ workspace, slug }, canImprove(clip) ? clip.assetId : undefined);
+  if (!canImprove(clip) || clip.volume === 0) return null;
+  if (silent) {
+    return (
+      <Section title={t.soundTitle}>
+        <p className={NOTE}>{t.soundCantRead} {t.soundUnreadableHint}</p>
+      </Section>
+    );
+  }
+  return <Improve key={clip.id} clip={clip} comp={comp} workspace={workspace} slug={slug} t={t} />;
 }
 
 function Improve({ clip, comp, workspace, slug, t }: { clip: Extract<Clip, { type: "video" | "audio" }>; comp: Composition; workspace: string; slug: string; t: T }) {

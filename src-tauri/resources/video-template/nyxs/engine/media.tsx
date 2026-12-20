@@ -3,7 +3,7 @@ import * as Remotion from "remotion";
 import { Img, OffthreadVideo, Sequence } from "remotion";
 import { applyEasing, resolveAnimatable, speedAtFrame } from "./schema";
 import type { Asset, AudioClip, ImageClip, SpeedCurve, VideoClip } from "./schema";
-import { assetUrl, clamp01, playerUrl, soundUrl } from "./assets";
+import { assetUrl, clamp01, isSilent, playerUrl, soundUrl } from "./assets";
 import { findEffect, useChromaCanvas } from "./effects";
 
 const fill: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%" };
@@ -163,8 +163,9 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
   clip,
   asset,
   trackVolume,
-  muted,
+  muted: silenced,
 }) => {
+  const muted = silenced || isSilent(asset);
   const chroma = findEffect(clip.effects, "chroma-key");
   const { canvasRef, onFrame } = useChromaCanvas(chroma?.color ?? "#00ff00", chroma?.tolerance ?? 0.3);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -279,8 +280,9 @@ export const AudioContent: React.FC<{ clip: AudioClip; asset: Asset; trackVolume
   clip,
   asset,
   trackVolume,
-  muted,
+  muted: silenced,
 }) => {
+  const muted = silenced || isSilent(asset);
   const { fps } = (R.useVideoConfig as () => { fps: number })();
   const fadeIn = clip.fadeIn ?? 0;
   const fadeOut = clip.fadeOut ?? 0;

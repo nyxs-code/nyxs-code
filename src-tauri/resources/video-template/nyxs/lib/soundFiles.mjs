@@ -6,6 +6,9 @@ import path from "node:path";
 /** In the bundle's public folder, and in the one of a copy of the project that runs on its own. */
 export const SOUND_DIR = "nyxs-sound";
 
+/** Instead of its sounds, an asset whose sound can't be read (`SILENT` in sound.rs). */
+const SILENT = "silent";
+
 /** Turns `{asset: {key: {path, spans}}}` into what the engine plays, `{asset: {key: {url, spans}}}`. A
  *  file that isn't there stops the render: the clip would go out with another sound. */
 export function placeSounds(serveUrl, sources) {
@@ -15,6 +18,10 @@ export function placeSounds(serveUrl, sources) {
   const out = {};
   for (const [asset, byKey] of Object.entries(sources)) {
     for (const [key, { path: file, spans }] of Object.entries(byKey)) {
+      if (key === SILENT) {
+        (out[asset] ??= {})[key] = { url: "", spans: [] };
+        continue;
+      }
       const name = path.basename(file);
       const to = path.join(dir, name);
       // The bundle is shared by several renders, and a mix never changes once it has a name.

@@ -182,6 +182,8 @@ mockIPC(
         if (q.get("doc") !== "talk" || q.get("shorts") === "new") return null;
         if (args.kind === "moments") return JSON.stringify({ length: "30-60", about: "", moments: MOMENTS.map(([name, why, a, b], i) => ({ id: `m${i}`, title: name, why, startMs: talkStarts[a][0], endMs: talkStarts[b][1] })) });
         return JSON.stringify({ version: 1, durationMs: 4_360_000, doneMs: 4_360_000, words: talkWords });
+      // `&silent`: the lake's video and the narration are in a sound format that can't be read.
+      case "video_unreadable_sounds": return q.has("silent") ? { lago: "E-AC-3", voz: "ALAC" } : {};
       case "video_versions": return { versions: VERSIONS, bytes: 2_400_000 };
       case "video_version_document": {
         const old = JSON.parse(json) as Timeline;

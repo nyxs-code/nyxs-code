@@ -71,6 +71,10 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   silence with no error, and an AVI, an MPEG-TS or an FLV doesn't open. When the picture already plays, `Way::Sound` copies it
   and converts only the sound (0.2 s); from an AVI it's made again, since a copied picture with B-frames loses its order there.
   The runtime's ffmpeg only reads AC-3 of those: with the others the copy has the picture alone, if it needed one.
+- **What that ffmpeg can't read goes out in silence, and is said** (`sound_format.rs`, `soundFormat.ts`): asked to it, an export failed
+  whole. Only "no decoder found" counts; a damaged or missing file still stops the export. A render gets those assets marked
+  among its `sounds` (`silent`, `isSilent` in `engine/assets.ts`), so every way of rendering has it. Nothing is written in the
+  document: a runtime that learns a format gives its sound back by itself.
 - **A new project takes the usual rate beside its first video's** (`usual_rate`, 2 %): a phone's average of 23.85 gave a project,
   and an export, at 23.85. The asset keeps its own rate, which is what its frames are counted at.
 - **ffmpeg and ffprobe run straight from Remotion's package** (`Toolchain::bundled` in `env.rs`), never through its CLI:

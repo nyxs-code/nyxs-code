@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{media, models, project, runtime, sound, tools};
+use super::{media, models, project, runtime, sound, sound_format, tools};
 
 /// Under the project's cache.
 pub const DIR: &str = "beats";
@@ -120,6 +120,7 @@ pub fn find(
             "The beat finder isn't on this computer ({missing} MB to download)."
         ));
     }
+    sound_format::check(&runtime::tools_for(app, &project)?, &asset, &file)?;
     let job = job.unwrap_or_else(tools::new_job_id);
     let tell = |p: tools::ToolProgress| {
         let _ = app.emit("video-tool-progress", p);
