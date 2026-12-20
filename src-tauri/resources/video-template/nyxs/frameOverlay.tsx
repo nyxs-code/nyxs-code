@@ -1,13 +1,15 @@
 // The handles over the video for a clip's crop, its mask or one of the areas it covers: what the
 // inspector's "Adjust on the video" opens. The drawing and the numbers come from engine/frameLook.ts.
 import React, { useRef } from "react";
-import { resolveCover, resolveCrop, resolveMask } from "./engine/schema";
+import { resolveCover, resolveCrop, resolveFocus, resolveMask } from "./engine/schema";
 import type { Asset, Clip, Composition, ResolvedTransform, Timeline } from "./engine/schema";
 import { cropWindow, fromShape, lineEnds, shapePath, shapePx, shortSide, showsAt, shownBox, toShape, type LookBox, type LookPoint, type MaskShapePx } from "./engine/frameLook";
 import { clipPicture } from "./engine/pictureFrame";
 
 /** What is being adjusted. The app keeps the same words in src/lib/video/frameTarget.ts. */
 export type FrameEdit = { clipId: string; target: "crop" | "mask" | { cover: number } };
+/** And what a drag of the clip itself can change besides: which part of its picture is seen. */
+export type PlayerEdit = FrameEdit | { clipId: string; target: "focus" };
 /** The numbers a drag has changed, by name ("x", "width", "left"…). */
 export type FrameValues = Record<string, number>;
 
@@ -87,8 +89,15 @@ export function pressOnClip(clip: Clip, asset: Asset | undefined, composition: C
 }
 
 /** The timeline with a drag's numbers in place, for the picture to follow the pointer. */
-export function withFrameValues(timeline: Timeline, compositionId: string, edit: FrameEdit, values: FrameValues): Timeline {
+export function withFrameValues(timeline: Timeline, compositionId: string, edit: PlayerEdit, values: FrameValues): Timeline {
   const change = (clip: Clip): Clip => {
+    if (edit.target === "focus") {
+      const { scale, ...point } = values;
+      if ((clip.type !== "video" && clip.type !== "image") || !clip.focus) return clip;
+      const { width, height } = timeline.compositions.find((c) => c.id === compositionId) as Composition;
+      const place = scale === undefined ? {} : { transform: { x: width / 2, y: height / 2, rotation: 0, ...clip.transform, scale } };
+      return { ...clip, ...place, focus: { ...clip.focus, ...point } };
+    }
     if (edit.target === "crop") return { ...clip, crop: { ...clip.crop, ...values } } as Clip;
     if (edit.target === "mask") return clip.mask ? ({ ...clip, mask: { ...clip.mask, ...values } } as Clip) : clip;
     const { cover } = edit.target;
@@ -100,6 +109,39 @@ export function withFrameValues(timeline: Timeline, compositionId: string, edit:
       c.id !== compositionId ? c : { ...c, tracks: c.tracks.map((tr) => ({ ...tr, clips: tr.clips.map((cl) => (cl.id === edit.clipId ? change(cl) : cl)) })) },
     ),
   };
+}
+
+/** A clip whose picture is seen through its frame (`focus`), with the frame where it was: dragging it moves the
+ *  picture inside, and what is behind never shows. */
+export interface InsideFrame {
+  /** Where the picture is in the frame, and the frame, in its own pixels. */
+  picture: LookBox;
+  frame: { width: number; height: number };
+  zoom: number;
+}
+
+/** Null for a clip somebody has moved, turned or made smaller than the video: that one is moved itself. */
+export function insideFrame(clip: Clip, asset: Asset | undefined, composition: Composition, frame: number, t: ResolvedTransform): InsideFrame | null {
+  const focus = resolveFocus(clip, frame);
+  const still = Math.abs(t.x - composition.width / 2) < 1 && Math.abs(t.y - composition.height / 2) < 1 && t.rotation === 0 && t.scale >= 1 && t.anchor === "center";
+  if (!focus || !still || !asset?.width || !asset.height) return null;
+  return { picture: clipPicture(clip, asset, composition, frame), frame: { width: composition.width, height: composition.height }, zoom: Math.max(1, focus.zoom) };
+}
+
+/** The point of the picture that is left in the middle when it is moved this many pixels, as far as it reaches. */
+export function movedInside({ picture, frame }: InsideFrame, dx: number, dy: number): FrameValues {
+  const along = (at: number, size: number, room: number, by: number) => {
+    const half = Math.min(0.5, room / size / 2);
+    return clamp((room / 2 - at - by) / size, half, 1 - half);
+  };
+  return { x: along(picture.x, picture.width, frame.width, dx), y: along(picture.y, picture.height, frame.height, dy) };
+}
+
+/** The same picture `ratio` times as big: closer, or farther until it fills the frame and no more. Past that the clip
+ *  itself gets smaller, as any other. */
+export function sizedInside({ zoom }: InsideFrame, ratio: number, rounded: boolean): FrameValues {
+  const whole = rounded ? Math.round(zoom * ratio * 20) / 20 : zoom * ratio;
+  return { zoom: Math.max(1, whole), scale: clamp(whole, 0.01, 1) };
 }
 
 type Grip = { kind: "move" | "turn" | "size" } | { kind: "edge"; x: -1 | 0 | 1; y: -1 | 0 | 1 };

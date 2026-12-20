@@ -35,10 +35,10 @@ export const FRAME_TOOLS: VideoToolDef[] = [
   {
     name: "frame",
     description:
-      "Places, crops, masks or covers the picture of a video, image or scene clip, the same as the inspector's Place, Mask, Crop and Cover an area. action layout (clip_ids, one clip or two; layout: full, circle (a round picture in a corner, around the face), left, right, top, bottom; two clips take one half each, or the one with a face goes in the circle over the other, and two that play in a row are made to play together), crop (left, top, right, bottom: shares of the picture cut off, 0.1 = a tenth; fill: true makes what is left fill the frame; reset: true shows it whole), mask (shape circle, rect, line or none; x, y the center as shares of the picture; width, height as shares of its shorter side, height only when it isn't as wide; rotation in degrees; feather 0..1 softens the edge; radius 0..1 rounds a rect's corners; invert; border {width, color}; a line at rotation 0 shows what is on its right), cover (hides an area: shape rect or circle, mode blur or color, amount 0..1, x, y, width, height, rotation; index changes one that is there), uncover (index, or all). To animate any of them use keyframe, with the paths mask.x, crop.left or effects.N.x. After covering a face or a plate look at a contact_sheet of the whole clip: what moves needs keyframes.",
+      "Places, crops, masks or covers the picture of a video, image or scene clip, the same as the inspector's Place, Mask, Crop and Cover an area. action layout (clip_ids, one clip or two; layout: full, circle (a round picture in a corner, around the face), left, right, top, bottom; two clips take one half each, or the one with a face goes in the circle over the other, and two that play in a row are made to play together), crop (left, top, right, bottom: shares of the picture cut off, 0.1 = a tenth; fill: true makes what is left fill the frame; reset: true shows it whole), mask (shape circle, rect, line or none; x, y the center as shares of the picture; width, height as shares of its shorter side, height only when it isn't as wide; rotation in degrees; feather 0..1 softens the edge; radius 0..1 rounds a rect's corners; invert; border {width, color}; a line at rotation 0 shows what is on its right), cover (hides an area: shape rect or circle, mode blur or color, amount 0..1, x, y, width, height, rotation; index changes one that is there), uncover (index, or all), center (which part of a picture that covers its frame is seen, as after reframe: x, y the point to center, shares of the picture; zoom, 1 fills the frame; at frame, the playhead by default, and in all the stretch where the picture holds still there, from one cut or move to the next). To animate any of them use keyframe, with the paths mask.x, crop.left or effects.N.x. After covering a face or a plate look at a contact_sheet of the whole clip: what moves needs keyframes.",
     inputSchema: schema(
       {
-        action: { type: "string", enum: ["layout", "crop", "mask", "cover", "uncover"] },
+        action: { type: "string", enum: ["layout", "crop", "mask", "cover", "uncover", "center"] },
         clip_id: { type: "string" },
         clip_ids: { type: "array", items: { type: "string" }, description: "For layout: one clip or two." },
         layout: { type: "string", enum: [...FRAME_LAYOUTS] },
@@ -56,6 +56,8 @@ export const FRAME_TOOLS: VideoToolDef[] = [
         width: number,
         height: number,
         rotation: number,
+        zoom: number,
+        frame: { type: "number", description: "For center: a frame of the composition." },
         feather: number,
         radius: { type: "number" },
         invert: { type: "boolean" },
@@ -71,7 +73,10 @@ export const FRAME_TOOLS: VideoToolDef[] = [
     run: async (input, ctx) => {
       if (input.action === "layout") return place(input, ctx);
       if (input.clip_id === undefined) throw new VideoToolError("Pass the clip in clip_id.");
-      return edit(ctx, (tl, c) => editFrame(tl, c, input));
+      const t = await targetFor(ctx);
+      const { clip } = edits.requireClip(compOf(t), input.clip_id);
+      const at = (typeof input.frame === "number" ? input.frame : t.playhead()) - clip.from;
+      return edit(ctx, (tl, c) => editFrame(tl, c, input, undefined, at));
     },
   },
 ];

@@ -18,7 +18,6 @@ import {
   type Transition,
   type TransitionKind,
   resolveFocus,
-  type ClipFocus,
 } from "@/lib/video/timelineSchema";
 import { CaptionsError, generateCaptions } from "@/lib/video/captions";
 import { BOX_DEFAULT_BACKGROUND, DEFAULT_TEXT_GRADIENT, parseTextGradient, textGradientCss, type TextGradient } from "@/lib/video/textPresets";
@@ -26,6 +25,7 @@ import { checkExternalChange, flushSave, timelineActions } from "@/lib/video/tim
 import { Button } from "@/components/ui/button";
 import { AnimRow } from "./AnimRow";
 import { EffectsEditor } from "./EffectsEditor";
+import { FocusRows } from "./FocusRows";
 import { FontPicker } from "./FontPicker";
 import { DetachAudioButton, FootageSection } from "./FootageSection";
 import { BehindPeopleRow } from "./CutoutSection";
@@ -229,20 +229,12 @@ function TransformSection({ ed, t, open, onOpenChange }: { ed: ClipEditor; t: T;
   const common = { from: clip.from, durationInFrames: clip.durationInFrames, labels: keyLabels(t) };
   const picture = clip.type === "video" || clip.type === "image";
   const focus = resolveFocus(clip, 0) && (clip.type === "video" || clip.type === "image") ? clip.focus : undefined;
-  const setFocus = (field: keyof ClipFocus) => (v: Animatable<number>, phase: "drag" | "commit") => focus && ed.edit({ focus: { ...focus, [field]: v } }, `focus.${field}`, phase);
-  const percent = { factor: 100, suffix: "%" };
   const reset = clip.transform || clip.opacity !== undefined || focus
     ? <SectionAction label={t.framingReset} onClick={() => ed.edit({ transform: undefined, opacity: undefined, ...(focus ? { focus: undefined } : {}) }, "transform.reset")} />
     : undefined;
   return (
     <Section title={picture ? t.framing : t.transform} actions={open === false ? undefined : reset} open={open} onOpenChange={onOpenChange}>
-      {focus && (
-        <>
-          <AnimRow label={t.focusX} value={focus.x} fallback={0.5} range={[0, 100]} min={0} max={100} onChange={setFocus("x")} {...percent} {...common} />
-          <AnimRow label={t.focusY} value={focus.y} fallback={0.5} range={[0, 100]} min={0} max={100} onChange={setFocus("y")} {...percent} {...common} />
-          <AnimRow label={t.focusZoom} value={focus.zoom} fallback={1} range={[100, 300]} min={100} max={1000} onChange={setFocus("zoom")} {...percent} {...common} />
-        </>
-      )}
+      {focus && <FocusRows ed={ed} focus={focus} t={t} />}
       <AnimRow label={picture ? t.frameSize : t.scale} value={tr.scale} fallback={1} factor={100} range={[0, 200]} min={0} suffix="%" onChange={set("scale")} {...common} />
       <AnimRow label={t.rotation} value={tr.rotation} fallback={0} range={[-180, 180]} suffix="°" onChange={set("rotation")} {...common} />
       <AnimRow

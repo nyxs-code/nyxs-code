@@ -20,7 +20,7 @@ import {
 } from "./engine";
 import type { Clip, Composition, PreviewSource, ResolvedTransform, CutoutSources, SoundSources, Timeline, Track, Transform } from "./engine";
 import { CroppingClip } from "./engine/pictureFrame";
-import { clipSpace, FrameOverlay, pressOnClip, shownOutline, turnHandle, withFrameValues, type FrameEdit, type FrameValues } from "./frameOverlay";
+import { clipSpace, FrameOverlay, pressOnClip, shownOutline, turnHandle, withFrameValues, insideFrame, movedInside, sizedInside, type FrameEdit, type FrameValues, type InsideFrame, type PlayerEdit } from "./frameOverlay";
 import type { CollectedComposition } from "./remotionShim";
 import { MediaLag } from "./mediaLag";
 import { watchShaders } from "./shaderWatch";
@@ -104,7 +104,7 @@ type FromPlayerMessage =
   | { type: "shaders"; at: number }
   | { type: "clipClicked"; clipId: string }
   | { type: "transformDrag"; clipId: string; transform: Transform }
-  | { type: "frameDrag"; clipId: string; target: FrameEdit["target"]; values: FrameValues; done: boolean }
+  | { type: "frameDrag"; clipId: string; target: PlayerEdit["target"]; values: FrameValues; done: boolean }
   | { type: "bundleRebuilt" }
   | { type: "keydown"; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }
   | { type: "projectCompositions"; entry: string | null; compositions: ProjectCompositionInfo[]; error?: string };
@@ -419,6 +419,8 @@ type DragState = {
   /** From the clip's own point to the middle of what shows of it, in its box's pixels: what a crop or
    *  a mask leaves is moved, resized and turned around its own middle. */
   offset: Pt;
+  /** The picture moves inside its frame, instead of the clip over the video. */
+  inside: InsideFrame | null;
 };
 
 /** Where the middle of what shows is in the composition, and the transform that puts it somewhere. */
@@ -438,11 +440,12 @@ const SelectionOverlay: React.FC<{
   rect: Rect | null;
   override: { clipId: string; t: ResolvedTransform } | null;
   onDrag: (clipId: string, t: ResolvedTransform, done: boolean) => void;
-}> = ({ composition, timeline, overlay, rect, override, onDrag }) => {
+  onFocusDrag: (clipId: string, values: FrameValues, done: boolean) => void;
+}> = ({ composition, timeline, overlay, rect, override, onDrag, onFocusDrag }) => {
   const frame = useSyncExternalStore(frameStore.subscribe, frameStore.get);
   const dragRef = useRef<DragState | null>(null);
   const rafRef = useRef(0);
-  const pendingRef = useRef<{ clipId: string; t: ResolvedTransform } | null>(null);
+  const pendingRef = useRef<{ clipId: string; t: ResolvedTransform } | { clipId: string; focus: FrameValues } | null>(null);
 
   const selected = overlay.selectedClipId ? findClip(composition, overlay.selectedClipId) : null;
   let geometry: ReturnType<typeof boxGeometry> | null = null;
@@ -503,6 +506,7 @@ const SelectionOverlay: React.FC<{
       offset,
       k,
       started: mode.kind !== "move",
+      inside: mode.kind === "rotate" ? null : insideFrame(clip, assetOf(clip), composition, frameStore.get() - clip.from, t0),
     };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
@@ -520,11 +524,16 @@ const SelectionOverlay: React.FC<{
     startDrag(e, hit.clip, { kind: "move" }, t0);
   };
 
+  const give = useCallback((done: boolean) => {
+    const p = pendingRef.current;
+    if (!p) return;
+    if ("focus" in p) onFocusDrag(p.clipId, p.focus, done);
+    else onDrag(p.clipId, p.t, done);
+  }, [onDrag, onFocusDrag]);
   const flush = useCallback(() => {
     rafRef.current = 0;
-    const p = pendingRef.current;
-    if (p) onDrag(p.clipId, p.t, false);
-  }, [onDrag]);
+    give(false);
+  }, [give]);
 
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
@@ -536,6 +545,16 @@ const SelectionOverlay: React.FC<{
       d.started = true;
     }
     let t: ResolvedTransform = d.t0;
+    if (d.inside && d.mode.kind !== "rotate") {
+      const away = (x: number, y: number) => Math.hypot(x - d.pivot.x, y - d.pivot.y);
+      const focus =
+        d.mode.kind === "move"
+          ? movedInside(d.inside, (e.shiftKey && Math.abs(dy) > Math.abs(dx) ? 0 : dx) / (d.k * d.t0.scale), (e.shiftKey && Math.abs(dx) >= Math.abs(dy) ? 0 : dy) / (d.k * d.t0.scale))
+          : sizedInside(d.inside, (d.t0.scale * away(e.clientX, e.clientY)) / Math.max(1, away(d.start.x, d.start.y)), e.shiftKey);
+      pendingRef.current = { clipId: d.clipId, focus };
+      if (!rafRef.current) rafRef.current = requestAnimationFrame(flush);
+      return;
+    }
     if (d.mode.kind === "move") {
       let mx = dx;
       let my = dy;
@@ -574,9 +593,8 @@ const SelectionOverlay: React.FC<{
     dragRef.current = null;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = 0;
-    const p = pendingRef.current;
+    if (d?.started) give(true);
     pendingRef.current = null;
-    if (d?.started && p) onDrag(p.clipId, p.t, true);
   };
 
   const handle = (mode: DragMode) => (e: React.PointerEvent) => {
@@ -737,7 +755,7 @@ const App: React.FC = () => {
   const [cutouts, setCutouts] = useState<CutoutSources>({});
   const [override, setOverride] = useState<{ clipId: string; t: ResolvedTransform } | null>(null);
   const [frameEdit, setFrameEdit] = useState<FrameEdit | null>(null);
-  const [frameOverride, setFrameOverride] = useState<{ edit: FrameEdit; values: FrameValues } | null>(null);
+  const [frameOverride, setFrameOverride] = useState<{ edit: PlayerEdit; values: FrameValues } | null>(null);
   const playerRef = useRef<PlayerRef | null>(null);
   // The Player's handle can arrive after the first commit; state makes the event effect re-run.
   const [playerHandle, setPlayerHandle] = useState<PlayerRef | null>(null);
@@ -1168,13 +1186,15 @@ const App: React.FC = () => {
     [],
   );
 
-  const onFrameDrag = useCallback((edit: FrameEdit, values: FrameValues, done: boolean) => {
+  const onFrameDrag = useCallback((edit: PlayerEdit, values: FrameValues, done: boolean) => {
     draggingRef.current = !done;
     setFrameOverride({ edit, values });
     post({ type: "frameDrag", clipId: edit.clipId, target: edit.target, values, done });
     window.clearTimeout(overrideTimer.current);
     if (done) overrideTimer.current = window.setTimeout(() => setFrameOverride(null), 1500);
   }, []);
+
+  const onFocusDrag = useCallback((clipId: string, values: FrameValues, done: boolean) => onFrameDrag({ clipId, target: "focus" }, values, done), [onFrameDrag]);
 
   const timelineComposition = timeline && compositionId ? (timeline.compositions.find((c) => c.id === compositionId) ?? null) : null;
   const showingProject = !!projectRequest;
@@ -1304,6 +1324,7 @@ const App: React.FC = () => {
               rect={rect}
               override={override}
               onDrag={onDrag}
+              onFocusDrag={onFocusDrag}
             />
           )}
         </div>

@@ -16,7 +16,7 @@ export type CoverNumber = (typeof COVER_NUMBERS)[number];
 
 /** Which point of the picture is in the middle (`ClipFocus`). */
 export const FOCUS_NUMBERS = ["x", "y", "zoom"] as const;
-const focusOf = (clip: Clip) => (clip.type === "video" || clip.type === "image" ? clip.focus : undefined);
+export const focusOf = (clip: Clip) => (clip.type === "video" || clip.type === "image" ? clip.focus : undefined);
 
 /** The clips that have a picture to crop, mask or cover. */
 export const framesPicture = (clip: Pick<Clip, "type">): boolean => clip.type === "video" || clip.type === "image" || clip.type === "scene";

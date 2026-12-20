@@ -84,7 +84,7 @@ export type FromPlayerMessage =
   | { type: "clipClicked"; clipId: string }
   | { type: "transformDrag"; clipId: string; transform: Transform }
   /** A drag of those handles: the numbers it changed, by name. */
-  | { type: "frameDrag"; clipId: string; target: FrameEdit["target"]; values: Record<string, number>; done: boolean }
+  | { type: "frameDrag"; clipId: string; target: FrameEdit["target"] | "focus"; values: Record<string, number>; done: boolean }
   | { type: "bundleRebuilt" }
   /** Keys pressed while the iframe has focus, so the panel's shortcuts keep working. */
   | { type: "keydown"; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }

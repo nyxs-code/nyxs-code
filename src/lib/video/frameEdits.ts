@@ -3,7 +3,7 @@
  * and the agent's `frame` tool all make their edits here, so the same numbers give the same document.
  */
 import { requireClip, requireComp, VideoToolError, type EditResult } from "./agentEdits";
-import { COVER_NUMBERS, CROP_SIDES, framesPicture, isCover, isEmptyCrop, MASK_NUMBERS, type CoverEffect } from "./frameFields";
+import { COVER_NUMBERS, CROP_SIDES, FOCUS_NUMBERS, focusOf, framesPicture, isCover, isEmptyCrop, MASK_NUMBERS, type CoverEffect } from "./frameFields";
 import { cropWindow, pictureBox, shownBox, type LookBox, type LookFit } from "./frameLook";
 import type { FrameEdit } from "./frameTarget";
 import { mainFace, type ReframeAnalysis } from "./reframe";
@@ -22,11 +22,13 @@ import {
   type Asset,
   type Clip,
   type ClipCrop,
+  type ClipFocus,
   type ClipMask,
   type Composition,
   type Effect,
   type Timeline,
   type Transform,
+  type VideoClip,
 } from "./timelineSchema";
 
 type Json = Record<string, unknown>;
@@ -48,6 +50,41 @@ export function numberAt(current: Animatable<number> | undefined, frameInClip: n
   const rest = current.keyframes.filter((k) => k.frame !== frameInClip);
   const here = current.keyframes.find((k) => k.frame === frameInClip);
   return { keyframes: [...rest, here ? { ...here, value } : { frame: frameInClip, value, easing: "ease-in-out" as const }].sort((a, b) => a.frame - b.frame) };
+}
+
+/**
+ * A number set while the picture holds still: the whole stretch takes it, from one cut or move to the next, so the
+ * camera doesn't slide to a keyframe in the middle and back. Where it is moving, a keyframe as anywhere else. Two
+ * keyframes on consecutive frames are a cut.
+ */
+export function stillAt(current: Animatable<number> | undefined, frameInClip: number, value: number): Animatable<number> {
+  if (!current || !isKeyframed(current) || !current.keyframes.length) return value;
+  const keys = current.keyframes;
+  const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const after = keys.findIndex((k) => k.frame > frameInClip);
+  const before = (after < 0 ? keys.length : after) - 1;
+  const at = Math.max(0, before);
+  const next = keys[at + 1];
+  const moving = before >= 0 && keys[at].frame !== frameInClip && next && (!same(keys[at].value, next.value) || next.frame - keys[at].frame === 1);
+  if (moving) return numberAt(current, frameInClip, value);
+  const goesOn = (a: number, b: number) => !!keys[a] && !!keys[b] && same(keys[a].value, keys[b].value) && keys[b].frame - keys[a].frame > 1;
+  let first = at;
+  let last = at;
+  while (goesOn(first - 1, first)) first--;
+  while (goesOn(last, last + 1)) last++;
+  return { keyframes: keys.map((k, i) => (i >= first && i <= last ? { ...k, value } : k)) };
+}
+
+export type FocusValues = Partial<Record<(typeof FOCUS_NUMBERS)[number], number>>;
+
+/** The focus with these numbers at a frame of the clip, in all the stretch where the picture holds still. */
+export function focusAt(focus: ClipFocus, frameInClip: number, values: Readonly<FocusValues>): ClipFocus {
+  const out = { ...focus };
+  for (const name of FOCUS_NUMBERS) {
+    const v = values[name];
+    if (v !== undefined && Number.isFinite(v)) out[name] = stillAt(focus[name], frameInClip, tidy(v));
+  }
+  return out;
 }
 
 const tidy = (v: number) => Math.round(v * 1e5) / 1e5;
@@ -304,8 +341,9 @@ export const coversOf = (clip: Pick<Clip, "effects">): { index: number; cover: C
   (clip.effects ?? []).flatMap((e, index) => (isCover(e) ? [{ index, cover: e }] : []));
 
 /** A drag over the video: these numbers at the playhead. One that has keyframes gets one there; the
- *  rest of the animation stays. */
-export function dragFrame(tl: Timeline, compId: string, clipId: string, target: FrameEdit["target"] | "transform", values: Readonly<Record<string, number>>, playhead: number): Timeline {
+ *  rest of the animation stays. `held` is the focus as it was when its drag began: passing by another shot's point
+ *  on the way must not join both. */
+export function dragFrame(tl: Timeline, compId: string, clipId: string, target: FrameEdit["target"] | "transform" | "focus", values: Readonly<Record<string, number>>, playhead: number, held?: ClipFocus): Timeline {
   const comp = ops.getComposition(tl, compId);
   const clip = comp && ops.locateClip(comp, clipId)?.clip;
   if (!clip) return tl;
@@ -315,6 +353,17 @@ export function dragFrame(tl: Timeline, compId: string, clipId: string, target: 
     for (const [k, v] of Object.entries(values)) if (Number.isFinite(v)) out[k] = numberAt(out[k] as Animatable<number> | undefined, frame, tidy(v));
     return out as T;
   };
+  if (target === "focus") {
+    const focus = focusOf(clip);
+    if (!focus) return tl;
+    const patch: Partial<VideoClip> = { focus: focusAt(held ?? focus, frame, values) };
+    const now = resolveTransform(clip.transform, frame, comp).scale;
+    if (values.scale !== undefined && Math.abs(values.scale - now) > 1e-6) {
+      const place = clip.transform ?? defaultTransform(comp);
+      patch.transform = { ...place, scale: numberAt(place.scale, frame, tidy(values.scale)) };
+    }
+    return ops.updateClip(tl, compId, clipId, patch as Partial<Clip>);
+  }
   if (target === "transform") return ops.updateClip(tl, compId, clipId, { transform: moved(clip.transform ?? defaultTransform(comp)) });
   if (target === "crop") return setCrop(tl, compId, clipId, moved(clip.crop ?? {}));
   if (target === "mask") return clip.mask ? setMask(tl, compId, clipId, moved(clip.mask)) : tl;
@@ -339,14 +388,14 @@ export function dragTransform(tl: Timeline, compId: string, clipId: string, to: 
   return dragFrame(tl, compId, clipId, "transform", values, playhead);
 }
 
-const FRAME_ACTIONS = ["layout", "crop", "mask", "cover", "uncover"] as const;
+const FRAME_ACTIONS = ["layout", "crop", "mask", "cover", "uncover", "center"] as const;
 
 /** The agent's `frame` tool, and the panel's buttons through the same words. */
-export function editFrame(tl: Timeline, compId: string, input: Json, focus?: ReadonlyMap<string, FrameFocus>): EditResult {
+export function editFrame(tl: Timeline, compId: string, input: Json, faces?: ReadonlyMap<string, FrameFocus>, frame?: number): EditResult {
   const action = String(input.action ?? "");
   if (action === "layout") {
     const ids = Array.isArray(input.clip_ids) ? input.clip_ids.map(String) : input.clip_id !== undefined ? [String(input.clip_id)] : [];
-    return applyLayout(tl, compId, { clip_ids: ids, layout: input.layout as FrameLayout, corner: input.corner as FrameCorner | undefined, focus });
+    return applyLayout(tl, compId, { clip_ids: ids, layout: input.layout as FrameLayout, corner: input.corner as FrameCorner | undefined, focus: faces });
   }
   if (!(FRAME_ACTIONS as readonly string[]).includes(action)) throw new VideoToolError(`action must be one of ${FRAME_ACTIONS.join(", ")}, got ${JSON.stringify(input.action)}.`);
   const id = String(input.clip_id ?? "");
@@ -382,6 +431,18 @@ export function editFrame(tl: Timeline, compId: string, input: Json, focus?: Rea
     const gone = input.index === undefined ? covers.map((c) => c.index) : [which().index];
     if (!gone.length) throw new VideoToolError(`"${id}" has no covered areas.`);
     return done(setEffects(tl, compId, id, (clip.effects ?? []).filter((_, i) => !gone.includes(i))), `Uncovered ${gone.length === 1 ? "an area" : `${gone.length} areas`} of "${id}": what was under ${gone.length === 1 ? "it" : "them"} shows again.`);
+  }
+  if (action === "center") {
+    if (clip.type !== "video" && clip.type !== "image") throw new VideoToolError(`"${id}" is a ${clip.type} clip: only a video or an image has a part of its picture to choose.`);
+    const values: Record<string, number> = {};
+    for (const name of FOCUS_NUMBERS) {
+      if (input[name] === undefined) continue;
+      if (typeof input[name] !== "number" || !Number.isFinite(input[name])) throw new VideoToolError(`${name} must be a number, got ${JSON.stringify(input[name])}. To animate it use keyframe, with the path focus.${name}.`);
+      values[name] = input[name] as number;
+    }
+    if (!Object.keys(values).length) throw new VideoToolError("Pass x and y (the point of the picture to center, shares of it, 0.5 the middle) or zoom (1 fills the frame).");
+    const focus = focusAt(clip.focus ?? { x: 0.5, y: 0.5 }, clamp(Math.round(frame ?? 0), 0, clip.durationInFrames - 1), values);
+    return done(ops.updateClip(tl, compId, id, { fit: "cover", focus } as Partial<Clip>), `"${id}" is centered on another point of its picture, in all the stretch where it holds still at that frame.`);
   }
   const at = input.index === undefined ? null : which();
   const next = compact({

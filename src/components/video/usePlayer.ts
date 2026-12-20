@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dragFrame, dragTransform } from "@/lib/video/frameEdits";
+import { focusOf } from "@/lib/video/frameFields";
 import { useFrameEdit } from "@/lib/video/frameTarget";
+import type { ClipFocus } from "@/lib/video/timelineSchema";
 import { useTranslations } from "@/lib/i18n";
 import { logFrontendWarning } from "@/lib/logs";
 import { noteShaderBuild } from "@/lib/perfWatch";
@@ -91,6 +93,9 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
   const patch = useCallback((p: Partial<PlayerState>) => setState((s) => ({ ...s, ...p })), []);
 
   usePlayingSignal(state.ready && state.playing);
+  /** Which part of a clip's picture was seen when its drag began. */
+  const heldRef = useRef<{ clipId: string; focus: ClipFocus | undefined } | null>(null);
+
 
   const timeline = useTimelineStore((s) => s.timeline);
   const compositionId = useTimelineStore((s) => s.compositionId);
@@ -314,9 +319,17 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
           // One drag on the canvas is one undo step.
           timelineActions.apply((tl, c) => dragTransform(tl, c, msg.clipId, msg.transform, getPlayhead()), { coalesce: `canvas:${msg.clipId}` });
           break;
-        case "frameDrag":
-          timelineActions.apply((tl, c) => dragFrame(tl, c, msg.clipId, msg.target, msg.values, getPlayhead()), { coalesce: `canvas:${msg.clipId}:${JSON.stringify(msg.target)}` });
+        case "frameDrag": {
+          const { clipId, target } = msg;
+          if (target === "focus" && heldRef.current?.clipId !== clipId) {
+            const clip = getTimelineState().timeline?.compositions.flatMap((c) => c.tracks.flatMap((k) => k.clips)).find((c) => c.id === clipId);
+            heldRef.current = { clipId, focus: clip && focusOf(clip) };
+          }
+          const held = target === "focus" ? heldRef.current?.focus : undefined;
+          if (msg.done) heldRef.current = null;
+          timelineActions.apply((tl, c) => dragFrame(tl, c, clipId, target, msg.values, getPlayhead(), held), { coalesce: `canvas:${clipId}:${JSON.stringify(target)}` });
           break;
+        }
         case "bundleRebuilt":
           // The new build is in; what the old one couldn't compile says so again if it still does.
           patch({ sceneError: null, sceneIssues: [] });
