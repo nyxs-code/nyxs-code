@@ -63,6 +63,9 @@ pub struct LightCopy {
     /// Its address on the project's player server, once ready.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Where it is, for a picture of the app's own (the shorts' preview).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -83,6 +86,7 @@ impl Job {
             state,
             progress,
             url: (state == LightState::Ready).then(|| url_of(&self.out)),
+            path: (state == LightState::Ready).then(|| self.out.to_string_lossy().into_owned()),
         }
     }
 }

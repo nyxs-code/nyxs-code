@@ -2,17 +2,15 @@ import { useSyncExternalStore } from "react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { describeError } from "@/lib/ipc";
 import { getLanguage, getTranslations } from "@/lib/i18n";
-import { getModel } from "@/lib/models";
 import { compositionPauses } from "@/lib/video/captionAudio";
 import type { SubtitleLanguages } from "@/lib/video/captionLanguages";
-import { captionTrack, putSubtitles, readSubtitleFile, subtitleFileName, subtitleText, trackPhrases, translateTrack, translatorModel, type PutSubtitles, type SubtitleImport } from "@/lib/video/subtitleActions";
+import { captionTrack, putSubtitles, readSubtitleFile, subtitleFileName, subtitleText, trackPhrases, translateTrack, translatorModel, videoModelName, type PutSubtitles, type SubtitleImport } from "@/lib/video/subtitleActions";
 import { SubtitleFileError, type SubtitleFormat } from "@/lib/video/subtitleFile";
 import { TranslateError, translationBlocks } from "@/lib/video/subtitleTranslate";
 import { getComposition } from "@/lib/video/timelineOps";
 import { getTimelineState, timelineActions } from "@/lib/video/timelineStore";
 import type { Composition, Timeline } from "@/lib/video/timelineSchema";
 import { writeSubtitleFile } from "@/lib/video/videoApi";
-import { videoChatModel } from "@/lib/video/videoChats";
 import { editProject } from "@/lib/video/videoControl";
 import { setLibraryTab } from "./libraryTab";
 
@@ -167,10 +165,9 @@ export const jobKey = (workspace: string, slug: string, compId: string, trackId:
 
 /** What the user is told before translating: the model that will do it, and how much there is. */
 export function translationPlan(comp: Composition, trackId: string): { model: string | null; phrases: number; parts: number } {
-  const source = videoChatModel();
   const track = captionTrack(comp, comp.tracks.find((t) => t.id === trackId)?.clips.find((c) => c.type === "captions")?.id);
   const phrases = track ? trackPhrases(track, comp.fps) : [];
-  return { model: source ? getModel(source.modelId, source.settings)?.name ?? null : null, phrases: phrases.length, parts: translationBlocks(phrases).length };
+  return { model: videoModelName(), phrases: phrases.length, parts: translationBlocks(phrases).length };
 }
 
 /** Translates a track with the chat's model and adds it as the second language, in one undo step. */

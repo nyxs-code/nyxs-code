@@ -10,7 +10,6 @@ import { shortcutAction } from "@/lib/video/shortcuts";
 import { Button } from "@/components/ui/button";
 import { useFrameEdit } from "@/lib/video/frameTarget";
 import { InspectorColumn } from "./inspector/InspectorColumn";
-import { Select } from "./inspector/fields";
 import { LibraryPanel, LibraryRail } from "./library/LibraryPanel";
 import { LIBRARY_TABS } from "./library/libraryTab";
 import { useNewMedia } from "./useNewMedia";
@@ -23,6 +22,8 @@ import type { ProjectActions } from "./useProjectActions";
 import { IconBtn, PlayerPane } from "./PlayerPane";
 import { ReplaceHost } from "./replace/ReplaceHost";
 import { MadeNotice } from "./templates/MadeNotice";
+import { ShortsHost } from "./shorts/ShortsHost";
+import { CompositionMenu } from "./CompositionMenu";
 import { RenderDialog } from "./render/RenderDialog";
 import { RenderQueue } from "./render/RenderQueue";
 import { isRenderActive, useRenderJobs } from "./render/renderJobs";
@@ -297,10 +298,8 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
     );
   };
 
-  const compOptions = (timeline?.compositions ?? []).map((c) => ({ value: c.id, label: c.name || c.id }));
-
   return (
-    <div ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown} data-video-keys className="video-studio flex h-full min-h-0 flex-col bg-[var(--studio-canvas)] outline-none">
+    <div ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown} data-video-keys className="video-studio relative flex h-full min-h-0 flex-col bg-[var(--studio-canvas)] outline-none">
       <div className="flex h-12 shrink-0 items-center gap-1 px-2">
         <IconBtn label={t.backToProjects} onClick={onBack}>
           <ChevronLeft className="h-4 w-4" />
@@ -311,15 +310,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
           <span onDoubleClick={project.kind === "remotion" ? undefined : () => projectActions.startRename(slug)} className="min-w-0 max-w-[220px] truncate text-[13.5px] font-semibold text-text-100">{project.name}</span>
         )}
         <ProjectMenu workspace={workspace} project={project} actions={projectActions} onError={setMenuError} />
-        {compOptions.length > 1 && (
-          <Select
-            aria-label={t.composition}
-            className="ml-1 max-w-[160px] flex-none"
-            value={compositionId ?? ""}
-            options={compOptions}
-            onChange={(id) => void runVideoCommandHere("composition.show", { composition_id: id })}
-          />
-        )}
+        {timeline && comp && <CompositionMenu timeline={timeline} comp={comp} compact={width < ROOM_FOR_SAVED} />}
         {saveError ? (
           <span data-tooltip={saveError} className="ml-1 flex shrink-0 items-center text-amber-500">
             <AlertTriangle className="h-3.5 w-3.5" aria-label={saveError} />
@@ -482,6 +473,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
       )}
 
       <ReplaceHost workspace={workspace} slug={slug} visible={visible} />
+      <ShortsHost workspace={workspace} slug={slug} visible={visible} />
       {comp && (
         <RenderDialog
           open={renderOpen}

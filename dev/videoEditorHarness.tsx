@@ -10,7 +10,7 @@ import type { LangCode } from "@/locales/types";
 /**
  * The video editor on its own, with a sample project and no backend, to look at its design (dev
  * only: `npm run dev`, then /dev/video-editor.html). Query: `theme` (`dark`, `light` or
- * `cherry`), `lang`, `doc` (`trip`, `sounds`, `subtitles` or `empty`), `select` (a clip's id), `tab`
+ * `cherry`), `lang`, `doc` (`trip`, `sounds`, `subtitles`, `talk` or `empty`), `select` (a clip's id), `tab`
  * (a tool of the library) and `frame`.
  * `slowsound` leaves the sound work halfway and `download` is a
  * computer without the voice cleaner, to see them. The pictures come from Unsplash.
@@ -109,13 +109,38 @@ const captions = {
   ...(q.get("second") === "0" ? {} : { second: secondFromCues(spoken(3), "en") }),
 } as Clip;
 const subtitles = { ...trip, tracks: [...trip.tracks.filter((t) => t.id !== "text"), { id: "captions", name: "Subtítulos", kind: "text", clips: [captions] }] };
-const DOCS = { trip, sounds, subtitles, empty: { assets: [], tracks: [], seconds: 10 } };
+/** A long talk, with its moments already proposed (`&shorts=1` opens them; `&shorts=new`, from the start). */
+const TALK = ["Bueno, eso ya lo hablamos antes.", "Lo primero que hace todo el mundo es comprarse un micro caro.", "Y es justo al revés.", "Lo que más se oye es la habitación.", "Yo me gasté el dinero en el micro y sonaba igual de mal, hasta que puse una alfombra y dos cortinas.", "Arregla la habitación y después piensa en el micro.", "¿Y tú qué tienes puesto ahora?", "Pues mira, una manta colgada en la puerta.", "Vale más que un panel caro, y la tienes en casa."];
+const MOMENTS: [string, string, number, number][] = [
+  ["El error de comprar primero el micro", "Empieza con una equivocación que casi todos cometen y la resuelve.", 1, 5],
+  ["Una manta vale más que un panel caro", "Un consejo barato que se puede probar hoy mismo.", 6, 8],
+  ["Grabé tres meses sin darme cuenta", "Una anécdota con final inesperado.", 10, 15],
+  ["Cuánto cuesta empezar de verdad", "Da una cifra concreta y la desglosa.", 18, 23],
+  ["Por qué tu voz suena lejos", "Responde una duda muy común con una prueba sencilla.", 27, 33],
+];
+const talkWords: [string, number, number][] = [];
+const talkStarts: [number, number][] = [];
+for (let s = 0, ms = 840_000; s < 40; s++, ms += 700) {
+  const from = ms;
+  for (const w of TALK[s % TALK.length].split(" ")) talkWords.push([w, ms, (ms += 330)]);
+  talkStarts.push([from - 150, ms + 300]);
+}
+const talk = {
+  assets: [{ id: "charla", kind: "video", src: photo("1589903308904-1010c2294adc"), name: "Charla sobre montar un estudio.mp4", durationInFrames: sec(4360), fps: FPS, width: 1920, height: 1080 } as Asset],
+  tracks: [{ id: "video", name: "Vídeo", kind: "video", clips: [{ ...video("charla", 0, 4360), name: "Charla" } as Clip] }],
+  seconds: 4360,
+};
+const DOCS = { trip, sounds, subtitles, talk, empty: { assets: [], tracks: [], seconds: 10 } };
 const sample = DOCS[(q.get("doc") as keyof typeof DOCS) ?? "trip"] ?? trip;
 
 const timeline = {
   version: 1,
   assets: sample.assets,
-  compositions: [{ id: "Main", name: "Main", width: 1920, height: 1080, fps: FPS, durationInFrames: sec(sample.seconds), background: "#000000", tracks: sample.tracks, markers: [] }],
+  compositions: [
+    { id: "Main", name: q.has("comps") ? "Charla sobre montar un estudio" : "Main", width: 1920, height: 1080, fps: FPS, durationInFrames: sec(sample.seconds), background: "#000000", tracks: sample.tracks, markers: [] },
+    // `&comps=3`: as many shorts beside it.
+    ...Array.from({ length: Number(q.get("comps") ?? 0) }, (_, i) => ({ id: `Short-${i}`, name: MOMENTS[i % MOMENTS.length][0], width: 1080, height: 1920, fps: FPS, durationInFrames: sec(35 + i * 4), background: "#000000", tracks: [], markers: [] })),
+  ],
 } as unknown as Timeline;
 
 const CHERRY: Record<string, string> = {
@@ -142,6 +167,11 @@ mockIPC(
       case "video_waveform":
         return Array.from({ length: Number(args.buckets) }, (_, i) => Math.min(1, Math.abs(Math.sin(i * 0.037) * Math.sin(i * 0.0083 + String(args.assetId).length)) * 0.8 + Math.abs(Math.sin(i * 1.9)) * 0.2));
       case "video_detect_silences": return [[120, 160], [300, 345]];
+      case "video_read_transcript":
+        if (q.get("doc") !== "talk" || q.get("shorts") === "new") return null;
+        if (args.kind === "moments") return JSON.stringify({ length: "30-60", about: "", moments: MOMENTS.map(([name, why, a, b], i) => ({ id: `m${i}`, title: name, why, startMs: talkStarts[a][0], endMs: talkStarts[b][1] })) });
+        return JSON.stringify({ version: 1, durationMs: 4_360_000, doneMs: 4_360_000, words: talkWords });
+      case "agent_prepare_video": return { localPath: "/none.mp4" };
       case "video_measure_sound":
         if (!q.has("slowsound")) return { lufs: -22, peakDb: -9, gainDb: 6 };
         void emit("video-tool-progress", { jobId: args.jobId, stage: args.clean ? "clean" : "measure", progress: 0.42 });
@@ -176,6 +206,8 @@ const [{ createRoot }, { setLanguage }, { VideoEditor }, { TooltipLayer }, { tim
   import("@/components/TooltipLayer"),
   import("@/lib/video/timelineStore"),
 ]);
+const { setVideoModelSource } = await import("@/lib/video/videoChats");
+setVideoModelSource(() => ({ modelId: "m", settings: { anthropic: { models: [{ id: "m", name: "Claude Opus 5.5", apiModel: "m", provider: "anthropic" }] } } as never }));
 await setLanguage((q.get("lang") as LangCode) ?? "es-ES");
 const noop = () => {};
 createRoot(document.getElementById("root")!).render(
@@ -191,6 +223,7 @@ createRoot(document.getElementById("root")!).render(
     <TooltipLayer />
   </>,
 );
+if (q.has("shorts")) void import("@/components/video/shorts/shortsActions").then((m) => setTimeout(() => void m.openShorts("charla"), 800));
 const tab = q.get("tab");
 if (tab) void import("@/components/video/library/libraryTab").then((m) => m.setLibraryTab(tab as never));
 const select = q.get("select");

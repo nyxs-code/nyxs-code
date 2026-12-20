@@ -5,6 +5,7 @@ import { decodeSubtitle, parseSubtitles, writeSubtitles, type Cue, type DecodedT
 import { detectSubtitleLanguage, subtitleLanguageName } from "./subtitleLanguages";
 import { isWideLanguage, TranslateError, translatePhrases, type AskModel } from "./subtitleTranslate";
 import { clipEnd, type CaptionsClip, type Composition, type SecondCaptions, type Timeline } from "./timelineSchema";
+import { getModel } from "@/lib/models";
 import { videoChatModel } from "./videoChats";
 import type { Range } from "./wordAlign";
 
@@ -176,10 +177,15 @@ export interface TranslatorModel {
   ask: AskModel;
 }
 
+/** The name of the model that would be asked, to say it before using it; null when there is none. */
+export function videoModelName(chat?: string): string | null {
+  const source = videoChatModel(chat);
+  return source ? getModel(source.modelId, source.settings)?.name ?? null : null;
+}
+
 /** The model a chat answers with, ready to be asked, or why there is none. */
 export async function translatorModel(chat?: string): Promise<TranslatorModel> {
   const source = videoChatModel(chat);
-  const { getModel } = await import("@/lib/models");
   const model = source && getModel(source.modelId, source.settings);
   if (!source || !model) throw new TranslateError("no-model", "No model is connected: connect one in Settings › Providers.");
   return {

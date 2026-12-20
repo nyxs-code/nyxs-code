@@ -23,6 +23,7 @@ import { SCENE_TOOLS } from "@/lib/video/tools/scenes";
 import { FOOTAGE_TOOLS } from "@/lib/video/tools/footage";
 import { SOUND_TOOLS } from "@/lib/video/tools/sound";
 import { SUBTITLE_TOOLS } from "@/lib/video/tools/subtitles";
+import { SHORTS_TOOLS } from "@/lib/video/tools/shorts";
 import { OUTPUT_TOOLS } from "@/lib/video/tools/output";
 import { builtinVideoToolName, VIDEO_MCP_SERVER } from "@/lib/videoToolCatalog";
 
@@ -53,6 +54,7 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
   ...FOOTAGE_TOOLS,
   ...SOUND_TOOLS,
   ...SUBTITLE_TOOLS,
+  ...SHORTS_TOOLS,
   ...OUTPUT_TOOLS,
   {
     name: "editor",

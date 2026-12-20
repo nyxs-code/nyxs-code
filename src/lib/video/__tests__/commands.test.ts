@@ -93,6 +93,8 @@ function sampleFor(trackId: string): Record<string, Record<string, unknown>> {
     "playhead.set": { frame: 12 },
     "composition.show": { composition_id: "Main" },
     "composition.update": { name: "Main 2" },
+    "composition.rename": { composition_id: "Main", name: "Main 3" },
+    "composition.delete": { composition_id: "Main" },
     "composition.resize": { width: 1080, height: 1920 },
     "timeline.markIn": {},
     "timeline.markOut": {},
@@ -146,6 +148,7 @@ function sampleFor(trackId: string): Record<string, Record<string, unknown>> {
 
 /** Commands that legitimately refuse on an empty selection or queue: each says why. */
 const REFUSES: Record<string, RegExp> = {
+  "composition.delete": /only composition/,
   "timeline.trimToInOut": /no in\/out range/,
   "clip.paste": /clipboard is empty/i,
   "clip.deleteSelection": /Nothing is selected/,

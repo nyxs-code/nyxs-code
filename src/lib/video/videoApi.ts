@@ -286,6 +286,19 @@ export const extractAudio = (workspace: string, slug: string, assetId: string, s
 /** Saves a subtitle file; `picked` when the user chose its place in the system's dialog. */
 export const writeSubtitleFile = (path: string, content: string, picked: boolean) => invoke<void>("video_write_subtitles", { path, content, picked });
 
+/** What was learned from listening to an asset, kept by its file: its "words" or the "moments" proposed. */
+export const readTranscriptNote = (workspace: string, slug: string, assetId: string, kind: "words" | "moments") =>
+  invoke<string | null>("video_read_transcript", { workspace, slug, assetId, kind });
+export const writeTranscriptNote = (workspace: string, slug: string, assetId: string, kind: "words" | "moments", json: string) =>
+  invoke<void>("video_write_transcript", { workspace, slug, assetId, kind, json });
+
+/** How long an asset is, in ms, read from its file: for one the project doesn't have the length of. */
+export const assetLength = (workspace: string, slug: string, assetId: string) => invoke<number>("video_asset_length", { workspace, slug, assetId });
+
+/** Some of an asset's sound as a 16 kHz mono 16-bit WAV, with nothing kept on disk. */
+export const takeAudio = (workspace: string, slug: string, assetId: string, startMs: number, endMs: number) =>
+  invoke<ArrayBuffer>("video_take_audio", { workspace, slug, assetId, startMs: Math.round(startMs), endMs: Math.round(endMs) });
+
 /** Path of a full-size PNG of the asset itself (not the composition) at `timeSecs` (cached). */
 export const assetFrame = (workspace: string, slug: string, assetId: string, timeSecs: number, small = false) =>
   invoke<string>("video_asset_frame", { workspace, slug, assetId, timeSecs, small });
@@ -621,6 +634,8 @@ export interface LightCopy {
   progress: number;
   /** Its address on the project's player server, once ready. */
   url?: string;
+  /** Its file, once ready. */
+  path?: string;
 }
 
 /** What is known of these assets' light copies; the ones that are needed are made in the background. */

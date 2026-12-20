@@ -118,6 +118,21 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Models** are downloaded by `video/models.rs` (size and SHA-256, one ONNX Runtime for all): add a `Model`, don't write another
   download.
 
+## Transcripts of whole files and shorts (December 2026)
+
+- **`assetTranscript.ts` is the only one that transcribes a whole file** (shorts, the search in videos): pieces of 5 minutes
+  of sound, chunks of 55 s at most, three at once and one every 3 s (the service allows 30 a minute per account, with the
+  dictation), kept in `<cache>/transcripts/` by the file's path, size and date. Two callers share the work; stopping it
+  stops it for both. Up to 3 hours: more costs the service, and it was the user's decision.
+- **Layers**: `shorts.ts` (sentences, prompt, answer, the composition; pure), `shortsJob.ts` (transcribe, ask, faces, the one
+  edit), then the dialog (`shorts/shortsActions.ts` keeps its state by file, so closing it stops nothing) and the `shorts` tool.
+- **Moments are sentences**, so a short never starts or ends inside one; its ends go in the pauses (`momentTimes`).
+- **`trackOf` follows one person** (`followFaces`): the largest face of each sample jumped between two people and, smoothed,
+  stopped between both. Someone else takes the picture after 1.5 s clearly bigger, or when who had it is gone for 1 s, and
+  then it cuts (`shot`), with a keyframe on each side.
+- **Compositions**: `compositions.ts` renames (what had the old name follows) and removes; `CompositionMenu.tsx` in the header.
+  A short is told by its id (`Short-…`). Undoing a removal shows it again through a listener, not through the store.
+
 ## Replacing a clip's file (December 2026)
 
 - `src/lib/video/replaceClip.ts` (pure) is the one way in: the clip's menu, R, the inspector's row, a drop on the middle of

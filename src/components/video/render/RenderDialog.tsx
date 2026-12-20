@@ -263,7 +263,9 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
 }
 
 function slugName(name: string) {
-  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "video";
+  // Accents go (some networks trip on them); letters of other alphabets stay.
+  const plain = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").toLowerCase();
+  return plain.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {

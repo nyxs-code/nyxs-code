@@ -31,6 +31,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  RectangleVertical,
   Replace,
   Rows3,
   Scissors,
@@ -104,6 +105,7 @@ import { clipBox } from "../replace/clipElement";
 import { DropStatus } from "../replace/DropStatus";
 import { addFiles, openReplace, replaceableSelection, replaceWith, replaceWithFile } from "../replace/replaceActions";
 import { openLibrary } from "../library/openLibrary";
+import { longEnough, openShorts } from "../shorts/shortsActions";
 import { droppedSubtitles, importSubtitles } from "../library/captionLanguageActions";
 import { dropSound, type SoundDrag } from "../library/soundActions";
 import { applyMotion } from "../library/motionActions";
@@ -623,6 +625,7 @@ export function Timeline({ className }: TimelineProps) {
                     onSelect: () => timelineActions.setClipSpeed(m.clipId, rate),
                   })),
                 },
+                ...(longEnough(assets.get(clip.assetId)) ? [{ label: tp.shortsMenu, icon: RectangleVertical, onSelect: () => void openShorts(clip.assetId) }] : []),
                 null,
               ]
             : replace.length

@@ -36,6 +36,7 @@ mod subtitles;
 mod sweep;
 mod templates;
 mod tools;
+mod transcripts;
 #[cfg(test)]
 mod tools_e2e_tests;
 mod voice;
@@ -603,6 +604,54 @@ pub async fn video_detect_silences(
         )
     })
     .await
+}
+
+/// What was learned from listening to an asset: `kind` is "words" (its transcript) or "moments".
+#[tauri::command(async)]
+pub async fn video_read_transcript(
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    kind: String,
+) -> Result<Option<String>, String> {
+    blocking(move || transcripts::read(&workspace, &slug, &asset_id, &kind)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_write_transcript(
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    kind: String,
+    json: String,
+) -> Result<(), String> {
+    blocking(move || transcripts::write(&workspace, &slug, &asset_id, &kind, &json)).await
+}
+
+/// How long an asset is, in ms, read from its file: for one the project doesn't have the length of.
+#[tauri::command(async)]
+pub async fn video_asset_length(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+) -> Result<u64, String> {
+    blocking(move || transcripts::length_ms(&app, &workspace, &slug, &asset_id)).await
+}
+
+/// Some seconds of an asset's sound: a 16 kHz mono WAV, not kept on disk.
+#[tauri::command(async)]
+pub async fn video_take_audio(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    start_ms: u64,
+    end_ms: u64,
+) -> Result<tauri::ipc::Response, String> {
+    blocking(move || transcripts::take_audio(&app, &workspace, &slug, &asset_id, start_ms, end_ms))
+        .await
+        .map(tauri::ipc::Response::new)
 }
 
 /// Saves a subtitle file. `picked`: the user chose where, in the system's dialog.

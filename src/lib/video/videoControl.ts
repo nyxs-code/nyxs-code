@@ -322,7 +322,8 @@ function headlessTarget(doc: HeadlessDoc): VideoTarget {
     workspace: doc.workspace,
     slug: doc.slug,
     timeline: () => doc.timeline,
-    compositionId: () => doc.compositionId,
+    // The one it was on may have been removed.
+    compositionId: () => (compOf() ?? doc.timeline.compositions[0]).id,
     setComposition: (id) => {
       if (id === doc.compositionId) return;
       doc.compositionId = id;

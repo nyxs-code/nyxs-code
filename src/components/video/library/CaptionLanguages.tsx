@@ -86,6 +86,7 @@ export function CaptionLanguages({ workspace, slug }: { workspace: string; slug:
 }
 
 function EmptyBox({ t, comp, placing }: { t: T; comp: Composition; placing: boolean }) {
+  const soundSent = useTranslations().videoPanel.soundSentNote;
   const speech = comp.tracks.some((tr) => tr.clips.some((c) => c.type === "video" || c.type === "audio"));
   return (
     <Box>
@@ -100,6 +101,7 @@ function EmptyBox({ t, comp, placing }: { t: T; comp: Composition; placing: bool
               {t.subsTranscribe}
             </Button>
           )}
+          {speech && <Hint>{soundSent}</Hint>}
           <Hint>{t.subsDropHint}</Hint>
         </>
       )}

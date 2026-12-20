@@ -199,3 +199,40 @@ describe("changeFormat", () => {
     expect(title(changeFormat(changeFormat(withTitle(), "Main", 1080, 1920), "Main", 1920, 1080))).toMatchObject({ x: 480, y: 270, scale: 1 });
   });
 });
+
+describe("two people in the picture", () => {
+  const left = (w = 200) => box(300, 300, w, w);
+  const right = (w = 200) => box(1400, 300, w, w);
+  const samples = (faces: (i: number) => ReturnType<typeof box>[], n = 24): ReframeAnalysis => ({ ...analysis(false), frames: Array.from({ length: n }, (_, i) => ({ ms: i * 250, faces: faces(i) })) });
+  const xs = (a: ReframeAnalysis) => trackOf(a, "face", 500).points.map((p) => Math.round(p.cx));
+
+  it("stays with one of them while their faces are of a like size", () => {
+    // The largest changes at every sample: it used to land halfway, between both.
+    expect(xs(samples((i) => [left(200 + (i % 2) * 20), right(210)])).every((x) => x > 1400)).toBe(true);
+  });
+
+  it("doesn't leave someone who looks away for a moment", () => {
+    expect(xs(samples((i) => (i === 10 || i === 11 ? [right()] : [left(260), right()]))).every((x) => x < 600)).toBe(true);
+  });
+
+  it("cuts to the other one, from where it happened and without sliding", () => {
+    const cut = samples((i) => (i < 12 ? [left()] : [right()]));
+    const track = trackOf(cut, "face", 500);
+    expect(centerAt(track, 2900)?.cx).toBe(400);
+    expect(centerAt(track, 3000)?.cx).toBe(1500);
+    const tl = footage();
+    const plan = planReframe(tl, "Main", { clipIds: ["vc"], mode: "face", smoothingMs: 500, zoom: 110 }, new Map([["a", cut]]))!;
+    const at = (frame: number) => plan.clips[0].keyframes.find((k) => k.frame === frame)?.x;
+    // 3 s is frame 90: the frame before still shows the first one.
+    expect(at(89)).not.toBe(at(90));
+    expect(at(84)).toBe(at(89));
+  });
+
+  it("goes to who fills the picture for a while, not to who passes by", () => {
+    const big = (from: number, to: number) => samples((i) => (i >= from && i < to ? [left(), right(420)] : [left(), right(120)]));
+    expect(xs(big(8, 11)).every((x) => x < 600)).toBe(true);
+    const track = trackOf(big(8, 24), "face", 500);
+    expect(centerAt(track, 1700)?.cx).toBe(400);
+    expect(centerAt(track, 2000)?.cx).toBeGreaterThan(1400);
+  });
+});

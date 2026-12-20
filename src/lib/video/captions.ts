@@ -52,10 +52,13 @@ export interface CaptionsResult {
 
 export class CaptionsError extends Error {
   reason: "not-found" | "no-audio" | "not-signed-in" | "empty" | "failed";
-  constructor(reason: CaptionsError["reason"], message: string) {
+  /** What the service answered, when it answered: 429 is asking too fast. */
+  status?: number;
+  constructor(reason: CaptionsError["reason"], message: string, status?: number) {
     super(message);
     this.name = "CaptionsError";
     this.reason = reason;
+    this.status = status;
   }
 }
 
@@ -85,6 +88,12 @@ export function decodeWav(buffer: ArrayBuffer): { samples: Float32Array; sampleR
       const end = Math.min(buffer.byteLength, body + size);
       const frames = Math.floor((end - body) / (bytesPer * channels));
       const out = new Float32Array(frames);
+      // What the app's own extraction gives, five minutes at a time: read straight, 20 times faster.
+      if (format === 1 && bits === 16 && channels === 1 && body % 2 === 0) {
+        const pcm = new Int16Array(buffer, body, frames);
+        for (let i = 0; i < frames; i++) out[i] = pcm[i] / 0x8000;
+        return { samples: out, sampleRate };
+      }
       for (let i = 0; i < frames; i++) {
         let sum = 0;
         for (let ch = 0; ch < channels; ch++) {
@@ -314,7 +323,7 @@ export const transcribeChunk: ChunkTranscriber = async (audio, language, signal)
     void checkSession();
     throw new CaptionsError("not-signed-in", "Sign in to Nyxs to transcribe audio.");
   }
-  if (!res.ok) throw new CaptionsError("failed", `Transcription failed (HTTP ${res.status}).`);
+  if (!res.ok) throw new CaptionsError("failed", `Transcription failed (HTTP ${res.status}).`, res.status);
   const data = (await res.json()) as { text?: string };
   return { text: (data.text ?? "").trim(), words: parseBackendWords(data) };
 };

@@ -424,6 +424,18 @@ role", `headline`, `tag`), social (`word-by-word` for a hook, `call-to-action`, 
 - `look` sets its `size` next to the first language's (0.72), `position` and `hidden`; everything else (font, colour, outline) is the first language's. `swap` makes it the main one, to then `remove_second` and leave only the translation.
 - After fixing words of the first language, its translation stays as it was: correct those lines with `set_translation`.
 
+## Shorts out of a long video
+
+`shorts` takes the best parts of a podcast, a class or a stream (up to 3 hours) and makes each one a vertical composition of its own, as the editor's "Make shorts…" does:
+
+1. `transcribe` listens to the whole file once: about a minute for every 12 of video. A call waits under a minute and says how far it is; call it again to go on waiting, or do something else. It's kept with the project, and picked up where it was. The sound is sent to Nyxs' transcription service, as `captions` does: tell the user before the first time, a long recording may be private.
+2. Choose: `propose` asks the chat's own model (it spends the user's usage: tell them before), with `length`, `about` and `more` for others; or `read` the numbered sentences and choose yourself. A good one is understood by someone who saw nothing else, opens with something that makes people stay, and ends on the conclusion. Never start on an answer without its question.
+3. Show the user the titles, lengths and reasons, and `create` the ones they want: `{n}` for a proposal, `{first, last, title}` for sentences. The title names the composition and the exported file.
+
+- The original and the composition on screen aren't touched; it's one undo step. `editor` with `composition.show`, `composition.rename` and `composition.delete` goes between them and back, names them and takes one out.
+- The picture follows one face and cuts to another when someone else takes over. With two people side by side it may stay with the one who isn't talking: look at it with `contact_sheet`, and correct it with `reframe` or the clip's `transform`.
+- A moment that lasts a little more or less than asked is left as it is: don't cut a sentence to make it fit.
+
 ## Cutting by the transcript
 
 `transcript` reads the composition's speech from its captions as numbered words (`[12] the`), one paragraph per line with its m:ss: the same text the editor's Transcript tab shows. `cut_by_transcript` takes `words: [[first, last], …]` (indexes from `transcript`) and cuts them out of every unlocked track. The editor selects words and presses Delete with the same functions, so the same words give the same cut, padding included (40 ms by default, `padding_ms` to change it).

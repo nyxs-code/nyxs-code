@@ -3,6 +3,7 @@ import { clearFinished, getRenderJobs, type RenderJob } from "@/components/video
 import { HEADER_WIDTH, fitZoom } from "@/components/video/timeline/geometry";
 import { revalidatePlayer } from "@/components/video/playerClient";
 import * as edits from "./agentEdits";
+import { compositionUser, removalProblem, removeComposition, renameComposition, showAfterRemoval } from "./compositions";
 import { VideoToolError, type EditResult } from "./agentEdits";
 import * as comments from "./comments";
 import { revealClipSection } from "./inspectorFocus";
@@ -263,6 +264,37 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       if (!comp) throw new VideoToolError(`There is no composition "${id}". The project has: ${t.timeline().compositions.map((c) => c.id).join(", ")}.`);
       t.setComposition(id);
       return `Showing composition "${comp.id}" ("${comp.name}", ${comp.width}×${comp.height}, ${comp.durationInFrames} frames).`;
+    },
+  },
+  {
+    id: "composition.rename",
+    group: "timeline",
+    title: "Give a composition another name: what it's exported as, and what was named after it, follow.",
+    args: "{composition_id?: string, name: string}",
+    readOnly: false,
+    edit: (tl, compId, input) => {
+      const id = argString(input.composition_id) ?? compId;
+      const name = argString(input.name)?.trim();
+      const comp = edits.requireComp(tl, id);
+      if (!name) throw new VideoToolError("Pass name.");
+      return { timeline: renameComposition(tl, id, name), message: `Composition "${id}" ("${comp.name}") is now "${name}".` };
+    },
+  },
+  {
+    id: "composition.delete",
+    group: "timeline",
+    title: "Take a composition (a short, for one) out of the project. Its media stays, and undo brings it back.",
+    args: "{composition_id: string}",
+    readOnly: false,
+    edit: (tl, compId, input) => {
+      const id = argString(input.composition_id);
+      if (!id) throw new VideoToolError("Pass composition_id.");
+      const comp = edits.requireComp(tl, id);
+      const problem = removalProblem(tl, id);
+      if (problem === "only") throw new VideoToolError(`"${id}" is the project's only composition: it can't go.`);
+      if (problem === "used") throw new VideoToolError(`"${id}" is used inside "${compositionUser(tl, id)?.id}": take it out of there first.`);
+      if (id === compId) showAfterRemoval(id);
+      return { timeline: removeComposition(tl, id), message: `Removed composition "${id}" ("${comp.name}"). Undo brings it back.` };
     },
   },
   {

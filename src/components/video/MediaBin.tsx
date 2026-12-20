@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Check, Loader2, Plus, Upload } from "lucide-react";
+import { Check, Loader2, Plus, RectangleVertical, Upload } from "lucide-react";
 import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
 import { describeError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { droppedSubtitles, importSubtitles } from "./library/captionLanguageActions";
 import { FilterChip, PanelHeader, PanelSearch } from "./library/PanelChrome";
 import { setAssetDragData } from "./timeline/dnd";
+import { longEnough, openShorts } from "./shorts/shortsActions";
 import { ClipIcon } from "./ClipIcon";
 import { hasOsFiles, pathsOfDroppedFiles, withAssets } from "./media";
 import { formatDuration } from "./timecode";
@@ -261,6 +262,17 @@ function AssetTile({ asset, used, workspace, slug }: { asset: Asset; used: boole
             {formatDuration(asset.durationInFrames, fps)}
           </span>
         ) : null}
+        {longEnough(asset) && (
+          <button
+            type="button"
+            onClick={() => void openShorts(asset.id)}
+            aria-label={t.shortsMenu}
+            data-tooltip={t.shortsMenu}
+            className="absolute bottom-[5px] left-[5px] hidden h-5 w-5 items-center justify-center rounded-[4px] bg-black/60 text-white hover:bg-black/80 focus-visible:flex group-hover:flex"
+          >
+            <RectangleVertical className="h-3.5 w-3.5" />
+          </button>
+        )}
         <AddButton asset={asset} className="absolute right-[5px] top-[5px] hidden h-5 w-5 bg-black/60 text-white hover:bg-black/80 group-hover:flex" />
       </div>
       <div className="mt-[5px] truncate text-[11.5px] text-text-200">{asset.name}</div>
