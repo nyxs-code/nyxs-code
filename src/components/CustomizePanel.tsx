@@ -113,7 +113,7 @@ export function CustomizePanel({
     }
   };
 
-  const categories = connectorCategories();
+  const categories = connectorCategories(t);
   const kinds: { id: ConnectorKind; label: string }[] = [
     { id: "trending", label: t.kindTrending },
     { id: "new", label: t.kindNew },
@@ -216,11 +216,11 @@ export function CustomizePanel({
                       <MenuSeparator />
                       {categories.map((c) => (
                         <MenuItem
-                          key={c.name}
+                          key={c.id}
                           label={c.name}
                           count={c.count}
-                          checked={filter.category === c.name}
-                          onClick={() => { applyFilter({ ...filter, category: c.name }); close(); }}
+                          checked={filter.category === c.id}
+                          onClick={() => { applyFilter({ ...filter, category: c.id }); close(); }}
                         />
                       ))}
                       <MenuSeparator />

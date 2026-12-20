@@ -99,6 +99,18 @@ describe("what isn't the user's own words", () => {
     expect(detectReplyLanguage(withVideoSelection("haz que el texto sea más grande", sel as never))).toBe("Spanish");
   });
 
+  it("leaves out the labels of elements picked before they were in English", () => {
+    const old = "Elemento: div.rps\nRuta: body > div\nTexto: Every office service went down and all of them came back\nEstilos calculados: color: red\n(Se adjunta una captura de la zona del elemento.)\n\nhaz que esto sea más grande, por favor";
+    expect(detectReplyLanguage(old)).toBe("Spanish");
+  });
+
+  it("leaves out the instructions of the app's commands: the user's own messages say the language", async () => {
+    const { applyPlanPrompt } = await import("@/lib/prompts/appActions");
+    const [plan] = applyPlanPrompt("1. Añadir el botón");
+    expect(detectReplyLanguage(plan)).toBeNull();
+    expect(cliLanguageNote(plan, [{ role: "user", content: "haz un plan para el botón, por favor" }])).toContain("in Spanish");
+  });
+
   it("leaves out pasted text: an English log pasted under a Spanish question", async () => {
     const { withPasted } = await import("@/lib/fileAttachments");
     const log = "Error: the build failed because the module was not found. Check that you installed it and that the path is right, then run it again.\n".repeat(3);

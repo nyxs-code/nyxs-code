@@ -17,9 +17,9 @@ const httpFetch: typeof fetch = (input, init) => (isTauri ? (tauriFetch as unkno
 /** The newest Codex CLI published: npm's version is the one its official installer installs too. */
 export async function fetchCodexLatestVersion(): Promise<string> {
   const res = await httpFetch(CODEX_REGISTRY_URL);
-  if (!res.ok) throw new Error(`npm respondió ${res.status}`);
+  if (!res.ok) throw new Error(`npm answered ${res.status}`);
   const body = (await res.json()) as { version?: string };
-  if (!body.version) throw new Error("npm no devolvió una versión");
+  if (!body.version) throw new Error("npm didn't return a version");
   return body.version;
 }
 

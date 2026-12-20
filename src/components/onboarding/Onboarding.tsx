@@ -74,7 +74,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       if (wantsKeys) openSettingsAfterOnboarding("providers");
       await finishOnboarding(false);
     } catch (err) {
-      console.error("No se pudo guardar la configuración inicial", err);
+      console.error("Couldn't save the first settings", err);
     } finally {
       onDone();
     }

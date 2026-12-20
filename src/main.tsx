@@ -74,7 +74,7 @@ function mount(): void {
   // 001 moves the API keys to the keychain the keys step reads, and 002 has always written the
   // settings before the account is set: both wait for them.
   const migrated = runMigrations().catch((err) => {
-    console.error("Las migraciones de configuración fallaron", err);
+    console.error("The settings migrations failed", err);
   });
   const ready = Promise.all([token, migrated]);
   // The provider keys and the account's setup don't wait for each other.
@@ -85,13 +85,13 @@ function mount(): void {
       await moveConnectorSecrets();
       restorePersistedTheme();
     } catch (err) {
-      console.error("No se pudo inicializar el aislamiento por cuenta", err);
+      console.error("Couldn't set up the account's own storage", err);
     }
   });
   const keys = ready
     .then(() => hydrateProviderKeys({ tokenRead: true }))
     .catch((err) => {
-      console.error("No se pudieron cargar las API keys del keychain", err);
+      console.error("Couldn't load the API keys from the keychain", err);
     });
   // The welcome pages' question reads the account's config and chats, so it starts once the
   // account is set, while the keys load; the gate takes its answer without asking again. Only
@@ -105,7 +105,7 @@ function mount(): void {
   // The account's notification settings, once its data is in place: nothing drawn at start
   // needs them before a notification goes out, so the window doesn't wait for them.
   const notificationPrefs = refreshNotificationPrefs().catch((err) => {
-    console.error("No se pudieron cargar las preferencias de notificación", err);
+    console.error("Couldn't load the notification settings", err);
   });
   if (headless) {
     playSplash();

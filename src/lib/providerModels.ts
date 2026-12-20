@@ -3,6 +3,7 @@ import { type ProviderInfo, type ProviderId, type ModelInfo } from "./models";
 import { type ProviderSettings } from "./settings";
 import { CLAUDE_CODE_MODELS, fetchClaudeCodeModels } from "./claudeCode";
 import { agentCliOf, fetchAgentCliModels } from "./agentCli";
+import { LocalizedError } from "./localizedError";
 import { fetchNyxsModel } from "./nyxsProvider";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -30,14 +31,14 @@ function isChatModel(id: string): boolean {
 
 export function normalizeBaseUrl(raw: string): string {
   let value = raw.trim().replace(/\/+$/, "");
-  if (!value) throw new Error("Falta la URL base del proveedor");
+  if (!value) throw new LocalizedError("providerNoUrl", {}, "The provider's base URL is missing");
   if (!/^https?:\/\//i.test(value)) value = `http://${value}`;
   value = value.replace(/\/(v\d+\/)?models$/i, "");
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`URL base inválida: ${raw}`);
+    throw new LocalizedError("providerBadUrl", { url: raw }, `Invalid base URL: ${raw}`);
   }
   const path = url.pathname.replace(/\/+$/, "");
   if (!path) url.pathname = "/v1";
@@ -57,9 +58,8 @@ async function getJson(url: string, headers: Record<string, string>): Promise<un
     return JSON.parse(body);
   } catch {
     // The address without its query: a key or token there would end up on screen and in logs.
-    throw new Error(
-      `${url.split("?")[0]} no devolvió JSON (¿es la URL base correcta?): ${body.slice(0, 120).replace(/\s+/g, " ")}`,
-    );
+    const at = url.split("?")[0];
+    throw new LocalizedError("providerNotJson", { url: at }, `${at} didn't return JSON (is the base URL right?)`, { detail: body.slice(0, 120).replace(/\s+/g, " ").trim() });
   }
 }
 
@@ -87,7 +87,7 @@ export async function fetchProviderModels(
   cfg: ProviderSettings,
 ): Promise<ModelInfo[]> {
   const apiKey = cfg.apiKey?.trim() || (provider.local ? "local" : "");
-  if (!apiKey) throw new Error(`Falta la API key de ${provider.name}`);
+  if (!apiKey) throw new LocalizedError("providerNoKey", { name: provider.name }, `The ${provider.name} API key is missing`);
 
   const mk = (
     apiModel: string,
@@ -162,7 +162,7 @@ export async function fetchProviderModels(
 
     case "agent-cli": {
       const cli = agentCliOf(provider.id);
-      if (!cli) throw new Error(`${provider.name} no es un CLI conocido`);
+      if (!cli) throw new Error(`${provider.name} isn't a known CLI`);
       // DeepSeek Harness lists the models its API key gives access to.
       return fetchAgentCliModels(cli, cfg.apiKey);
     }

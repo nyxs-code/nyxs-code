@@ -9,7 +9,7 @@ import { openSideChat } from "@/lib/sideChat";
 import { askDemo } from "@/lib/demo/demoRecording";
 import { goalKickoff, isClearGoal, newGoal } from "@/lib/goal";
 import { setPendingGoal } from "@/lib/goalMode";
-import { getLanguage, getTranslations } from "@/lib/i18n";
+import { getLanguage, getTranslations, localizedError } from "@/lib/i18n";
 import { openCliResume } from "@/lib/cliSessions";
 import type { EffortLevel } from "@/lib/effort";
 import {
@@ -23,6 +23,7 @@ import {
   toJsonBlock,
 } from "@/lib/reports";
 import type { Settings } from "@/lib/settings";
+import { withLanguageNote } from "@/lib/slashCommand";
 import { clearSystemPromptCache } from "@/lib/systemPrompt";
 
 /** `/verify`, with the approved plan from the chat: no plan file is kept in the project to read. */
@@ -191,10 +192,10 @@ export async function runBuiltinCommand(name: string, args: string, ctx: Builtin
     }
     case "verify-plan":
       if (!chat?.plan?.trim()) {
-        ctx.reply("No hay ningún plan que verificar. Crea uno en modo plan (`/plan`) y aplícalo antes de verificar.");
+        ctx.reply(getTranslations(getLanguage()).chatUi.verifyPlanNone);
         return;
       }
-      ctx.send(textPayload(verifyPlanPrompt(chat.plan), ctx.selectedModelId), "Verify plan execution");
+      ctx.send(textPayload(withLanguageNote(verifyPlanPrompt(chat.plan)), ctx.selectedModelId), getTranslations(getLanguage()).chatUi.verifyPlanShown);
       return;
   }
 }
@@ -202,8 +203,9 @@ export async function runBuiltinCommand(name: string, args: string, ctx: Builtin
 /** `/compact [focus]`: the text after the command tells the summary what to keep in detail. */
 async function compact(ctx: BuiltinContext, focus: string): Promise<void> {
   const { chat } = ctx;
+  const t = getTranslations(getLanguage()).chatUi;
   if (!chat) {
-    ctx.reply("No hay suficiente conversación para compactar todavía.");
+    ctx.reply(t.compactTooShort);
     return;
   }
   const { signal, release } = ctx.startCompact(chat.id);
@@ -225,7 +227,7 @@ async function compact(ctx: BuiltinContext, focus: string): Promise<void> {
       },
     });
     if (patch === "tooShort") {
-      ctx.reply("No hay suficiente conversación para compactar todavía.");
+      ctx.reply(t.compactTooShort);
       return;
     }
     // Stopped after the summary came back: the conversation stays as it was all the same.
@@ -237,7 +239,7 @@ async function compact(ctx: BuiltinContext, focus: string): Promise<void> {
     ctx.patchChat(chat.id, mark ? { ...patch, compactions: [...(chat.compactions ?? []), mark] } : patch);
   } catch (err) {
     // The conversation stays as it was.
-    if (!signal.aborted) ctx.reply(`No se pudo compactar la conversación: ${err instanceof Error ? err.message : String(err)}`);
+    if (!signal.aborted) ctx.reply(t.compactFailed.replace("{error}", () => localizedError(err)));
   } finally {
     release();
     ctx.setCompacting(chat.id, false);

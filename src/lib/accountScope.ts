@@ -42,7 +42,7 @@ export async function adoptLegacyAccountData(): Promise<void> {
     try {
       await invoke("nyxs_adopt_account_data", { account: uid });
     } catch (e) {
-      console.error("No se pudo adoptar los datos legacy de la cuenta", e);
+      console.error("Couldn't take over the account's older data", e);
     }
   }
 

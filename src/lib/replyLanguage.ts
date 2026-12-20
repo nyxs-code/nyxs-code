@@ -1,3 +1,5 @@
+import { COMMAND_LANGUAGE_NOTE } from "@/lib/slashCommand";
+
 interface LanguageCues {
   name: string;
   /** Common words, matched whole. A word several languages share counts for each of them. */
@@ -113,9 +115,10 @@ function proseOf(text: string): string {
     .replace(/^(?:Message|Reply) from the session "[^\n]*$/gm, " ")
     // What the app puts around the message: a page element picked in the browser (its text is the
     // page's, often English: a Spanish question about an English email was answered in English),
-    // the video editor's selection, the note on an open artifact.
-    .replace(/^(?:Elemento|Ruta|Texto|Estilos calculados): .*$/gm, " ")
-    .replace(/^(?:Hermanos:|\[\d+\/\d+\]|\((?:Se adjunta una captura|Captura adjunta)[^\n]*\))\s*$/gm, " ")
+    // the video editor's selection, the note on an open artifact. The Spanish labels are those of
+    // messages sent before they were in English.
+    .replace(/^(?:Element|Path|Text|Computed styles|Elemento|Ruta|Texto|Estilos calculados): .*$/gm, " ")
+    .replace(/^(?:Siblings:|Hermanos:|\[\d+\/\d+\]|\((?:A screenshot of the element|Attached screenshot|Se adjunta una captura|Captura adjunta)[^\n]*\))\s*$/gm, " ")
     .replace(/^(?:Video editor selection|Clips|Point|Marker|Comment|Playhead|In\/out): .*$/gm, " ")
     .replace(/^\[Nyxs: .*\]$/gm, " ")
     .replace(/^\s*>.*$/gm, " ")
@@ -129,6 +132,9 @@ function proseOf(text: string): string {
 /** The language of the user's message, or null when it can't be told for sure: a wrong guess
  *  would order the model to answer in a language the user didn't write in. */
 export function detectReplyLanguage(text: string): string | null {
+  // A command's instructions (/commit, Apply plan), which the app writes in English: the language is
+  // the one of what the user wrote before.
+  if (text.trimEnd().endsWith(COMMAND_LANGUAGE_NOTE)) return null;
   // A `/goal` message wraps the user's words in English instructions: only the goal is theirs.
   const goal = /<goal>([\s\S]*?)<\/goal>/.exec(text);
   const prose = proseOf(goal ? goal[1] : text);

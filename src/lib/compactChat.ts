@@ -7,6 +7,7 @@ import { claudeCodeSessionOf, compactClaudeCodeSession } from "@/lib/claudeCode"
 import { getContinuationMessage } from "@/lib/compact";
 import type { EffortLevel } from "@/lib/effort";
 import { emitEvent } from "@/lib/events";
+import { LocalizedError } from "@/lib/localizedError";
 import { estimateMessageTokens } from "@/lib/microcompact";
 import { getModel } from "@/lib/models";
 import type { Settings } from "@/lib/settings";
@@ -90,7 +91,7 @@ export async function compactChat(o: CompactOptions): Promise<ChatPatch | "tooSh
     summary = await summarizeConversation(modelId, settings, toSummarize, signal, o.focus);
     emitEvent({ type: "compaction.triggered", kind: "summary" });
   }
-  if (!summary.trim()) throw new Error("el modelo devolvió un resumen vacío.");
+  if (!summary.trim()) throw new LocalizedError("compactEmpty", {}, "The model returned an empty summary.");
   // An estimate until the next reply reports the exact size: what was summarized
   // (and the old summary) leaves the context, the new summary enters it.
   const freed = estimateMessageTokens([

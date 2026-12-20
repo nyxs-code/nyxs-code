@@ -134,7 +134,7 @@ export async function loadChats(): Promise<LoadedChats> {
     }));
     return { chats, activeId: parsed?.activeId ?? null };
   } catch (e) {
-    console.error("No se pudieron cargar los chats", e);
+    console.error("Couldn't load the chats", e);
     return { chats: [], activeId: null, failed: true };
   }
 }
@@ -154,7 +154,7 @@ export async function loadChatIndex(): Promise<LoadedChats> {
     }
     return await migrateLegacyToIndex();
   } catch (e) {
-    console.error("No se pudo cargar el índice de chats", e);
+    console.error("Couldn't load the chat index", e);
     return { chats: [], activeId: null, failed: true };
   }
 }
@@ -189,7 +189,7 @@ export async function loadChatMessages(
       synced: parsed?.synced,
     };
   } catch (e) {
-    console.error(`No se pudo cargar el chat ${id}`, e);
+    console.error(`Couldn't load the chat ${id}`, e);
     return { messages: [], failed: true };
   }
 }
@@ -257,7 +257,7 @@ export async function saveChatFile(chat: Chat, synced?: SyncedTranscript): Promi
       await invoke("nyxs_save_chat", new TextEncoder().encode(json), { headers: { "x-chat-id": chat.id.replace(/[^A-Za-z0-9_-]/g, "") } });
       return true;
     } catch (e) {
-      console.error(`No se pudo guardar el chat ${chat.id}`, e);
+      console.error(`Couldn't save the chat ${chat.id}`, e);
       return false;
     }
   });
@@ -277,7 +277,7 @@ export async function saveChatIndex(chats: Chat[], activeId: string | null, json
       await invoke("nyxs_save_chat_index", { json });
       return true;
     } catch (e) {
-      console.error("No se pudo guardar el índice de chats", e);
+      console.error("Couldn't save the chat index", e);
       return false;
     }
   });
@@ -290,7 +290,7 @@ export async function deleteChatFile(id: string): Promise<void> {
     try {
       await invoke("nyxs_delete_chat", { id });
     } catch (e) {
-      console.error(`No se pudo borrar el chat ${id}`, e);
+      console.error(`Couldn't delete the chat ${id}`, e);
     }
   });
 }

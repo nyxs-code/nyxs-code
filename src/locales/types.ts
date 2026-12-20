@@ -684,6 +684,9 @@ export interface Translations {
     deliveryDelivered: string;
     deliveryRead: string;
     deliveryReplied: string;
+    interrupted: string;
+    diagnostics: string;
+    diagnosticsOf: string;
   };
   toolVerbs: Record<string, [string, string]>;
   modals: {
@@ -2163,6 +2166,18 @@ export interface Translations {
     unreachable: string;
     unreachableHelp: string;
     failedHelp: string;
+    cat_code: string;
+    cat_data: string;
+    cat_databases: string;
+    cat_design: string;
+    cat_files: string;
+    cat_mail: string;
+    cat_automation: string;
+    cat_finance: string;
+    cat_productivity: string;
+    cat_support: string;
+    cat_status: string;
+    cat_legal: string;
   };
   scheduled: {
     title: string;
@@ -2526,6 +2541,15 @@ export interface Translations {
     agentSessionGone: string;
     agentInstallFailedOn: string;
     agentOnlyMainChat: string;
+    connectorNeedsClientId: string;
+    feedbackSignIn: string;
+    feedbackFailed: string;
+    providerNoUrl: string;
+    providerBadUrl: string;
+    providerNotJson: string;
+    providerNoKey: string;
+    settingsNoFolder: string;
+    compactEmpty: string;
   };
   helpModal: {
     availableCommands: string;
@@ -2749,6 +2773,14 @@ export interface Translations {
     proposalElsewhere: string;
     proposalDone: string;
     pickFolderTitle: string;
+    verifyPlanNone: string;
+    verifyPlanShown: string;
+    compactTooShort: string;
+    compactFailed: string;
+    addDevServerShown: string;
+    startDevServerShown: string;
+    addDevServerPrompt: string;
+    startDevServerPrompt: string;
   };
   menu: {
     recommended: string;

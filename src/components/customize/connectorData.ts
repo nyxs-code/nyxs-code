@@ -1,8 +1,9 @@
-import { CONNECTOR_CATALOG, type ConnectorCatalogEntry } from "@/lib/mcp";
+import type { Translations } from "@/lib/i18n";
+import { CONNECTOR_CATALOG, type ConnectorCatalogEntry, type ConnectorCategory } from "@/lib/mcp";
 
 export type ConnectorKind = "all" | "trending" | "new" | "verified" | "noAuth";
 
-export type ConnectorFilter = { category: string | null; kind: ConnectorKind };
+export type ConnectorFilter = { category: ConnectorCategory | null; kind: ConnectorKind };
 
 export const NO_FILTER: ConnectorFilter = { category: null, kind: "all" };
 
@@ -39,7 +40,11 @@ export function matchesKind(c: ConnectorCatalogEntry, kind: ConnectorKind): bool
   }
 }
 
-export function filterConnectors(query: string, filter: ConnectorFilter): ConnectorCatalogEntry[] {
+type CategoryTexts = Translations["customizePage"];
+
+export const categoryName = (t: CategoryTexts, id: ConnectorCategory): string => t[`cat_${id}`];
+
+export function filterConnectors(t: CategoryTexts, query: string, filter: ConnectorFilter): ConnectorCatalogEntry[] {
   const q = query.trim().toLowerCase();
   return byPopularity(
     CONNECTOR_CATALOG.filter(
@@ -48,7 +53,7 @@ export function filterConnectors(query: string, filter: ConnectorFilter): Connec
           c.name.toLowerCase().includes(q) ||
           c.description.toLowerCase().includes(q) ||
           (c.developer ?? "").toLowerCase().includes(q) ||
-          (c.category ?? "").toLowerCase().includes(q)) &&
+          (c.category ? categoryName(t, c.category) : "").toLowerCase().includes(q)) &&
         (!filter.category || c.category === filter.category) &&
         matchesKind(c, filter.kind),
     ),
@@ -56,11 +61,11 @@ export function filterConnectors(query: string, filter: ConnectorFilter): Connec
 }
 
 /** Every category with how many connectors it has, the biggest first. */
-export function connectorCategories(): { name: string; count: number }[] {
-  const counts = new Map<string, number>();
+export function connectorCategories(t: CategoryTexts): { id: ConnectorCategory; name: string; count: number }[] {
+  const counts = new Map<ConnectorCategory, number>();
   for (const c of CONNECTOR_CATALOG) if (c.category) counts.set(c.category, (counts.get(c.category) ?? 0) + 1);
   return [...counts.entries()]
-    .map(([name, count]) => ({ name, count }))
+    .map(([id, count]) => ({ id, name: categoryName(t, id), count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 

@@ -3,6 +3,7 @@ import { invoke } from "@/lib/ipc";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { AUTH_BASE, getToken } from "./auth";
 import type { ErrorReport } from "./errorReports";
+import { LocalizedError } from "@/lib/localizedError";
 import { privacySettings } from "./privacySettings";
 
 let cachedVersion: string | null = null;
@@ -99,7 +100,7 @@ export const FEEDBACK_MAX_SCREENSHOTS = 5;
 
 export async function sendFeedback(message: string, rating: number, screenshots: string[] = []): Promise<void> {
   const token = await getToken();
-  if (!token) throw new Error("Inicia sesión para enviar comentarios.");
+  if (!token) throw new LocalizedError("feedbackSignIn", {}, "Sign in to send feedback.");
   const shots = screenshots.slice(0, FEEDBACK_MAX_SCREENSHOTS);
   const res = await http(`${AUTH_BASE}/api/feedback`, {
     method: "POST",
@@ -107,7 +108,7 @@ export async function sendFeedback(message: string, rating: number, screenshots:
     // `screenshot` too: a backend from before the list still gets the first one.
     body: JSON.stringify({ message, rating, screenshot: shots[0], screenshots: shots, appVersion: await appVersion() }),
   });
-  if (!res.ok) throw new Error("No se pudo enviar el comentario. Inténtalo de nuevo.");
+  if (!res.ok) throw new LocalizedError("feedbackFailed", {}, `The feedback wasn't sent (${res.status}).`);
 }
 
 export interface Announcement {

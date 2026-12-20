@@ -108,7 +108,7 @@ function dumpPayload(obj: Record<string, unknown>): void {
     w.__nyxsSystem = sys;
     w.__nyxsTools = obj.tools ?? [];
     console.info(
-      "[NYXS_DUMP] payload capturado. Copia con:\n  copy(__nyxsSystem)  → system prompt exacto\n  copy(JSON.stringify(__nyxsTools, null, 2))  → tools exactas",
+      "[NYXS_DUMP] payload captured. Copy it with:\n  copy(__nyxsSystem)  → exact system prompt\n  copy(JSON.stringify(__nyxsTools, null, 2))  → exact tools",
     );
   } catch {
     /* capture is best-effort */

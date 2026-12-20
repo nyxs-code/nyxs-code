@@ -19,6 +19,14 @@ The app speaks 10 languages: `en-US es-ES fr-FR de-DE it-IT pt-BR id-ID ja-JP ko
 - Placeholders are `{name}` and filled with `.replace("{name}", value)`.
 - Product names stay as they are ("Ultracode", "YouTube Music", "Claude Code").
 - Outside React (lib code) use `getTranslations(getLanguage())`.
+- **An error the user will see is a `LocalizedError`** (`src/lib/localizedError.ts`): its key in
+  `pluginErrors`, its params, an English `message` for the agent and the logs, and in `detail` what a
+  program said. The agents' have helpers in `agentCli.ts`. Show it with `localizedError(e)`.
+- **Nothing decides by a sentence on screen**: look at `key` or the class. A goal's retries read
+  "terminó" in the chat's error and only worked in Spanish (`isRecoverableFailure`).
+- A text that is kept and found again (`INTERRUPTED_MARK`) never changes: it's translated when drawn
+  (`shownReply`).
+- `spanishTexts.test.ts` finds Spanish sentences left in the code. Logs and what the agent reads are in English.
 
 ## Adding keys to the 10 files
 
@@ -49,6 +57,8 @@ node scripts/add-locale-keys.mjs design C:/Users/<you>/AppData/Local/Temp/keys.j
   in the language of the last message it got: an English `/commit` switched a Spanish chat to
   English. Every expanded command ends with `COMMAND_LANGUAGE_NOTE` (`withLanguageNote` in
   `src/lib/slashCommand.ts`); keep any new text sent for the user in that path.
+  `detectReplyLanguage` skips what ends with it, or the language check would ask for English. A short
+  request a button makes in the user's name is written in the app's language instead (`appActions.ts`).
 - When the chat should show something shorter than what the agent gets (a proposed task's "Do
   it here"), pass a `shown` text (`sendAsUser(chatId, text, shown)`), like commands do.
 

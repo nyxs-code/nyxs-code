@@ -98,7 +98,7 @@ import { CloudPresence } from "@/components/cloud/CloudPresence";
 import { useRagAutoIndex } from "@/lib/useRagAutoIndex";
 import { usePermissionPrompts } from "@/lib/usePermissionPrompts";
 import { chatHistory } from "@/lib/chatHistory";
-import { ADD_DEV_SERVER_PROMPT, applyPlanPrompt, START_DEV_SERVER_PROMPT } from "@/lib/prompts/appActions";
+import { addDevServerPrompt, applyPlanPrompt, startDevServerPrompt } from "@/lib/prompts/appActions";
 import { textPayload } from "@/lib/chatMessages";
 import { runAssistantTurn, type AssistantTurn, type TurnEnv } from "@/lib/assistantTurn";
 import { newChatId, sendMessage, type SendEnv } from "@/lib/sendMessage";
@@ -840,8 +840,8 @@ export default function App() {
 
   const sendAction = ([message, shown]: readonly [string, string], model = effectiveModel) =>
     void handleSend(textPayload(message, model), shown);
-  const requestAddServer = () => { if (!streaming) sendAction(ADD_DEV_SERVER_PROMPT); };
-  const requestDevServer = () => { if (!streaming) sendAction(START_DEV_SERVER_PROMPT); };
+  const requestAddServer = () => { if (!streaming) sendAction(addDevServerPrompt()); };
+  const requestDevServer = () => { if (!streaming) sendAction(startDevServerPrompt()); };
 
   const { pickElementContext, attachPreviewImage } = useComposerAttach({ attachElementRef, attachFilesRef });
 

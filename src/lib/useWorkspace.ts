@@ -166,7 +166,7 @@ export function useWorkspace(onSwitch: () => void) {
     try {
       picked = await pickWorkspace();
     } catch (e) {
-      console.error("No se pudo abrir el selector de carpeta", e);
+      console.error("Couldn't open the folder picker", e);
       return null;
     }
     if (!picked) return null;
@@ -261,7 +261,7 @@ export function useWorkspace(onSwitch: () => void) {
       await invoke("agent_write_file", { path: `${root}/NYXS.md`, content: starter });
       await dismissOnboarding(workspace);
     } catch (e) {
-      console.error("No se pudo crear NYXS.md", e);
+      console.error("Couldn't create NYXS.md", e);
     }
     setPendingOnboarding(null);
   }, [workspace]);

@@ -1,4 +1,5 @@
 import { invoke } from "@/lib/ipc";
+import { LocalizedError } from "@/lib/localizedError";
 import { userSettingsFile, projectSettingsFile, projectLocalSettingsFile } from "@/lib/paths";
 import { getProjectConfig, loadGlobalConfig, trustWorkspace, updateProjectConfig, type ProjectConfig } from "@/lib/globalConfig";
 import { blockWrites, isWriteBlocked, readJsonFile, writeJsonFile } from "@/lib/safeJsonFile";
@@ -848,9 +849,7 @@ async function saveLayer(source: SettingsSource, ws: string | null, change: Sett
   await ensureLoaded();
   const path = await pathForSource(source, ws);
   if (!path) {
-    throw new Error(
-      `No se puede escribir settings de '${source}': no hay carpeta de trabajo abierta.`,
-    );
+    throw new LocalizedError("settingsNoFolder", {}, `Can't write the '${source}' settings: no folder is open.`);
   }
   let before = rawPerSource[source] ?? {};
   let after: NyxsSettings;

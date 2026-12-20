@@ -12,7 +12,7 @@ import { installPlugin, isBuiltinMarketplace, type KnownMarketplace } from "@/li
 import { sourceOf } from "@/lib/plugins/pluginDetails";
 import { cn } from "@/lib/utils";
 import {
-  byPopularity, catalogEntryFor, connectorCategories, filterConnectors, isNewConnector, isVerified,
+  byPopularity, catalogEntryFor, categoryName, connectorCategories, filterConnectors, isNewConnector, isVerified,
   type ConnectorFilter,
 } from "./connectorData";
 import { ConnectorLogo, GithubMark, PluginLogo } from "./logos";
@@ -409,7 +409,8 @@ export function YourPlugin({ item, onError, onOpen }: {
   );
 }
 
-/** A category's icon, from the words of its name (catalogs name them in their own language). */
+/** A category's icon: the connectors' by their id, the plugins' by the words of their name (catalogs
+ *  name them in their own language). */
 const CATEGORY_ICONS: [RegExp, LucideIcon][] = [
   [/c[oó]digo|code|develop|desarroll|ingenier|engineer/i, CodeXml],
   [/api/i, Braces],
@@ -616,14 +617,17 @@ export function PluginsHome({
     },
   };
 
+  const mcpCategories = connectorCategories(t);
   const categories = [
-    ...(withConnectors ? connectorCategories().map((c) => c.name) : []),
+    ...(withConnectors ? mcpCategories.map((c) => c.name) : []),
     ...(withPlugins ? [...new Set((catalog ?? []).map((e) => e.category).filter((c): c is string => !!c))].map(prettyCategory) : []),
   ].filter((c, i, all) => all.findIndex((x) => x.toLowerCase() === c.toLowerCase()) === i)
     .sort((a, b) => a.localeCompare(b, getLanguage()));
+  // A name may be the connectors' category, the plugins' or both.
+  const mcpCategory = (name: string) => mcpCategories.find((c) => c.name.toLowerCase() === name.toLowerCase())?.id;
   const inCategory = (name: string): DirEntry[] => [
-    ...(withConnectors && name.toLowerCase() === WHATSAPP_CONNECTOR.category.toLowerCase() ? [whatsappEntry] : []),
-    ...(withConnectors ? popular.filter((c) => c.category?.toLowerCase() === name.toLowerCase()).map(connectorEntry) : []),
+    ...(withConnectors && mcpCategory(name) === WHATSAPP_CONNECTOR.category ? [whatsappEntry] : []),
+    ...(withConnectors ? popular.filter((c) => c.category && c.category === mcpCategory(name)).map(connectorEntry) : []),
     ...(withPlugins ? (catalog ?? []).filter((e) => e.category && prettyCategory(e.category).toLowerCase() === name.toLowerCase()).map(pluginEntry) : []),
   ];
 
@@ -648,7 +652,7 @@ export function PluginsHome({
     const matches = (s: string | undefined) => !!s && s.toLowerCase().includes(q);
     const results: DirEntry[] = [
       ...(withConnectors && whatsappMatches(q, filter) ? [whatsappEntry] : []),
-      ...(withConnectors ? filterConnectors(query, filter).map(connectorEntry) : []),
+      ...(withConnectors ? filterConnectors(t, query, filter).map(connectorEntry) : []),
       ...(withPlugins && !filtering
         ? (catalog ?? []).filter((e) => matches(e.name) || matches(e.description) || matches(e.category) || e.keywords.some(matches)).map(pluginEntry)
         : []),
@@ -665,7 +669,7 @@ export function PluginsHome({
           </section>
         )}
         <div className="flex items-center mb-2">
-          <h2 className="text-[15px] font-medium text-text-100">{filter.category ?? t.results}</h2>
+          <h2 className="text-[15px] font-medium text-text-100">{filter.category ? categoryName(t, filter.category) : t.results}</h2>
           {filtering && (
             <button type="button" onClick={onClearFilter} className="ml-auto text-[13px] text-text-300 hover:text-text-100">
               {t.clearFilters}
@@ -743,7 +747,7 @@ export function PluginsHome({
           <SectionHead title={t.categories} />
           <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6">
             {categories.map((c) => {
-              const Icon = categoryIcon(c);
+              const Icon = categoryIcon(mcpCategory(c) ?? c);
               return (
                 <button
                   key={c}

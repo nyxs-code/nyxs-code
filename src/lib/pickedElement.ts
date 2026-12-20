@@ -66,23 +66,23 @@ export function addPickedElement(list: PickedElement[], el: PickedElement): Pick
   return [...list.filter((e) => !same(e)), el];
 }
 
-const shotName = (i: number, count: number) => (count === 1 ? "elemento.png" : `elemento-${i + 1}.png`);
+const shotName = (i: number, count: number) => (count === 1 ? "element.png" : `element-${i + 1}.png`);
 
 function formatOne(el: PickedElement, shot: string | null): string {
-  const lines = [`Elemento: ${el.selector}`, `Ruta: ${el.path}`];
-  if (el.text) lines.push(`Texto: ${el.text}`);
-  if (el.styles) lines.push(`Estilos calculados: ${Object.entries(el.styles).map(([k, v]) => `${k}: ${v}`).join("; ")}`);
+  const lines = [`Element: ${el.selector}`, `Path: ${el.path}`];
+  if (el.text) lines.push(`Text: ${el.text}`);
+  if (el.styles) lines.push(`Computed styles: ${Object.entries(el.styles).map(([k, v]) => `${k}: ${v}`).join("; ")}`);
   lines.push("```html", el.html, "```");
-  if (el.siblings) lines.push("Hermanos:", "```html", el.siblings, "```");
+  if (el.siblings) lines.push("Siblings:", "```html", el.siblings, "```");
   if (shot) lines.push(shot);
   return lines.join("\n");
 }
 
 /** What the model reads of the picked elements, before the message. Empty when there are none. */
 export function formatPickedElements(els: PickedElement[]): string {
-  if (els.length === 1) return formatOne(els[0], els[0].screenshot ? "(Se adjunta una captura de la zona del elemento.)" : null);
+  if (els.length === 1) return formatOne(els[0], els[0].screenshot ? "(A screenshot of the element's area is attached.)" : null);
   return els
-    .map((el, i) => `[${i + 1}/${els.length}]\n${formatOne(el, el.screenshot ? `(Captura adjunta: ${shotName(i, els.length)})` : null)}`)
+    .map((el, i) => `[${i + 1}/${els.length}]\n${formatOne(el, el.screenshot ? `(Attached screenshot: ${shotName(i, els.length)})` : null)}`)
     .join("\n\n");
 }
 

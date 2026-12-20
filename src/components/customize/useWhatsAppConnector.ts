@@ -8,7 +8,7 @@ export const WHATSAPP_CONNECTOR = {
   logo: "/connector-icons/whatsapp.svg",
   color: "#25D366",
   // The catalog's own category for mail and chat (lib/mcp.ts), so it lists next to Gmail.
-  category: "Correo y mensajes",
+  category: "mail",
 } as const;
 
 export type WhatsAppConnector = {

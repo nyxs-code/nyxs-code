@@ -66,7 +66,7 @@ export function useRewind({ activeId, chats, setChats, workspace, fhRef, fhUpdat
           if (failed?.length) showFileNotice({ kind: "rewindFailed", files: failed });
         })
         .catch((e: unknown) => {
-          console.error("No se pudieron rebobinar los cambios", e);
+          console.error("Couldn't rewind the changes", e);
         });
       bumpDiffNonce();
     }

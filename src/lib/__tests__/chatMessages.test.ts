@@ -4,6 +4,7 @@ import {
   canResendBefore,
   dropInterruptedReply,
   interruptedReply,
+  shownReply,
   stripToolMarkers,
   withNextSegment,
   withoutEmptyReply,
@@ -54,6 +55,15 @@ describe("chatMessages", () => {
     expect(next[1].streaming).toBe(false);
     expect(next[3]).toMatchObject({ role: "assistant", content: "", streaming: true, startedAt: 5 });
     expect(withNextSegment([user("u"), reply("a")], "a", [], "b", 5).map((m) => m.id)).toEqual(["u", "b"]);
+  });
+
+  it("says a reply was stopped in the app's language, old chats' too, without touching what is kept", () => {
+    const old = "texto\n\n_⏹ Interrumpido por el usuario._";
+    expect(shownReply(old, "Interrupted by the user.")).toBe("texto\n\n_⏹ Interrupted by the user._");
+    expect(shownReply(`${old}\n`, "ユーザーが中断しました。")).toBe("texto\n\n_⏹ ユーザーが中断しました。_");
+    // Only as the mark of its end: a reply that quotes it is left alone.
+    const quoted = `${old}\n\ny sigue`;
+    expect(shownReply(quoted, "Interrupted by the user.")).toBe(quoted);
   });
 
   it("marks a stopped reply", () => {

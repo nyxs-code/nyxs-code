@@ -19,6 +19,7 @@ vi.mock("@/lib/systemPrompt", () => ({ clearSystemPromptCache: () => {} }));
 
 import { runBuiltinCommand, type BuiltinContext } from "@/lib/builtinCommands";
 import { createCompactAborts } from "@/lib/compactAborts";
+import { getTranslations } from "@/lib/i18n";
 
 const msg = (id: string, role: "user" | "assistant", content: string): ChatMessage => ({ id, role, content, createdAt: 0 });
 
@@ -104,7 +105,7 @@ describe("runBuiltinCommand", () => {
   it("says when there is too little to compact and always clears the spinner", async () => {
     const c = ctx();
     await runBuiltinCommand("compact", "", c);
-    expect(c.reply).toHaveBeenCalledWith("No hay suficiente conversación para compactar todavía.");
+    expect(c.reply).toHaveBeenCalledWith(getTranslations("en-US").chatUi.compactTooShort);
     expect(c.setCompacting).toHaveBeenLastCalledWith("c1", false);
   });
 
@@ -129,6 +130,7 @@ describe("runBuiltinCommand", () => {
     const failed = ctx();
     await runBuiltinCommand("compact", "", failed);
     expect(failed.setCompacting).toHaveBeenLastCalledWith("c1", false);
+    expect(failed.reply).toHaveBeenCalledWith(getTranslations("en-US").chatUi.compactFailed.replace("{error}", "boom"));
   });
 
   it("leaves a divider after the last message, with the context before and after", async () => {

@@ -3,7 +3,7 @@ import { X, Loader2, Check, Bug, Lightbulb, Gauge, MessageSquare, ImagePlus } fr
 import type { LucideIcon } from "lucide-react";
 import { FEEDBACK_MAX_SCREENSHOTS, sendFeedback } from "@/lib/telemetry";
 import { getSession } from "@/lib/auth";
-import { useTranslations } from "@/lib/i18n";
+import { localizedError, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -108,7 +108,7 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
       setState("done");
       setTimeout(onClose, 1600);
     } catch (e) {
-      setError((e as Error).message || fb.errSend);
+      setError(localizedError(e) || fb.errSend);
       setState("idle");
     }
   };

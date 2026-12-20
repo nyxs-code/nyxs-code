@@ -48,7 +48,7 @@ export async function fetchClaudeCodeModels(): Promise<ModelInfo[]> {
         effortLevels: m.supportsEffort ? (m.supportedEffortLevels ?? []) : [],
       };
     });
-  if (!models.length) throw new Error("Claude Code no devolvió modelos");
+  if (!models.length) throw new Error("Claude Code returned no models");
   return models;
 }
 

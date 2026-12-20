@@ -104,7 +104,7 @@ describe("indexing the project", () => {
   it("stops once the user signs out", async () => {
     fake.total = 600;
     fake.tokens = ["token", null];
-    await expect(ragIndex("E:/proj")).rejects.toThrow("No hay sesión iniciada");
+    await expect(ragIndex("E:/proj")).rejects.toThrow("Not signed in");
     expect(steps()).toEqual(["rag_pass_start", "rag_pass_embed"]);
   });
 

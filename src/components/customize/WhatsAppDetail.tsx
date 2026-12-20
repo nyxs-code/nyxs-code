@@ -153,7 +153,7 @@ export function WhatsAppDetail({ onBack, backLabel }: { onBack: () => void; back
           </Fact>
           <Fact label={t.category}>
             <span className="inline-flex h-7 items-center px-2.5 rounded-[6px] bg-bg-200 text-[13px] text-text-100">
-              {WHATSAPP_CONNECTOR.category}
+              {t.cat_mail}
             </span>
           </Fact>
         </aside>

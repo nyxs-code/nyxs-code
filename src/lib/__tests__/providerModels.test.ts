@@ -65,7 +65,7 @@ describe("fetchProviderModels (Google)", () => {
     vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, statusText: "OK", text: async () => "<html>proxy</html>" }));
     const fetchProviderModels = await loadFetchModels();
     const err = await fetchProviderModels(PROVIDERS.google, { apiKey: "AIza-secret" }).catch((e: unknown) => String(e));
-    expect(err).toContain("no devolvió JSON");
+    expect(err).toContain("didn't return JSON");
     expect(err).not.toContain("AIza-secret");
   });
 });

@@ -5,31 +5,31 @@ export interface SlashCommand {
 }
 
 export const BUILTIN_COMMANDS: SlashCommand[] = [
-  { name: "help", description: "Ver los comandos disponibles", kind: "builtin" },
-  { name: "shortcuts", description: "Ver los atajos de teclado", kind: "builtin" },
-  { name: "clear", description: "Borrar la conversación actual", kind: "builtin" },
-  { name: "new", description: "Empezar un chat nuevo", kind: "builtin" },
-  { name: "compact", description: "Resumir la conversación para liberar contexto; /compact <foco> conserva un tema en detalle", kind: "builtin" },
-  { name: "retry", description: "Reenviar tu último mensaje", kind: "builtin" },
-  { name: "copy", description: "Copiar la última respuesta del agente", kind: "builtin" },
-  { name: "plan", description: "Alternar el modo planificación", kind: "builtin" },
-  { name: "verify-plan", description: "Verificar que lo implementado coincide con el plan aprobado", kind: "builtin" },
-  { name: "model", description: "Gestionar modelos y API keys", kind: "builtin" },
-  { name: "settings", description: "Abrir Configuración", kind: "builtin" },
-  { name: "doctor", description: "Diagnóstico del entorno: claves, MCP, permisos, versión", kind: "builtin" },
-  { name: "status", description: "Estado de la sesión: modelo, carpeta, contexto", kind: "builtin" },
-  { name: "mcp", description: "Listar servidores MCP configurados", kind: "builtin" },
-  { name: "skills", description: "Listar skills disponibles", kind: "builtin" },
-  { name: "plugins", description: "Gestionar plugins y marketplaces", kind: "builtin" },
-  { name: "diff", description: "Ver los cambios de git en un panel de revisión", kind: "builtin" },
-  { name: "terminal", description: "Abrir la vista de Terminal", kind: "builtin" },
-  { name: "files", description: "Abrir la vista de Archivos", kind: "builtin" },
-  { name: "tasks", description: "Abrir Tareas en segundo plano", kind: "builtin" },
-  { name: "preview", description: "Abrir la vista previa", kind: "builtin" },
-  { name: "resume", description: "Continuar una sesión de Claude Code de la terminal o la app", kind: "builtin" },
-  { name: "btw", description: "Pregunta rápida en un chat lateral sin guardar (Ctrl+J)", kind: "builtin" },
-  { name: "goal", description: "Fija un objetivo: el agente sigue trabajando hasta cumplirlo", kind: "builtin" },
-  { name: "demo", description: "Grabar una demostración en tu pantalla y convertirla en skill", kind: "builtin" },
+  { name: "help", description: "View available commands", kind: "builtin" },
+  { name: "shortcuts", description: "View keyboard shortcuts", kind: "builtin" },
+  { name: "clear", description: "Clear the current conversation", kind: "builtin" },
+  { name: "new", description: "Start a new chat", kind: "builtin" },
+  { name: "compact", description: "Summarize the conversation to free up context; /compact <focus> keeps a topic in detail", kind: "builtin" },
+  { name: "retry", description: "Resend your last message", kind: "builtin" },
+  { name: "copy", description: "Copy the agent's last response", kind: "builtin" },
+  { name: "plan", description: "Toggle planning mode", kind: "builtin" },
+  { name: "verify-plan", description: "Verify the implementation matches the approved plan", kind: "builtin" },
+  { name: "model", description: "Manage models and API keys", kind: "builtin" },
+  { name: "settings", description: "Open Settings", kind: "builtin" },
+  { name: "doctor", description: "Check the environment: keys, MCP, permissions, version", kind: "builtin" },
+  { name: "status", description: "Session status: model, folder, context", kind: "builtin" },
+  { name: "mcp", description: "List configured MCP servers", kind: "builtin" },
+  { name: "skills", description: "List available skills", kind: "builtin" },
+  { name: "plugins", description: "Manage plugins and marketplaces", kind: "builtin" },
+  { name: "diff", description: "View git changes in a review panel", kind: "builtin" },
+  { name: "terminal", description: "Open the Terminal view", kind: "builtin" },
+  { name: "files", description: "Open the Files view", kind: "builtin" },
+  { name: "tasks", description: "Open background Tasks", kind: "builtin" },
+  { name: "preview", description: "Open the preview", kind: "builtin" },
+  { name: "resume", description: "Resume a Claude Code session from the terminal or app", kind: "builtin" },
+  { name: "btw", description: "Quick side question that isn't saved (Ctrl+J)", kind: "builtin" },
+  { name: "goal", description: "Set a goal: the agent keeps working until it’s met", kind: "builtin" },
+  { name: "demo", description: "Record a demonstration on your screen and turn it into a skill", kind: "builtin" },
 ];
 
 const BUILTIN_NAMES = new Set(BUILTIN_COMMANDS.map((c) => c.name));
@@ -52,7 +52,7 @@ export interface PromptCommand {
 export const BUILTIN_PROMPT_COMMANDS: PromptCommand[] = [
   {
     name: "commit",
-    description: "Crear un commit de git con los cambios actuales",
+    description: "Create a git commit with the current changes",
     body: `Create a git commit for the current changes.
 1. Run GitStatus and GitDiff to review exactly what changed (both staged and unstaged).
 2. Stage the relevant files with \`git add\` via the Bash tool.
@@ -61,7 +61,7 @@ Do NOT push. If the user gave any guidance, follow it: $ARGUMENTS`,
   },
   {
     name: "create-pr",
-    description: "Abrir un pull request para la rama actual (gh CLI)",
+    description: "Open a pull request for the current branch (gh CLI)",
     body: `Open a pull request for the current branch.
 1. Review the changes with GitStatus, GitDiff and GitLog.
 2. If the current branch is the repository's default branch (main, master…), first create and switch to a new branch with a short descriptive name.

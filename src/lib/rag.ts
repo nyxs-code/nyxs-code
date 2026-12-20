@@ -72,7 +72,7 @@ async function embedService(cfg: RagConfig): Promise<EmbedService> {
   if (cfg.provider === "mock") return { provider: "mock" };
   const token = await getToken();
   if (!token) {
-    throw new Error("No hay sesión iniciada: el indexado RAG necesita autenticación.");
+    throw new Error("Not signed in: the semantic index needs the account.");
   }
   return { provider: "backend", url: `${AUTH_BASE}/api/embeddings`, token, model: cfg.embeddingModel };
 }

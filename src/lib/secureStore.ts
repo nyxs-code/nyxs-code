@@ -11,7 +11,7 @@ export async function getSecret(account: string): Promise<string | null> {
   try {
     return (await invoke<string | null>("nyxs_secret_get", { account })) ?? null;
   } catch (e) {
-    console.warn(`No se pudo leer el secreto (${account}):`, e);
+    console.warn(`Couldn't read the secret (${account}):`, e);
     return null;
   }
 }
@@ -38,7 +38,7 @@ export async function getSecrets(accounts: string[]): Promise<(string | null)[]>
     const found = await invoke<(string | null)[]>("nyxs_secret_get_many", { accounts });
     if (Array.isArray(found) && found.length === accounts.length) return found.map((v) => v ?? null);
   } catch (e) {
-    console.warn("No se pudieron leer los secretos de una vez:", e);
+    console.warn("Couldn't read the secrets at once:", e);
   }
   // A backend without the batched read: one by one, as before.
   return Promise.all(accounts.map(getSecret));
@@ -56,7 +56,7 @@ export async function setSecret(account: string, value: string): Promise<void> {
   try {
     await invoke("nyxs_secret_set", { account, secret: value });
   } catch (e) {
-    console.error(`No se pudo guardar el secreto (${account}):`, e);
+    console.error(`Couldn't save the secret (${account}):`, e);
   }
 }
 
@@ -68,7 +68,7 @@ export async function deleteSecret(account: string): Promise<void> {
   try {
     await invoke("nyxs_secret_delete", { account });
   } catch (e) {
-    console.warn(`No se pudo borrar el secreto (${account}):`, e);
+    console.warn(`Couldn't delete the secret (${account}):`, e);
   }
 }
 

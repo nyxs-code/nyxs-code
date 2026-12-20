@@ -151,8 +151,15 @@ export function withCompactionSplit(
   return { messages: split, mark: { afterId: split.at(-2)?.id ?? nextId, ...mark } };
 }
 
-/** What a reply the user stopped ends with. */
+/** What a reply the user stopped ends with, as it is kept: old chats have it and it's found by its text,
+ *  so it never changes. `shownReply` says it in the app's language. */
 export const INTERRUPTED_MARK = "_⏹ Interrumpido por el usuario._";
+
+/** A reply as the chat draws it. */
+export function shownReply(content: string, interrupted: string): string {
+  const said = content.trimEnd();
+  return said.endsWith(INTERRUPTED_MARK) ? `${said.slice(0, -INTERRUPTED_MARK.length)}_⏹ ${interrupted}_` : content;
+}
 
 /** The reply after the user stopped it: the tools it was still running show as stopped. */
 export function interruptedReply(m: ChatMessage): ChatMessage {

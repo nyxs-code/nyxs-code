@@ -1,6 +1,6 @@
 import type { ChatMessage } from "@/components/Message";
 import type { ChatTurn } from "@/lib/ai";
-import { stripToolMarkers } from "@/lib/chatMessages";
+import { shownReply, stripToolMarkers } from "@/lib/chatMessages";
 import { getContinuationMessage } from "@/lib/compact";
 import { withDocuments, withPasted } from "@/lib/fileAttachments";
 import { pickedElementsOf, withElementShots, withPickedElements } from "@/lib/pickedElement";
@@ -41,7 +41,7 @@ export function chatHistory(messages: ChatMessage[], summary = "", compactedUpTo
     } else if (m.role === "assistant") {
       // A reply without the model's own messages (an agent CLI's, or one that failed before any
       // step was kept): its text, without the markers that place the chat's cards.
-      history.push({ role: "assistant", content: stripToolMarkers(m.content.replace(REASONING_MARKER, "")), images: m.images });
+      history.push({ role: "assistant", content: stripToolMarkers(shownReply(m.content, "Interrupted by the user.").replace(REASONING_MARKER, "")), images: m.images });
     } else {
       let content = m.role === "user" ? withPasted(m.content, m.pasted) : m.content;
       const elements = m.role === "user" ? pickedElementsOf(m) : [];

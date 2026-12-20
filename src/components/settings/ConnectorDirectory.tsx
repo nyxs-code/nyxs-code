@@ -21,7 +21,9 @@ import {
   type McpServer,
   type McpServerStatus,
   type ConnectorCatalogEntry,
+  type ConnectorCategory,
 } from "@/lib/mcp";
+import { categoryName } from "@/components/customize/connectorData";
 import { runMcpOAuth, type OAuthOptions } from "@/lib/mcpOAuth";
 import { clientSecretAccount, forgetConnector, getOAuthClientId, hasOAuthClientSecret, keepPrivate, SAVED_CLIENT_SECRET, saveOAuthClient, typedClientSecret } from "@/lib/connectorSecrets";
 import { Button } from "@/components/ui/button";
@@ -490,7 +492,10 @@ function FilterOption({ active, label, onClick }: { active: boolean; label: stri
 }
 
 export function ConnectorDirectory() {
-  const t = useTranslations().settings;
+  const tr = useTranslations();
+  const t = tr.settings;
+  const tCat = tr.customizePage;
+  const tErr = tr.pluginErrors;
   const d = t.connectorDetail;
   const [servers, setServers] = useState<McpServer[]>(() => loadMcpServers());
   const [configServers] = useState<McpServer[]>(() => loadMergedMcpServers().filter((s) => s.id.startsWith("file:")));
@@ -527,15 +532,15 @@ export function ConnectorDirectory() {
     return () => { alive = false; };
   }, [credsFor]);
   const [typeFilter, setTypeFilter] = useState<ConnectorCatalogEntry["type"] | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<ConnectorCategory | null>(null);
   const [sort, setSort] = useState<SortMode>("default");
 
   const typeOptions = Array.from(
     new Set(CONNECTOR_CATALOG.map((c) => c.type).filter((t): t is NonNullable<typeof t> => !!t)),
   );
   const categoryOptions = Array.from(
-    new Set(CONNECTOR_CATALOG.map((c) => c.category).filter((c): c is string => !!c)),
-  ).sort((a, b) => a.localeCompare(b));
+    new Set(CONNECTOR_CATALOG.map((c) => c.category).filter((c): c is ConnectorCategory => !!c)),
+  ).sort((a, b) => categoryName(tCat, a).localeCompare(categoryName(tCat, b)));
   const filterActive = typeFilter != null || categoryFilter != null;
 
   const persist = (next: McpServer[]) => { setServers(next); saveMcpServers(next); };
@@ -581,7 +586,7 @@ export function ConnectorDirectory() {
           const cid = clientId.trim();
           if (!cid) {
             setSelected(entry);
-            setOauthError(`${entry.name}: falta el Client ID de OAuth (configura el cliente integrado o pega uno aquí).`);
+            setOauthError(tErr.connectorNeedsClientId.replace("{name}", entry.name));
             return;
           }
           try {
@@ -817,7 +822,7 @@ export function ConnectorDirectory() {
                       <FilterOption
                         key={cat}
                         active={categoryFilter === cat}
-                        label={cat}
+                        label={categoryName(tCat, cat)}
                         onClick={() => { setCategoryFilter(categoryFilter === cat ? null : cat); close(); }}
                       />
                     ))}

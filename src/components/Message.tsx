@@ -19,6 +19,7 @@ import type { ModelMessage } from "ai";
 import type { ToolDetail, Todo } from "@/lib/agentTools";
 import type { ImageAttachment } from "@/lib/ai";
 import { formatFileSize, type DocumentAttachment } from "@/lib/fileAttachments";
+import { shownReply } from "@/lib/chatMessages";
 import { pickedElementsOf, type PickedElement } from "@/lib/pickedElement";
 import type { VideoSelection } from "@/lib/video/editorSelection";
 import { VideoSelectionChip } from "@/components/video/VideoSelectionChip";
@@ -810,9 +811,9 @@ function MessageBody({
   // While it streams, each parse goes on from where the last one settled (see parseMessage).
   const parseKey = message.streaming ? message.id : undefined;
   const { segments, endMap } = useMemo(() => {
-    const parsed = parseMessage(message.content, parseKey);
+    const parsed = parseMessage(isUser ? message.content : shownReply(message.content, tMsg.interrupted), parseKey);
     return { ...parsed, segments: withoutRepeatAfterWrapUp(parsed.segments) };
-  }, [message.content, parseKey]);
+  }, [message.content, parseKey, isUser, tMsg.interrupted]);
   const slashCommand = isUser ? slashCommandOf(message.content) : null;
   const streaming = !!message.streaming;
   const toolData = message.toolData ?? {};

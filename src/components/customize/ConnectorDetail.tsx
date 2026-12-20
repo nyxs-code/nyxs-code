@@ -7,7 +7,7 @@ import { connectorFailure } from "@/lib/connectorFailure";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ConnectorLogo } from "./logos";
-import { isVerified, relatedConnectors } from "./connectorData";
+import { categoryName, isVerified, relatedConnectors } from "./connectorData";
 import { ConnectorToolsDialog } from "./ConnectorToolsDialog";
 import { OAuthClientDialog } from "./OAuthClientDialog";
 import { Dropdown, MenuItem } from "./ui";
@@ -334,7 +334,7 @@ export function ConnectorDetail({
           {entry.category && (
             <Fact label={t.category}>
               <span className="inline-flex h-7 items-center px-2.5 rounded-[6px] bg-bg-200 text-[13px] text-text-100">
-                {entry.category}
+                {categoryName(t, entry.category)}
               </span>
             </Fact>
           )}

@@ -174,10 +174,10 @@ function ToolChipView({
       {diagnostics && (
         <span
           className="flex items-center gap-1 shrink-0 text-[11px] font-medium text-warning"
-          data-tooltip={diagTool ? `Diagnósticos de ${diagTool}` : "Diagnósticos"}
+          data-tooltip={diagTool ? tMsg.diagnosticsOf.replace("{tool}", diagTool) : tMsg.diagnostics}
         >
           <TriangleAlert className="w-3 h-3" />
-          {diagTool ?? "diagnostics"}
+          {diagTool ?? tMsg.diagnostics}
         </span>
       )}
       {errorText && <span className="text-[11.5px] text-text-400 truncate min-w-0">· {errorText}</span>}
