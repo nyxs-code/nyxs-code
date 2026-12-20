@@ -1868,6 +1868,10 @@ const t: Translations = {
     computerActType: "입력 중",
     computerActKey: "키 누르는 중",
     computerActFill: "필드 입력 중",
+    mascotTitle: "마스코트",
+    mascotDesc: "메시지 입력창 위에서 함께하며 에이전트가 하는 일을 보여 줍니다.",
+    mascotBandiDesc: "픽셀 아트 너구리",
+    mascotAvellanaDesc: "3D 다람쥐",
   },
   slashCommands: {
     goal: "목표 설정: 달성할 때까지 에이전트가 계속 작업해요",

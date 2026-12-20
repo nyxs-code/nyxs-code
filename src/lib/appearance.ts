@@ -48,7 +48,12 @@ export interface AppearancePrefs {
   scrollOnSend: boolean;
   /** The particles that fill a launch.json server's row while it starts (ServerFill.tsx). */
   serverFill: ServerFillChoice;
+  /** Who stands on the composer. */
+  mascot: MascotId;
 }
+
+export const MASCOTS = ["bandi", "avellana"] as const;
+export type MascotId = (typeof MASCOTS)[number];
 
 export const SERVER_FILL_EFFECTS = ["sparks", "liquid", "swarm", "sand"] as const;
 export type ServerFillEffect = (typeof SERVER_FILL_EFFECTS)[number];
@@ -83,6 +88,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   codeFontSize: DEFAULT_CODE_FONT_SIZE,
   scrollOnSend: true,
   serverFill: "swarm",
+  mascot: "bandi",
 };
 
 export interface CodePalette {
@@ -219,6 +225,7 @@ export function getAppearance(): AppearancePrefs {
     if (!CODE_FONT_SIZES.includes(prefs.codeFontSize)) prefs.codeFontSize = DEFAULT_CODE_FONT_SIZE;
     if (prefs.contrast !== "increased") prefs.contrast = "system";
     if (!SERVER_FILL_CHOICES.includes(prefs.serverFill)) prefs.serverFill = DEFAULT_APPEARANCE.serverFill;
+    if (!MASCOTS.includes(prefs.mascot)) prefs.mascot = DEFAULT_APPEARANCE.mascot;
     return prefs;
   } catch {
     return { ...DEFAULT_APPEARANCE };

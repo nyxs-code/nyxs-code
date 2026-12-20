@@ -1868,6 +1868,10 @@ const t: Translations = {
     computerActType: "Mengetik",
     computerActKey: "Menekan tombol",
     computerActFill: "Mengisi kolom",
+    mascotTitle: "Maskot",
+    mascotDesc: "Siapa yang menemani di atas kotak pesan dan menunjukkan apa yang dikerjakan agen.",
+    mascotBandiDesc: "Rakun bergaya pixel art",
+    mascotAvellanaDesc: "Tupai 3D",
   },
   slashCommands: {
     goal: "Tetapkan tujuan: agen terus bekerja sampai tercapai",

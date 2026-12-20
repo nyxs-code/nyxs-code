@@ -68,6 +68,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   row("apariencia", (t) => t.settings.appearancePane.responseFont),
   row("apariencia", (t) => t.settings.appearancePane.transcriptWidth, (t) => [t.settings.appearancePane.transcriptWidthDesc]),
   row("apariencia", (t) => t.codeSettings.transcriptSizeTitle, (t) => [t.codeSettings.transcriptSizeDesc]),
+  row("apariencia", (t) => t.codeSettings.mascotTitle, (t) => [t.codeSettings.mascotDesc, t.codeSettings.mascotBandiDesc, t.codeSettings.mascotAvellanaDesc], ["Bandi", "Avellana"]),
   row("apariencia", (t) => t.codeSettings.themeSoundTitle, (t) => [t.codeSettings.themeSoundDesc]),
   row(
     "apariencia",

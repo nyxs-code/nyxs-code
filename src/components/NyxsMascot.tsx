@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MascotMood } from "@/lib/mascotMood";
-import { useReducedMotion } from "@/lib/appearance";
+import { AvellanaMascot } from "@/components/AvellanaMascot";
+import { useAppearance, useReducedMotion } from "@/lib/appearance";
 import { BANDI_FPS, BANDI_FRAMES, BANDI_VIEW, bandiFrame, bandiFrameIndex } from "@/lib/mascot/bandiFrames";
 import { isWindowAwake, onWindowAwake } from "@/lib/windowInFront";
 
@@ -75,13 +76,14 @@ export function NyxsMascot({ mood, size = 156 }: { mood: MascotMood; size?: numb
 
 export default NyxsMascot;
 
-/** The mascot standing on the top edge of its `relative` parent (the composer, or the card that
- *  asks over it). Its drawing has one 2px cell under the ground line, so it overlaps the edge by
- *  that much and its feet touch the border. */
+/** The mascot chosen in Settings › Appearance, standing on the top edge of its `relative` parent
+ *  (the composer, or the card that asks over it). Both drawings have 2px under the ground line, so
+ *  it overlaps the edge by that much and its feet touch the border. */
 export function MascotPerch({ mood }: { mood: MascotMood }) {
+  const { mascot } = useAppearance();
   return (
     <div aria-hidden className="pointer-events-none absolute bottom-full right-3 md:right-1 -mb-[2px] z-0">
-      <NyxsMascot mood={mood} size={104} />
+      {mascot === "avellana" ? <AvellanaMascot mood={mood} width={112} /> : <NyxsMascot mood={mood} size={104} />}
     </div>
   );
 }

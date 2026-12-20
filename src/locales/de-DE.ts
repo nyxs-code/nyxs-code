@@ -1868,6 +1868,10 @@ const t: Translations = {
     computerActType: "Tippt",
     computerActKey: "Drückt Tasten",
     computerActFill: "Füllt ein Feld aus",
+    mascotTitle: "Maskottchen",
+    mascotDesc: "Wer dir über dem Nachrichtenfeld Gesellschaft leistet und zeigt, was der Agent tut.",
+    mascotBandiDesc: "Waschbär in Pixel-Art",
+    mascotAvellanaDesc: "Eichhörnchen in 3D",
   },
   slashCommands: {
     goal: "Ein Ziel setzen: Der Agent arbeitet weiter, bis es erreicht ist",

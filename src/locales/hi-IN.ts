@@ -1868,6 +1868,10 @@ const t: Translations = {
     computerActType: "टाइप कर रहा है",
     computerActKey: "कुंजियाँ दबा रहा है",
     computerActFill: "फ़ील्ड भर रहा है",
+    mascotTitle: "मैस्कॉट",
+    mascotDesc: "संदेश बॉक्स के ऊपर कौन साथ रहे और दिखाए कि एजेंट क्या कर रहा है।",
+    mascotBandiDesc: "पिक्सेल आर्ट रैकून",
+    mascotAvellanaDesc: "3D गिलहरी",
   },
   slashCommands: {
     goal: "लक्ष्य तय करें: पूरा होने तक एजेंट काम करता रहता है",

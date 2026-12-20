@@ -1868,6 +1868,10 @@ const t: Translations = {
     computerActType: "Scrittura",
     computerActKey: "Pressione dei tasti",
     computerActFill: "Compilazione di un campo",
+    mascotTitle: "Mascotte",
+    mascotDesc: "Chi ti fa compagnia sopra la casella dei messaggi e mostra cosa fa l'agente.",
+    mascotBandiDesc: "Procione in pixel art",
+    mascotAvellanaDesc: "Scoiattolo in 3D",
   },
   slashCommands: {
     goal: "Fissa un obiettivo: l’agente continua finché non lo raggiunge",

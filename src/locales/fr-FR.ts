@@ -1868,6 +1868,10 @@ const t: Translations = {
     computerActType: "Saisie en cours",
     computerActKey: "Appui sur des touches",
     computerActFill: "Remplissage d'un champ",
+    mascotTitle: "Mascotte",
+    mascotDesc: "Qui vous accompagne au-dessus de la zone de message et montre ce que fait l'agent.",
+    mascotBandiDesc: "Raton laveur en pixel art",
+    mascotAvellanaDesc: "Écureuil en 3D",
   },
   slashCommands: {
     goal: "Fixer un objectif : l’agent continue jusqu’à l’atteindre",

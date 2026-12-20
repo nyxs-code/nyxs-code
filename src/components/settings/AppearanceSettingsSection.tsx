@@ -1,5 +1,6 @@
-import { useAppearance, setAppearance, CODE_FONT_SIZES, CODE_THEMES, DEFAULT_CODE_FONT_SIZE, codePaletteFor, MONO_STACK, SERIF_STACK, type CodeFontSize, type Contrast, type InterfaceFont, type TranscriptTextSize, type ChatWidth, type CodeTheme, type ReduceMotion, type ResponseFont, type ServerFillChoice } from "@/lib/appearance";
+import { useAppearance, setAppearance, CODE_FONT_SIZES, CODE_THEMES, DEFAULT_CODE_FONT_SIZE, codePaletteFor, MONO_STACK, SERIF_STACK, type CodeFontSize, type Contrast, type InterfaceFont, type MascotId, type TranscriptTextSize, type ChatWidth, type CodeTheme, type ReduceMotion, type ResponseFont, type ServerFillChoice } from "@/lib/appearance";
 import { ServerFillSample } from "./ServerFillSample";
+import { MascotSample } from "./MascotSample";
 import { tokenize } from "@/lib/highlight";
 import type { AmbientKind, AmbientVolume } from "@/lib/ambientSound";
 import { useTranslations } from "@/lib/i18n";
@@ -154,6 +155,19 @@ export function AppearanceSettingsSection() {
             onChange={(v) => setAppearance({ transcriptTextSize: v })}
           />
         </PaneRow>
+        <PaneRow label={cs.mascotTitle} desc={cs.mascotDesc}>
+          <SettingSelect<MascotId>
+            pane
+            ariaLabel={cs.mascotTitle}
+            value={appearance.mascot}
+            options={[
+              { id: "bandi", label: "Bandi", description: cs.mascotBandiDesc },
+              { id: "avellana", label: "Avellana", description: cs.mascotAvellanaDesc },
+            ]}
+            onChange={(v) => setAppearance({ mascot: v })}
+          />
+        </PaneRow>
+        <MascotSample />
         <PaneRow label={cs.themeSoundTitle} desc={cs.themeSoundDesc}>
           <SettingSelect<"off" | AmbientKind>
             pane

@@ -1845,6 +1845,10 @@ export interface Translations {
     computerActType: string;
     computerActKey: string;
     computerActFill: string;
+    mascotTitle: string;
+    mascotDesc: string;
+    mascotBandiDesc: string;
+    mascotAvellanaDesc: string;
   };
   slashCommands: {
     goal: string;

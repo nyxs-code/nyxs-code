@@ -1868,6 +1868,10 @@ const t: Translations = {
     computerActType: "入力中",
     computerActKey: "キーを押しています",
     computerActFill: "フィールドに入力中",
+    mascotTitle: "マスコット",
+    mascotDesc: "メッセージ欄の上に立ち、エージェントの作業を見せてくれるキャラクターです。",
+    mascotBandiDesc: "ピクセルアートのアライグマ",
+    mascotAvellanaDesc: "3Dのリス",
   },
   slashCommands: {
     goal: "目標を設定: 達成するまでエージェントが作業を続けます",

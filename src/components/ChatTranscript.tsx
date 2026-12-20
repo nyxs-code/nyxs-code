@@ -113,7 +113,7 @@ export function ChatTranscript({
 }: ChatTranscriptProps) {
   const inCloud = cloudTail !== undefined;
   const tApp = useTranslations().app;
-  const dynamic = useAppearance().dynamicConversations;
+  const { dynamicConversations: dynamic, mascot } = useAppearance();
   const messages = chat.messages;
   // Highlights by message, and the minimap color of each turn that has one.
   const highlights = useMemo(() => {
@@ -140,8 +140,9 @@ export function ChatTranscript({
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* px-8: room for the message minimap on the right (and the same on the left, so the
             text stays centered over the composer) when the window is narrower than the chat.
-            pb-14 with the mascot: its tallest pose (arms up, sparks) plus a little air. */}
-        <div ref={scrollRef} onScroll={onScroll} className={cn("flex-1 overflow-y-auto custom-scrollbar px-8 pt-4", mascotRoom ? "pb-14" : "pb-4")} style={{ zoom }}>
+            pb-14 with the mascot: its tallest pose (arms up, sparks) plus a little air. The
+            squirrel is taller than the raccoon. */}
+        <div ref={scrollRef} onScroll={onScroll} className={cn("flex-1 overflow-y-auto custom-scrollbar px-8 pt-4", mascotRoom ? (mascot === "avellana" ? "pb-[72px]" : "pb-14") : "pb-4")} style={{ zoom }}>
           <CommandRunContext.Provider value={runEnv}>
             <div className={cn(widthClass, "mx-auto")}>
               {chat.projectRole === "coordinator" && messages.length <= visibleCount && <CoordinatorWelcome />}

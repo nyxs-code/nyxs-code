@@ -1,0 +1,7 @@
+# Written by the scripts here. design.png (the source of the model's colours) and the GLB stay.
+*.png
+!design.png
+*.mp4
+*.webp
+index.html
+build.html
