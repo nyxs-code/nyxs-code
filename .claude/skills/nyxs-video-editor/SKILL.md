@@ -181,9 +181,14 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Layers**: `shorts.ts` (sentences, prompt, answer, the composition; pure), `shortsJob.ts` (transcribe, ask, faces, the one
   edit), then the dialog (`shorts/shortsActions.ts` keeps its state by file, so closing it stops nothing) and the `shorts` tool.
 - **Moments are sentences**, so a short never starts or ends inside one; its ends go in the pauses (`momentTimes`).
-- **`trackOf` follows one person** (`followFaces`): the largest face of each sample jumped between two people and, smoothed,
-  stopped between both. Someone else takes the picture after 1.5 s clearly bigger, or when who had it is gone for 1 s, and
-  then it cuts (`shot`), with a keyframe on each side.
+- **`trackOf` points the camera as an operator would**: each shot on its own (`cuts`, from `lookForFaces`), still while the
+  face is comfortable in the crop whatever gesture it makes, and one eased move when it goes away. Three or more small
+  faces are a crowd, framed by its middle: the largest one of an orchestra is whoever sits at the edge. In a 4:53
+  interview it went from a keyframe every 0.4 s to stops of 5 to 24 s.
+- **`followFaces` stays with one person** inside a shot: the largest face of each sample jumped between two people. Someone
+  else takes the picture after 1.5 s clearly bigger, or when who had it is gone for 1 s, and then it cuts (`shot`).
+- **`reframe.mjs` drops the first two pictures**: at 4 a second ffmpeg gives each one two turns early, and the camera was
+  half a second behind the face.
 - **Compositions**: `compositions.ts` renames (what had the old name follows) and removes; `CompositionMenu.tsx` in the header.
   A short is told by its id (`Short-…`). Undoing a removal shows it again through a listener, not through the store.
 

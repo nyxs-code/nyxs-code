@@ -2,7 +2,7 @@ import { assetMs, transcribeAsset, TranscriptError } from "./assetTranscript";
 import type { CaptionStyleId } from "./captionStyles";
 import type { WordTiming } from "./captions";
 import { REFRAME_SAMPLE_FPS, type ReframeAnalysis } from "./reframe";
-import { cancelReframe, detectFaces } from "./reframeApi";
+import { cancelReframe, lookForFaces } from "./reframeApi";
 import { bestMoments, momentBlocks, momentPrompt, readMoments, sentencesOf, shortComposition, type Moment, type MomentRequest, type ScoredMoment, type Sentence, type ShortLength } from "./shorts";
 import type { AskModel } from "./subtitleTranslate";
 import { newId, type Asset, type Composition, type Timeline } from "./timelineSchema";
@@ -84,7 +84,7 @@ export async function facesOf(workspace: string, slug: string, asset: Asset, m: 
   try {
     const fromMs = Math.max(0, m.startMs - MARGIN_MS);
     const toMs = Math.min(assetMs(asset) || Infinity, m.endMs + MARGIN_MS);
-    const found = await detectFaces(workspace, slug, { assetId: asset.id, fromMs, toMs, fps: REFRAME_SAMPLE_FPS }, jobId);
+    const found = await lookForFaces(workspace, slug, { assetId: asset.id, fromMs, toMs, fps: REFRAME_SAMPLE_FPS }, jobId);
     return Array.isArray(found?.frames) ? { ...found, fromMs, toMs } : null;
   } catch {
     signal?.throwIfAborted();

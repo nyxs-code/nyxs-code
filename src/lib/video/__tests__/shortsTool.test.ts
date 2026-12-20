@@ -102,6 +102,15 @@ describe("shorts", () => {
     expect(fake.asked).toBe(before);
   });
 
+  it("gives the reasons in the app's language, also when no window is open", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => "es-ES" });
+    await run({ action: "transcribe" });
+    fake.answers.push("S1-S3 | 9 | Lo que quería contar | Cierra la idea.");
+    await run({ action: "propose", length: "15-30" });
+    expect(fake.prompts[0]).toMatch(/one short sentence in (European )?Spanish/);
+    vi.unstubAllGlobals();
+  });
+
   it("answers while a long transcription goes on, and stops it when asked", async () => {
     fake.slow = true;
     expect(await run({ action: "transcribe" })).toMatch(/Still transcribing "charla": 0:00 of 2:00.*call this again/);

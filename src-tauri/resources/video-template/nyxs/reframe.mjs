@@ -142,6 +142,10 @@ export function padFrames(bytes, w, h, padX, padY) {
   return out;
 }
 
+/** At a rate this low ffmpeg gives each picture two turns before its time (the first three are all the first
+ *  one): taken as they come, the camera was half a second behind the face. */
+export const EARLY = 2;
+
 /** The clip's frames as raw bgr24 SAMPLE squares, with ffmpeg, through a temp file that is removed.
  *  The runtime's ffmpeg has no `fps` or `pad` filter and no `rawvideo` muxer: the rate is an output
  *  option, the frames go out through image2pipe and the letterbox is drawn here. */
@@ -153,7 +157,7 @@ async function extractFrames(renderer, opts, work) {
   await ff(renderer, "ffmpeg", [
     "-y",
     "-ss", String(opts.fromMs / 1000),
-    "-t", String((opts.toMs - opts.fromMs) / 1000),
+    "-t", String((opts.toMs - opts.fromMs) / 1000 + EARLY / opts.fps),
     "-i", opts.file,
     "-an",
     "-vf", `scale=${w}:${h}:flags=bilinear,format=bgr24`,
@@ -163,7 +167,9 @@ async function extractFrames(renderer, opts, work) {
     "-f", "image2pipe",
     raw,
   ]);
-  return padFrames(fs.readFileSync(raw), w, h, padX, padY);
+  const bytes = fs.readFileSync(raw);
+  const one = w * h * 3;
+  return padFrames(bytes.subarray(Math.min(EARLY, Math.max(0, Math.floor(bytes.length / one) - 1)) * one), w, h, padX, padY);
 }
 
 async function loadModel(opts) {

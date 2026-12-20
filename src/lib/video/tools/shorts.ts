@@ -1,5 +1,6 @@
 // Shorts out of a long video, with the same steps as the editor's "Make shorts…" dialog.
 
+import { getLanguage } from "@/lib/i18n";
 import { reportToolProgress } from "@/lib/toolProgress";
 import { VideoToolError } from "@/lib/video/agentEdits";
 import { assetMs, estimateMinutes, isWhole, readAssetTranscript, stopTranscription, transcribeAsset, TranscriptError, transcriptionOf, transcriptProblem, withLength } from "@/lib/video/assetTranscript";
@@ -7,6 +8,7 @@ import { CAPTION_STYLE_IDS, captionStyleById, type CaptionStyleId } from "@/lib/
 import { lengthRange, momentSentences, momentTimes, sentencesOf, SHORT_LENGTHS, type Moment, type ShortLength } from "@/lib/video/shorts";
 import { findMoments, makeShorts, saveMoments, savedMoments, spokenIn } from "@/lib/video/shortsJob";
 import { translatorModel } from "@/lib/video/subtitleActions";
+import { subtitleLanguageName } from "@/lib/video/subtitleLanguages";
 import { TranslateError } from "@/lib/video/subtitleTranslate";
 import { formatTranscriptTime } from "@/lib/video/transcript";
 import type { Asset } from "@/lib/video/timelineSchema";
@@ -78,7 +80,7 @@ async function propose(input: Json, ctx: VideoCallContext, t: VideoTarget, asset
   if (!(await transcriptSoon(t, asset, ctx))) return stillGoing(t, asset);
   const spoken = await spokenIn({ workspace: t.workspace, slug: t.slug, asset });
   const before = input.more === true ? await savedMoments(t.workspace, t.slug, asset.id) : null;
-  const found = await findMoments(spoken, asset, { length, about, count, known: before?.moments, language: "English" }, model.ask, {
+  const found = await findMoments(spoken, asset, { length, about, count, known: before?.moments, language: subtitleLanguageName(getLanguage(), "en") }, model.ask, {
     signal: ctx.signal,
     onProgress: (done, total) => reportToolProgress(ctx.toolCallId, total > 1 ? `Looking for moments ${done + 1}/${total}` : "Looking for moments"),
   });

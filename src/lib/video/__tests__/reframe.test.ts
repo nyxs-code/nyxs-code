@@ -48,7 +48,7 @@ describe("trackOf", () => {
   it("follows the face when there is one", () => {
     const track = trackOf(analysis(), "face", 500);
     expect(track.followed).toBe("face");
-    expect(track.points.length).toBe(24);
+    expect(centerAt(track, 0)!.cx).toBeLessThan(centerAt(track, 5750)!.cx);
   });
 
   it("falls back to the subject, then to the center, and says so", () => {
@@ -58,20 +58,75 @@ describe("trackOf", () => {
     expect(none.points).toEqual([]);
   });
 
-  it("smooths with a fixed window: the same input gives the same points", () => {
-    const a = trackOf(analysis(), "face", 500);
-    const b = trackOf(analysis(), "face", 500);
-    expect(a.points).toEqual(b.points);
-    // A wider window moves less between neighbours than a narrow one.
-    const wide = trackOf(analysis(), "face", 2000);
-    const maxStep = (p: typeof a.points) => Math.max(...p.slice(1).map((x, i) => Math.abs(x.cx - p[i].cx)));
-    expect(maxStep(wide.points)).toBeLessThan(maxStep(a.points));
+  it("gives the same points for the same input", () => {
+    expect(trackOf(analysis(), "face", 500)).toEqual(trackOf(analysis(), "face", 500));
+  });
+});
+
+describe("the camera", () => {
+  const face = (cx: number, size = 360) => box(cx - size / 2, 300, size, size * 1.3);
+  const take = (n: number, faces: (i: number) => ReturnType<typeof box>[], cuts?: number[]): ReframeAnalysis => ({ width: 1920, height: 1080, sampleFps: 4, fromMs: 0, toMs: n * 250, frames: Array.from({ length: n }, (_, i) => ({ ms: i * 250, faces: faces(i) })), ...(cuts ? { cuts } : {}) });
+  const xs = (a: ReframeAnalysis, every = 100) => {
+    const track = trackOf(a, "face", 500);
+    return Array.from({ length: Math.floor(a.frames.at(-1)!.ms / every) + 1 }, (_, i) => Math.round(centerAt(track, i * every)!.cx));
+  };
+
+  it("stays still while the face is comfortable, whatever gesture it makes", () => {
+    // Sways, and once leans far to a side for a second.
+    const seen = xs(take(80, (i) => [face(960 + 40 * Math.sin(i / 3) - (i >= 40 && i < 44 ? 150 : 0))]));
+    expect(new Set(seen).size).toBe(1);
+    expect(Math.abs(seen[0] - 960)).toBeLessThan(45);
+  });
+
+  it("goes to a new place in one calm move, and stops there", () => {
+    const seen = xs(take(80, (i) => [face(i < 40 ? 700 : 1200)]));
+    const moving = seen.filter((x, i) => i > 0 && x !== seen[i - 1]).length;
+    expect([seen[0], seen.at(-1)]).toEqual([700, 1200]);
+    expect(moving).toBeGreaterThanOrEqual(6);
+    expect(moving).toBeLessThanOrEqual(15);
+    // It starts and ends slower than it goes.
+    const steps = seen.slice(1).map((x, i) => x - seen[i]).filter(Boolean);
+    expect(steps[0]).toBeLessThan(Math.max(...steps) * 0.7);
+    expect(steps.every((s) => s > 0)).toBe(true);
+  });
+
+  it("follows who walks without stopping at each step", () => {
+    const track = take(40, (i) => [face(400 + i * 28)]);
+    const seen = xs(track);
+    seen.forEach((x, i) => expect(Math.abs(x - (400 + (i * 100 * 28) / 250))).toBeLessThan(200));
+    const steps = seen.slice(8, -8).map((x, i) => x - seen[i + 7]);
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("frames each shot on its own, from its first picture", () => {
+    const a = take(48, (i) => (i < 20 ? [face(700)] : i < 32 ? [] : [face(1300)]), [4900, 8000]);
+    const track = trackOf(a, "face", 500);
+    const at = (ms: number) => centerAt(track, ms)!.cx;
+    // In the second one nobody shows their face: the middle.
+    expect([at(0), at(4899), at(4900), at(7999), at(8000), at(11_000)]).toEqual([700, 700, 960, 960, 1300, 1300]);
+  });
+
+  it("puts a crowd in the middle, not whoever looks a little bigger", () => {
+    // An orchestra around who conducts it, seen from behind: nobody's face in the centre.
+    const players = [120, 300, 520, 700, 1240, 1440, 1760].map((x, i) => face(x, i === 6 ? 90 : 62));
+    const [first] = xs(take(40, () => players));
+    expect(Math.abs(first - 940)).toBeLessThan(40);
+    expect(new Set(xs(take(40, () => players))).size).toBe(1);
+    // Two small faces that fit together are framed together; far apart, one of them.
+    expect(xs(take(40, () => [face(860, 100), face(1100, 100)]))[0]).toBe(980);
+    expect([300, 1600]).toContain(xs(take(40, () => [face(300, 100), face(1600, 100)]))[0]);
+  });
+
+  it("never points between two groups, where there is nobody", () => {
+    const apart = [60, 160, 260, 1660, 1760, 1860].map((x) => face(x, 70));
+    const [x] = xs(take(40, () => apart));
+    expect(apart.some((f) => Math.abs(f.x + f.w / 2 - x) < 5)).toBe(true);
   });
 });
 
 describe("centerAt", () => {
   it("interpolates between samples and holds the ends", () => {
-    const track = trackOf(analysis(), "face", 0);
+    const track = { followed: "face" as const, points: [{ ms: 0, cx: 100, cy: 50, shot: 0 }, { ms: 250, cx: 300, cy: 50, shot: 0 }] };
     expect(centerAt(track, -50)!.cx).toBeCloseTo(track.points[0].cx, 5);
     const mid = centerAt(track, 125)!;
     expect(mid.cx).toBeCloseTo((track.points[0].cx + track.points[1].cx) / 2, 5);
@@ -101,11 +156,27 @@ describe("cropAt", () => {
 describe("planReframe and applyReframe", () => {
   const options = { clipIds: ["vc"], mode: "face" as const, smoothingMs: 500, zoom: 110 };
 
-  it("makes one keyframe every 0.4 s, the last one included, in clip frames", () => {
+  it("makes keyframes only where the camera stops, starts or bends, in clip frames", () => {
     const plan = planReframe(footage(), "Main", options, new Map([["a", analysis()]]))!;
-    const kf = plan.clips[0].keyframes;
-    expect(kf.map((k) => k.frame)).toEqual([0, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120, 132, 144, 156, 168, 180, 192, 204, 216, 228, 240, 252, 264, 276, 288, 299]);
+    const frames = plan.clips[0].keyframes.map((k) => k.frame);
+    expect([frames[0], frames.at(-1)]).toEqual([0, 299]);
+    expect(frames).toEqual([...new Set(frames)].sort((a, b) => a - b));
+    const still = { ...analysis(), frames: analysis().frames.map((f) => ({ ...f, faces: [box(700, 300, 360, 460)] })) };
+    const kept = planReframe(footage(), "Main", options, new Map([["a", still]]))!.clips[0].keyframes;
+    expect(new Set(kept.map((k) => k.x)).size).toBe(1);
+    expect(kept.length).toBeLessThanOrEqual(3);
     expect(plan.followed).toBe("face");
+  });
+
+  it("cuts on the frame where the shot starts, also at a rate that isn't round", () => {
+    const cut = (90 * 1001 * 1000) / 30000 / 1000;
+    const a = { ...analysis(), cuts: [cut * 1000], frames: analysis().frames.map((f) => ({ ...f, faces: [box(f.ms < cut * 1000 ? 300 : 1300, 300, 360, 460)] })) };
+    const kf = planReframe(footage(), "Main", options, new Map([["a", a]]))!.clips[0].keyframes;
+    const at = (frame: number) => kf.find((k) => k.frame === frame)?.x;
+    // 3.003 s is frame 90.09 at 30: frame 91 is the first that shows the new shot.
+    expect(at(90)).toBe(kf[0].x);
+    expect(at(91)).toBe(kf.at(-1)!.x);
+    expect(at(90)).not.toBe(at(91));
   });
 
   it("turns the composition vertical, covers the clip and writes the keyframes", () => {
@@ -115,7 +186,7 @@ describe("planReframe and applyReframe", () => {
     expect([comp.width, comp.height]).toEqual([1080, 1920]);
     const clip = comp.tracks[0].clips[0];
     expect(clip.type === "video" && clip.fit).toBe("cover");
-    expect(clip.transform && typeof clip.transform.x === "object" && clip.transform.x.keyframes.length).toBe(26);
+    expect(clip.transform && typeof clip.transform.x === "object" && clip.transform.x.keyframes.length).toBe(plan.clips[0].keyframes.length);
     // The first keyframe centers the first face (x 300 + 100): the crop moves right of center.
     const x0 = clip.transform && typeof clip.transform.x === "object" ? clip.transform.x.keyframes[0].value : 0;
     expect(x0).toBeGreaterThan(540);
@@ -225,7 +296,7 @@ describe("two people in the picture", () => {
     const at = (frame: number) => plan.clips[0].keyframes.find((k) => k.frame === frame)?.x;
     // 3 s is frame 90: the frame before still shows the first one.
     expect(at(89)).not.toBe(at(90));
-    expect(at(84)).toBe(at(89));
+    expect(plan.clips[0].keyframes[0].x).toBe(at(89));
   });
 
   it("goes to who fills the picture for a while, not to who passes by", () => {

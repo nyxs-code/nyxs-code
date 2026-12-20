@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { Composition, Timeline, VideoClip } from "@/lib/video/timelineSchema";
 import { newId } from "@/lib/video/timelineSchema";
 import { assetFrame, onToolProgress } from "@/lib/video/videoApi";
-import { detectFaces, type ReframeDetectRequest } from "@/lib/video/reframeApi";
+import { lookForFaces, type ReframeDetectRequest } from "@/lib/video/reframeApi";
 import {
   applyReframe,
   centerAt,
@@ -60,7 +60,7 @@ export function ReframeDialog({ workspace, slug, comp, clip, onClose }: { worksp
 
   const window = windowOf(clip, comp.fps);
   const analysis = analyses.get(clip.assetId) ?? null;
-  const track = useMemo(() => (analysis ? trackOf(analysis, mode, smoothingMs) : null), [analysis, mode, smoothingMs]);
+  const track = useMemo(() => (analysis ? trackOf(analysis, mode, smoothingMs, zoom) : null), [analysis, mode, smoothingMs, zoom]);
 
   // Progress of the detection that is running (its job id is ours).
   useEffect(() => {
@@ -91,7 +91,7 @@ export function ReframeDialog({ workspace, slug, comp, clip, onClose }: { worksp
         for (const [assetId, range] of byAsset) {
           const request: ReframeDetectRequest = { assetId, fromMs: range.fromMs, toMs: range.toMs, fps: REFRAME_SAMPLE_FPS };
           setProgress(i / byAsset.size);
-          const result = await detectFaces(workspace, slug, request, jobId);
+          const result = await lookForFaces(workspace, slug, request, jobId);
           found.set(assetId, result);
           i++;
         }

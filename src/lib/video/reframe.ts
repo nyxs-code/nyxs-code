@@ -30,6 +30,8 @@ export interface ReframeAnalysis {
   fromMs: number;
   toMs: number;
   frames: ReframeSample[];
+  /** Where the footage changes shot, in the asset's time. Without them, they are told by the faces. */
+  cuts?: number[];
   tookMs?: number;
   model?: string;
 }
@@ -41,8 +43,6 @@ export const REFRAME_MIN_SCORE = 0.7;
 export const REFRAME_SMOOTHING_MS = [200, 500, 1000] as const;
 export const REFRAME_ZOOM = { min: 100, max: 140 } as const;
 export const REFRAME_DEFAULTS = { mode: "face" as ReframeMode, smoothingMs: 500, zoom: 110 } as const;
-/** One keyframe every this long: enough to follow a person, few enough to stay smooth. */
-const KEYFRAME_MS = 400;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -154,34 +154,155 @@ export function followFaces(samples: readonly ReframeSample[]): { box: FaceBox |
   return out;
 }
 
-/** The smoothed centers, in the asset's pixels, that the crop follows. */
-export function trackOf(analysis: ReframeAnalysis, mode: ReframeMode, smoothingMs: number): Track {
-  const anyFace = analysis.frames.some((s) => mainFace(s));
-  const anyMotion = analysis.frames.some((s) => s.motion);
+/** Faces no higher than this much of the picture are a crowd, and nobody leads it: a choir, a group photo. */
+const SMALL_FACE = 0.2;
+const CROWD = 3;
+
+/** The middle of a crowd: of all the faces, from the first to the last, as who films it frames it. If nobody is
+ *  there (two groups apart), the face nearest to it. */
+function crowdOf(sample: ReframeSample, cropWidth: number): FaceBox | null {
+  const faces = good(sample);
+  if (!faces.length) return null;
+  const left = Math.min(...faces.map((f) => f.x));
+  const right = Math.max(...faces.map((f) => f.x + f.w));
+  const top = Math.min(...faces.map((f) => f.y));
+  const bottom = Math.max(...faces.map((f) => f.y + f.h));
+  const score = 1;
+  const middle = (left + right) / 2;
+  const nearest = faces.reduce((best, f) => (Math.abs(centerOf(f).x - middle) < Math.abs(centerOf(best).x - middle) ? f : best));
+  if (Math.abs(centerOf(nearest).x - middle) > cropWidth / 2) return nearest;
+  return { x: left, y: top, w: right - left, h: bottom - top, score };
+}
+
+const median = (values: readonly number[]): number => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
+
+/** Whether a shot shows a crowd, by most of its samples with faces. Two people are one if both fit. */
+function isCrowd(samples: readonly ReframeSample[], height: number, cropWidth: number): boolean {
+  const seen = samples.filter((s) => mainFace(s)).map((s) => ({ faces: good(s), largest: mainFace(s)! }));
+  if (!seen.length || median(seen.map((s) => s.largest.h)) >= height * SMALL_FACE) return false;
+  const many = median(seen.map((s) => s.faces.length));
+  const wide = median(seen.map((s) => Math.max(...s.faces.map((f) => f.x + f.w)) - Math.min(...s.faces.map((f) => f.x))));
+  return many >= CROWD || (many === 2 && wide <= cropWidth);
+}
+
+/** Someone, or a crowd, followed without a cut. */
+interface Take {
+  fromMs: number;
+  toMs: number;
+  spots: { ms: number; x: number; y: number; w: number }[];
+}
+
+/** How far from the middle of the crop a face may go, of its size: less when it fills it. */
+const ROOM = { least: 0.08, most: 0.2, edge: 0.04 } as const;
+/** A move between two stops, in ms: the further, the longer. */
+const MOVE = { least: 600, most: 1400, perCrop: 900 } as const;
+/** A stop shorter than this is part of a longer move: whoever it follows is walking. */
+const STOP_MS = 1000;
+const EASE_STEPS = 6;
+/** Closer than this, of the crop, the camera stays where it was. */
+const NOT_WORTH = 0.06;
+
+type Spot = { ms: number; cx: number; cy: number };
+
+/** Where a camera operator would point: still while the face is comfortable in the picture, whatever gesture
+ *  it makes, and in one calm move to its new place when it goes away from there. */
+function cameraOf(take: Take, crop: { w: number; h: number }, smoothingMs: number): Spot[] {
+  const { spots } = take;
+  const calm = spots.map((s) => {
+    const near = spots.filter((o) => Math.abs(o.ms - s.ms) <= smoothingMs);
+    return { ms: s.ms, x: median(near.map((o) => o.x)), y: median(near.map((o) => o.y)) };
+  });
+  const free = (crop.w - median(spots.map((s) => s.w))) / 2 - ROOM.edge * crop.w;
+  const roomX = clamp(free, ROOM.least * crop.w, ROOM.most * crop.w);
+  const roomY = ROOM.least * 1.5 * crop.h;
+  const stops: { from: number; to: number; cx: number; cy: number }[] = [];
+  for (let i = 0; i < calm.length; ) {
+    let [x0, x1, y0, y1] = [calm[i].x, calm[i].x, calm[i].y, calm[i].y];
+    let j = i + 1;
+    for (; j < calm.length; j++) {
+      const { x, y } = calm[j];
+      if (Math.max(x1, x) - Math.min(x0, x) > roomX * 2 || Math.max(y1, y) - Math.min(y0, y) > roomY * 2) break;
+      [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+    }
+    const held = calm.slice(i, j);
+    // Where it is most of the time, as long as the rest stays comfortable from there.
+    stops.push({ from: calm[i].ms, to: calm[j - 1].ms, cx: clamp(median(held.map((c) => c.x)), x1 - roomX, x0 + roomX), cy: clamp(median(held.map((c) => c.y)), y1 - roomY, y0 + roomY) });
+    i = j;
+  }
+  // A move nobody needs is one that is noticed.
+  stops.forEach((s, k) => {
+    const was = stops[k - 1];
+    if (was && Math.abs(s.cx - was.cx) < NOT_WORTH * crop.w && Math.abs(s.cy - was.cy) < NOT_WORTH * crop.h) Object.assign(s, { cx: was.cx, cy: was.cy });
+  });
+  stops[0].from = take.fromMs;
+  stops[stops.length - 1].to = take.toMs;
+
+  const out: Spot[] = [{ ms: take.fromMs, cx: stops[0].cx, cy: stops[0].cy }];
+  const still = (s: (typeof stops)[number]) => s.to - s.from >= STOP_MS;
+  stops.slice(1).forEach((next, k) => {
+    const was = stops[k];
+    if (next.cx === was.cx && next.cy === was.cy) return;
+    const change = (was.to + next.from) / 2;
+    const half = clamp(MOVE.least + (MOVE.perCrop * Math.hypot(next.cx - was.cx, next.cy - was.cy)) / crop.w, MOVE.least, MOVE.most) / 2;
+    // Each stop keeps at least its middle: a short one is only passed by.
+    const start = Math.max(change - half, (was.from + was.to) / 2);
+    const end = Math.min(change + half, (next.from + next.to) / 2);
+    const eased = still(was) && still(next);
+    const steps = eased ? EASE_STEPS : 1;
+    for (let n = 0; n <= steps; n++) {
+      const t = n / steps;
+      const p = eased ? t * t * (3 - 2 * t) : t;
+      out.push({ ms: start + (end - start) * t, cx: was.cx + (next.cx - was.cx) * p, cy: was.cy + (next.cy - was.cy) * p });
+    }
+  });
+  const last = stops[stops.length - 1];
+  out.push({ ms: take.toMs, cx: last.cx, cy: last.cy });
+  return out.filter((p, i) => i === 0 || p.ms > out[i - 1].ms);
+}
+
+/** Where the camera points, in the asset's pixels: a few points, and straight between them. Each shot of the
+ *  footage (`cuts`) is framed on its own. */
+export function trackOf(analysis: ReframeAnalysis, mode: ReframeMode, smoothingMs: number, zoom: number = REFRAME_DEFAULTS.zoom): Track {
+  const { frames, width, height } = analysis;
+  const anyFace = frames.some((s) => mainFace(s));
+  const anyMotion = frames.some((s) => s.motion);
   const followed: ReframeMode =
     mode === "face" && !anyFace ? (anyMotion ? "subject" : "center") : mode === "subject" && !anyFace && !anyMotion ? "center" : mode;
   if (followed === "center") return { followed, points: [] };
-  const faces = anyFace ? followFaces(analysis.frames) : null;
-  const boxes = analysis.frames.map((s, i) => {
-    const face = faces?.[i];
-    if (followed === "face") return { ms: s.ms, box: face?.box ?? null, shot: face?.shot ?? 0 };
-    return { ms: s.ms, box: face?.box ?? pickBox(s, followed), shot: face?.shot ?? 0 };
-  });
-  const points: Track["points"] = [];
-  for (const b of boxes) {
-    if (!b.box) continue;
-    let x = 0;
-    let y = 0;
-    let n = 0;
-    for (const o of boxes) {
-      if (!o.box || o.shot !== b.shot || Math.abs(o.ms - b.ms) > smoothingMs) continue;
-      x += o.box.x + o.box.w / 2;
-      y += o.box.y + o.box.h / 2;
-      n++;
+  const fit = Math.max(REFRAME_WIDTH / width, REFRAME_HEIGHT / height) * (zoom / 100);
+  const crop = { w: REFRAME_WIDTH / fit, h: REFRAME_HEIGHT / fit };
+  const first = frames[0].ms;
+  const end = frames[frames.length - 1].ms;
+  const cuts = (analysis.cuts ?? []).filter((c) => c > first && c <= end).sort((a, b) => a - b);
+
+  const takes: Take[] = [];
+  [first, ...cuts].forEach((from, k) => {
+    const to = cuts[k] ?? Infinity;
+    const shot = frames.filter((s) => s.ms >= from && s.ms < to);
+    // Right before the next one: two points at the same moment would be told by their order.
+    const toMs = Math.min(end, to - 1);
+    const spot = (ms: number, box: FaceBox) => ({ ms, ...centerOf(box), w: box.w });
+    const crowd = isCrowd(shot, height, crop.w);
+    const faces = crowd ? shot.map((s) => ({ box: crowdOf(s, crop.w), shot: 0 })) : followFaces(shot);
+    const here: Take[] = [];
+    let who = -1;
+    shot.forEach((s, i) => {
+      const box = faces[i].box ?? (followed === "subject" ? pickBox(s, "subject") : null);
+      if (!box) return;
+      if (faces[i].shot !== who) here.push({ fromMs: here.length ? s.ms : from, toMs, spots: [] });
+      who = faces[i].shot;
+      // A crowd is as wide as it is: it doesn't have to fit.
+      here[here.length - 1].spots.push(crowd ? { ...spot(s.ms, box), w: 0 } : spot(s.ms, box));
+    });
+    here.slice(1).forEach((t, i) => (here[i].toMs = t.fromMs - 1));
+    // Hands, a landscape: nobody to follow in this shot.
+    if (!here.length && cuts.length > 0) {
+      const moving = shot.flatMap((s) => (s.motion ? [spot(s.ms, s.motion)] : []));
+      here.push({ fromMs: from, toMs, spots: moving.length ? moving : [{ ms: from, x: width / 2, y: height / 2, w: 0 }] });
     }
-    points.push({ ms: b.ms, cx: x / n, cy: y / n, shot: b.shot });
-  }
-  return { followed, points };
+    takes.push(...here);
+  });
+  return { followed, points: takes.flatMap((t, shot) => cameraOf(t, crop, smoothingMs).map((p) => ({ ...p, shot }))) };
 }
 
 /** The tracked center at an asset time, interpolated between samples. */
@@ -247,31 +368,30 @@ export function planReframe(
   const clips = comp.tracks.flatMap((t) => t.clips).filter((c): c is VideoClip => c.type === "video" && wanted.has(c.id));
   if (!clips.length) return null;
   const zoom = clamp(Math.round(options.zoom), REFRAME_ZOOM.min, REFRAME_ZOOM.max);
-  const step = Math.max(1, Math.round((comp.fps * KEYFRAME_MS) / 1000));
   const plans: ReframeClipPlan[] = [];
   let followed: ReframeMode = "center";
   for (const clip of clips) {
     const analysis = analyses.get(clip.assetId);
     if (!analysis || !analysis.width || !analysis.height) continue;
-    const track = trackOf(analysis, options.mode, options.smoothingMs);
+    const track = trackOf(analysis, options.mode, options.smoothingMs, zoom);
     if (track.followed !== "center") followed = track.followed;
     const last = clipEnd(clip) - 1;
     const keyframeAt = (frame: number) => {
       const assetMs = ((clip.trimStart + (frame - clip.from) * (clip.playbackRate ?? 1)) / comp.fps) * 1000;
-      const center = centerAt(track, assetMs) ?? { cx: analysis.width / 2, cy: analysis.height / 2 };
+      // A hair later: a cut falls on its own frame whatever its decimals round to.
+      const center = centerAt(track, assetMs + 0.1) ?? { cx: analysis.width / 2, cy: analysis.height / 2 };
       const crop = cropAt(REFRAME_WIDTH, REFRAME_HEIGHT, analysis.width, analysis.height, center.cx, center.cy, zoom);
       return { frame, x: crop.x, y: crop.y };
     };
-    const frames = new Set<number>();
-    for (let frame = clip.from; frame <= last; frame += step) frames.add(frame);
-    // The last frame always has a keyframe too: the move ends where the clip does.
-    frames.add(last);
-    // Where the picture cuts to another person, the frame before and the one of the cut: between two
-    // keyframes it would slide.
+    // The ends of the clip and wherever the camera stops, starts or bends.
+    const frames = new Set<number>([clip.from, last]);
     track.points.forEach((p, i) => {
-      if (i === 0 || p.shot === track.points[i - 1].shot) return;
-      const cut = Math.ceil(clip.from + ((p.ms / 1000) * comp.fps - clip.trimStart) / (clip.playbackRate ?? 1));
-      if (cut > clip.from && cut <= last) frames.add(cut - 1).add(cut);
+      const at = clip.from + ((p.ms / 1000) * comp.fps - clip.trimStart) / (clip.playbackRate ?? 1);
+      const cut = i > 0 && p.shot !== track.points[i - 1].shot;
+      const frame = cut ? Math.ceil(at - 3e-3) : Math.round(at);
+      if (frame > clip.from && frame <= last) frames.add(frame);
+      // Where the picture cuts to another place, the frame before too: between two keyframes it would slide.
+      if (cut && frame - 1 > clip.from && frame <= last) frames.add(frame - 1);
     });
     const keyframes: ReframeClipPlan["keyframes"] = [...frames].sort((a, b) => a - b).map(keyframeAt);
     // A fixed center needs no keyframes: one number says it.

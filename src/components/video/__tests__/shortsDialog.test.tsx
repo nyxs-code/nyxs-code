@@ -19,7 +19,7 @@ vi.mock("@/lib/ai", () => ({
   },
 }));
 vi.mock("@/lib/models", async (original) => ({ ...(await original<object>()), getModel: (id: string) => (id === "m" ? { id, name: "Modelo 5" } : undefined) }));
-vi.mock("@/lib/video/reframeApi", () => ({ detectFaces: async () => { throw new Error("no detector here"); }, cancelReframe: async () => undefined }));
+vi.mock("@/lib/video/reframeApi", () => ({ lookForFaces: async () => { throw new Error("no detector here"); }, cancelReframe: async () => undefined }));
 vi.mock("@/lib/video/videoApi", async (original) => ({
   ...(await original<typeof import("@/lib/video/videoApi")>()),
   readTranscriptNote: async (_w: string, _s: string, _a: string, kind: string) => fake.notes[kind] ?? null,

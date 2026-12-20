@@ -7,7 +7,7 @@ import { captionsClipFor, insertCaptionsClip, type CaptionsMode } from "@/lib/vi
 import { FILLER_WORDS, type FrameRange } from "@/lib/video/cutRanges";
 import { cutSilences, framesSeconds, silenceFrames, SILENCE_DEFAULTS, type MediaClip } from "@/lib/video/silences";
 import { applyReframe, planReframe, REFRAME_DEFAULTS, REFRAME_SAMPLE_FPS, type ReframeAnalysis, type ReframeMode } from "@/lib/video/reframe";
-import { detectFaces } from "@/lib/video/reframeApi";
+import { lookForFaces } from "@/lib/video/reframeApi";
 import { cutTranscriptWords, DEFAULT_WORD_PADDING_MS, phraseWordRanges, wordRangesText, type WordRange } from "@/lib/video/transcript";
 import * as ops from "@/lib/video/timelineOps";
 import { type Clip, clipEnd } from "@/lib/video/timelineSchema";
@@ -112,7 +112,7 @@ async function reframeVertical(input: Json, ctx: VideoCallContext): Promise<Vide
       if (p.jobId === jobId) reportToolProgress(ctx.toolCallId, `Looking for faces${typeof p.progress === "number" ? ` ${Math.round(p.progress * 100)}%` : ""}`);
     });
     try {
-      const analysis = await detectFaces(t.workspace, t.slug, { assetId, fromMs: range.fromMs, toMs: range.toMs, fps: REFRAME_SAMPLE_FPS }, jobId);
+      const analysis = await lookForFaces(t.workspace, t.slug, { assetId, fromMs: range.fromMs, toMs: range.toMs, fps: REFRAME_SAMPLE_FPS }, jobId);
       analyses.set(assetId, analysis);
       tookMs += analysis.tookMs ?? 0;
     } finally {
