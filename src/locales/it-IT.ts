@@ -1584,7 +1584,7 @@ const t: Translations = {
       cloudTitle: "Thread nel cloud",
       cloudDesc: "Quando un thread gira nel cloud, il suo repository, le sue istruzioni e le chiavi scelte in Impostazioni › Cloud vanno ai server di Nyxs, dove un container isolato ci lavora.",
       usageTitle: "Uso del modello",
-      usageDesc: "Modello e token di ogni turno, per i limiti del tuo piano.",
+      usageDesc: "Modello, token e costo stimato di ogni turno, per i limiti del tuo piano.",
       whenUsed: "Quando lo usi",
       always: "Sempre",
       yourData: "I tuoi dati",

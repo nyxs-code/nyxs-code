@@ -1584,7 +1584,7 @@ const t: Translations = {
       cloudTitle: "Utas cloud",
       cloudDesc: "Saat utas berjalan di cloud, repositorinya, instruksinya, dan kunci yang Anda pilih di Pengaturan › Cloud dikirim ke server Nyxs, tempat kontainer terisolasi mengerjakannya.",
       usageTitle: "Penggunaan model",
-      usageDesc: "Model dan token setiap giliran, untuk batas paket Anda.",
+      usageDesc: "Model, token, dan perkiraan biaya setiap giliran, untuk batas paket Anda.",
       whenUsed: "Saat digunakan",
       always: "Selalu",
       yourData: "Data Anda",

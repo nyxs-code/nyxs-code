@@ -1617,7 +1617,7 @@ const t: Translations = {
       cloudTitle: "Hilos en la nube",
       cloudDesc: "Cuando un hilo trabaja en la nube, su repositorio, sus instrucciones y las claves que elegiste en Ajustes › Nube van a los servidores de Nyxs, donde un contenedor aislado trabaja en él.",
       usageTitle: "Uso del modelo",
-      usageDesc: "Modelo y tokens de cada turno, para los límites de tu plan.",
+      usageDesc: "Modelo, tokens y coste estimado de cada turno, para los límites de tu plan.",
       whenUsed: "Al usarlo",
       always: "Siempre",
       yourData: "Tus datos",

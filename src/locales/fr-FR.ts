@@ -1584,7 +1584,7 @@ const t: Translations = {
       cloudTitle: "Fils dans le cloud",
       cloudDesc: "Quand un fil tourne dans le cloud, son dépôt, ses instructions et les clés choisies dans Paramètres › Cloud vont sur les serveurs de Nyxs, où un conteneur isolé travaille dessus.",
       usageTitle: "Utilisation du modèle",
-      usageDesc: "Modèle et jetons de chaque tour, pour les limites de votre forfait.",
+      usageDesc: "Modèle, jetons et coût estimé de chaque tour, pour les limites de votre forfait.",
       whenUsed: "À l'usage",
       always: "Toujours",
       yourData: "Vos données",

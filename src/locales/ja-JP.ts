@@ -1584,7 +1584,7 @@ const t: Translations = {
       cloudTitle: "クラウドのスレッド",
       cloudDesc: "スレッドがクラウドで動くとき、そのリポジトリ、指示、設定 › クラウドで選んだキーが Nyxs のサーバーに送られ、隔離されたコンテナが作業します。",
       usageTitle: "モデルの使用量",
-      usageDesc: "各ターンのモデルとトークン。プランの上限のためです。",
+      usageDesc: "各ターンのモデル、トークン、推定費用。プランの上限のためです。",
       whenUsed: "使用時",
       always: "常に",
       yourData: "あなたのデータ",

@@ -1584,7 +1584,7 @@ const t: Translations = {
       cloudTitle: "클라우드 스레드",
       cloudDesc: "스레드가 클라우드에서 실행되면 저장소, 지시 사항, 설정 › 클라우드에서 고른 키가 Nyxs 서버로 가며, 격리된 컨테이너가 작업합니다.",
       usageTitle: "모델 사용량",
-      usageDesc: "각 턴의 모델과 토큰, 요금제 한도를 위해.",
+      usageDesc: "각 턴의 모델, 토큰, 예상 비용, 요금제 한도를 위해.",
       whenUsed: "사용할 때",
       always: "항상",
       yourData: "내 데이터",

@@ -1584,7 +1584,7 @@ const t: Translations = {
       cloudTitle: "Cloud-Threads",
       cloudDesc: "Wenn ein Thread in der Cloud läuft, gehen sein Repository, seine Anweisungen und die unter Einstellungen › Cloud gewählten Schlüssel an die Server von Nyxs, wo ein isolierter Container daran arbeitet.",
       usageTitle: "Modellnutzung",
-      usageDesc: "Modell und Tokens jedes Durchgangs, für die Limits deines Tarifs.",
+      usageDesc: "Modell, Tokens und geschätzte Kosten jedes Durchgangs, für die Limits deines Tarifs.",
       whenUsed: "Bei Nutzung",
       always: "Immer",
       yourData: "Deine Daten",
