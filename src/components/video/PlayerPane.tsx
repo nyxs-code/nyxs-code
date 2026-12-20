@@ -41,6 +41,7 @@ import { setPlayerFullscreen, usePlayerFullscreen } from "@/lib/video/playerView
 import { formatClock, formatTimecode, parseTimecode } from "./timecode";
 import { CutoutTrialView } from "./CutoutTrialView";
 import { FrameEditBar } from "./FrameEditBar";
+import { LoadingNotice } from "./LoadingNotice";
 import { usePlayerKeys } from "./playerKeys";
 import { SceneIssues } from "./SceneIssues";
 import { useComparePlayer } from "./useComparePlayer";
@@ -178,6 +179,7 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
             <span>{t.playerStarting}</span>
           </div>
         )}
+        {state.ready && state.playing && <LoadingNotice comp={comp} loading={state.loading} />}
         {state.ready && state.playing && <PreviewNotice comp={comp} />}
         {!state.ready && !state.startError && state.timedOut && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">

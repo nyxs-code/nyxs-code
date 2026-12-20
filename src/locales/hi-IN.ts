@@ -4294,6 +4294,9 @@ const t: Translations = {
     focusX: "क्षैतिज केंद्र",
     focusY: "ऊर्ध्वाधर केंद्र",
     focusZoom: "पास लाएँ",
+    playerLoading: "वीडियो लोड हो रहा है…",
+    playerCopyMaking: "सहज प्लेबैक तैयार हो रहा है · {percent}%",
+    playerCopyQueued: "सहज प्लेबैक कतार में है",
   },
   videoAgent: {
     frameThumbnailAlt: "रेंडर किया गया फ़्रेम",

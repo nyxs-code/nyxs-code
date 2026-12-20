@@ -67,6 +67,8 @@ export interface LivePlayer {
   state(): {
     ready: boolean;
     playing: boolean;
+    /** Playing, but its picture is still on its way. */
+    loading?: boolean;
     loop: boolean;
     rate: number;
     volume: number;

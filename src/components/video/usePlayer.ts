@@ -36,7 +36,10 @@ export interface PlayerState {
   url: string | null;
   startError: string | null;
   ready: boolean;
+  /** What was asked for last, with a press or by the page itself: not whether its picture moves yet. */
   playing: boolean;
+  /** Playing, and the picture hasn't started or waits for a video that isn't ready. */
+  loading: boolean;
   loop: boolean;
   /** Negative while shuttling backwards (J). */
   rate: number;
@@ -65,6 +68,7 @@ const INITIAL: PlayerState = {
   startError: null,
   ready: false,
   playing: false,
+  loading: false,
   loop: false,
   rate: 1,
   volume: 1,
@@ -93,9 +97,13 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
   const patch = useCallback((p: Partial<PlayerState>) => setState((s) => ({ ...s, ...p })), []);
 
   usePlayingSignal(state.ready && state.playing);
+
   /** Which part of a clip's picture was seen when its drag began. */
   const heldRef = useRef<{ clipId: string; focus: ClipFocus | undefined } | null>(null);
-
+  // A heavy video takes seconds to begin. Until the page says it does what was asked, what it says it was doing
+  // isn't news: it took the button back to paused, and a second press then paused it for good.
+  const agreedRef = useRef(true);
+  const waitingRef = useRef(false);
 
   const timeline = useTimelineStore((s) => s.timeline);
   const compositionId = useTimelineStore((s) => s.compositionId);
@@ -150,12 +158,20 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     if (state.ready && !state.playing) send({ type: "setCutouts", map: cutouts });
   }, [state.ready, state.playing, cutouts, send]);
 
+  /** Play or pause, shown at once. Before "ready" the player can't take it, so it is remembered until the ready
+   *  handler sends it. */
+  const wantPlaying = useCallback((playing: boolean) => {
+    if (stateRef.current.playing !== playing) agreedRef.current = false;
+    if (stateRef.current.ready) send({ type: playing ? "play" : "pause" });
+    patch({ playing, loading: playing && (!agreedRef.current || waitingRef.current) });
+  }, [patch, send]);
+
   // The view stays mounted while hidden: it must not keep playing out of sight.
   const visibleRef = useRef(visible);
   useEffect(() => {
     visibleRef.current = visible;
-    if (!visible) send({ type: "pause" });
-  }, [visible, send]);
+    if (!visible) wantPlaying(false);
+  }, [visible, wantPlaying]);
 
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Out of sight, counts its time to sleep from now. */
@@ -163,7 +179,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     clearTimeout(sleepTimer.current);
     if (visibleRef.current) return;
     sleepTimer.current = setTimeout(() => {
-      setState((s) => ({ ...s, asleep: true, ready: false, playing: false, loaded: false, lastMessage: null, timedOut: false }));
+      setState((s) => ({ ...s, asleep: true, ready: false, playing: false, loading: false, loaded: false, lastMessage: null, timedOut: false }));
     }, SLEEP_AFTER_MS);
   }, []);
   /** The agent asked for the player: it wakes if it sleeps. */
@@ -182,13 +198,6 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     countToSleep();
     return () => clearTimeout(sleepTimer.current);
   }, [visible, timeline, countToSleep]);
-
-  /** Play or pause. Before "ready" the player can't take it, so it is remembered (and the button
-   *  shows it) until the ready handler sends it. */
-  const wantPlaying = useCallback((playing: boolean) => {
-    if (stateRef.current.ready) send({ type: playing ? "play" : "pause" });
-    else patch({ playing });
-  }, [patch, send]);
 
   // The project's player server, shared and stopped a moment after the last user (see
   // playerClient.ts for the start/stop race this avoids).
@@ -263,7 +272,9 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
       switch (msg.type) {
         case "ready":
           // A new page: whatever the last one reported is gone (it says so again if it persists).
-          patch({ ready: true, smoothPreviews: !!msg.smoothPreviews, sceneError: null, sceneIssues: [], timedOut: false });
+          waitingRef.current = false;
+          agreedRef.current = !stateRef.current.playing;
+          patch({ ready: true, loading: stateRef.current.playing, smoothPreviews: !!msg.smoothPreviews, sceneError: null, sceneIssues: [], timedOut: false });
           pushAll();
           // Play pressed during the wait; pushAll restored everything else.
           if (stateRef.current.playing && visibleRef.current) send({ type: "play" });
@@ -273,12 +284,23 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
           break;
         case "frame":
           if (msg.playing) drawnRef.current.clear();
-          if (stateRef.current.ready && stateRef.current.playing !== msg.playing) patch({ playing: msg.playing });
+          if (stateRef.current.ready) {
+            const st = stateRef.current;
+            if (st.playing === msg.playing) agreedRef.current = true;
+            const playing = agreedRef.current ? msg.playing : st.playing;
+            const loading = playing && (!agreedRef.current || waitingRef.current);
+            if (st.playing !== playing || st.loading !== loading) patch({ playing, loading });
+          }
           setPlayhead(msg.frame, "player");
           notePlayerFrame(msg.frame, msg.playing, msg.at ?? Date.now(), msg.behind);
           break;
+        case "loading":
+          waitingRef.current = msg.loading;
+          patch({ loading: stateRef.current.playing && (msg.loading || !agreedRef.current) });
+          break;
         case "ended":
-          patch({ playing: false });
+          agreedRef.current = true;
+          patch({ playing: false, loading: false });
           break;
         case "error":
           patch({ sceneError: { message: msg.message, stack: msg.stack } });
@@ -385,8 +407,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     toggle: () => {
       // Space always plays forward at the chosen speed, even after shuttling backwards.
       if (!stateRef.current.playing && stateRef.current.rate < 0) setRate(1);
-      if (stateRef.current.ready) send({ type: "toggle" });
-      else patch({ playing: !stateRef.current.playing });
+      wantPlaying(!stateRef.current.playing);
     },
     play: () => wantPlaying(true),
     pause: () => wantPlaying(false),
@@ -432,7 +453,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     setFullscreen: (on: boolean) => setPlayerFullscreen(on),
     dismissError: () => patch({ sceneError: null }),
     retry: () => {
-      setState((s) => ({ ...s, url: null, startError: null, ready: false, playing: false, loaded: false, lastMessage: null, timedOut: false }));
+      setState((s) => ({ ...s, url: null, startError: null, ready: false, playing: false, loading: false, loaded: false, lastMessage: null, timedOut: false }));
       void resetPlayer(workspace, slug).then(() => setAttempt((a) => a + 1));
     },
     frameLoaded: () => patch({ loaded: true }),

@@ -4294,6 +4294,9 @@ const t: Translations = {
     focusX: "Mitte waagerecht",
     focusY: "Mitte senkrecht",
     focusZoom: "Näher",
+    playerLoading: "Video wird geladen…",
+    playerCopyMaking: "Flüssige Wiedergabe wird vorbereitet · {percent} %",
+    playerCopyQueued: "Flüssige Wiedergabe ist in der Warteschlange",
   },
   videoAgent: {
     frameThumbnailAlt: "Gerendertes Bild",

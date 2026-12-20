@@ -4294,6 +4294,9 @@ const t: Translations = {
     focusX: "Centro horizontal",
     focusY: "Centro vertical",
     focusZoom: "Aproximar",
+    playerLoading: "Carregando o vídeo…",
+    playerCopyMaking: "Preparando a reprodução fluida · {percent}%",
+    playerCopyQueued: "A reprodução fluida está na fila",
   },
   videoAgent: {
     frameThumbnailAlt: "Quadro renderizado",

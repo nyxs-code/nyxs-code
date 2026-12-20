@@ -70,7 +70,7 @@ afterEach(() => {
 describe("the keys pressed inside the player's page", () => {
   it("plays once for each press of Space", async () => {
     await press(" ");
-    expect(sent.filter((m) => m.type === "toggle")).toHaveLength(1);
+    expect(sent.filter((m) => ["play", "pause", "toggle"].includes(m.type)).map((m) => m.type)).toEqual(["play"]);
   });
 
   it("moves the playhead with the arrows, not the clip that is selected", async () => {

@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { accountKey } from "@/lib/accountScope";
-import type { Timeline } from "./timelineSchema";
+import { clipEnd, type Composition, type Timeline } from "./timelineSchema";
 import { useTimeline } from "./timelineStore";
 import { lightCopies as askFor, onLightCopy, type LightCopy } from "./videoApi";
 
@@ -78,6 +78,16 @@ export function videoAssetIds(timeline: Timeline | null): string {
     .map((a) => a.id)
     .sort((a, b) => Number(played.has(b)) - Number(played.has(a)))
     .join("\n");
+}
+
+/** The video on top at a frame. */
+export function videoAt(comp: Composition | null, frame: number): string | null {
+  for (const track of [...(comp?.tracks ?? [])].reverse()) {
+    if (track.hidden) continue;
+    const clip = track.clips.find((c) => c.from <= frame && frame < clipEnd(c));
+    if (clip?.type === "video") return clip.assetId;
+  }
+  return null;
 }
 
 const NONE: Readonly<Record<string, string>> = {};

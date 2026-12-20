@@ -4294,6 +4294,9 @@ const t: Translations = {
     focusX: "中心（横）",
     focusY: "中心（縦）",
     focusZoom: "近づける",
+    playerLoading: "動画を読み込み中…",
+    playerCopyMaking: "なめらかな再生を準備中 · {percent}%",
+    playerCopyQueued: "なめらかな再生は順番待ちです",
   },
   videoAgent: {
     frameThumbnailAlt: "レンダリングしたフレーム",

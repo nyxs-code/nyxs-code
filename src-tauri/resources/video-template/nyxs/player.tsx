@@ -89,6 +89,8 @@ type FromPlayerMessage =
   /** For a voice being recorded: `at`, when it was drawn, in ms since 1970, and `behind`, the ms its videos and
    *  sounds are behind it (null while they start). */
   | { type: "frame"; frame: number; playing: boolean; at?: number; behind?: number | null }
+  /** The player is playing and its videos or sounds aren't ready to go on (or are again). */
+  | { type: "loading"; loading: boolean }
   | { type: "ended" }
   | { type: "error"; message: string; stack?: string }
   /** A scene that failed on its own: that clip shows a quiet state, the video goes on. */
@@ -898,7 +900,8 @@ const App: React.FC = () => {
           else pendingRef.current.playing = false;
           break;
         case "toggle":
-          player?.toggle();
+          if (player) player.toggle();
+          else pendingRef.current.playing = !pendingRef.current.playing;
           break;
         case "seek":
           if (!Number.isFinite(msg.frame)) break;
@@ -1020,6 +1023,11 @@ const App: React.FC = () => {
       setRuntimeError(message);
       post({ type: "error", message, stack });
     };
+    // Its clock waits for a video that has nothing to show yet, a heavy one or one just jumped in, and the app says so.
+    const onWaiting = () => post({ type: "loading", loading: true });
+    const onResume = () => post({ type: "loading", loading: false });
+    player.addEventListener("waiting", onWaiting);
+    player.addEventListener("resume", onResume);
     player.addEventListener("frameupdate", sendFrame);
     player.addEventListener("play", onPlay);
     player.addEventListener("pause", sendFrame);
@@ -1030,6 +1038,8 @@ const App: React.FC = () => {
     return () => {
       if (raf) cancelAnimationFrame(raf);
       window.clearTimeout(stopped);
+      player.removeEventListener("waiting", onWaiting);
+      player.removeEventListener("resume", onResume);
       player.removeEventListener("frameupdate", sendFrame);
       player.removeEventListener("play", onPlay);
       player.removeEventListener("pause", sendFrame);

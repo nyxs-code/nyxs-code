@@ -64,6 +64,8 @@ export interface ProjectCompositionInfo {
 export type FromPlayerMessage =
   /** `smoothPreviews`: the page can play the scenes' previews (it can decode video by hand). */
   | { type: "ready"; remotionVersion: string; smoothPreviews?: boolean }
+  /** The player is playing and its videos or sounds aren't ready to go on (or are again). */
+  | { type: "loading"; loading: boolean }
   /** For a voice being recorded: `at`, when it was drawn, in ms since 1970, and `behind`, the ms its videos and
    *  sounds are behind it (null while they start). */
   | { type: "frame"; frame: number; playing: boolean; at?: number; behind?: number | null }
@@ -97,6 +99,7 @@ export type FromPlayerEnvelope = FromPlayerMessage & { source: typeof PLAYER_MES
 const FROM_PLAYER_TYPES: ReadonlySet<string> = new Set<FromPlayerMessage["type"]>([
   "ready",
   "frame",
+  "loading",
   "ended",
   "error",
   "sceneError",

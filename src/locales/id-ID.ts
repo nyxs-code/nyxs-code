@@ -4294,6 +4294,9 @@ const t: Translations = {
     focusX: "Tengah mendatar",
     focusY: "Tengah tegak",
     focusZoom: "Dekatkan",
+    playerLoading: "Memuat video…",
+    playerCopyMaking: "Menyiapkan pemutaran lancar · {percent}%",
+    playerCopyQueued: "Pemutaran lancar ada dalam antrean",
   },
   videoAgent: {
     frameThumbnailAlt: "Frame yang dirender",

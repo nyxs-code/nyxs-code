@@ -4294,6 +4294,9 @@ const t: Translations = {
     focusX: "가로 중심",
     focusY: "세로 중심",
     focusZoom: "확대",
+    playerLoading: "동영상을 불러오는 중…",
+    playerCopyMaking: "부드러운 재생 준비 중 · {percent}%",
+    playerCopyQueued: "부드러운 재생이 대기열에 있습니다",
   },
   videoAgent: {
     frameThumbnailAlt: "렌더링된 프레임",

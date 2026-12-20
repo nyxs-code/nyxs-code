@@ -4264,6 +4264,9 @@ export interface Translations {
     focusX: string;
     focusY: string;
     focusZoom: string;
+    playerLoading: string;
+    playerCopyMaking: string;
+    playerCopyQueued: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;

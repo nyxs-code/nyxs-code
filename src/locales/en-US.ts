@@ -4294,6 +4294,9 @@ const t: Translations = {
     focusX: "Center across",
     focusY: "Center down",
     focusZoom: "Closer",
+    playerLoading: "Loading the video…",
+    playerCopyMaking: "Preparing smooth playback · {percent}%",
+    playerCopyQueued: "Smooth playback is in the queue",
   },
   videoAgent: {
     frameThumbnailAlt: "Rendered frame",
