@@ -41,6 +41,7 @@ import { setPlayerFullscreen, usePlayerFullscreen } from "@/lib/video/playerView
 import { formatClock, formatTimecode, parseTimecode } from "./timecode";
 import { CutoutTrialView } from "./CutoutTrialView";
 import { FrameEditBar } from "./FrameEditBar";
+import { usePlayerKeys } from "./playerKeys";
 import { SceneIssues } from "./SceneIssues";
 import { useComparePlayer } from "./useComparePlayer";
 import { PLAYBACK_RATES, type PlayerActions, type PlayerState, type PlayerZoom } from "./usePlayer";
@@ -94,6 +95,11 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
   }, []);
   const toggleFullscreen = useCallback(() => void runVideoCommandHere("player.fullscreen"), []);
 
+  usePlayerKeys("player", (action) => {
+    if (action !== "fullscreen") return false;
+    toggleFullscreen();
+    return true;
+  });
   // F, as the transport button says; the editor's own handler leaves it unhandled.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -112,8 +118,8 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
   const waiting = !state.ready && !state.startError && !state.timedOut && !state.sceneError;
   const VolumeIcon = state.muted || state.volume === 0 ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2;
 
-  // A click lands inside the player's iframe, which keeps the focus and swallows the editor's
-  // shortcuts; the editor gets it back right after the click is handled.
+  // A press on the stage around the video gives the editor the keys. One on the video lands in its page, which
+  // keeps the focus and sends the shortcuts pressed there (`playerKeys.ts`).
   return (
     <div ref={boxRef} className={cn("flex h-full min-h-0 flex-col", fullscreen && "bg-bg-100")}>
       <div

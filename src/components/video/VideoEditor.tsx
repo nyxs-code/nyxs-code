@@ -6,7 +6,7 @@ import { runVideoCommandHere } from "@/lib/video/commands";
 import { checkExternalChange, closeTimeline, getTimelineState, openTimeline, SHOW_CLIP_PROPERTIES_EVENT, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { readTimeline, writeTimeline, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { registerEditorShell, stopVideoAgent, useVideoAgentActivity } from "@/lib/video/videoControl";
-import { shortcutAction } from "@/lib/video/shortcuts";
+import { shortcutAction, type ShortcutAction } from "@/lib/video/shortcuts";
 import { Button } from "@/components/ui/button";
 import { useFrameEdit } from "@/lib/video/frameTarget";
 import { InspectorColumn } from "./inspector/InspectorColumn";
@@ -33,6 +33,7 @@ import { RenderQueue } from "./render/RenderQueue";
 import { isRenderActive, useRenderJobs } from "./render/renderJobs";
 import { Timeline } from "./timeline/Timeline";
 import { usePlayer } from "./usePlayer";
+import { usePlayerKeys } from "./playerKeys";
 import { GAP, NARROW_BIN, NARROW_INSPECTOR, railRow, railWidth, transportHeight, type EditorBox, type VideoSplit } from "./layoutBounds";
 import { useVideoLayout } from "./useVideoLayout";
 import { loadResume, trackResume } from "./projectResume";
@@ -182,6 +183,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
     setAdjusted(adjusting);
     if (adjusting && over.inspector && drawer === "inspector") setDrawer(null);
   }
+  const drawerOpen = drawer !== null && over[drawer];
   const showBin = over.bin ? drawer === "bin" : sides.showBin;
   const showInspector = over.inspector ? drawer === "inspector" : sides.showInspector;
   const togglePanel = (panel: "bin" | "inspector") => {
@@ -237,7 +239,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
    *  own keys first and marks them handled. */
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.defaultPrevented) return;
-    if (e.key === "Escape" && ((over.bin && drawer === "bin") || (over.inspector && drawer === "inspector"))) {
+    if (e.key === "Escape" && drawerOpen) {
       e.preventDefault();
       e.stopPropagation();
       return setDrawer(null);
@@ -245,15 +247,19 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
     const el = e.target as HTMLElement;
     if (el.closest("input, textarea, select, [contenteditable='true']")) return;
     const action = shortcutAction(e);
+    if (!action || !runKey(action)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const runKey = (action: ShortcutAction): boolean => {
     if (looking) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        return stopLooking();
+      if (action === "escape") {
+        stopLooking();
+        return true;
       }
-      if (!action || !LOOKING_KEYS.has(action)) return;
+      if (!LOOKING_KEYS.has(action)) return false;
     }
-    let handled = true;
     switch (action) {
       case "undo": void runVideoCommandHere("history.undo"); break;
       case "redo": void runVideoCommandHere("history.redo"); break;
@@ -272,13 +278,17 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
       case "out": void runVideoCommandHere("timeline.markOut"); break;
       case "marker": void runVideoCommandHere("marker.toggle"); break;
       // Clip edits are the timeline's; fullscreen is the player pane's.
-      default: handled = false;
+      default: return false;
     }
-    if (handled) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+    return true;
   };
+  usePlayerKeys("editor", (action) => {
+    if (action === "escape" && drawerOpen) {
+      setDrawer(null);
+      return true;
+    }
+    return runKey(action);
+  }, visible);
 
   /** The space between two cards, which drags their edge; its grip shows on hover. Above the
    *  player's iframe, which would swallow the mouse otherwise. */

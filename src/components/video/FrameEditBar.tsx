@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useTranslations } from "@/lib/i18n";
 import { getFrameEdit, setFrameEdit, useFrameEdit } from "@/lib/video/frameTarget";
+import { usePlayerKeys } from "./playerKeys";
 
 /** What is being adjusted over the video, and the way out: its button, Enter or Escape. */
 export function FrameEditBar() {
@@ -24,6 +25,11 @@ export function FrameEditBar() {
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [on]);
+  usePlayerKeys("over", (action) => {
+    if (action !== "escape") return false;
+    setFrameEdit(null);
+    return true;
+  }, on);
   if (!edit) return null;
   return (
     <div className="absolute bottom-2.5 left-1/2 z-20 flex h-8 max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-[8px] bg-[var(--studio-card,var(--bg-100))] pl-3 pr-1 text-[12px] font-medium text-text-200 shadow-lg">

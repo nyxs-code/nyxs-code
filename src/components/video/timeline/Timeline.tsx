@@ -82,7 +82,7 @@ import { TimelineClip } from "./TimelineClip";
 import { TimelineRuler } from "./TimelineRuler";
 import { TrackHeader } from "./TrackHeader";
 import { ContextMenu, ShortcutsPopover, type MenuItem } from "./TimelineMenus";
-import { shortcutAction } from "@/lib/video/shortcuts";
+import { shortcutAction, type ShortcutAction } from "@/lib/video/shortcuts";
 import { BeatButton } from "./BeatButton";
 import { RecordLane } from "../record/RecordLane";
 import { SilenceButton } from "./SilenceButton";
@@ -104,6 +104,7 @@ import {
   hasTimelineDragData,
 } from "./dnd";
 import { hasOsFiles, pathsOfDroppedFiles } from "../media";
+import { usePlayerKeys } from "../playerKeys";
 import { draggedFiles, dropPlan, kindOfMime, type DraggedMedia } from "../replace/dropPlan";
 import { ReplaceTarget } from "../replace/DropHint";
 import { clipBox } from "../replace/clipElement";
@@ -329,12 +330,17 @@ export function Timeline({ className }: TimelineProps) {
   );
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    // The editor has the keys that work with an old version on screen.
-    if (looking) return;
-    if (isTypingTarget(e.target) || !comp) return;
+    if (isTypingTarget(e.target)) return;
     const action = shortcutAction(e);
+    if (!action || !runKey(action)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const runKey = (action: ShortcutAction): boolean => {
+    // The editor has the keys that work with an old version on screen.
+    if (looking || !comp) return false;
     const step = action === "frame-back-ten" || action === "frame-forward-ten" ? 10 : 1;
-    let handled = true;
     switch (action) {
       case "undo": void runVideoCommandHere("history.undo"); break;
       case "redo": void runVideoCommandHere("history.redo"); break;
@@ -367,13 +373,11 @@ export function Timeline({ className }: TimelineProps) {
       case "escape": void runVideoCommandHere("selection.clear"); break;
       case "help": setShortcutsOpen((o) => !o); break;
       // Transport keys belong to the editor around the timeline: it lets them through.
-      default: handled = false;
+      default: return false;
     }
-    if (handled) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+    return true;
   };
+  usePlayerKeys("timeline", runKey);
 
   // The selection as it is at the click, frozen: later changes while the box is open don't alter
   // what the message says.

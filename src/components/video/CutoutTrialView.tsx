@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useTranslations } from "@/lib/i18n";
 import { closeCutoutTrial, useCutoutTrial } from "@/lib/video/cutoutJobs";
 import { subscribePlayhead, useSelection } from "@/lib/video/timelineStore";
+import { usePlayerKeys } from "./playerKeys";
 
 const CHECKS = "repeating-conic-gradient(#3a3036 0 25%, #261e23 0 50%) 0 0 / 24px 24px";
 
@@ -31,6 +32,11 @@ export function CutoutTrialView() {
       window.removeEventListener("keydown", key, true);
     };
   }, [on]);
+  usePlayerKeys("over", (action) => {
+    if (action !== "escape") return false;
+    closeCutoutTrial();
+    return true;
+  }, on);
   if (!trial?.url) return null;
   return (
     <div className="absolute inset-0 z-20" style={{ background: CHECKS }}>

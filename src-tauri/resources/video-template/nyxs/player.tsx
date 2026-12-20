@@ -1135,7 +1135,11 @@ const App: React.FC = () => {
   // Forward shortcuts: while the iframe has focus, Nyxs would not see them otherwise.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === " " || e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") e.preventDefault();
+      // Typed in a field of the project's own scene.
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      // What the page would do with them: scroll, select itself, save a bookmark.
+      const mod = (e.ctrlKey || e.metaKey) && ["a", "d"].includes(e.key.toLowerCase());
+      if (mod || e.key === " " || e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") e.preventDefault();
       post({
         type: "keydown",
         key: e.key,

@@ -14,6 +14,7 @@ import { getPlayhead, getShownState, getTimelineState, isGestureActive, setPlayh
 import { notePlayerFrame } from "@/lib/video/recorder";
 import { logSlowShaders, logVideoEvent, registerLivePlayer, type SceneIssue } from "@/lib/video/videoControl";
 import { acquirePlayer, releasePlayer, resetPlayer } from "./playerClient";
+import { runPlayerKey } from "./playerKeys";
 import { createLoadSender, type LoadSender } from "./playerSync";
 import { usePlayingSignal } from "./usePlayingSignal";
 import { useScenePreviews } from "./useScenePreviews";
@@ -302,6 +303,9 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
         }
         case "shaders":
           noteShaderBuild(msg.at, (ms) => logSlowShaders(workspace, slug, ms));
+          break;
+        case "keydown":
+          if (iframeRef.current) runPlayerKey(iframeRef.current, msg);
           break;
         case "clipClicked":
           timelineActions.select([msg.clipId]);

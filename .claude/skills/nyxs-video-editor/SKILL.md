@@ -445,6 +445,11 @@ editor. Symbols (`?`) ignore Shift, whatever the layout.
 - The audio worklet is a file of its own (`?url&no-inline`): the CSP refuses a `data:` one, which is what Vite makes of a small file.
 - **See it**: the harness with a fake microphone (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`), `&left=1`, `&space=low`.
 
+**Pressed inside the player's page**, a key never reaches the window: the page sends it and `runPlayerKey`
+(`playerKeys.ts`) runs the same functions, through `usePlayerKeys`. A handler of keys in the editor registers there
+too. That page runs the project's code: only the keys of the list, only with the focus in it and after a real press
+(`navigator.userActivation`), and never as a DOM event, which would reach the rest of the app.
+
 ## Testing
 
 - Logic: vitest next to the file (`src/lib/video/__tests__`). Engine and kit: `tsc -p tsconfig.json` in a folder
