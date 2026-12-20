@@ -4,19 +4,23 @@ import { clampToRange, fitSizes, keyedSize, sideColumns, splitRange, type Editor
 
 const LAYOUT_KEY = "nyxs.video.layout";
 
-/** Saved sizes of the editor's areas in px; the player takes what is left. */
-export interface VideoLayout extends SplitSizes {
+/** The sizes the user gave the editor's areas, in px; one they never touched follows the editor's
+ *  own size, and the player takes what is left. */
+export interface VideoLayout extends Partial<SplitSizes> {
   binOpen: boolean;
   inspectorOpen: boolean;
 }
 
-export const DEFAULT_VIDEO_LAYOUT: VideoLayout = { bin: 220, inspector: 280, timeline: 240, binOpen: true, inspectorOpen: true };
+export const DEFAULT_VIDEO_LAYOUT: VideoLayout = { binOpen: true, inspectorOpen: true };
+
+/** The fixed sizes from before, which every save wrote along: nobody chose them. */
+const OLD_DEFAULTS: SplitSizes = { bin: 220, inspector: 280, timeline: 240 };
 
 function load(): VideoLayout {
   try {
     const saved = JSON.parse(localStorage.getItem(accountKey(LAYOUT_KEY)) ?? "null") as Partial<VideoLayout> | null;
     if (!saved) return DEFAULT_VIDEO_LAYOUT;
-    const num = (kind: VideoSplit) => (typeof saved[kind] === "number" && Number.isFinite(saved[kind]) ? saved[kind] : DEFAULT_VIDEO_LAYOUT[kind]);
+    const num = (kind: VideoSplit) => (typeof saved[kind] === "number" && Number.isFinite(saved[kind]) && saved[kind] !== OLD_DEFAULTS[kind] ? saved[kind] : undefined);
     return {
       bin: num("bin"),
       inspector: num("inspector"),
@@ -61,7 +65,7 @@ export function useVideoLayout(box: EditorBox) {
   };
 
   const reset = useCallback((kind: VideoSplit) => {
-    const next = { ...layoutRef.current, [kind]: DEFAULT_VIDEO_LAYOUT[kind] };
+    const next = { ...layoutRef.current, [kind]: undefined };
     layoutRef.current = next;
     setLayout(next);
     persist(next);

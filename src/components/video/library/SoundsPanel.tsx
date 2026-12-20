@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Play, Plus, Search, Volume2, X } from "lucide-react";
+import { Loader2, Play, Plus, Volume2, X } from "lucide-react";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { FilterChip, PanelHeader, PanelSearch } from "./PanelChrome";
 import type { SfxKind } from "@/lib/video/sfxTool";
 import { MUSIC_MOODS, MUSIC_PREVIEW_SECS, SFX_GROUPS, SFX_LOOPS } from "@/lib/video/soundPresets";
 import { getPlayhead } from "@/lib/video/timelineStore";
@@ -60,39 +61,15 @@ export function SoundsPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
-        <span className="flex-1 truncate text-[12px] font-medium text-text-200">{t.sounds}</span>
-      </div>
-      <div className="shrink-0 space-y-1.5 px-2 pb-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
-            placeholder={t.searchSounds}
-            aria-label={t.searchSounds}
-            className="h-6 w-full rounded-[6px] border border-bg-300 bg-bg-0 pl-7 pr-2 text-[12px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent/70"
-          />
-        </div>
+      <PanelHeader title={t.sounds} />
+      <div className="shrink-0 space-y-1.5 px-3 pb-2.5">
+        <PanelSearch value={query} onChange={setQuery} placeholder={t.searchSounds} />
         <div className="flex flex-wrap gap-1">
           {([
             { id: "effects", label: t.effects, n: effectCount },
             { id: "music", label: t.music, n: MUSIC_MOODS.length },
           ] as const).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={section === f.id}
-              onClick={() => setSection(f.id)}
-              className={cn(
-                "h-5 rounded-[6px] px-1.5 text-[11.5px] transition-colors",
-                section === f.id ? "bg-bg-200 text-text-100" : "text-text-300 hover:bg-bg-200/60 hover:text-text-100",
-              )}
-            >
-              {f.label}
-              <span className="ml-1 text-text-400 tabular-nums">{f.n}</span>
-            </button>
+            <FilterChip key={f.id} on={section === f.id} label={f.label} count={f.n} onClick={() => setSection(f.id)} />
           ))}
         </div>
       </div>
@@ -106,7 +83,7 @@ export function SoundsPanel() {
           )}
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2.5 custom-scrollbar">
         {section === "effects" ? (
           groups.length === 0 ? (
             <p className="px-0.5 py-2 text-[11.5px] text-text-400">{t.noResults}</p>
@@ -125,7 +102,7 @@ export function SoundsPanel() {
             {moods.length === 0 ? (
               <p className="px-0.5 py-2 text-[11.5px] text-text-400">{t.noResults}</p>
             ) : (
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 {moods.map((m) => (
                   <MoodTile key={m} mood={m} busy={jobs.busy.includes(soundJobKey({ type: "music", mood: m }))} />
                 ))}
@@ -289,7 +266,7 @@ function MoodTile({ mood, busy }: { mood: MusicMood; busy: boolean }) {
         setSoundDragData(e.dataTransfer, drag);
       }}
       onDoubleClick={() => void dropSound(drag, getPlayhead(), errText)}
-      className={cn("cursor-grab overflow-hidden rounded-[6px] border bg-bg-0 active:cursor-grabbing", lit ? "border-text-400" : "border-bg-300")}
+      className={cn("cursor-grab overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-0))] active:cursor-grabbing", lit && "ring-1 ring-text-400")}
     >
       <div className="relative flex h-[34px] items-center gap-[2px] bg-bg-200/60 px-2">
         {bars.map((h, i) => (

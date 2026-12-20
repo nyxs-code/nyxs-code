@@ -32,11 +32,15 @@ export interface TimelineEditorState {
   /** timeline.json was changed outside the editor into something invalid; we keep ours. */
   externalError: string | null;
   saveError: string | null;
+  /** False from an edit until it is on disk. */
+  saved: boolean;
   timeline: Timeline | null;
   compositionId: string | null;
   selection: TimelineSelection;
   /** Pixels per frame. */
   zoom: number;
+  /** The zoom is the one that shows the whole composition. */
+  zoomFitted: boolean;
   inPoint: number | null;
   outPoint: number | null;
   snapping: boolean;
@@ -100,10 +104,12 @@ const INITIAL: TimelineEditorState = {
   error: null,
   externalError: null,
   saveError: null,
+  saved: true,
   timeline: null,
   compositionId: null,
   selection: EMPTY_SELECTION,
   zoom: 4,
+  zoomFitted: false,
   inPoint: null,
   outPoint: null,
   snapping: true,
@@ -368,7 +374,13 @@ export function serializeTimeline(tl: Timeline): string {
   return `${JSON.stringify(tl, null, 2)}\n`;
 }
 
+/** Nothing waits to be written: what is on screen is what is on disk. */
+function markSaved(): void {
+  if (!saveTimer && !state.saved) setState({ saved: true });
+}
+
 function scheduleSave(): void {
+  if (state.saved) setState({ saved: false });
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
@@ -395,7 +407,9 @@ export function flushSave(): Promise<void> {
   const { project, timeline } = state;
   if (!project || !timeline) return saving;
   const json = serializeTimeline(timeline);
-  if (recentWrites[recentWrites.length - 1] === json) return saving;
+  if (recentWrites[recentWrites.length - 1] === json) return saving.then(() => {
+    if (!state.saveError) markSaved();
+  });
   rememberWrite(json);
   const gen = generation;
   const mine = { target: `${project.workspace}\n${project.slug}`, seq: ++saveSeq };
@@ -407,6 +421,8 @@ export function flushSave(): Promise<void> {
       if (gen !== generation) return;
       rememberHash(hash);
       if (state.saveError) setState({ saveError: null });
+      // An edit made while this one was being written has its own save on the way.
+      if (latestSave?.seq === mine.seq) markSaved();
     } catch (e) {
       if (gen === generation) setState({ saveError: String(e) });
     }
@@ -674,9 +690,10 @@ export const timelineActions = {
     const next = clampTrackHeight(height);
     if (next !== current) setState({ trackHeights: { ...others, [trackId]: next } });
   },
-  setZoom(zoom: number): void {
+  /** `fitted`: it shows the whole composition, and goes on doing so if the timeline's width changes. */
+  setZoom(zoom: number, fitted = false): void {
     const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
-    if (z !== state.zoom) setState({ zoom: z });
+    if (z !== state.zoom || fitted !== state.zoomFitted) setState({ zoom: z, zoomFitted: fitted });
   },
   setSnapping(snapping: boolean): void {
     setState({ snapping });

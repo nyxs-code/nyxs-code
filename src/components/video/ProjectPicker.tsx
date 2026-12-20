@@ -95,7 +95,7 @@ export function ProjectPicker({ projects, loading, error, pending, onOpen, onIns
           <div className={cn("mb-2 rounded-[8px] border px-3 py-2.5", pending.error ? "border-red-500/40" : "border-bg-300")}>
             <div className="flex items-center gap-2">
               {pending.error ? <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" /> : <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" />}
-              <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-text-100">{t.creating.replace("{name}", pending.name)}</span>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-text-100">{pending.error ? pending.name : t.creating.replace("{name}", pending.name)}</span>
               {pending.error && (
                 <Button variant="ghost" className="h-6 px-1.5 text-[11.5px]" onClick={onDismissPending}>{t.dismiss}</Button>
               )}

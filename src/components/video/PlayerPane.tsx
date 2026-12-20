@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Gauge,
   Grid3x3,
   Loader2,
   Maximize,
   Minimize,
+  MoreHorizontal,
   Pause,
   Play,
   Repeat,
@@ -21,19 +24,21 @@ import {
   Volume1,
   Volume2,
   VolumeX,
+  Zap,
 } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { ACTIVE_TOGGLE } from "@/lib/uiClasses";
+import { ACTIVE_TOOL } from "@/lib/uiClasses";
 import { usePlayhead, useSelection, useTimeline, useTimelineStore } from "@/lib/video/timelineStore";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_SPLIT, MAX_SPLIT, MIN_SPLIT, comparableClip, setCompare, useCompare, withoutEffects, type CompareState } from "@/lib/video/compare";
 import type { Composition } from "@/lib/video/timelineSchema";
 import { shortcutAction } from "@/lib/video/shortcuts";
 import { runVideoCommandHere } from "@/lib/video/commands";
+import { useLightCopiesEnabled } from "@/lib/video/lightCopies";
 import { useMissingPreview } from "@/lib/video/scenePreviewFeed";
 import { setPlayerFullscreen, usePlayerFullscreen } from "@/lib/video/playerView";
-import { formatTimecode, parseTimecode } from "./timecode";
+import { formatClock, formatTimecode, parseTimecode } from "./timecode";
 import { SceneIssues } from "./SceneIssues";
 import { useComparePlayer } from "./useComparePlayer";
 import { PLAYBACK_RATES, type PlayerActions, type PlayerState, type PlayerZoom } from "./usePlayer";
@@ -46,10 +51,12 @@ interface Props {
   actions: PlayerActions;
   /** The project's latest still, shown until the player is ready. */
   poster: string | null;
+  /** The room for the floating transport: less in a short editor. */
+  barHeight: number;
 }
 
 /** The center of the editor: the player iframe and its transport. */
-export function PlayerPane({ iframeRef, state, actions, poster }: Props) {
+export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Props) {
   const t = useTranslations().videoPanel;
   const boxRef = useRef<HTMLDivElement>(null);
   const fullscreen = usePlayerFullscreen();
@@ -97,6 +104,9 @@ export function PlayerPane({ iframeRef, state, actions, poster }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleFullscreen]);
 
+  // At "fit" the player's page is cut to the video's shape, with its corners; zoomed in, or with a
+  // message of its own to show, it takes the whole area.
+  const framed = !!comp && !fullscreen && state.zoom === "fit" && !state.sceneError && !state.startError && !state.timedOut;
   const waiting = !state.ready && !state.startError && !state.timedOut && !state.sceneError;
   const VolumeIcon = state.muted || state.volume === 0 ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2;
 
@@ -107,56 +117,48 @@ export function PlayerPane({ iframeRef, state, actions, poster }: Props) {
       <div
         ref={stageRef}
         onPointerDown={() => requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-video-keys]")?.focus())}
-        className="relative min-h-0 flex-1 overflow-hidden bg-bg-200/70 dark:bg-black/30"
+        className={cn("relative flex min-h-0 flex-1 items-center justify-center overflow-hidden", !fullscreen && "px-1 pt-1")}
+        style={{ containerType: "size" }}
       >
-        {state.url && !state.asleep && (
-          <iframe
-            ref={iframeRef}
-            src={state.url}
-            title={t.playerTitle}
-            // The player runs the project's own code (scenes the agent wrote): scripts only, with
-            // an opaque origin, so it can reach neither the app nor its own server's storage. The
-            // player's server sends CORS headers for what it fetches (fonts, media data).
-            sandbox="allow-scripts"
-            allow="autoplay; fullscreen"
-            onLoad={actions.frameLoaded}
-            className={cn("absolute inset-0 h-full w-full border-0 bg-transparent transition-opacity", state.ready || state.sceneError || state.timedOut ? "opacity-100" : "opacity-0")}
-          />
-        )}
-        {/* The clip without its effects, under the same frame, cut by the curtain. */}
-        {compare && state.url && !state.asleep && (
-          <CompareLayer
-            url={state.url}
-            compare={compare}
-            comp={comp}
-            playing={state.playing}
-            rate={state.rate}
-            zoom={state.zoom}
-            t={t}
-          />
-        )}
-        {/* The wait looks like the video: its latest still (or its background) where the canvas
-            will be, fading out over the player once it has painted. */}
         <div
-          aria-hidden
-          style={{ containerType: "size" }}
-          className={cn(
-            "pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity",
-            waiting ? "opacity-100 duration-0" : "opacity-0 delay-100 duration-300",
-          )}
+          className={cn("relative overflow-hidden", framed ? "rounded-[8px]" : "h-full w-full")}
+          style={framed && comp ? { aspectRatio: `${comp.width} / ${comp.height}`, width: `min(100cqw, calc(100cqh * ${comp.width / comp.height}))` } : undefined}
         >
-          {comp && (
-            <div
-              className="relative overflow-hidden"
-              style={{
-                aspectRatio: `${comp.width} / ${comp.height}`,
-                width: `min(100cqw, calc(100cqh * ${comp.width / comp.height}))`,
-                background: comp.background,
-              }}
-            >
-              {poster && <img src={poster} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
-            </div>
+          {state.url && !state.asleep && (
+            <iframe
+              ref={iframeRef}
+              src={state.url}
+              title={t.playerTitle}
+              // The player runs the project's own code (scenes the agent wrote): scripts only, with
+              // an opaque origin, so it can reach neither the app nor its own server's storage. The
+              // player's server sends CORS headers for what it fetches (fonts, media data).
+              sandbox="allow-scripts"
+              allow="autoplay; fullscreen"
+              onLoad={actions.frameLoaded}
+              className={cn("absolute inset-0 h-full w-full border-0 bg-transparent transition-opacity", state.ready || state.sceneError || state.timedOut ? "opacity-100" : "opacity-0")}
+            />
           )}
+          {/* The clip without its effects, under the same frame, cut by the curtain. */}
+          {compare && state.url && !state.asleep && (
+            <CompareLayer
+              url={state.url}
+              compare={compare}
+              comp={comp}
+              playing={state.playing}
+              rate={state.rate}
+              zoom={state.zoom}
+              t={t}
+            />
+          )}
+          {/* The wait looks like the video: its latest still (or its background) where the canvas
+              will be, fading out over the player once it has painted. */}
+          <div
+            aria-hidden
+            className={cn("pointer-events-none absolute inset-0 transition-opacity", waiting ? "opacity-100 duration-0" : "opacity-0 delay-100 duration-300")}
+            style={{ background: comp?.background }}
+          >
+            {poster && <img src={poster} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />}
+          </div>
         </div>
         {waiting && (
           <div role="status" className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-[6px] bg-black/55 px-2 py-1 text-[11px] text-white/85">
@@ -192,50 +194,42 @@ export function PlayerPane({ iframeRef, state, actions, poster }: Props) {
         )}
       </div>
 
-      <div className="@container flex h-10 shrink-0 items-center gap-1 border-t border-bg-300/70 px-2">
-        <IconBtn label={t.toStart} kbd="Home" onClick={actions.toStart}>
-          <SkipBack className="h-3.5 w-3.5" />
-        </IconBtn>
-        <IconBtn label={t.frameBack} kbd="Left" onClick={() => actions.step(-1)}>
-          <StepBack className="h-3.5 w-3.5" />
-        </IconBtn>
-        <button
-          type="button"
-          onClick={actions.toggle}
-          aria-label={state.playing ? t.pause : t.play}
-          data-tooltip={state.playing ? t.pause : t.play}
-          data-tooltip-kbd="Space"
-          aria-keyshortcuts="Space"
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-text-100 text-bg-100 transition-opacity hover:opacity-85"
-        >
-          {state.playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}
-        </button>
-        <IconBtn label={t.frameForward} kbd="Right" onClick={() => actions.step(1)}>
-          <StepForward className="h-3.5 w-3.5" />
-        </IconBtn>
-        <IconBtn label={t.toEnd} kbd="End" onClick={actions.toEnd}>
-          <SkipForward className="h-3.5 w-3.5" />
-        </IconBtn>
-
-        <PlayheadReadout fps={fps} duration={duration} onSeek={actions.seek} hint={t.timecodeHint} label={t.frame} />
-        <SceneIssues issues={state.sceneIssues} />
-        {state.rate !== 1 && state.playing && (
-          <span className="rounded-[4px] bg-bg-200 px-1 text-[11px] font-medium tabular-nums text-text-200">{state.rate}×</span>
-        )}
-
-        <div className="ml-auto flex items-center gap-0.5">
-          <IconBtn label={inPoint !== null && outPoint !== null ? t.loopInOut : t.loop} active={state.loop} onClick={() => actions.setLoop(!state.loop)}>
-            <Repeat className="h-3.5 w-3.5" />
+      <div className="@container flex shrink-0 items-center justify-center px-1" style={{ height: barHeight }}>
+        <div className="flex h-10 max-w-full items-center gap-0.5 rounded-[8px] bg-[var(--studio-card,var(--bg-100))] px-1.5">
+          <IconBtn label={t.toStart} kbd="Home" onClick={actions.toStart} className="hidden @[420px]:flex">
+            <SkipBack className="h-[15px] w-[15px]" />
           </IconBtn>
-          <MiniSelect
-            label={t.playbackRate}
-            value={String(Math.abs(state.rate))}
-            options={PLAYBACK_RATES.map((r) => ({ value: String(r), label: `${r}×` }))}
-            onChange={(v) => actions.setRate(Number(v))}
-          />
+          <IconBtn label={t.frameBack} kbd="Left" onClick={() => actions.step(-1)} className="hidden @[560px]:flex">
+            <StepBack className="h-[15px] w-[15px]" />
+          </IconBtn>
+          <button
+            type="button"
+            onClick={actions.toggle}
+            aria-label={state.playing ? t.pause : t.play}
+            data-tooltip={state.playing ? t.pause : t.play}
+            data-tooltip-kbd="Space"
+            aria-keyshortcuts="Space"
+            className="mx-0.5 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[6px] bg-text-100 text-bg-100 transition-opacity hover:opacity-85"
+          >
+            {state.playing ? <Pause className="h-[15px] w-[15px] fill-current" /> : <Play className="h-[15px] w-[15px] fill-current" />}
+          </button>
+          <IconBtn label={t.frameForward} kbd="Right" onClick={() => actions.step(1)} className="hidden @[560px]:flex">
+            <StepForward className="h-[15px] w-[15px]" />
+          </IconBtn>
+          <IconBtn label={t.toEnd} kbd="End" onClick={actions.toEnd} className="hidden @[420px]:flex">
+            <SkipForward className="h-[15px] w-[15px]" />
+          </IconBtn>
+
+          <PlayheadReadout fps={fps} duration={duration} onSeek={actions.seek} hint={t.timecodeHint} label={t.frame} />
+          <SceneIssues issues={state.sceneIssues} />
+          {state.rate !== 1 && state.playing && (
+            <span className="rounded-[4px] bg-bg-200 px-1 text-[11px] font-medium tabular-nums text-text-200">{state.rate}×</span>
+          )}
+
+          <span className="mx-1 h-4 w-px shrink-0 bg-bg-300" />
           <div className="group/vol flex items-center">
             <IconBtn label={state.muted ? t.unmute : t.mute} onClick={() => actions.setMuted(!state.muted)}>
-              <VolumeIcon className="h-3.5 w-3.5" />
+              <VolumeIcon className="h-[15px] w-[15px]" />
             </IconBtn>
             <input
               type="range"
@@ -249,32 +243,118 @@ export function PlayerPane({ iframeRef, state, actions, poster }: Props) {
               className="h-1 w-0 cursor-pointer accent-[var(--color-accent,currentColor)] opacity-0 transition-all group-hover/vol:mx-1 group-hover/vol:w-16 group-hover/vol:opacity-100 focus:mx-1 focus:w-16 focus:opacity-100"
             />
           </div>
-          <span className="mx-1 h-4 w-px bg-bg-300" />
-          <MiniSelect
-            label={t.zoom}
-            value={String(state.zoom)}
-            options={ZOOMS.map((z) => ({ value: String(z), label: z === "fit" ? t.zoomFit : `${z * 100}%` }))}
-            onChange={(v) => actions.setZoom(v === "fit" ? "fit" : Number(v))}
-          />
+          <div className="hidden @[480px]:flex">
+            <MiniSelect
+              label={t.zoom}
+              value={String(state.zoom)}
+              options={ZOOMS.map((z) => ({ value: String(z), label: z === "fit" ? t.zoomFit : `${z * 100}%` }))}
+              onChange={(v) => actions.setZoom(v === "fit" ? "fit" : Number(v))}
+            />
+          </div>
           <IconBtn
             label={compare || selected ? t.compareToggle : t.compareNeedsClip}
             active={!!compare}
             disabled={!compare && !selected}
             onClick={() => (compare ? setCompare(null) : selected && setCompare({ clipId: selected.id, split: DEFAULT_SPLIT }))}
+            className="hidden @[420px]:flex"
           >
-            <Columns2 className="h-3.5 w-3.5" />
+            <Columns2 className="h-[15px] w-[15px]" />
           </IconBtn>
-          <IconBtn label={t.safeAreas} active={state.safeAreas} onClick={() => actions.setSafeAreas(!state.safeAreas)}>
-            <ScanLine className="h-3.5 w-3.5" />
-          </IconBtn>
-          <IconBtn label={t.grid} active={state.grid} onClick={() => actions.setGrid(!state.grid)}>
-            <Grid3x3 className="h-3.5 w-3.5" />
-          </IconBtn>
+          <PlayerOptions state={state} actions={actions} loopLabel={inPoint !== null && outPoint !== null ? t.loopInOut : t.loop} />
           <IconBtn label={fullscreen ? t.exitFullscreen : t.fullscreen} kbd="F" onClick={toggleFullscreen}>
-            {fullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
+            {fullscreen ? <Minimize className="h-[15px] w-[15px]" /> : <Maximize className="h-[15px] w-[15px]" />}
           </IconBtn>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** What playing needs less often: loop, speed, safe areas and grid. A dot says one is on. */
+function PlayerOptions({ state, actions, loopLabel }: { state: PlayerState; actions: PlayerActions; loopLabel: string }) {
+  const t = useTranslations().videoPanel;
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    // The player's page swallows the press on it, and takes the focus instead.
+    const blur = () => setOpen(false);
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("blur", blur);
+    };
+  }, [open]);
+  const rate = Math.abs(state.rate);
+  const light = useLightCopiesEnabled();
+  const items = [
+    { label: loopLabel, icon: Repeat, on: state.loop, set: actions.setLoop },
+    { label: t.safeAreas, icon: ScanLine, on: state.safeAreas, set: actions.setSafeAreas },
+    { label: t.grid, icon: Grid3x3, on: state.grid, set: actions.setGrid },
+    { label: t.lightPreview, icon: Zap, on: light, set: (on: boolean) => void runVideoCommandHere("view.lightCopies", { on }) },
+  ];
+  const changed = rate !== 1 || state.loop || state.safeAreas || state.grid || !light;
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label={t.moreOptions}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-tooltip={open ? undefined : t.moreOptions}
+        onClick={() => setOpen((o) => !o)}
+        className={cn("relative flex h-7 w-7 items-center justify-center rounded-[6px] transition-colors", open ? "bg-bg-200 text-text-100" : "text-text-300 hover:bg-bg-200 hover:text-text-100")}
+      >
+        <MoreHorizontal className="h-[15px] w-[15px]" />
+        {changed && <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />}
+      </button>
+      {open && (
+        <div role="menu" data-mod-menu data-webview-hole className="absolute bottom-full right-0 z-30 mb-2 w-max min-w-[220px] rounded-[8px] border border-bg-300 bg-bg-100 p-1 shadow-xl">
+          <div className="flex items-center gap-2.5 px-2 py-1 text-[13px] text-text-200">
+            <Gauge className="h-4 w-4 shrink-0 text-text-400" />
+            <span className="flex-1 whitespace-nowrap pr-3">{t.speed}</span>
+            <span className="flex gap-0.5">
+              {PLAYBACK_RATES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={rate === r}
+                  onClick={() => actions.setRate(r)}
+                  className={cn("rounded-[5px] px-1.5 py-0.5 text-[11.5px] tabular-nums hover:bg-bg-200", rate === r ? "bg-accent/12 text-accent" : "text-text-300")}
+                >
+                  {r}×
+                </button>
+              ))}
+            </span>
+          </div>
+          {items.map(({ label, icon: Icon, on, set }) => (
+            <button
+              key={label}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={on}
+              onClick={() => set(!on)}
+              className="flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-[13px] text-text-200 hover:bg-bg-200"
+            >
+              <Icon className="h-4 w-4 shrink-0 text-text-400" />
+              <span className="flex-1 whitespace-nowrap">{label}</span>
+              {on && <Check className="h-4 w-4 text-accent" />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -383,20 +463,21 @@ function CompareLayer({ url, compare, comp, playing, rate, zoom, t }: {
   );
 }
 
-export function IconBtn({ label, kbd, active, onClick, children, disabled }: { label: string; kbd?: string; active?: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) {
+export function IconBtn({ label, kbd, active, pressed, onClick, children, disabled, className }: { label: string; kbd?: string; active?: boolean; /** On without standing out: a panel that is open. */ pressed?: boolean; onClick: () => void; children: ReactNode; disabled?: boolean; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      aria-pressed={active}
+      aria-pressed={active ?? pressed}
       aria-keyshortcuts={kbd}
       data-tooltip={label}
       data-tooltip-kbd={kbd}
       className={cn(
         "flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors disabled:pointer-events-none disabled:opacity-40",
-        active ? ACTIVE_TOGGLE : "text-text-300 hover:bg-bg-200 hover:text-text-100",
+        active ? ACTIVE_TOOL : pressed ? "text-text-100 hover:bg-bg-200" : "text-text-300 hover:bg-bg-200 hover:text-text-100",
+        className,
       )}
     >
       {children}
@@ -407,7 +488,7 @@ export function IconBtn({ label, kbd, active, onClick, children, disabled }: { l
 function MiniSelect({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
   const current = options.find((o) => o.value === value)?.label ?? value;
   return (
-    <label data-tooltip={label} className="relative flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-[6px] px-1.5 text-[12px] tabular-nums text-text-200 hover:bg-bg-200">
+    <label data-tooltip={label} className="relative flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12.5px] font-medium tabular-nums text-text-200 hover:bg-bg-200">
       <span>{current}</span>
       <ChevronDown className="h-3 w-3 text-text-400" />
       <select
@@ -457,31 +538,10 @@ function useSeekText({ fps, duration, onSeek }: SeekFieldProps) {
   return { text, setText, commit, onKeyDown };
 }
 
-/** HH:MM:SS:FF; click to type a timecode or a frame number. */
+/** Where the playhead is out of the whole, "0:21 / 1:04"; click to type a time (to the frame, as
+ *  HH:MM:SS:FF) or a frame number. */
 function TimecodeField(p: SeekFieldProps) {
   const { text, setText, commit, onKeyDown } = useSeekText(p);
-  return (
-    <input
-      value={text ?? formatTimecode(p.frame, p.fps)}
-      aria-label={p.hint}
-      data-tooltip={text === null ? p.hint : undefined}
-      onFocus={(e) => {
-        setText(formatTimecode(p.frame, p.fps));
-        requestAnimationFrame(() => e.target.select());
-      }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={onKeyDown}
-      spellCheck={false}
-      className="ml-1.5 h-7 w-[92px] shrink-0 rounded-[6px] border border-transparent bg-transparent px-1.5 font-mono text-[12.5px] tabular-nums text-text-100 outline-none hover:border-bg-300 focus:border-accent/70 focus:bg-bg-0"
-    />
-  );
-}
-
-/** «f 367» (and «/ 899» when the bar has room), always shown; click to type a frame. */
-function FrameField(p: SeekFieldProps & { label: string }) {
-  const { text, setText, commit, onKeyDown } = useSeekText(p);
-  const last = Math.max(0, p.duration - 1);
   if (text !== null) {
     return (
       <input
@@ -493,7 +553,39 @@ function FrameField(p: SeekFieldProps & { label: string }) {
         onBlur={commit}
         onKeyDown={onKeyDown}
         spellCheck={false}
-        className="h-7 w-16 shrink-0 rounded-[6px] border border-accent/70 bg-bg-0 px-1.5 font-mono text-[12.5px] tabular-nums text-text-100 outline-none"
+        className="mx-1 h-7 w-[96px] shrink-0 rounded-[6px] border border-accent/70 bg-[var(--studio-well,var(--bg-0))] px-2 text-[12.5px] tabular-nums text-text-100 outline-none"
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setText(formatTimecode(p.frame, p.fps))}
+      aria-label={p.hint}
+      data-tooltip={p.hint}
+      className="ml-1 flex h-7 shrink-0 items-center whitespace-nowrap rounded-[6px] px-2 text-[12.5px] tabular-nums text-text-300 hover:bg-bg-200"
+    >
+      <span className="font-semibold text-text-100">{formatClock(p.frame, p.fps)}</span>
+      &nbsp;/ {formatClock(p.duration, p.fps)}
+    </button>
+  );
+}
+
+/** «f 367»; click to type a frame. */
+function FrameField(p: SeekFieldProps & { label: string }) {
+  const { text, setText, commit, onKeyDown } = useSeekText(p);
+  if (text !== null) {
+    return (
+      <input
+        autoFocus
+        value={text}
+        aria-label={p.hint}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={onKeyDown}
+        spellCheck={false}
+        className="h-7 w-16 shrink-0 rounded-[6px] border border-accent/70 bg-[var(--studio-well,var(--bg-0))] px-1.5 text-[12px] tabular-nums text-text-100 outline-none"
       />
     );
   }
@@ -501,13 +593,11 @@ function FrameField(p: SeekFieldProps & { label: string }) {
     <button
       type="button"
       onClick={() => setText(String(p.frame))}
-      aria-label={`${p.label} ${p.frame} / ${last}`}
+      aria-label={`${p.label} ${p.frame} / ${Math.max(0, p.duration - 1)}`}
       data-tooltip={p.hint}
-      className="flex h-7 shrink-0 items-center gap-[3px] rounded-[6px] border border-transparent px-1.5 font-mono text-[12.5px] tabular-nums text-text-200 hover:border-bg-300"
+      className="hidden h-7 shrink-0 items-center rounded-[6px] px-1.5 text-[11.5px] tabular-nums text-text-400 hover:bg-bg-200 hover:text-text-200 @[360px]:flex"
     >
-      <span className="text-text-400">f</span>
-      {p.frame}
-      <span className="hidden text-[11.5px] text-text-400 @[560px]:inline">&nbsp;/ {last}</span>
+      f {p.frame}
     </button>
   );
 }

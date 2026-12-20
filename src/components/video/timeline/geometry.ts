@@ -1,8 +1,8 @@
 import type { Composition, Track } from "@/lib/video/timelineSchema";
 import { DEFAULT_TRACK_VIEW, resolveTrackHeight, type TrackHeightView } from "@/lib/video/trackHeights";
 
-/** Width of the track header column. */
-export const HEADER_WIDTH = 176;
+/** Width of the track header column: an icon, with the rest in its menu. */
+export const HEADER_WIDTH = 52;
 export const RULER_HEIGHT = 28;
 /** Empty space after the composition end so clips can be dragged past it. */
 export const TAIL_PX = 240;
@@ -12,6 +12,13 @@ export const DRAG_THRESHOLD_PX = 3;
 export const SNAP_PX = 8;
 /** Width of the grab zone at each end of a clip for trimming. */
 export const TRIM_HANDLE_PX = 6;
+/** The selected clip's grab zone: the bar drawn at each end. */
+export const SELECTED_HANDLE_PX = 10;
+/** Space between a clip and the edges of its track. */
+export const CLIP_INSET = 4;
+
+/** Music is told from voices and effects by how it was added (`newId("music")`). */
+export const isMusic = (clip: { id: string; type: string }) => clip.type === "audio" && clip.id.startsWith("music-");
 
 export interface TrackRow {
   track: Track;

@@ -1,26 +1,28 @@
 import { memo, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { AudioLines, Braces, Captions, Film, Image, Plus, Shapes, Type } from "lucide-react";
+import { Plus } from "lucide-react";
 import { speedAtFrame, type Asset, type Clip, type ClipType, type VideoClip } from "@/lib/video/timelineSchema";
 import { assetFramesInComp, keyframeFrames } from "@/lib/video/timelineOps";
 import { cn } from "@/lib/utils";
-import { TRIM_HANDLE_PX } from "./geometry";
+import { CLIP_INSET, isMusic, SELECTED_HANDLE_PX, TRIM_HANDLE_PX } from "./geometry";
 import { FRAME_STRIP_MIN_ZOOM, frameStrip } from "./frameStrip";
 import { useFrames, useThumbnails, useWaveform, type MediaProject } from "./mediaCache";
 
 export type ClipPart = "body" | "start" | "end";
 
-/** Colours per clip type; translucent so they read on both themes. */
-const TYPE_STYLE: Record<ClipType, { box: string; icon: string; wave: string }> = {
-  video: { box: "bg-sky-500/20 border-sky-500/55", icon: "text-sky-600 dark:text-sky-300", wave: "fill-sky-600/60 dark:fill-sky-300/60" },
-  image: { box: "bg-teal-500/20 border-teal-500/55", icon: "text-teal-600 dark:text-teal-300", wave: "" },
-  audio: { box: "bg-emerald-500/20 border-emerald-500/55", icon: "text-emerald-700 dark:text-emerald-300", wave: "fill-emerald-600/70 dark:fill-emerald-300/70" },
-  text: { box: "bg-amber-500/20 border-amber-500/55", icon: "text-amber-700 dark:text-amber-300", wave: "" },
-  shape: { box: "bg-violet-500/20 border-violet-500/55", icon: "text-violet-600 dark:text-violet-300", wave: "" },
-  scene: { box: "bg-pink-500/20 border-pink-500/55", icon: "text-pink-600 dark:text-pink-300", wave: "" },
-  captions: { box: "bg-orange-500/20 border-orange-500/55", icon: "text-orange-700 dark:text-orange-300", wave: "" },
+/** Colours per clip type, solid and the same on every theme: a clip is told by its colour from
+ *  across the timeline. `name` sits on the clip's own colour, over its wave. */
+const TYPE_STYLE: Record<ClipType | "music", { box: string; name: string; wave: string }> = {
+  video: { box: "bg-[#27465c]", name: "bg-black/55 text-white", wave: "" },
+  image: { box: "bg-[#1f5560]", name: "bg-black/55 text-white", wave: "" },
+  audio: { box: "bg-[#1f5f56]", name: "bg-[#1f5f56] text-[#d2fff4]", wave: "stroke-[#7fe0cd]" },
+  music: { box: "bg-[#4a3b78]", name: "bg-[#4a3b78] text-[#e6dcff]", wave: "stroke-[#a893ec]" },
+  text: { box: "bg-[#e8b45c]", name: "text-[#3a2604]", wave: "" },
+  captions: { box: "bg-[#ef9a6b]", name: "text-[#431c07]", wave: "" },
+  shape: { box: "bg-[#8f86e6]", name: "text-[#1c1547]", wave: "" },
+  scene: { box: "bg-[#a3446f]", name: "text-[#ffe6f0]", wave: "" },
 };
 
-const TYPE_ICON = { video: Film, image: Image, audio: AudioLines, text: Type, shape: Shapes, scene: Braces, captions: Captions } as const;
+const styleOf = (clip: Clip) => TYPE_STYLE[isMusic(clip) ? "music" : clip.type];
 
 export interface TimelineClipProps {
   clip: Clip;
@@ -65,38 +67,43 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
   const { clip, zoom, height } = p;
   const left = clip.from * zoom;
   const width = Math.max(2, clip.durationInFrames * zoom);
-  const style = TYPE_STYLE[clip.type];
-  const Icon = TYPE_ICON[clip.type];
+  const style = styleOf(clip);
   const label = clipLabel(clip, p.asset, p.typeLabel);
   // The part of the clip on screen, relative to the clip's left edge.
   const visFrom = Math.max(0, p.viewLeft - left);
   const visTo = Math.min(width, p.viewRight - left);
-  const roomy = width > 36;
+  // Over a wave the name needs more room: a short effect says more with its shape.
+  const roomy = width > (clip.type === "audio" ? 72 : 36);
+  const boxH = height - CLIP_INSET * 2;
+  // The bars at the selected clip's ends, while they leave something of it between them.
+  const bars = p.selected && !p.locked && width > SELECTED_HANDLE_PX * 3;
+  const handle = Math.min(bars ? SELECTED_HANDLE_PX : TRIM_HANDLE_PX, width / 3);
+  const picture = clip.type === "video" || clip.type === "image";
   const transition = clip.transitionIn;
 
   return (
     <div
       data-clip-id={clip.id}
       className={cn(
-        "group/clip absolute top-[3px] overflow-hidden rounded-[5px] border select-none",
+        "group/clip absolute overflow-hidden rounded-[6px] select-none",
         style.box,
-        p.selected && "border-accent ring-1 ring-inset ring-accent",
+        p.selected && "z-[2] ring-2 ring-accent",
         p.agentTouched && "ring-2 ring-inset ring-amber-400 motion-safe:animate-pulse",
         p.dimmed && "opacity-45",
         p.locked ? "cursor-default" : "cursor-grab active:cursor-grabbing",
       )}
-      style={{ left, width, height: height - 6 }}
+      style={{ left, top: CLIP_INSET, width: Math.max(2, width - 1), height: boxH }}
       onPointerDown={(e) => p.onPointerDown(e, clip.id, "body")}
       onContextMenu={(e) => p.onContextMenu(e, clip.id)}
     >
-      {(clip.type === "video" || clip.type === "image") && (
+      {picture && (
         <ThumbStrip {...p} width={width} visFrom={visFrom} visTo={visTo} />
       )}
       {clip.type === "audio" && <Waveform {...p} width={width} visFrom={visFrom} visTo={visTo} className={style.wave} />}
 
       {transition && transition.kind !== "none" && (
         <div
-          className="absolute inset-y-0 left-0 border-r border-accent/70 bg-[repeating-linear-gradient(135deg,transparent_0_5px,color-mix(in_srgb,var(--accent)_22%,transparent)_5px_7px)]"
+          className="absolute inset-y-0 left-0 border-r border-white/60 bg-[linear-gradient(90deg,rgba(0,0,0,0.5),rgba(0,0,0,0.08))]"
           style={{ width: Math.min(width, transition.durationInFrames * zoom) }}
           data-tooltip={p.transitionLabel.replace("{kind}", transition.kind)}
           onDoubleClick={(e) => {
@@ -117,9 +124,11 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
       )}
 
       {roomy && (
-        <div className="pointer-events-none relative flex h-[18px] items-center gap-1 px-1.5" style={{ maxWidth: width }}>
-          <Icon className={cn("h-3 w-3 shrink-0", style.icon)} aria-hidden />
-          <span className="truncate text-[11px] font-medium leading-none text-text-100 [text-shadow:0_0_3px_var(--bg-100)]">{label}</span>
+        <div
+          className={cn("pointer-events-none absolute inset-x-0 flex px-[5px]", picture ? "top-[5px]" : "inset-y-0 items-center")}
+          style={bars ? { paddingLeft: SELECTED_HANDLE_PX + 5, paddingRight: SELECTED_HANDLE_PX + 2 } : undefined}
+        >
+          <span className={cn("truncate rounded-[4px] px-1.5 py-px text-[11px] font-semibold leading-[15px]", style.name)}>{label}</span>
         </div>
       )}
 
@@ -128,7 +137,7 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
           type="button"
           aria-label={p.addTransitionLabel}
           data-tooltip={p.addTransitionLabel}
-          className="absolute left-[7px] bottom-[3px] hidden h-4 w-4 items-center justify-center rounded-[4px] border border-bg-300 bg-bg-100 text-text-300 hover:text-text-100 group-hover/clip:flex"
+          className="absolute bottom-[4px] left-[12px] z-[1] hidden h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-text-100 text-bg-100 group-hover/clip:flex"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -139,30 +148,24 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
         </button>
       )}
 
-      {clip.type === "video" && clip.speedCurve && width > 24 && <SpeedMiniCurve clip={clip} width={width} height={height - 6} />}
+      {clip.type === "video" && clip.speedCurve && width > 24 && <SpeedMiniCurve clip={clip} width={width} height={boxH} />}
 
       {p.showKeyframes && <KeyframeDiamonds {...p} width={width} />}
 
-      {!p.locked && (
-        <>
+      {!p.locked &&
+        (["start", "end"] as const).map((part) => (
           <span
-            className="absolute inset-y-0 left-0 cursor-ew-resize hover:bg-accent/30"
-            style={{ width: Math.min(TRIM_HANDLE_PX, width / 3) }}
+            key={part}
+            className={cn("absolute inset-y-0 flex cursor-ew-resize items-center justify-center", part === "start" ? "left-0" : "right-0", bars ? "bg-accent" : "hover:bg-white/30")}
+            style={{ width: handle }}
             onPointerDown={(e) => {
               e.stopPropagation();
-              p.onPointerDown(e, clip.id, "start");
+              p.onPointerDown(e, clip.id, part);
             }}
-          />
-          <span
-            className="absolute inset-y-0 right-0 cursor-ew-resize hover:bg-accent/30"
-            style={{ width: Math.min(TRIM_HANDLE_PX, width / 3) }}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              p.onPointerDown(e, clip.id, "end");
-            }}
-          />
-        </>
-      )}
+          >
+            {bars && <span aria-hidden className="h-[45%] max-h-[22px] w-[3px] rounded-full bg-bg-0/80" />}
+          </span>
+        ))}
     </div>
   );
 });
@@ -201,7 +204,7 @@ function FrameStrip(p: StripProps) {
   const urls = useFrames(p.project, p.asset?.id ?? null, plan?.blocks.join(",") ?? "", p.asset?.durationInFrames ?? 0);
   if (!plan) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 opacity-70">
+    <div className="pointer-events-none absolute inset-0">
       {plan.tiles.map((tile) => {
         const url = urls.get(tile.frame);
         return url ? (
@@ -215,7 +218,7 @@ function FrameStrip(p: StripProps) {
 /** Video frames (or the image) tiled along the clip, each tile showing the source frame at its
  *  position. Only tiles on screen are drawn. */
 function TileStrip(p: StripProps) {
-  const tileH = p.height - 8;
+  const tileH = p.height - CLIP_INSET * 2;
   const tileW = Math.max(24, Math.round((tileH * 16) / 9));
   const isVideo = p.clip.type === "video";
   const count = isVideo ? 24 : 1;
@@ -237,7 +240,7 @@ function TileStrip(p: StripProps) {
     tiles.push({ x, url: urls[idx] });
   }
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 top-0 opacity-70">
+    <div className="pointer-events-none absolute inset-0">
       {tiles.map((tile) => (
         <img
           key={tile.x}
@@ -259,25 +262,22 @@ function Waveform(p: StripProps & { className: string }) {
   if (peaks.length === 0 || p.visTo <= p.visFrom) return null;
   const trimStart = p.clip.type === "audio" ? p.clip.trimStart : 0;
   const framesTotal = Number.isFinite(total) ? total : p.clip.durationInFrames + trimStart;
-  const h = p.height - 6;
-  // Under the name row when there is room; on a thin track the name sits over the wave.
-  const reserved = h >= 34 ? 18 : 0;
-  const mid = reserved + (h - reserved) / 2;
-  const amp = Math.max(1, (h - reserved) / 2 - 2);
-  const step = 2;
-  const top: string[] = [];
-  const bottom: string[] = [];
+  const h = p.height - CLIP_INSET * 2;
+  const mid = h / 2;
+  const amp = Math.max(1, mid - 3);
+  const step = 3;
+  let bars = "";
   for (let x = Math.floor(p.visFrom / step) * step; x <= p.visTo; x += step) {
-    const frame = trimStart + x / p.zoom;
-    const i = Math.floor((frame / framesTotal) * peaks.length);
-    const v = i >= 0 && i < peaks.length ? peaks[i] : 0;
-    const dy = Math.max(0.5, v * amp);
-    top.push(`${x},${(mid - dy).toFixed(1)}`);
-    bottom.push(`${x},${(mid + dy).toFixed(1)}`);
+    // The loudest of what the bar covers, so a short hit doesn't fall between two bars.
+    const at = (px: number) => Math.floor(((trimStart + px / p.zoom) / framesTotal) * peaks.length);
+    let v = 0;
+    for (let i = Math.max(0, at(x)); i <= Math.min(peaks.length - 1, at(x + step)); i++) v = Math.max(v, peaks[i]);
+    const dy = Math.max(0.75, v * amp);
+    bars += `M${x + 1.5} ${(mid - dy).toFixed(1)}V${(mid + dy).toFixed(1)}`;
   }
   return (
     <svg className="pointer-events-none absolute left-0 top-0" width={p.width} height={h} aria-hidden>
-      <polygon className={p.className} points={[...top, ...bottom.reverse()].join(" ")} />
+      <path className={p.className} d={bars} fill="none" strokeWidth={1.6} strokeLinecap="round" />
     </svg>
   );
 }

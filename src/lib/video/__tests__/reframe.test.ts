@@ -3,6 +3,7 @@ import { emptyTimeline, type Timeline } from "@/lib/video/timelineSchema";
 import {
   applyReframe,
   centerAt,
+  changeFormat,
   cropAt,
   mainFace,
   planReframe,
@@ -160,5 +161,41 @@ describe("planReframe and applyReframe", () => {
 
   it("defaults match the dialog", () => {
     expect(REFRAME_DEFAULTS).toEqual({ mode: "face", smoothingMs: 500, zoom: 110 });
+  });
+});
+
+describe("changeFormat", () => {
+  const withTitle = () => {
+    const t = footage();
+    t.compositions[0].tracks.push({
+      id: "tt",
+      name: "Titles",
+      kind: "text",
+      clips: [
+        {
+          id: "title",
+          type: "text",
+          from: 0,
+          durationInFrames: 60,
+          text: "Hi",
+          style: { fontFamily: "Inter", fontSize: 120, fontWeight: 800, color: "#fff", align: "center" },
+          transform: { x: 480, y: 270, scale: 1, rotation: 0 },
+        },
+      ],
+    });
+    return t;
+  };
+  const title = (t: Timeline) => t.compositions[0].tracks[1].clips[0].transform;
+
+  it("keeps a title's place in the frame and shrinks it to the narrower one", () => {
+    const next = changeFormat(withTitle(), "Main", 1080, 1920);
+    expect([next.compositions[0].width, next.compositions[0].height]).toEqual([1080, 1920]);
+    expect(title(next)).toMatchObject({ x: 270, y: 480, scale: 0.75 });
+    // Footage covers the frame by itself: nothing is written on it.
+    expect(next.compositions[0].tracks[0].clips[0].transform).toBeUndefined();
+  });
+
+  it("going back gives the title as it was", () => {
+    expect(title(changeFormat(changeFormat(withTitle(), "Main", 1080, 1920), "Main", 1920, 1080))).toMatchObject({ x: 480, y: 270, scale: 1 });
   });
 });

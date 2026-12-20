@@ -3,7 +3,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { AlertTriangle, Clapperboard, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { accountKey } from "@/lib/accountScope";
 import { subscribeFsChange } from "@/lib/fsWatch";
-import { useTranslations } from "@/lib/i18n";
+import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
+import { describeError } from "@/lib/ipc";
 import { openExternalUrl } from "@/lib/openExternal";
 import { OPEN_VIDEO_EVENT, takePendingVideoOpen, type VideoOpenRequest } from "@/lib/video/videoOpen";
 import {
@@ -57,7 +58,7 @@ function saveOpen(workspace: string, slug: string | null) {
 /** Node.js is checked once per run of the app; "Check again" asks again. */
 let envCache: Promise<VideoEnv> | null = null;
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errText = (e: unknown) => describeError(e, getTranslations(getLanguage()));
 
 interface Props {
   workspace: string | null;

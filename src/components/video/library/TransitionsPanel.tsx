@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
+import { PanelHeader, PanelSearch } from "./PanelChrome";
 import { cn } from "@/lib/utils";
 import { applyEasing } from "@/lib/video/timelineSchema";
 import { transitionLook, type Look } from "@/lib/video/transitionLook";
@@ -25,21 +26,9 @@ export function TransitionsPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
-        <span className="flex-1 truncate text-[12px] font-medium text-text-200">{t.transitions}</span>
-      </div>
-      <div className="shrink-0 space-y-1.5 px-2 pb-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
-            placeholder={t.searchTransitions}
-            aria-label={t.searchTransitions}
-            className="h-6 w-full rounded-[6px] border border-bg-300 bg-bg-0 pl-7 pr-2 text-[12px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent/70"
-          />
-        </div>
+      <PanelHeader title={t.transitions} />
+      <div className="shrink-0 space-y-1.5 px-3 pb-2.5">
+        <PanelSearch value={query} onChange={setQuery} placeholder={t.searchTransitions} />
         <CategoryChips categories={TRANSITION_CATEGORIES} counts={counts} total={found.length} allLabel={t.allCategories} labels={t.transitionCategories} value={category} onChange={setCategory} />
       </div>
       {notice && (
@@ -50,11 +39,11 @@ export function TransitionsPanel() {
           </button>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2.5 custom-scrollbar">
         {shown.length === 0 ? (
           <p className="px-0.5 py-2 text-[11.5px] text-text-400">{t.noTransition}</p>
         ) : (
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             {shown.map((p) => (
               <TransitionCard key={p.id} preset={p} label={t.transitionCards[p.id]} badge={OLD_TRANSITION_PRESETS.includes(p.id) ? null : t.newBadge} />
             ))}
@@ -126,7 +115,7 @@ function TransitionCard({ preset, label, badge }: { preset: TransitionPreset; la
       onMouseLeave={() => setHovered(false)}
       onDragStart={(e) => setTransitionDragData(e.dataTransfer, preset.id)}
       onDoubleClick={() => applyTransition(preset.id, selectedTransitionClips())}
-      className={cn("cursor-grab overflow-hidden rounded-[6px] border bg-bg-0 active:cursor-grabbing", hovered ? "border-text-400" : "border-bg-300")}
+      className={cn("cursor-grab overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-0))] active:cursor-grabbing", hovered && "ring-1 ring-text-400")}
     >
       <div ref={view} className="relative aspect-video overflow-hidden bg-[#1a1a1a] [perspective:300px]">
         <div ref={out} className="absolute inset-0 bg-[linear-gradient(180deg,#3b5878_0%,#d98b5f_58%,#2c2a28_58%,#1e1d1c_100%)] [backface-visibility:hidden]">

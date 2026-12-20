@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Loader2 } from "lucide-react";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 import type { FrameRange } from "@/lib/video/cutRanges";
 import { detectSilences } from "@/lib/video/videoApi";
 import type { Composition } from "@/lib/video/timelineSchema";
@@ -102,16 +103,18 @@ export function SilenceButton({ workspace, slug, comp }: { workspace: string; sl
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      close();
     };
     const place = () => {
       const r = buttonRef.current?.getBoundingClientRect();
       if (r) setPos({ left: Math.max(4, Math.min(r.left, window.innerWidth - PANEL_W - 4)), bottom: window.innerHeight - r.top + 4 });
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", place);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", place);
     };
   }, [open, close]);
@@ -200,12 +203,12 @@ export function SilenceButton({ workspace, slug, comp }: { workspace: string; sl
         aria-expanded={open}
         onClick={toggle}
         className={cn(
-          "flex h-6 items-center gap-1.5 rounded-[6px] px-1.5 text-[12px]",
-          open ? "bg-accent/12 text-accent hover:bg-accent/18" : "text-text-300 hover:bg-bg-200 hover:text-text-100",
+          TOOLBAR_BUTTON,
+          open ? "bg-accent/12 text-accent hover:bg-accent/18" : "text-text-200 hover:bg-bg-200 hover:text-text-100",
         )}
       >
-        <AudioLines className="h-3.5 w-3.5" />
-        <span>{t.silences}</span>
+        <AudioLines className="h-[15px] w-[15px] text-text-300" />
+        <span className={TOOLBAR_NAME}>{t.silences}</span>
       </button>
       {open && pos && (
         <>

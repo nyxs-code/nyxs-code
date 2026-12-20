@@ -1,4 +1,4 @@
-import { clipEnd, type Animatable, type Timeline, type VideoClip } from "./timelineSchema";
+import { clipEnd, defaultTransform, type Animatable, type Timeline, type VideoClip } from "./timelineSchema";
 import * as ops from "./timelineOps";
 
 /** The 9:16 reframe: which part of a horizontal picture follows the face, and the keyframes that
@@ -192,21 +192,50 @@ function scaled(v: Animatable<number>, ratio: number): Animatable<number> {
   return { keyframes: v.keyframes.map((k) => ({ ...k, value: Math.round(k.value * ratio) })) };
 }
 
+/** The composition in another size with every clip (except `skip`) in the same place relative to
+ *  the frame: positions are composition pixels, so they move with it. */
+export function resizeComposition(tl: Timeline, compId: string, width: number, height: number, skip: readonly string[] = []): Timeline {
+  const before = ops.getComposition(tl, compId);
+  let next = ops.updateComposition(tl, compId, { width, height });
+  if (!before || (before.width === width && before.height === height)) return next;
+  const rx = width / before.width;
+  const ry = height / before.height;
+  for (const clip of before.tracks.flatMap((t) => t.clips)) {
+    if (skip.includes(clip.id) || !clip.transform) continue;
+    next = ops.updateClip(next, compId, clip.id, { transform: { ...clip.transform, x: scaled(clip.transform.x, rx), y: scaled(clip.transform.y, ry) } });
+  }
+  return next;
+}
+
+/** How wide a title can be in a size: its width, or what its height allows in a very wide one. */
+const titleRoom = (width: number, height: number) => Math.min(width, (height * 4) / 3);
+
+/** The header's format menu: `resizeComposition`, with titles and shapes scaled to the room the new
+ *  format has for them, so going from landscape to vertical doesn't cut them. Going back undoes it. */
+export function changeFormat(tl: Timeline, compId: string, width: number, height: number): Timeline {
+  const before = ops.getComposition(tl, compId);
+  let next = resizeComposition(tl, compId, width, height);
+  const after = ops.getComposition(next, compId);
+  if (!before || !after) return next;
+  const ratio = titleRoom(width, height) / titleRoom(before.width, before.height);
+  if (ratio === 1) return next;
+  const times = (v: Animatable<number>): Animatable<number> => {
+    const scale = (n: number) => Math.round(n * ratio * 1000) / 1000;
+    return typeof v === "number" ? scale(v) : { keyframes: v.keyframes.map((k) => ({ ...k, value: scale(k.value) })) };
+  };
+  for (const clip of after.tracks.flatMap((t) => t.clips)) {
+    if (clip.type !== "text" && clip.type !== "shape") continue;
+    const transform = clip.transform ?? defaultTransform(after);
+    next = ops.updateClip(next, compId, clip.id, { transform: { ...transform, scale: times(transform.scale) } });
+  }
+  return next;
+}
+
 /** The timeline with the vertical composition, and every planned clip covered and following.
  *  The other clips (captions, titles, footage left as it was) keep the same place relative to the
  *  frame: a caption centered at 78% of the height stays centered at 78%. */
 export function applyReframe(tl: Timeline, compId: string, plan: ReframePlan): Timeline {
-  const before = ops.getComposition(tl, compId);
-  let next = ops.updateComposition(tl, compId, { width: plan.width, height: plan.height });
-  if (before && (before.width !== plan.width || before.height !== plan.height)) {
-    const planned = new Set(plan.clips.map((p) => p.clipId));
-    const rx = plan.width / before.width;
-    const ry = plan.height / before.height;
-    for (const clip of before.tracks.flatMap((t) => t.clips)) {
-      if (planned.has(clip.id) || !clip.transform) continue;
-      next = ops.updateClip(next, compId, clip.id, { transform: { ...clip.transform, x: scaled(clip.transform.x, rx), y: scaled(clip.transform.y, ry) } });
-    }
-  }
+  let next = resizeComposition(tl, compId, plan.width, plan.height, plan.clips.map((p) => p.clipId));
   for (const p of plan.clips) {
     const comp = ops.getComposition(next, compId);
     const clip = comp?.tracks.flatMap((t) => t.clips).find((c) => c.id === p.clipId);

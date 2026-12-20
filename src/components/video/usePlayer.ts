@@ -4,6 +4,7 @@ import { logFrontendWarning } from "@/lib/logs";
 import { noteShaderBuild } from "@/lib/perfWatch";
 import { isPlayerMessage, postToPlayer, type FromPlayerMessage, type ToPlayerMessage } from "@/lib/video/playerProtocol";
 import { setPlayerFullscreen } from "@/lib/video/playerView";
+import { useLightCopies } from "@/lib/video/lightCopies";
 import { panUrlsFor, subscribePanSources, usePanSources } from "@/lib/video/panSources";
 import { getPlayhead, getTimelineState, isGestureActive, setPlayhead, subscribePlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { logSlowShaders, logVideoEvent, registerLivePlayer, type SceneIssue } from "@/lib/video/videoControl";
@@ -119,6 +120,15 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     return off;
   }, [workspace, slug, send]);
 
+  // Heavy footage plays from its light copies. Never swapped while it plays: the picture would go
+  // black for a moment; the next pause takes them.
+  const copies = useLightCopies(workspace, slug, state.url);
+  const copiesRef = useRef(copies);
+  useEffect(() => { copiesRef.current = copies; }, [copies]);
+  useEffect(() => {
+    if (state.ready && !state.playing) send({ type: "setLightCopies", map: copies });
+  }, [state.ready, state.playing, copies, send]);
+
   // The view stays mounted while hidden: it must not keep playing out of sight.
   const visibleRef = useRef(visible);
   useEffect(() => {
@@ -195,6 +205,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     send({ type: "setUi", sceneUnavailable });
     previews.resend();
     send({ type: "setPanSources", map: panUrlsFor(workspace, slug) ?? {} });
+    send({ type: "setLightCopies", map: copiesRef.current });
     if (s.timeline && s.compositionId) sendLoad(s.timeline, s.compositionId, { now: true });
     send({ type: "setLoop", loop: st.loop });
     send({ type: "setLoopRange", in: s.inPoint, out: s.outPoint });

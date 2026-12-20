@@ -5,31 +5,11 @@ import { cn } from "@/lib/utils";
 import type { VideoPreset } from "@/lib/video/videoApi";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AspectGlyph } from "./AspectGlyph";
+import { FORMATS, formatLabels, type FormatId } from "./formats";
 import { NumberInput } from "./inspector/fields";
 
-type PresetId = "landscape" | "landscape4k" | "vertical" | "square" | "portrait";
-
-const PRESETS: { id: PresetId; width: number; height: number }[] = [
-  { id: "landscape", width: 1920, height: 1080 },
-  { id: "landscape4k", width: 3840, height: 2160 },
-  { id: "vertical", width: 1080, height: 1920 },
-  { id: "square", width: 1080, height: 1080 },
-  { id: "portrait", width: 1080, height: 1350 },
-];
-
 const FPS = [24, 25, 30, 60];
-
-/** The aspect of a preset as a small outline, so the choice reads at a glance. */
-function AspectGlyph({ width, height }: { width: number; height: number }) {
-  const max = 22;
-  const w = width >= height ? max : Math.round((max * width) / height);
-  const h = height >= width ? max : Math.round((max * height) / width);
-  return (
-    <span className="flex h-6 w-6 items-center justify-center">
-      <span className="rounded-[2px] border-[1.5px] border-current" style={{ width: w, height: h }} />
-    </span>
-  );
-}
 
 export function NewVideoDialog({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (name: string, preset: VideoPreset) => void }) {
   if (!open) return null;
@@ -39,17 +19,11 @@ export function NewVideoDialog({ open, onClose, onCreate }: { open: boolean; onC
 function NewVideoBody({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string, preset: VideoPreset) => void }) {
   const t = useTranslations().videoPanel;
   const [name, setName] = useState("");
-  const [presetId, setPresetId] = useState<PresetId>("landscape");
+  const [presetId, setFormatId] = useState<FormatId>("landscape");
   const [fps, setFps] = useState(30);
   const [seconds, setSeconds] = useState(10);
-  const preset = PRESETS.find((p) => p.id === presetId)!;
-  const labels: Record<PresetId, string> = {
-    landscape: t.presetLandscape,
-    landscape4k: t.presetLandscape4k,
-    vertical: t.presetVertical,
-    square: t.presetSquare,
-    portrait: t.presetPortrait,
-  };
+  const preset = FORMATS.find((p) => p.id === presetId)!;
+  const labels = formatLabels(t);
 
   // Creating runs npm install, which takes a while: the view shows its progress, not the dialog.
   const create = () => {
@@ -79,13 +53,13 @@ function NewVideoBody({ onClose, onCreate }: { onClose: () => void; onCreate: (n
         <div>
           <span className="mb-1.5 block text-[12px] font-medium text-text-200">{t.format}</span>
           <div role="radiogroup" aria-label={t.format} className="grid grid-cols-5 gap-1.5">
-            {PRESETS.map((p) => (
+            {FORMATS.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 role="radio"
                 aria-checked={presetId === p.id}
-                onClick={() => setPresetId(p.id)}
+                onClick={() => setFormatId(p.id)}
                 className={cn(
                   "flex flex-col items-center gap-1 rounded-[6px] border px-1 py-2 transition-colors",
                   presetId === p.id ? "border-accent bg-accent/10 text-accent" : "border-bg-300 text-text-300 hover:border-text-400 hover:bg-bg-200/50",

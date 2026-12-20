@@ -3099,6 +3099,8 @@ export interface Translations {
     voiceLoginKeptCopy: string;
     voiceLoginUnsaved: string;
     codexPortTaken: string;
+    videoUnreadable: string;
+    videoDeleteBusy: string;
   };
   filePath: {
     open: string;
@@ -3507,7 +3509,6 @@ export interface Translations {
     toEnd: string;
     loop: string;
     loopInOut: string;
-    playbackRate: string;
     volume: string;
     mute: string;
     unmute: string;
@@ -3816,10 +3817,8 @@ export interface Translations {
     stillAt: string;
     notInstalled: string;
     installNow: string;
-    elements: string;
     defaultTitle: string;
     editInVideo: string;
-    footage: string;
     detachAudio: string;
     detachAudioSpeed: string;
     freezeFrame: string;
@@ -3869,7 +3868,6 @@ export interface Translations {
     resizeTimeline: string;
     resizeMedia: string;
     resizeInspector: string;
-    inspectorTabProperties: string;
     inspectorTabTranscript: string;
     transcriptMeta: string;
     transcriptFillers: string;
@@ -3925,6 +3923,22 @@ export interface Translations {
     preparingGraphics: string;
     preparingRender: string;
     previewPreparing: string;
+    saved: string;
+    saving: string;
+    framing: string;
+    frameSize: string;
+    framingReset: string;
+    look: string;
+    lookAll: string;
+    imageAdjust: string;
+    tabAnimate: string;
+    tabProject: string;
+    moreOptions: string;
+    inUse: string;
+    tabSpeed: string;
+    moreMotion: string;
+    lightPreview: string;
+    lightMaking: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;
@@ -4057,6 +4071,10 @@ export interface Translations {
     silencesFailed: string;
     silencesDb: string;
     silencesSecs: string;
+    split: string;
+    moreOptions: string;
+    trackOptions: string;
+    editTransition: string;
   };
   mods: {
     consentQuestion: string;

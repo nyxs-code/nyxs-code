@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { FilterChip } from "./PanelChrome";
 
 /** The filter chips over a library tab: "All" first, then each category with how many it holds. */
 export function CategoryChips<C extends string>({
@@ -22,19 +22,7 @@ export function CategoryChips<C extends string>({
   return (
     <div className="flex flex-wrap gap-1">
       {chips.map((f) => (
-        <button
-          key={f.id ?? "all"}
-          type="button"
-          aria-pressed={value === f.id}
-          onClick={() => onChange(f.id)}
-          className={cn(
-            "h-5 rounded-[6px] px-1.5 text-[11.5px] transition-colors",
-            value === f.id ? "bg-bg-200 text-text-100" : "text-text-300 hover:bg-bg-200/60 hover:text-text-100",
-          )}
-        >
-          {f.label}
-          <span className="ml-1 text-text-400 tabular-nums">{f.n}</span>
-        </button>
+        <FilterChip key={f.id ?? "all"} on={value === f.id} label={f.label} count={f.n} onClick={() => onChange(f.id)} />
       ))}
     </div>
   );

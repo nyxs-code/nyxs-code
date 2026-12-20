@@ -1,16 +1,16 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Diamond } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const INPUT =
-  "h-6 w-full min-w-0 rounded-[6px] border border-bg-300 bg-bg-0 px-1.5 text-[12px] text-text-100 tabular-nums outline-none transition-colors focus:border-accent/70 hover:border-bg-400";
+  "h-7 w-full min-w-0 rounded-[6px] border border-[var(--studio-line,var(--bg-300))] bg-[var(--studio-well,var(--bg-0))] px-2 text-[12px] text-text-100 tabular-nums outline-none transition-colors focus:border-accent/70 hover:border-text-400/50";
 
 /** A collapsible group of the inspector. Remembers whether it was open per title. */
 export function Section({ title, children, actions, defaultOpen = true }: { title: string; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(() => sectionOpen.get(title) ?? defaultOpen);
   return (
-    <section className="border-b border-bg-300/70 last:border-b-0">
-      <div className="flex h-8 items-center gap-1 pl-2 pr-1.5">
+    <section className="border-b border-bg-300/50 px-3 last:border-b-0">
+      <div className="group/section flex h-10 items-center gap-1">
         <button
           type="button"
           aria-expanded={open}
@@ -18,15 +18,29 @@ export function Section({ title, children, actions, defaultOpen = true }: { titl
             sectionOpen.set(title, !open);
             setOpen(!open);
           }}
-          className="flex min-w-0 flex-1 items-center gap-1 rounded-[6px] py-1 text-left text-[12px] font-medium text-text-200 hover:text-text-100"
+          className="flex min-w-0 flex-1 items-center gap-1 rounded-[6px] py-1 text-left text-[12px] font-semibold text-text-100"
         >
-          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-text-400 transition-transform", !open && "-rotate-90")} />
           <span className="truncate">{title}</span>
+          <ChevronDown
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 text-text-400 transition",
+              open ? "opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100" : "-rotate-90",
+            )}
+          />
         </button>
         {actions}
       </div>
-      {open && <div className="space-y-1.5 px-3 pb-3">{children}</div>}
+      {open && <div className="space-y-1.5 pb-3.5">{children}</div>}
     </section>
+  );
+}
+
+/** A quiet text button at the end of a section's title. */
+export function SectionAction({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="-mr-1.5 h-6 shrink-0 rounded-[6px] px-1.5 text-[11.5px] font-medium text-text-400 hover:bg-bg-200 hover:text-text-100">
+      {label}
+    </button>
   );
 }
 
@@ -64,11 +78,10 @@ function clampRound(v: number, min: number | undefined, max: number | undefined,
   return Math.round(n * f) / f;
 }
 
-/** A number field: type and press Enter, arrows step (Shift ×10), or drag the small handle
- *  sideways to scrub, like the value fields of every video editor. */
-export function NumberInput({ value, onChange, min, max, step = 1, precision = 0, suffix, className, disabled, ...rest }: NumberInputProps) {
+/** The text of a number field: what is being typed, committed on Enter or blur, and the arrows
+ *  (Shift ×10). */
+function useNumberText({ value, onChange, min, max, step = 1, precision = 0, show }: Pick<NumberInputProps, "value" | "onChange" | "min" | "max" | "step" | "precision"> & { show?: (v: number) => string }) {
   const [text, setText] = useState<string | null>(null);
-  const shown = text ?? formatNum(value, precision);
   const commit = (raw: string) => {
     setText(null);
     const n = Number(raw.replace(",", "."));
@@ -76,69 +89,161 @@ export function NumberInput({ value, onChange, min, max, step = 1, precision = 0
     const v = clampRound(n, min, max, precision);
     if (v !== value) onChange(v, "commit");
   };
-
-  const scrub = (e: React.PointerEvent<HTMLSpanElement>) => {
-    if (disabled) return;
-    e.preventDefault();
-    const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
-    const startX = e.clientX;
-    const base = value;
-    let last = value;
-    const move = (ev: PointerEvent) => {
-      const mult = ev.shiftKey ? 10 : ev.altKey ? 0.1 : 1;
-      last = clampRound(base + ((ev.clientX - startX) / 2) * step * mult, min, max, precision);
-      onChange(last, "drag");
-    };
-    const up = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      if (last !== base) onChange(last, "commit");
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
+  return {
+    type: "text" as const,
+    inputMode: "decimal" as const,
+    value: text ?? (show ?? ((v: number) => formatNum(v, precision)))(value),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setText(e.target.value),
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select(),
+    onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
+      // Only what was typed: a field that was just visited keeps its exact value.
+      if (text !== null) commit(e.currentTarget.value);
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") {
+        if (text !== null) commit(e.currentTarget.value);
+        e.currentTarget.blur();
+      } else if (e.key === "Escape") {
+        setText(null);
+        e.currentTarget.blur();
+        e.stopPropagation();
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const delta = (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1);
+        setText(null);
+        onChange(clampRound(value + delta, min, max, precision), "commit");
+      }
+      // The editor's own shortcuts (Space, arrows, J/K/L) must not fire while typing.
+      e.stopPropagation();
+    },
   };
+}
 
+/** Drags a value sideways from where it is; `perPx` is what one pixel is worth. A press that
+ *  never moves is a click (`onClick`). Shift goes ten times faster and Alt ten times slower. */
+function startScrub(e: React.PointerEvent<HTMLElement>, o: { value: number; perPx: number; min?: number; max?: number; precision: number; onChange: NumberInputProps["onChange"]; onClick?: () => void }) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const el = e.currentTarget;
+  // The press doesn't take the focus, so the editor gets it: Ctrl+Z must undo the drag.
+  el.closest<HTMLElement>("[data-video-keys]")?.focus({ preventScroll: true });
+  el.setPointerCapture(e.pointerId);
+  const startX = e.clientX;
+  let moved = false;
+  let last = o.value;
+  const move = (ev: PointerEvent) => {
+    if (!moved && Math.abs(ev.clientX - startX) < 3) return;
+    moved = true;
+    const mult = ev.shiftKey ? 10 : ev.altKey ? 0.1 : 1;
+    last = clampRound(o.value + (ev.clientX - startX) * o.perPx * mult, o.min, o.max, o.precision);
+    o.onChange(last, "drag");
+  };
+  const up = (ev: PointerEvent) => {
+    el.removeEventListener("pointermove", move);
+    el.removeEventListener("pointerup", up);
+    el.removeEventListener("pointercancel", up);
+    if (moved && last !== o.value) o.onChange(last, "commit");
+    else if (!moved && ev.type === "pointerup") o.onClick?.();
+  };
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+}
+
+/** A number field: type and press Enter, arrows step (Shift ×10), or drag the small handle
+ *  sideways to scrub, like the value fields of every video editor. */
+export function NumberInput({ value, onChange, min, max, step = 1, precision = 0, suffix, className, disabled, ...rest }: NumberInputProps) {
+  const field = useNumberText({ value, onChange, min, max, step, precision });
   return (
     <div className={cn("relative flex min-w-0 flex-1 items-center", className)}>
       <span
         aria-hidden
-        onPointerDown={scrub}
+        onPointerDown={disabled ? undefined : (e) => startScrub(e, { value, perPx: step / 2, min, max, precision, onChange })}
         className={cn("absolute inset-y-0 left-0 z-[1] w-2.5 rounded-l-[6px]", disabled ? "cursor-default" : "cursor-ew-resize hover:bg-accent/15")}
       />
-      <input
-        type="text"
-        inputMode="decimal"
-        disabled={disabled}
-        aria-label={rest["aria-label"]}
-        value={shown}
-        onChange={(e) => setText(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            commit(e.currentTarget.value);
-            e.currentTarget.blur();
-          } else if (e.key === "Escape") {
-            setText(null);
-            e.currentTarget.blur();
-            e.stopPropagation();
-          } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-            e.preventDefault();
-            const delta = (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1);
-            setText(null);
-            onChange(clampRound(value + delta, min, max, precision), "commit");
-          }
-          // The editor's own shortcuts (Space, arrows, J/K/L) must not fire while typing.
-          e.stopPropagation();
-        }}
-        className={cn(INPUT, "pl-3", suffix && "pr-7", disabled && "opacity-50")}
-      />
+      <input {...field} disabled={disabled} aria-label={rest["aria-label"]} className={cn(INPUT, "pl-3", suffix && "pr-7", disabled && "opacity-50")} />
       {suffix && <span className="pointer-events-none absolute right-1.5 text-[11px] text-text-400">{suffix}</span>}
     </div>
   );
+}
+
+export interface SliderFieldProps extends Omit<NumberInputProps, "aria-label" | "className"> {
+  label: string;
+  /** The two ends of the slider; typing and dragging can go past them, up to `min` and `max`.
+   *  Without it the field has no fill and a drag only scrubs. */
+  range?: [number, number];
+  /** Shows a plus in front of a positive value. */
+  signed?: boolean;
+  /** Controls before the value (the keyframe diamond). */
+  trailing?: ReactNode;
+}
+
+/** A number whose name, value and slider are one control: drag anywhere on it, or click to type. */
+export function SliderField({ label, value, onChange, range, min, max, step = 1, precision = 0, suffix, signed, disabled, trailing }: SliderFieldProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const field = useNumberText({ value, onChange, min, max, step, precision, show: (v) => `${signed && v > 0 ? "+" : ""}${formatNum(v, precision)}` });
+  const share = range ? Math.min(1, Math.max(0, (value - range[0]) / (range[1] - range[0]))) : 0;
+  return (
+    <div className={cn("group/slider relative flex h-8 min-w-0 flex-1 items-center overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-200))] text-[12px] font-medium focus-within:ring-1 focus-within:ring-inset focus-within:ring-accent/70", disabled && "opacity-50")}>
+      {range && (
+        <span
+          aria-hidden
+          className={cn("absolute inset-y-0 left-0 bg-[var(--studio-fill,var(--bg-300))]", share < 1 && "border-r-2 border-accent")}
+          style={{ width: `${share * 100}%` }}
+        />
+      )}
+      <span
+        className="absolute inset-0 cursor-ew-resize touch-none"
+        onPointerDown={
+          disabled
+            ? undefined
+            : (e) =>
+                startScrub(e, {
+                  value,
+                  perPx: range ? (range[1] - range[0]) / Math.max(1, e.currentTarget.clientWidth) : step / 2,
+                  min,
+                  max,
+                  precision,
+                  onChange,
+                  onClick: () => inputRef.current?.focus(),
+                })
+        }
+      />
+      <span className="pointer-events-none relative min-w-0 flex-1 truncate pl-2.5 text-text-200">{label}</span>
+      <span className="pointer-events-none relative flex shrink-0 items-center pr-2.5 text-text-100">
+        {trailing && <span className="pointer-events-auto flex">{trailing}</span>}
+        <input
+          {...field}
+          ref={inputRef}
+          disabled={disabled}
+          aria-label={label}
+          style={{ width: `${Math.max(1, field.value.length) + 0.6}ch` }}
+          className="pointer-events-auto min-w-[2ch] cursor-text bg-transparent text-right tabular-nums outline-none"
+        />
+        {suffix && <span className={cn("text-text-300", suffix !== "°" && suffix !== "×" && "ml-[3px]")}>{suffix}</span>}
+      </span>
+    </div>
+  );
+}
+
+/** A length or a moment kept in frames and read in seconds; its arrows still move one frame. */
+export function SecondsField({ value, fps, onChange, min = 0, ...rest }: { label: string; value: number; fps: number; onChange: (frames: number, phase: "drag" | "commit") => void; min?: number; disabled?: boolean }) {
+  return (
+    <SliderField
+      {...rest}
+      value={value / fps}
+      min={min / fps}
+      step={1 / fps}
+      precision={2}
+      suffix="s"
+      onChange={(v, phase) => onChange(Math.max(min, Math.round(v * fps)), phase)}
+    />
+  );
+}
+
+/** Two fields side by side. */
+export function Pair({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-1.5">{children}</div>;
 }
 
 function formatNum(v: number, precision: number) {
@@ -188,7 +293,7 @@ export function ColorInput({ value, onChange, allowEmpty, "aria-label": ariaLabe
   const hex = toHex(value);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1">
-      <label className="relative h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded-[6px] border border-bg-300" style={{ background: value || "transparent" }}>
+      <label className="relative h-7 w-7 shrink-0 cursor-pointer overflow-hidden rounded-[6px] border border-bg-300" style={{ background: value || "transparent" }}>
         {!value && <span aria-hidden className="absolute inset-0 bg-[linear-gradient(135deg,transparent_45%,var(--color-red-500,#ef4444)_45%,var(--color-red-500,#ef4444)_55%,transparent_55%)]" />}
         <input
           type="color"
@@ -233,7 +338,7 @@ export function Select<T extends string>({ value, options, onChange, className, 
 /** A row of exclusive buttons (alignment, fit, …). */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T | undefined; options: { value: T; label: string; icon?: ReactNode }[]; onChange: (v: T) => void }) {
   return (
-    <div role="radiogroup" className="flex h-6 min-w-0 flex-1 items-center rounded-[6px] border border-bg-300 bg-bg-0 p-0.5">
+    <div role="radiogroup" className="flex h-8 min-w-0 flex-1 items-center rounded-[6px] bg-[var(--studio-well,var(--bg-200))] p-[3px]">
       {options.map((o) => (
         <button
           key={o.value}
@@ -245,7 +350,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           onClick={() => onChange(o.value)}
           className={cn(
             "flex h-full min-w-0 flex-1 items-center justify-center rounded-[4px] px-1 text-[11.5px] transition-colors",
-            value === o.value ? "bg-bg-200 text-text-100" : "text-text-300 hover:text-text-100",
+            value === o.value ? "bg-[var(--studio-fill,var(--bg-300))] font-medium text-text-100" : "text-text-300 hover:text-text-100",
           )}
         >
           {o.icon ?? <span className="truncate">{o.label}</span>}
@@ -262,7 +367,8 @@ export interface KeyframeLabels {
   next: string;
 }
 
-/** ‹ ◆ › next to an animatable value: jump between keyframes and add/remove one at the playhead. */
+/** ‹ ◆ › on an animatable value: jump between keyframes and add/remove one at the playhead. A value
+ *  without keyframes shows the diamond only while its row is hovered or focused. */
 export function KeyframeControls({ keyed, animated, onToggle, prev, next, onJump, labels }: {
   keyed: boolean;
   animated: boolean;
@@ -272,9 +378,9 @@ export function KeyframeControls({ keyed, animated, onToggle, prev, next, onJump
   onJump: (frameInClip: number) => void;
   labels: KeyframeLabels;
 }) {
-  const nav = "flex h-6 w-3.5 items-center justify-center text-text-400 hover:text-text-100 disabled:opacity-0";
+  const nav = cn("flex h-6 w-3.5 items-center justify-center text-text-400 hover:text-text-100 disabled:opacity-0", !animated && "hidden");
   return (
-    <div className="flex shrink-0 items-center">
+    <div className={cn("flex shrink-0 items-center", !animated && "opacity-0 focus-within:opacity-100 group-hover/slider:opacity-100")}>
       <button type="button" className={nav} disabled={prev === null} onClick={() => prev !== null && onJump(prev)} aria-label={labels.prev} data-tooltip={labels.prev}>
         <ChevronLeft className="h-3 w-3" />
       </button>

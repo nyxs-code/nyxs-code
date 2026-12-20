@@ -43,11 +43,10 @@ export const TimelineRuler = memo(function TimelineRuler(p: TimelineRulerProps) 
   for (let f = firstFrame; f <= lastFrame; f += sub) {
     ticks.push({ x: f * p.zoom, major: f % major === 0, frame: f });
   }
-  const endX = p.durationInFrames * p.zoom;
 
   return (
     <div
-      className="relative shrink-0 cursor-text border-b border-bg-300 bg-bg-100"
+      className="relative shrink-0 cursor-text bg-bg-100"
       style={{ width: p.width, height: RULER_HEIGHT }}
       onPointerDown={p.onScrubStart}
       onContextMenu={(e) => {
@@ -55,8 +54,6 @@ export const TimelineRuler = memo(function TimelineRuler(p: TimelineRulerProps) 
         p.onRulerContextMenu(e);
       }}
     >
-      {/* Past the composition end. */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 bg-bg-200/70" style={{ left: endX }} />
       {p.inPoint !== null || p.outPoint !== null ? (
         <div
           className="pointer-events-none absolute bottom-0 h-[4px] bg-accent/70"
@@ -66,25 +63,28 @@ export const TimelineRuler = memo(function TimelineRuler(p: TimelineRulerProps) 
           }}
         />
       ) : null}
-      <svg className="pointer-events-none absolute inset-0" width="100%" height={RULER_HEIGHT} aria-hidden>
-        {ticks.map((tick) => (
-          <line
-            key={tick.frame}
-            x1={tick.x + 0.5}
-            x2={tick.x + 0.5}
-            y1={tick.major ? 12 : 20}
-            y2={RULER_HEIGHT}
-            className={tick.major ? "stroke-text-400" : "stroke-bg-300"}
-            strokeWidth={1}
-          />
-        ))}
-      </svg>
+      {withFrames && (
+        // Up close the ticks are the frames; from afar the times alone read better.
+        <svg className="pointer-events-none absolute inset-0" width="100%" height={RULER_HEIGHT} aria-hidden>
+          {ticks.map((tick) => (
+            <line
+              key={tick.frame}
+              x1={tick.x + 0.5}
+              x2={tick.x + 0.5}
+              y1={tick.major ? 20 : 23}
+              y2={RULER_HEIGHT}
+              className={tick.major ? "stroke-text-400" : "stroke-bg-300"}
+              strokeWidth={1}
+            />
+          ))}
+        </svg>
+      )}
       {ticks
         .filter((tick) => tick.major)
         .map((tick) => (
           <span
             key={tick.frame}
-            className="pointer-events-none absolute top-[2px] whitespace-nowrap pl-1 font-mono text-[10.5px] tabular-nums text-text-400"
+            className={cn("pointer-events-none absolute top-[5px] whitespace-nowrap text-[10.5px] tabular-nums text-text-400", tick.frame > 0 && "-translate-x-1/2")}
             style={{ left: tick.x }}
           >
             {rulerLabel(tick.frame, p.fps, withFrames)}
@@ -107,7 +107,7 @@ export const TimelineRuler = memo(function TimelineRuler(p: TimelineRulerProps) 
           onReopen={p.onCommentReopen}
         />
       ))}
-      <PlayheadHead zoom={p.zoom} />
+      <PlayheadHead zoom={p.zoom} fps={p.fps} withFrames={withFrames} />
     </div>
   );
 });
@@ -170,14 +170,20 @@ function MarkerInput({ marker, onDone }: { marker: Marker; onDone(label: string 
   );
 }
 
-/** The playhead's grip on the ruler; subscribes to the playhead on its own. */
-function PlayheadHead({ zoom }: { zoom: number }) {
+/** The playhead on the ruler, with the time it is at; subscribes to the playhead on its own. The
+ *  labels beside it fade under the ruler's own colour instead of showing in half. */
+function PlayheadHead({ zoom, fps, withFrames }: { zoom: number; fps: number; withFrames: boolean }) {
   const frame = usePlayhead();
   return (
-    <div className="pointer-events-none absolute bottom-0 z-20 -translate-x-1/2" style={{ left: frame * zoom + 0.5 }}>
-      <svg width="11" height="12" viewBox="0 0 11 12" aria-hidden>
-        <path d="M0.5 0.5h10v6.5l-5 4.5-5-4.5z" className="fill-danger" />
-      </svg>
+    <div className="pointer-events-none absolute inset-y-0 z-20 w-0" style={{ left: frame * zoom }}>
+      <span className="absolute -left-px bottom-0 top-3 w-0.5 bg-text-100" />
+      {/* Centred on the playhead, except at the start, where the track headers would cover half of it. */}
+      <span className="absolute left-0 top-1" style={{ transform: `translateX(max(-50%, ${-Math.round(frame * zoom)}px))` }}>
+        <span aria-hidden className="absolute -inset-x-8 inset-y-0 bg-[linear-gradient(90deg,transparent,var(--bg-100)_22px,var(--bg-100)_calc(100%-22px),transparent)]" />
+        <span className="relative block whitespace-nowrap rounded-[4px] bg-text-100 px-1.5 py-[2px] text-[10.5px] font-bold leading-[14px] tabular-nums text-bg-100">
+          {rulerLabel(frame, fps, withFrames)}
+        </span>
+      </span>
     </div>
   );
 }

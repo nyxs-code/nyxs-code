@@ -8,7 +8,7 @@ import { cssFilter, TintDefs, Vignette } from "../../../../src-tauri/resources/v
 import { readFileSync } from "node:fs";
 import { tintFilter } from "@/lib/video/tint";
 import { VIDEO_TOOLS } from "@/lib/videoTools";
-import { applyColorStyle, COLOR_STYLES, colorStyleCss, colorStyleOf, STYLE_EFFECTS, withColorStyle } from "@/lib/video/colorPresets";
+import { applyColorStyle, COLOR_STYLES, colorStyleCss, colorStyleOf, STYLE_EFFECTS, withAdjustment, withColorStyle } from "@/lib/video/colorPresets";
 import { emptyTimeline, validateTimeline, type Clip, type Effect, type Timeline } from "@/lib/video/timelineSchema";
 import en from "@/locales/en-US";
 
@@ -101,3 +101,12 @@ describe("the tint effect", () => {
   });
 });
 
+describe("withAdjustment", () => {
+  it("changes the effect in its place, adds it last, and drops it back at 1", () => {
+    const before = [{ kind: "contrast" as const, amount: 1.2 }, { kind: "blur" as const, amount: 2 }];
+    expect(withAdjustment(before, "contrast", 1.4)).toEqual([{ kind: "contrast", amount: 1.4 }, { kind: "blur", amount: 2 }]);
+    expect(withAdjustment(before, "brightness", 1.1)).toEqual([...before, { kind: "brightness", amount: 1.1 }]);
+    expect(withAdjustment(before, "contrast", 1)).toEqual([{ kind: "blur", amount: 2 }]);
+    expect(withAdjustment(undefined, "saturate", 1)).toEqual([]);
+  });
+});

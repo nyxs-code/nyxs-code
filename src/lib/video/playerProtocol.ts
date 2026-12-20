@@ -15,6 +15,8 @@ export type ToPlayerMessage =
   | { type: "load"; timeline: Timeline; compositionId: string }
   /** The panned WAVs the app made, by asset id and pan ("-0.35"), as URLs the page can play. */
   | { type: "setPanSources"; map: Record<string, Record<string, string>> }
+  /** The light copies of heavy footage that are ready, by asset id, as URLs the page can play: whole each time. */
+  | { type: "setLightCopies"; map: Readonly<Record<string, string>> }
   | { type: "play" }
   | { type: "pause" }
   | { type: "toggle" }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AudioLines, Blend, Captions, Folder, Move, Palette, Type } from "lucide-react";
+import { Blend, Captions, Folder, Move, Music, Palette, Type, type LucideIcon } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { MediaBin } from "../MediaBin";
@@ -11,45 +11,63 @@ import { SoundsPanel } from "./SoundsPanel";
 import { TextsPanel } from "./TextsPanel";
 import { TransitionsPanel } from "./TransitionsPanel";
 
-const ICON = "h-[15px] w-[15px]";
+const ICONS: Record<LibraryTab, LucideIcon> = { media: Folder, sounds: Music, text: Type, captions: Captions, transitions: Blend, motion: Move, color: Palette };
 
-/** The editor's left column: the project's media and the ready-made libraries, one tab each. Up to
- *  seven 28-px tabs fit the default 220 px; in a narrower column they shrink. */
-export function LibraryPanel({ workspace, slug }: { workspace: string; slug: string }) {
+/** The order of the tools: what most videos need first. */
+const ORDER: LibraryTab[] = ["media", "sounds", "text", "captions", "transitions", "motion", "color"];
+
+/** The editor's tools, with their names under the icons (a `row` of 32 has only the icon, named on
+ *  hover). What one has opens in the panel beside it; the tool that is open folds the panel. */
+export function LibraryRail({ row, open, onToggle }: { row: 54 | 44 | 32; open: boolean; onToggle: () => void }) {
+  const compact = row === 32;
   const tv = useTranslations().videoPanel;
   const tl = useTranslations().videoLibrary;
   const tab = useLibraryTab();
-  const tabs: { id: LibraryTab; label: string; icon: ReactNode; panel: () => ReactNode }[] = [
-    { id: "media", label: tv.media, icon: <Folder className={ICON} />, panel: () => <MediaBin workspace={workspace} slug={slug} /> },
-    { id: "sounds", label: tl.sounds, icon: <AudioLines className={ICON} />, panel: () => <SoundsPanel /> },
-    { id: "motion", label: tl.motion, icon: <Move className={ICON} />, panel: () => <MotionPanel /> },
-    { id: "transitions", label: tl.transitions, icon: <Blend className={ICON} />, panel: () => <TransitionsPanel /> },
-    { id: "text", label: tl.texts, icon: <Type className={ICON} />, panel: () => <TextsPanel /> },
-    { id: "captions", label: tl.captions, icon: <Captions className={ICON} />, panel: () => <CaptionsPanel /> },
-    { id: "color", label: tl.color, icon: <Palette className={ICON} />, panel: () => <ColorPanel /> },
-  ];
-  const current = tabs.find((it) => it.id === tab) ?? tabs[0];
+  const labels: Record<LibraryTab, string> = { media: tv.media, sounds: tl.sounds, text: tl.texts, captions: tl.captions, transitions: tl.transitions, motion: tl.motion, color: tl.color };
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div role="tablist" className="flex shrink-0 gap-0.5 px-1.5 pt-1.5">
-        {tabs.map((it) => (
+    <div role="tablist" aria-orientation="vertical" className={cn("flex h-full min-h-0 flex-col gap-0.5 overflow-y-auto [scrollbar-width:none]", compact ? "p-1.5" : "p-[5px]")}>
+      {ORDER.map((id) => {
+        const Icon = ICONS[id];
+        const on = open && tab === id;
+        return (
           <button
-            key={it.id}
+            key={id}
             type="button"
             role="tab"
-            aria-selected={current.id === it.id}
-            aria-label={it.label}
-            onClick={() => setLibraryTab(it.id)}
+            aria-selected={on}
+            aria-label={labels[id]}
+            data-tooltip={compact ? labels[id] : undefined}
+            onClick={() => {
+              if (!open || on) onToggle();
+              setLibraryTab(id);
+            }}
+            style={{ height: row }}
             className={cn(
-              "flex h-[26px] min-w-0 max-w-7 flex-1 items-center justify-center rounded-[6px] transition-colors",
-              current.id === it.id ? "bg-bg-200 text-text-100" : "text-text-300 hover:bg-bg-200/60 hover:text-text-100",
+              "flex w-full shrink-0 flex-col items-center justify-center rounded-[6px] font-medium transition-colors",
+              !compact && (row === 54 ? "gap-[5px] text-[10.5px]" : "gap-[3px] text-[10.5px] leading-none"),
+              on ? "bg-bg-200 text-text-100" : "text-text-300 hover:text-text-100",
             )}
           >
-            {it.icon}
+            <Icon className={cn(compact ? "h-4 w-4" : "h-[18px] w-[18px]", on && "text-accent")} strokeWidth={1.75} />
+            {!compact && <span className="max-w-full truncate">{labels[id]}</span>}
           </button>
-        ))}
-      </div>
-      <div className="min-h-0 flex-1">{current.panel()}</div>
+        );
+      })}
     </div>
   );
+}
+
+/** What the chosen tool has: the project's media or one of the ready-made libraries. */
+export function LibraryPanel({ workspace, slug }: { workspace: string; slug: string }) {
+  const tab = useLibraryTab();
+  const panels: Record<LibraryTab, () => ReactNode> = {
+    media: () => <MediaBin workspace={workspace} slug={slug} />,
+    sounds: () => <SoundsPanel />,
+    text: () => <TextsPanel />,
+    captions: () => <CaptionsPanel />,
+    transitions: () => <TransitionsPanel />,
+    motion: () => <MotionPanel />,
+    color: () => <ColorPanel />,
+  };
+  return <div className="h-full min-h-0">{panels[tab]()}</div>;
 }

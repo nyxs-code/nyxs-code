@@ -8,9 +8,9 @@ export const MIN_TRACK_HEIGHT = 28;
 export const MAX_TRACK_HEIGHT = 160;
 
 const HEIGHTS: Record<TrackSize, Record<TrackKind, number>> = {
-  s: { video: 36, audio: 32, text: 28, overlay: 28 },
-  m: { video: 60, audio: 52, text: 40, overlay: 44 },
-  l: { video: 96, audio: 84, text: 60, overlay: 68 },
+  s: { video: 44, audio: 32, text: 28, overlay: 28 },
+  m: { video: 82, audio: 48, text: 34, overlay: 44 },
+  l: { video: 120, audio: 84, text: 52, overlay: 68 },
 };
 
 /** The height of a track nobody resized by hand. */

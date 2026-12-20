@@ -4,7 +4,7 @@ import { fitZoom, HEADER_WIDTH } from "@/components/video/timeline/geometry";
 import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
 import * as ops from "@/lib/video/timelineOps";
-import { revealClipSection } from "@/lib/video/inspectorFocus";
+import { clearInspectorFocus, INSPECTOR_TABS, revealClipSection, setInspectorTab, type InspectorTab } from "@/lib/video/inspectorFocus";
 import { playerOf, shellOf, shellOnScreen, targetFor } from "@/lib/video/videoControl";
 import { LIBRARY_SECTIONS, libraryListing, playLibrarySound } from "@/lib/video/libraryTool";
 import { LIBRARY_TABS, setLibraryTab, type LibraryTab } from "@/components/video/library/libraryTab";
@@ -40,6 +40,7 @@ export const VIEW_TOOLS: VideoToolDef[] = [
       media_panel: { type: "boolean" },
       inspector_panel: { type: "boolean" },
       inspector_section: { type: "string", enum: ["speed"], description: "Opens the inspector on a clip's speed row (its curve, if it has one)." },
+      inspector_tab: { type: "string", enum: [...INSPECTOR_TABS], description: "Opens this tab of the inspector: the selected clip's look, audio, timing or animate, or the transcript." },
       clip_id: { type: "string", description: "With inspector_section: which clip; the selected one by default." },
       timeline_zoom: { description: "Pixels per frame, or \"fit\"." },
       snapping: { type: "boolean" },
@@ -57,7 +58,7 @@ export const VIEW_TOOLS: VideoToolDef[] = [
         t.setComposition(input.composition);
       }
       const shell = shellOf(t);
-      const wantsEditor = ["media_panel", "inspector_panel", "inspector_section", "timeline_zoom", "snapping", "track_size", "player_zoom", "safe_areas", "grid", "media_tab"].some((k) => input[k] !== undefined);
+      const wantsEditor = ["media_panel", "inspector_panel", "inspector_section", "inspector_tab", "timeline_zoom", "snapping", "track_size", "player_zoom", "safe_areas", "grid", "media_tab"].some((k) => input[k] !== undefined);
       if (wantsEditor && !shell) throw new VideoToolError("The project isn't in the Video view right now, so there is no view to change. Call open_project to show it.");
       if (shell) {
         const panels = shell.panels();
@@ -77,7 +78,13 @@ export const VIEW_TOOLS: VideoToolDef[] = [
           if (!shell.panels().inspector) shell.togglePanel("inspector");
           revealClipSection(id, "speed");
         }
-        if (input.timeline_zoom === "fit") timelineActions.setZoom(fitZoom(compOf(t).durationInFrames, shell.timelineWidth() - HEADER_WIDTH));
+        if (input.inspector_tab !== undefined) {
+          if (!(INSPECTOR_TABS as readonly unknown[]).includes(input.inspector_tab)) throw new VideoToolError(`inspector_tab must be one of ${INSPECTOR_TABS.join(", ")}.`);
+          if (!shell.panels().inspector) shell.togglePanel("inspector");
+          clearInspectorFocus();
+          setInspectorTab(input.inspector_tab as InspectorTab);
+        }
+        if (input.timeline_zoom === "fit") timelineActions.setZoom(fitZoom(compOf(t).durationInFrames, shell.timelineWidth() - HEADER_WIDTH), true);
         else if (typeof input.timeline_zoom === "number") timelineActions.setZoom(input.timeline_zoom);
         if (typeof input.snapping === "boolean") timelineActions.setSnapping(input.snapping);
         if (typeof input.track_size === "string") timelineActions.setTrackSize(input.track_size as TrackSize);

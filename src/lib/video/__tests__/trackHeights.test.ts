@@ -32,8 +32,8 @@ describe("track heights", () => {
       ],
     } as unknown as Composition;
     const { rows, height } = layoutRows(comp, { trackSize: "s", trackHeights: { top: 100 } });
-    expect(rows.map((r) => [r.track.id, r.top, r.height])).toEqual([["top", 0, 100], ["bottom", 100, 36]]);
-    expect(height).toBe(136);
+    expect(rows.map((r) => [r.track.id, r.top, r.height])).toEqual([["top", 0, 100], ["bottom", 100, 44]]);
+    expect(height).toBe(144);
     expect(rowAt(rows, 99)?.track.id).toBe("top");
     expect(rowAt(rows, 101)?.track.id).toBe("bottom");
   });

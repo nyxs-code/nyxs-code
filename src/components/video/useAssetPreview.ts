@@ -30,7 +30,7 @@ export function useAssetPreview(workspace: string, slug: string, asset: Asset) {
         const at = f.next;
         f.next = null;
         f.busy = true;
-        assetFrame(workspace, slug, asset.id, Math.round(at * 4) / 4)
+        assetFrame(workspace, slug, asset.id, Math.round(at * 4) / 4, true)
           .then((path) => {
             if (f.alive) setUrl(convertFileSrc(path));
           })

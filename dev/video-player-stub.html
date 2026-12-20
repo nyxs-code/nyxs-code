@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- What the editor's player page shows in dev/video-editor.html: the picture and the titles at
+     the playhead, with no Remotion behind. -->
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+      body { container-type: size; }
+      #p, #t { position: absolute; inset: 0; background: center / cover; }
+      .t { position: absolute; transform: translate(-50%, -50%); white-space: pre; font-family: Inter, "Segoe UI", sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="p"></div>
+    <div id="t"></div>
+    <script>
+      const say = (m) => parent.postMessage({ source: "nyxs-video", ...m }, "*");
+      let doc = null, frame = 0, timer = 0;
+      const draw = () => {
+        if (!doc) return;
+        const { timeline, compositionId } = doc;
+        const c = timeline.compositions.find((x) => x.id === compositionId);
+        const here = c.tracks.flatMap((t) => t.clips).filter((x) => frame >= x.from && frame < x.from + x.durationInFrames);
+        const v = here.find((x) => x.type === "video" || x.type === "image");
+        const a = v && timeline.assets.find((x) => x.id === v.assetId);
+        const fx = (v?.effects ?? []).filter((e) => typeof e.amount === "number" && e.kind !== "vignette" && e.kind !== "tint");
+        document.getElementById("p").style.cssText = a ? `background-image:url("${a.src}");filter:${fx.map((e) => `${e.kind}(${e.amount})`).join(" ")}` : `background:${c.background}`;
+        document.getElementById("t").replaceChildren(...here.filter((x) => x.type === "text").map((x) => {
+          const d = document.createElement("div");
+          d.className = "t";
+          d.textContent = x.text;
+          const k = 100 / c.width;
+          d.style.cssText = `left:${((x.transform?.x ?? c.width / 2) / c.width) * 100}%;top:${((x.transform?.y ?? c.height / 2) / c.height) * 100}%;font-size:${x.style.fontSize * (typeof x.transform?.scale === "number" ? x.transform.scale : 1) * k}cqw;font-weight:${x.style.fontWeight};color:${x.style.color};line-height:1.05;letter-spacing:-0.03em`;
+          return d;
+        }));
+      };
+      const play = (on) => {
+        clearInterval(timer);
+        if (on) timer = setInterval(() => { frame++; draw(); say({ type: "frame", frame, playing: true }); }, 33);
+        else say({ type: "frame", frame, playing: false });
+      };
+      addEventListener("message", ({ data }) => {
+        if (data?.source !== "nyxs-video") return;
+        if (data.type === "load") doc = data;
+        else if (data.type === "seek") frame = data.frame;
+        else if (data.type === "play") play(true);
+        else if (data.type === "pause") play(false);
+        draw();
+      });
+      say({ type: "ready", remotionVersion: "stub" });
+    </script>
+  </body>
+</html>

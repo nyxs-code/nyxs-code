@@ -1,6 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import {  } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
+import { Elements } from "./Elements";
+import { PanelHeader, PanelSearch } from "./PanelChrome";
 import { cn } from "@/lib/utils";
 import { OLD_TEXT_TEMPLATES, TEXT_CATEGORIES, TEXT_TEMPLATE_LIST, textTemplateClip, type TextCategory, type TextTemplate } from "@/lib/video/textPresets";
 import { boxLook, countdownText, countText, fxLayer, gradientFill, TEXT_FX, type TextFx } from "@/lib/video/textLook";
@@ -27,28 +29,17 @@ export function TextsPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
-        <span className="flex-1 truncate text-[12px] font-medium text-text-200">{t.texts}</span>
-      </div>
-      <div className="shrink-0 space-y-1.5 px-2 pb-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
-            placeholder={t.searchTexts}
-            aria-label={t.searchTexts}
-            className="h-6 w-full rounded-[6px] border border-bg-300 bg-bg-0 pl-7 pr-2 text-[12px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent/70"
-          />
-        </div>
+      <PanelHeader title={t.texts} />
+      <div className="shrink-0 space-y-1.5 px-3 pb-2.5">
+        <Elements />
+        <PanelSearch value={query} onChange={setQuery} placeholder={t.searchTexts} />
         <CategoryChips categories={TEXT_CATEGORIES} counts={counts} total={found.length} allLabel={t.allCategories} labels={t.textCategories} value={category} onChange={setCategory} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2.5 custom-scrollbar">
         {shown.length === 0 ? (
           <p className="px-0.5 py-2 text-[11.5px] text-text-400">{t.noText}</p>
         ) : (
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             {shown.map((k) => (
               <TextCard key={k.id} template={k.id} label={t.textTemplates[k.id]} sample={t.textSamples[k.id]} badge={OLD_TEXT_TEMPLATES.includes(k.id) ? null : t.newBadge} />
             ))}
@@ -235,7 +226,7 @@ function TextCard({ template, label, sample, badge }: { template: TextTemplate; 
         if (placed) setClipDragData(e.dataTransfer, placed);
       }}
       onDoubleClick={add}
-      className={cn("cursor-grab overflow-hidden rounded-[6px] border bg-bg-0 active:cursor-grabbing", hovered ? "border-text-400" : "border-bg-300")}
+      className={cn("cursor-grab overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-0))] active:cursor-grabbing", hovered && "ring-1 ring-text-400")}
     >
       <div className="relative aspect-video overflow-hidden bg-[#1a1a1a]">
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#3b5878_0%,#d98b5f_58%,#2c2a28_58%,#1e1d1c_100%)]" />

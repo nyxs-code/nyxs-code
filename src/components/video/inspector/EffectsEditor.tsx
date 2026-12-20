@@ -4,7 +4,7 @@ import { EFFECT_KINDS, type Animatable, type Effect, type EffectKind } from "@/l
 import { AnimRow } from "./AnimRow";
 import { keyLabels } from "./animatable";
 import { defaultEffect } from "./effects";
-import { ColorInput, NumberInput, Row, Section, Select } from "./fields";
+import { ColorInput, Row, Section, Select, SliderField } from "./fields";
 import { DEFAULT_TINT_BLEND, TINT_BLENDS, type TintBlend } from "@/lib/video/tint";
 
 type T = Translations["videoPanel"];
@@ -76,14 +76,14 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
   );
 
   return (
-    <Section title={t.effects} actions={addMenu} defaultOpen={effects.length > 0}>
+    <Section title={t.effects} actions={addMenu} defaultOpen={false}>
       {effects.length === 0 && <p className="text-[12px] text-text-400">{t.noEffects}</p>}
       {effects.map((e, i) => {
-        const anim = (label: string, value: Animatable<number>, fallback: number, set: (v: Animatable<number>) => Effect, opts: { min?: number; max?: number; step?: number; precision?: number; suffix?: string; factor?: number } = {}) => (
+        const anim = (label: string, value: Animatable<number>, fallback: number, set: (v: Animatable<number>) => Effect, opts: { range?: [number, number]; min?: number; max?: number; step?: number; precision?: number; suffix?: string; factor?: number } = {}) => (
           <AnimRow label={label} value={value} fallback={fallback} from={from} durationInFrames={durationInFrames} labels={labels} onChange={(v, p) => replace(i, set(v), p)} {...opts} />
         );
         return (
-          <div key={i} className="rounded-[6px] border border-bg-300/80 bg-bg-0/40 p-2">
+          <div key={i} className="rounded-[8px] border border-bg-300/60 p-2">
             <div className="mb-1.5 flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-text-100">{t.effectKinds[LABEL_KEYS[e.kind]]}</span>
               <button type="button" className={iconBtn} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t.moveUp} data-tooltip={t.moveUp}>
@@ -97,21 +97,17 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
               </button>
             </div>
             <div className="space-y-1.5">
-              {e.kind === "blur" && anim(t.amount, e.amount, 0, (amount) => ({ ...e, amount }), { min: 0, step: 0.5, precision: 1, suffix: "px" })}
+              {e.kind === "blur" && anim(t.amount, e.amount, 0, (amount) => ({ ...e, amount }), { range: [0, 60], min: 0, step: 0.5, precision: 1, suffix: "px" })}
               {(e.kind === "brightness" || e.kind === "contrast" || e.kind === "saturate") &&
-                anim(t.amount, e.amount, 1, (amount) => ({ ...e, amount }), { min: 0, max: 500, factor: 100, suffix: "%" })}
+                anim(t.amount, e.amount, 1, (amount) => ({ ...e, amount }), { range: [0, 200], min: 0, max: 500, factor: 100, suffix: "%" })}
               {(e.kind === "grayscale" || e.kind === "sepia" || e.kind === "invert") &&
-                anim(t.amount, e.amount, 1, (amount) => ({ ...e, amount }), { min: 0, max: 100, factor: 100, suffix: "%" })}
-              {e.kind === "hue-rotate" && anim(t.degrees, e.degrees, 0, (degrees) => ({ ...e, degrees }), { suffix: "°" })}
+                anim(t.amount, e.amount, 1, (amount) => ({ ...e, amount }), { range: [0, 100], min: 0, max: 100, factor: 100, suffix: "%" })}
+              {e.kind === "hue-rotate" && anim(t.degrees, e.degrees, 0, (degrees) => ({ ...e, degrees }), { range: [-180, 180], suffix: "°" })}
               {e.kind === "drop-shadow" && (
                 <>
-                  <Row label={`${t.offsetX} · ${t.offsetY}`}>
-                    <NumberInput aria-label={t.offsetX} value={e.x} suffix="px" onChange={(x, p) => replace(i, { ...e, x }, p)} />
-                    <NumberInput aria-label={t.offsetY} value={e.y} suffix="px" onChange={(y, p) => replace(i, { ...e, y }, p)} />
-                  </Row>
-                  <Row label={t.blurRadius}>
-                    <NumberInput aria-label={t.blurRadius} value={e.blur} min={0} suffix="px" onChange={(blur, p) => replace(i, { ...e, blur }, p)} />
-                  </Row>
+                  <SliderField label={t.offsetX} value={e.x} range={[-100, 100]} suffix="px" onChange={(x, p) => replace(i, { ...e, x }, p)} />
+                  <SliderField label={t.offsetY} value={e.y} range={[-100, 100]} suffix="px" onChange={(y, p) => replace(i, { ...e, y }, p)} />
+                  <SliderField label={t.blurRadius} value={e.blur} range={[0, 100]} min={0} suffix="px" onChange={(blur, p) => replace(i, { ...e, blur }, p)} />
                   <Row label={t.color}>
                     <ColorInput aria-label={t.color} value={e.color} onChange={(color) => color && replace(i, { ...e, color })} />
                   </Row>
@@ -122,9 +118,7 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
                   <Row label={t.color}>
                     <ColorInput aria-label={t.color} value={e.color} onChange={(color) => color && replace(i, { ...e, color })} />
                   </Row>
-                  <Row label={t.tolerance}>
-                    <NumberInput aria-label={t.tolerance} value={e.tolerance * 100} min={0} max={100} suffix="%" onChange={(v, p) => replace(i, { ...e, tolerance: v / 100 }, p)} />
-                  </Row>
+                  <SliderField label={t.tolerance} value={e.tolerance * 100} range={[0, 100]} min={0} max={100} suffix="%" onChange={(v, p) => replace(i, { ...e, tolerance: v / 100 }, p)} />
                 </>
               )}
               {e.kind === "tint" && (
@@ -132,7 +126,7 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
                   <Row label={t.color}>
                     <ColorInput aria-label={t.color} value={e.color} onChange={(color) => color && replace(i, { ...e, color })} />
                   </Row>
-                  {anim(t.amount, e.amount, 0.5, (amount) => ({ ...e, amount }), { min: 0, max: 100, factor: 100, suffix: "%" })}
+                  {anim(t.amount, e.amount, 0.5, (amount) => ({ ...e, amount }), { range: [0, 100], min: 0, max: 100, factor: 100, suffix: "%" })}
                   <Row label={t.blend}>
                     <Select
                       aria-label={t.blend}
@@ -144,9 +138,7 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
                 </>
               )}
               {e.kind === "vignette" && (
-                <Row label={t.amount}>
-                  <NumberInput aria-label={t.amount} value={e.amount * 100} min={0} max={100} suffix="%" onChange={(v, p) => replace(i, { ...e, amount: v / 100 }, p)} />
-                </Row>
+                <SliderField label={t.amount} value={e.amount * 100} range={[0, 100]} min={0} max={100} suffix="%" onChange={(v, p) => replace(i, { ...e, amount: v / 100 }, p)} />
               )}
             </div>
           </div>

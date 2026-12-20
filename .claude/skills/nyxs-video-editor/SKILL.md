@@ -34,6 +34,51 @@ tool or default changes, change the guide in the same commit.
   tools only through `videoChats.ts` (chat on screen, plan mode, Stop), never `videoControl.ts`,
   and `video.md` loads when the agent reads it (`loadVideoGuide`).
 
+## The editor's look ("Estudio", December 2026)
+
+- Chosen by the user from mockups: cards (`--studio-card`) on a darker canvas (`--studio-canvas`), with wells cut into
+  the cards (`--studio-well`, `--studio-fill`); the variables live in `.video-studio` (`src/index.css`), so every theme
+  gets them. Controls that also appear in a dialog read them with a fallback: `var(--studio-well,var(--bg-0))`.
+- **It fits any screen** (the user's rule). `layoutBounds.ts` decides everything from the editor's own size: an area
+  nobody dragged takes a share of it (`autoSizes`), tools lose their names before they need scrolling (`railRow`), and a
+  side column without room beside the player opens over it (`drawer` in `VideoEditor.tsx`), never disappears. A fitted
+  timeline stays fitted when the width changes (`zoomFitted`). Inside a card use container queries, not the window's.
+- **Plain words**: Export (not render), seconds (not frames) and names on the tools. Frames stay where precision needs
+  them: the player's `f 367`, the timecode, the ruler up close.
+- `SliderField` (name, slider and value in one control) is the inspector's number; `SecondsField` for a time;
+  `AnimRow` adds the keyframes. `NumberInput` only beside another control. The inspector's tabs depend on the clip's type
+  (`clipTabs` in `inspectorFocus.ts`); a jump to a part of a clip goes through `revealClipSection`, which picks the tab.
+- **The user often has `tauri dev` open** (look for `target\debug\app.exe` and who serves :1420 before starting one or
+  saving a file): each save in `src/` reloads their window, each one in `src-tauri/` restarts it, and a full test run beside
+  it stutters. Batch the edits, then run tests with `--maxWorkers=3` and cargo at idle priority.
+- **See it without the app**: `npx vite --port 1437`, then `/dev/video-editor.html?theme=cherry|dark|light&lang=&doc=trip|sounds|empty&select=v-lago`
+  draws the real editor with a sample project and a stand-in for the player's page. Check it at 480, 640, 900, 1296, 1920
+  and 2560 px wide, and in German. With `deviceScaleFactor` over 1, headless Edge draws the player's iframe too small:
+  that is the capture, not the editor. Restart Vite with `--force` if it answers "Outdated Optimize Dep".
+- A press on a slider gives the focus to the editor (`[data-video-keys]`), or Ctrl+Z wouldn't undo the drag; a menu
+  takes Escape in the capture phase, or the timeline would clear the selection with it.
+
+## Light footage (December 2026)
+
+Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is without hardware decoding.
+
+- **Light copies** (`src-tauri/src/video/light_copy.rs`, `src/lib/video/lightCopies.ts`): 720p H.264 (540p with four
+  cores or fewer) with a keyframe every half second, made only for footage that needs it (`heavy`, `far_keys`), one at
+  a time below normal priority. On a weak computer playback went from 0.71x to 1.00x, a jump from 2.3 s to 0.17 and the
+  CPU from 91 % to 44 %. Same frames at the same times as the original (`copies_real_footage`, `--ignored`). Only
+  `player.tsx` gets them; a render must never. The player takes them only while paused: a swap turns the picture black.
+- **ffmpeg and ffprobe run straight from Remotion's package** (`Toolchain::bundled` in `env.rs`), never through its CLI:
+  0.07 s against 1.6. The strip's 24 pictures of one video took about 38 s of Node start-up.
+- **Until a heavy video's copy is ready** the strip shows six keyframes (`thumbnails/…/keys`); `onLightCopySettled` asks
+  for the exact ones.
+- **A dropped file goes in 8 MB pieces** (`stageFile`), a big one on the same disk is hard-linked into the project
+  (`bring`), and a frame that is only footage gets its poster from ffmpeg, not from Chrome (`plain_footage`).
+- **An unreadable video is refused before anything is made** (`check_readable`). Files already in `media/` aren't: they may
+  still be being written.
+- **Deleting a project another program watches** (a dev server watches each folder inside) fails as a whole on Windows
+  and works piece by piece (`trash_pieces`).
+- How others do it: light copies made by themselves for what is heavy, hardware decoding, and drawing only what shows.
+
 ## Rules
 
 - **The agent can do everything the editor does, with the same result** (the user's rule). A new button, menu

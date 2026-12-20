@@ -8,6 +8,7 @@ const KEY = "nyxs.video.resume";
 export interface ProjectResume {
   compositionId?: string;
   frame?: number;
+  /** None when it was fitted: it fits again, whatever the screen it reopens on. */
   zoom?: number;
   trackSize?: TrackSize;
   /** Track heights set by hand, by track id. */
@@ -46,7 +47,7 @@ export function trackResume(workspace: string, slug: string): () => void {
     // Heights of tracks that no longer exist are not worth keeping.
     const ids = new Set(s.timeline?.compositions.flatMap((c) => c.tracks.map((t) => t.id)));
     const trackHeights = Object.fromEntries(Object.entries(s.trackHeights).filter(([id]) => ids.has(id)));
-    save(workspace, slug, { compositionId: s.compositionId ?? undefined, frame: getPlayhead(), zoom: s.zoom, trackSize: s.trackSize, trackHeights });
+    save(workspace, slug, { compositionId: s.compositionId ?? undefined, frame: getPlayhead(), zoom: s.zoomFitted ? undefined : s.zoom, trackSize: s.trackSize, trackHeights });
   };
   const schedule = () => {
     timer ??= setTimeout(() => {

@@ -1,6 +1,6 @@
 import { VideoToolError, requireClip, requireComp, type EditResult } from "./agentEdits";
 import * as ops from "./timelineOps";
-import type { Clip, ClipType, Effect, Timeline } from "./timelineSchema";
+import type { Animatable, Clip, ClipType, Effect, Timeline } from "./timelineSchema";
 import { tintFilter, type TintBlend } from "./tint";
 
 // Colour styles: ready lists of the effects clips already have. The media bin's Color tab and the
@@ -53,6 +53,20 @@ export function withColorStyle(effects: Effect[] | undefined, style: ColorStyle)
 export function colorStyleOf(effects: Effect[] | undefined): ColorStyle | null {
   const mine = JSON.stringify((effects ?? []).filter((e) => COLOR_EFFECT_KINDS.includes(e.kind)));
   return COLOR_STYLES.find((s) => JSON.stringify(STYLE_EFFECTS[s]) === mine) ?? null;
+}
+
+/** The effects the inspector's image sliders move; 1 leaves the picture as it is. */
+export const IMAGE_ADJUSTMENTS = ["brightness", "contrast", "saturate"] as const;
+export type ImageAdjustment = (typeof IMAGE_ADJUSTMENTS)[number];
+
+/** The clip's effects with its `kind` set to `amount`: the first one it has changes in place, one
+ *  it lacks goes last, and back at 1 it goes away. */
+export function withAdjustment(effects: Effect[] | undefined, kind: ImageAdjustment, amount: Animatable<number>): Effect[] {
+  const list = effects ?? [];
+  const i = list.findIndex((e) => e.kind === kind);
+  if (amount === 1) return list.filter((_, n) => n !== i);
+  const next: Effect = { kind, amount };
+  return i < 0 ? [...list, next] : list.map((e, n) => (n === i ? next : e));
 }
 
 /** The look of a style as the engine draws it (effects.tsx's cssFilter, TintDefs and Vignette), for the cards. */

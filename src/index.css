@@ -161,6 +161,22 @@
   --chart-free: rgb(149 149 149 / 0.15);
 }
 
+/* The video editor: cards on a canvas a step darker than them, and the wells (sliders, fields)
+   cut into the cards. */
+.video-studio {
+  --studio-canvas: color-mix(in srgb, var(--bg-200) 88%, var(--bg-300));
+  --studio-card: var(--bg-100);
+  --studio-well: var(--bg-200);
+  --studio-fill: var(--bg-300);
+  --studio-line: transparent;
+}
+
+.dark .video-studio {
+  --studio-canvas: color-mix(in srgb, var(--bg-0) 82%, #000000);
+  --studio-well: color-mix(in srgb, var(--bg-0) 88%, #000000);
+  --studio-fill: var(--bg-200);
+}
+
 .pink {
   --success: #2f7d4f;
   --warning: #a8670f;

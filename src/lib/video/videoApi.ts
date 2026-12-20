@@ -212,8 +212,8 @@ export const extractAudio = (workspace: string, slug: string, assetId: string, s
   invoke<string>("video_extract_audio", { workspace, slug, assetId, startMs: startMs ?? null, endMs: endMs ?? null });
 
 /** Path of a full-size PNG of the asset itself (not the composition) at `timeSecs` (cached). */
-export const assetFrame = (workspace: string, slug: string, assetId: string, timeSecs: number) =>
-  invoke<string>("video_asset_frame", { workspace, slug, assetId, timeSecs });
+export const assetFrame = (workspace: string, slug: string, assetId: string, timeSecs: number, small = false) =>
+  invoke<string>("video_asset_frame", { workspace, slug, assetId, timeSecs, small });
 
 export interface ToolProgress {
   jobId: string;
@@ -521,14 +521,38 @@ export const exportStandalone = (workspace: string, slug: string, dest: string) 
 /** Shows the file in the OS file manager. */
 export const openOutput = (path: string) => invoke<void>("video_open_output", { path });
 
+const STAGE_CHUNK = 8 * 1024 * 1024;
+
 /** Saves a file dropped from the OS (which has no path in the WebView) in the video cache and
  *  resolves with the copy's path, ready for `importMedia` / `createFromMedia`. */
 export async function stageFile(workspace: string, file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  return invoke<string>("video_stage_file", bytes, {
-    headers: { "x-workspace": encodeURIComponent(workspace), "x-name": encodeURIComponent(file.name) },
-  });
+  const headers = { "x-workspace": encodeURIComponent(workspace), "x-name": encodeURIComponent(file.name) };
+  let path = "";
+  // In pieces: a video whole in memory, and again on its way to the backend, froze the window.
+  for (let at = 0; at === 0 || at < file.size; at += STAGE_CHUNK) {
+    const piece = new Uint8Array(await file.slice(at, at + STAGE_CHUNK).arrayBuffer());
+    path = await invoke<string>("video_stage_file", piece, { headers: path ? { ...headers, "x-append": encodeURIComponent(path) } : headers });
+  }
+  return path;
 }
+
+/** The small version of a heavy video that the player plays (src-tauri/src/video/light_copy.rs). */
+export interface LightCopy {
+  workspace: string;
+  slug: string;
+  assetId: string;
+  state: "notNeeded" | "waiting" | "making" | "ready" | "failed";
+  /** 0 to 1 while it is made. */
+  progress: number;
+  /** Its address on the project's player server, once ready. */
+  url?: string;
+}
+
+/** What is known of these assets' light copies; the ones that are needed are made in the background. */
+export const lightCopies = (workspace: string, slug: string, assetIds: string[]) =>
+  invoke<LightCopy[]>("video_light_copies", { workspace, slug, assetIds });
+
+export const onLightCopy = (cb: (c: LightCopy) => void): Promise<UnlistenFn> => listen<LightCopy>("video-light-copy", (e) => cb(e.payload));
 
 export const onRuntimeProgress = (cb: (p: RuntimeProgress) => void): Promise<UnlistenFn> =>
   listen<RuntimeProgress>("video-runtime-progress", (e) => cb(e.payload));

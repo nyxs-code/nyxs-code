@@ -5,10 +5,9 @@ import { Button } from "@/components/ui/button";
 import { locateClip } from "@/lib/video/timelineOps";
 import { timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import type { Composition } from "@/lib/video/timelineSchema";
-import { formatTimecode } from "../timecode";
 import { ClipInspector } from "./ClipInspector";
 import { ReframeDialog } from "./ReframeDialog";
-import { ColorInput, NumberInput, Row, Section, Select, TextInput } from "./fields";
+import { ColorInput, NumberInput, Row, SecondsField, Section, Select, TextInput } from "./fields";
 
 const FPS_OPTIONS = [23.976, 24, 25, 29.97, 30, 50, 60];
 
@@ -61,12 +60,7 @@ function CompositionInspector({ comp, t, workspace, slug }: { comp: Composition;
       <Row label={t.fps}>
         <Select aria-label={t.fps} value={String(comp.fps)} options={fpsOptions.map((f) => ({ value: String(f), label: String(f) }))} onChange={(f) => set({ fps: Number(f) }, "fps")} />
       </Row>
-      <Row label={t.duration}>
-        <NumberInput aria-label={t.duration} value={comp.durationInFrames} min={1} suffix="f" onChange={(d, p) => p === "commit" && set({ durationInFrames: d }, "duration")} />
-      </Row>
-      <Row label="">
-        <span className="font-mono text-[11.5px] tabular-nums text-text-400">{formatTimecode(comp.durationInFrames, comp.fps)}</span>
-      </Row>
+      <SecondsField label={t.duration} value={comp.durationInFrames} fps={comp.fps} min={1} onChange={(d, p) => p === "commit" && set({ durationInFrames: d }, "duration")} />
       <Row label={t.background}>
         <ColorInput aria-label={t.background} value={comp.background} onChange={(c) => c && set({ background: c }, "background")} />
       </Row>

@@ -1,9 +1,11 @@
 import { useCallback, useState } from "react";
+import { getLanguage, getTranslations } from "@/lib/i18n";
+import { describeError } from "@/lib/ipc";
 import { flushSave } from "@/lib/video/timelineStore";
 import { revalidatePlayer } from "./playerClient";
 import { convertToLight, deleteProject, duplicateProject, renameProject, revealProject, type VideoProjectInfo } from "@/lib/video/videoApi";
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errText = (e: unknown) => describeError(e, getTranslations(getLanguage()));
 
 interface Options {
   workspace: string | null;

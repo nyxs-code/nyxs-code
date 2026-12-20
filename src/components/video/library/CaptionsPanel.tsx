@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { useTranslations, type Translations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { PanelHeader } from "./PanelChrome";
 import { CAPTION_STYLES, CAPTION_STYLE_LABEL_KEY, captionCardLook, captionCardPosition, type CaptionStyleDef, type CaptionStyleId } from "@/lib/video/captionStyles";
 import { captionNeedsWords, captionWords, type CaptionLookInput } from "@/lib/video/captionLook";
 // The cards draw each style in its own font. The app's security policy doesn't load Google Fonts,
@@ -42,9 +43,7 @@ export function CaptionsPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
-        <span className="flex-1 truncate text-[12px] font-medium text-text-200">{t.captions}</span>
-      </div>
+      <PanelHeader title={t.captions} />
       {notice?.kind === "working" && (
         <div className="mx-2 mb-2 flex items-center gap-1.5 rounded-[6px] bg-bg-200 px-2 py-1.5 text-[11.5px] text-text-300">
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
@@ -69,7 +68,7 @@ export function CaptionsPanel() {
           </button>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2.5 custom-scrollbar">
         <div className="flex flex-col gap-1.5">
           {CAPTION_STYLES.map((def) => (
             <CaptionCard key={def.id} def={def} label={names[LABEL_KEYS[def.id]]} />
@@ -91,7 +90,7 @@ function CaptionCard({ def, label }: { def: CaptionStyleDef; label: string }) {
       onMouseLeave={() => setHovered(false)}
       onDragStart={(e) => setCaptionStyleDragData(e.dataTransfer, def.id)}
       onDoubleClick={() => void applyCaptionStyle(def.id)}
-      className={cn("cursor-grab overflow-hidden rounded-[6px] border bg-bg-0 active:cursor-grabbing", hovered ? "border-text-400" : "border-bg-300")}
+      className={cn("cursor-grab overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-0))] active:cursor-grabbing", hovered && "ring-1 ring-text-400")}
     >
       <div
         className={cn("relative flex h-[72px] overflow-hidden px-2", place === "mid" ? "items-center justify-center" : place === "low" ? "items-end justify-center pb-[7px]" : "items-end justify-center pb-[14px]")}

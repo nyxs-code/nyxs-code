@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Keyboard } from "lucide-react";
 import type { Translations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { shortcutGroups, type ShortcutRow } from "@/lib/video/shortcuts";
@@ -14,6 +13,8 @@ export interface MenuItem {
   onSelect(): void;
   /** Draws the row as a label followed by small choice buttons (e.g. speed presets). */
   chips?: { label: string; active: boolean; onSelect(): void }[];
+  /** Draws the row as a label and a slider that works with the menu open. */
+  slider?: { value: number; max: number; onChange(value: number): void };
 }
 
 /** A right-click menu at the pointer; `null` entries draw a separator. */
@@ -29,10 +30,13 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   }, [x, y]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      // Before the timeline, which would take it to clear the selection.
+      e.stopPropagation();
+      onClose();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
   return (
     <>
@@ -56,6 +60,21 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
         {items.map((item, i) =>
           item === null ? (
             <div key={`sep-${i}`} className="mx-1 my-1 h-px bg-bg-300" />
+          ) : item.slider ? (
+            <label key={item.label} className="flex items-center gap-2.5 px-2 py-1.5 text-[13px] text-text-200">
+              {item.icon ? <item.icon className="h-4 w-4 shrink-0 text-text-400" /> : <span className="w-4" />}
+              <span className="sr-only">{item.label}</span>
+              <input
+                type="range"
+                min={0}
+                max={item.slider.max}
+                step={0.01}
+                value={item.slider.value}
+                onChange={(e) => item.slider?.onChange(Number(e.target.value))}
+                className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
+              />
+              <span className="w-10 shrink-0 text-right text-[11.5px] tabular-nums text-text-400">{Math.round(item.slider.value * 100)} %</span>
+            </label>
           ) : item.chips ? (
             <div key={item.label} className={cn("flex items-center gap-2.5 px-2 py-1 text-[13px] text-text-200", item.disabled && "pointer-events-none opacity-40")}>
               {item.icon ? <item.icon className="h-4 w-4 text-text-400" /> : <span className="w-4" />}
@@ -118,10 +137,9 @@ function ShortcutLine({ row, t }: { row: ShortcutRow; t: Translations["videoTime
   );
 }
 
-/** The "?" button and every shortcut of the editor, from `shortcuts.ts`. */
-export function ShortcutsPopover({ t, open, onOpenChange }: { t: Translations["videoTimeline"]; open: boolean; onOpenChange(open: boolean): void }) {
+/** Every shortcut of the editor, from `shortcuts.ts`, over the button the options open from. */
+export function ShortcutsPopover({ t, anchorRef: buttonRef, open, onOpenChange }: { t: Translations["videoTimeline"]; anchorRef: RefObject<HTMLElement | null>; open: boolean; onOpenChange(open: boolean): void }) {
   const [playback, edit, timeline] = shortcutGroups();
-  const buttonRef = useRef<HTMLButtonElement>(null);
   // Drawn over the whole window, anchored above its button: inside the timeline, whose box
   // clips what goes past its top, the panel opened hidden behind the player and the inspector.
   const [anchor, setAnchor] = useState<{ right: number; bottom: number } | null>(null);
@@ -131,28 +149,21 @@ export function ShortcutsPopover({ t, open, onOpenChange }: { t: Translations["v
       const r = buttonRef.current?.getBoundingClientRect();
       if (r) setAnchor({ right: Math.max(8, window.innerWidth - r.right), bottom: window.innerHeight - r.top + 4 });
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onOpenChange(false);
+    };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open]);
-  return (
-    <div className="relative">
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={t.shortcuts}
-        aria-expanded={open}
-        data-tooltip={open ? undefined : t.shortcuts}
-        data-tooltip-kbd="?"
-        onClick={() => onOpenChange(!open)}
-        className={cn(
-          "flex h-6 w-6 items-center justify-center rounded-[6px] text-text-400 hover:bg-bg-200 hover:text-text-200",
-          open && "bg-bg-200 text-text-200",
-        )}
-      >
-        <Keyboard className="h-3.5 w-3.5" />
-      </button>
-      {open && anchor && createPortal(
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open, buttonRef, onOpenChange]);
+  if (!open || !anchor) return null;
+  return createPortal(
         <>
           <div className="fixed inset-0 z-[90]" onPointerDown={() => onOpenChange(false)} aria-hidden />
           <div
@@ -182,8 +193,6 @@ export function ShortcutsPopover({ t, open, onOpenChange }: { t: Translations["v
             </div>
           </div>
         </>,
-        document.body,
-      )}
-    </div>
+    document.body,
   );
 }

@@ -34,7 +34,10 @@ function devCspPlugin(): Plugin {
     configureServer(server) {
       // Read on every request, not once at start-up: a dev server left running kept serving the
       // old policy after tauri.conf.json changed (it blocked the video player's iframe).
-      server.middlewares.use((_req, res, next) => {
+      server.middlewares.use((req, res, next) => {
+        // The page that stands for the video player in dev/video-editor.html: in the app its own
+        // server serves the player, without the app's policy (which lets nothing frame it).
+        if (req.url?.startsWith("/dev/video-player-stub.html")) return next();
         const csp = devContentSecurityPolicy(server.config.server.port ?? 1420);
         if (csp) res.setHeader("Content-Security-Policy", csp);
         next();
@@ -190,6 +193,9 @@ export default defineConfig({
         "**/plugins/marketplaces/**",
         "**/plugins/cache/**",
         "**/.git/**",
+        // The video projects made in this checkout aren't the app's code: watching them kept
+        // Windows from moving or deleting their folders.
+        "**/videos/**",
       ],
     },
   },

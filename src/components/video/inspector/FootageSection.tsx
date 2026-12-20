@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { AudioLines, Camera, Loader2, Scissors, Snowflake, Unlink } from "lucide-react";
+import { Camera, Loader2, Scissors, Snowflake, Unlink } from "lucide-react";
 import type { Translations } from "@/lib/i18n";
 import { cutRanges, silencesInClip, type FrameRange } from "@/lib/video/cutRanges";
 import { clipEnd, type Clip, type Composition, type Timeline } from "@/lib/video/timelineSchema";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { withAssets } from "../media";
 import { startStill } from "../render/renderJobs";
 import { detachAudio, insertHold } from "./footageOps";
-import { NumberInput, Row, Section } from "./fields";
+import { NumberInput, Section, SliderField } from "./fields";
 
 type T = Translations["videoPanel"];
 type Media = Extract<Clip, { type: "video" | "audio" }>;
@@ -35,8 +35,22 @@ function useUnderPlayhead(clip: Pick<Clip, "from" | "durationInFrames">): boolea
   return useSyncExternalStore(subscribePlayhead, () => getPlayhead() >= from && getPlayhead() < end);
 }
 
-/** Editing helpers for footage: detach audio, freeze frame, extract a still, remove silences. */
-export function FootageSection({ clip, comp, timeline, workspace, slug, t }: { clip: Media; comp: Composition; timeline: Timeline; workspace: string; slug: string; t: T }) {
+/** The video's sound on a track of its own; only at normal speed, which the sound can't follow. */
+export function DetachAudioButton({ clip, t }: { clip: Extract<Clip, { type: "video" }>; t: T }) {
+  const sped = (clip.playbackRate ?? 1) !== 1;
+  return (
+    <span className="block [&>button]:disabled:pointer-events-none" data-tooltip={sped ? t.detachAudioSpeed : undefined}>
+      <Button variant="secondary" className="h-7 w-full text-[12px]" disabled={sped} onClick={() => timelineActions.apply((tl, c) => detachAudio(tl, c, clip.id)?.timeline ?? tl)}>
+        <Unlink className="h-3.5 w-3.5" />
+        <span className="truncate">{t.detachAudio}</span>
+      </Button>
+    </span>
+  );
+}
+
+/** Editing helpers for footage, by the tab they belong to: the silences of its sound, or one of
+ *  its frames (hold it, save it as a picture). */
+export function FootageSection({ part, clip, comp, timeline, workspace, slug, t }: { part: "sound" | "frame"; clip: Media; comp: Composition; timeline: Timeline; workspace: string; slug: string; t: T }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
   const [holdSecs, setHoldSecs] = useState(2);
@@ -58,12 +72,6 @@ export function FootageSection({ clip, comp, timeline, workspace, slug, t }: { c
       setBusy(null);
     }
   };
-
-  const detach = () =>
-    run("detach", async () => {
-      timelineActions.apply((tl, c) => detachAudio(tl, c, clip.id)?.timeline ?? tl);
-      return null;
-    });
 
   const freeze = () =>
     run("freeze", async () => {
@@ -107,13 +115,9 @@ export function FootageSection({ clip, comp, timeline, workspace, slug, t }: { c
     </Button>
   );
 
-  const isVideo = clip.type === "video";
-  const sped = isVideo && (clip.playbackRate ?? 1) !== 1;
-
   return (
-    <Section title={t.footage}>
-      {isVideo && action("detach", <Unlink className="h-3.5 w-3.5" />, t.detachAudio, () => void detach(), sped, sped ? t.detachAudioSpeed : undefined)}
-      {isVideo && (
+    <Section title={part === "sound" ? t.removeSilences : t.frame}>
+      {part === "frame" && (
         <div className="flex items-center gap-1.5">
           <div className="min-w-0 flex-1">
             {action("freeze", <Snowflake className="h-3.5 w-3.5" />, t.freezeFrame, () => void freeze(), !underPlayhead, !underPlayhead ? t.playheadOutside : undefined)}
@@ -121,23 +125,15 @@ export function FootageSection({ clip, comp, timeline, workspace, slug, t }: { c
           <NumberInput aria-label={t.holdFor} className="max-w-[64px] flex-none [&_input]:h-7" value={holdSecs} min={0.1} max={60} step={0.5} precision={1} suffix="s" onChange={(v) => setHoldSecs(v)} />
         </div>
       )}
-      {isVideo && action("still", <Camera className="h-3.5 w-3.5" />, t.extractStill, () => void extract(), !underPlayhead, !underPlayhead ? t.playheadOutside : undefined)}
-      <div className="mt-1 space-y-1.5 rounded-[6px] border border-bg-300/80 p-2">
-        <div className="flex items-center gap-1.5 text-[12px] font-medium text-text-200">
-          <AudioLines className="h-3.5 w-3.5 text-text-400" />
-          {t.removeSilences}
-        </div>
-        <Row label={t.silenceThreshold}>
-          <NumberInput aria-label={t.silenceThreshold} value={thresholdDb} min={-80} max={-10} suffix="dB" onChange={(v) => setThresholdDb(v)} />
-        </Row>
-        <Row label={t.minSilence}>
-          <NumberInput aria-label={t.minSilence} value={minSilenceMs} min={100} max={10000} step={50} suffix="ms" onChange={(v) => setMinSilenceMs(v)} />
-        </Row>
-        <Row label={t.silencePadding}>
-          <NumberInput aria-label={t.silencePadding} value={paddingMs} min={0} max={2000} step={10} suffix="ms" onChange={(v) => setPaddingMs(v)} />
-        </Row>
-        {action("silences", <Scissors className="h-3.5 w-3.5" />, t.removeSilences, () => void removeSilences())}
-      </div>
+      {part === "frame" && action("still", <Camera className="h-3.5 w-3.5" />, t.extractStill, () => void extract(), !underPlayhead, !underPlayhead ? t.playheadOutside : undefined)}
+      {part === "sound" && (
+        <>
+          <SliderField label={t.silenceThreshold} value={thresholdDb} range={[-80, -10]} min={-80} max={-10} suffix="dB" onChange={(v) => setThresholdDb(v)} />
+          <SliderField label={t.minSilence} value={minSilenceMs} range={[100, 3000]} min={100} max={10000} step={50} suffix="ms" onChange={(v) => setMinSilenceMs(v)} />
+          <SliderField label={t.silencePadding} value={paddingMs} range={[0, 1000]} min={0} max={2000} step={10} suffix="ms" onChange={(v) => setPaddingMs(v)} />
+          {action("silences", <Scissors className="h-3.5 w-3.5" />, t.removeSilences, () => void removeSilences())}
+        </>
+      )}
       {note && <p className={note.error ? "text-[11.5px] leading-snug text-red-600 dark:text-red-400" : "text-[11.5px] leading-snug text-text-300"}>{note.text}</p>}
     </Section>
   );

@@ -1,5 +1,6 @@
 import { useVideoAgentClips } from "@/lib/video/videoControl";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,24 +13,35 @@ import {
 } from "react";
 import {
   AlertTriangle,
+  Blend,
   Check,
   ClipboardPaste,
   Copy,
   CopyPlus,
   Crop,
+  Eye,
+  EyeOff,
   Gauge,
   Flag,
+  Keyboard,
+  Lock,
+  LockOpen,
   Magnet,
   Maximize2,
+  MoreHorizontal,
   Pencil,
   Plus,
+  Rows3,
   Scissors,
+  SlidersHorizontal,
   ListFilter,
   MessageSquare,
   RotateCcw,
   Snowflake,
   Sparkles,
   Trash2,
+  Volume2,
+  VolumeX,
   ZoomIn,
   Unlink,
   ZoomOut,
@@ -68,6 +80,7 @@ import { TrackHeader } from "./TrackHeader";
 import { ContextMenu, ShortcutsPopover, type MenuItem } from "./TimelineMenus";
 import { shortcutAction } from "@/lib/video/shortcuts";
 import { SilenceButton } from "./SilenceButton";
+import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 import { AskNyxsBox } from "./AskNyxsBox";
 import { TimelineCommentBox } from "./TimelineCommentBox";
 import { useTimelineInteractions, type MarqueeRect } from "./interactions";
@@ -89,7 +102,6 @@ import { applyCaptionStyle } from "../library/captionActions";
 import type { CaptionStyleId } from "@/lib/video/captionStyles";
 import { focusClipText } from "../library/textActions";
 import type { MediaProject } from "./mediaCache";
-import { formatTimecode } from "../timecode";
 
 /** Rendering window granularity: the visible range snaps to this many px (plus a margin), so
  *  scrolling re-renders the clips only every so often. */
@@ -102,7 +114,8 @@ type MenuState =
   | { kind: "marker"; x: number; y: number; markerId: string }
   | { kind: "ruler"; x: number; y: number; frame: number }
   | { kind: "comment"; x: number; y: number; commentId: string }
-  | { kind: "addTrack"; x: number; y: number };
+  | { kind: "addTrack"; x: number; y: number }
+  | { kind: "more"; x: number; y: number };
 
 function isTypingTarget(el: EventTarget | null): boolean {
   const node = el as HTMLElement | null;
@@ -140,6 +153,7 @@ export function Timeline({ className }: TimelineProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const lanesRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState({ left: 0, right: 2048, width: 0, height: 0 });
   const [guide, setGuide] = useState<number | null>(null);
   const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
@@ -212,7 +226,7 @@ export function Timeline({ className }: TimelineProps) {
     const c = getTimelineState();
     const comp = c.timeline && c.compositionId ? ops.getComposition(c.timeline, c.compositionId) : undefined;
     if (!el || !comp) return;
-    timelineActions.setZoom(fitZoom(comp.durationInFrames, el.clientWidth - HEADER_WIDTH));
+    timelineActions.setZoom(fitZoom(comp.durationInFrames, el.clientWidth - HEADER_WIDTH), true);
     el.scrollLeft = 0;
   }, []);
 
@@ -225,6 +239,11 @@ export function Timeline({ className }: TimelineProps) {
     });
     return () => cancelAnimationFrame(id);
   }, [status, compositionId, project, fit]);
+
+  // Another window size, a side panel dragged: a timeline that showed everything still does.
+  useEffect(() => {
+    if (view.width > 0 && getTimelineState().zoomFitted) fit();
+  }, [view.width, fit]);
 
   // Keep the frame under the pointer in place while Ctrl+wheel zooms.
   useLayoutEffect(() => {
@@ -353,10 +372,9 @@ export function Timeline({ className }: TimelineProps) {
     if (!getTimelineState().selection.clipIds.includes(clipId)) timelineActions.select([clipId]);
     setMenu({ kind: "clip", x: e.clientX, y: e.clientY, clipId });
   }, []);
-  const openTrackMenu = useCallback((e: ReactMouseEvent, trackId: string) => {
-    e.preventDefault();
+  const openTrackMenu = useCallback((trackId: string, x: number, y: number) => {
     timelineActions.selectTrack(trackId);
-    setMenu({ kind: "track", x: e.clientX, y: e.clientY, trackId });
+    setMenu({ kind: "track", x, y, trackId });
   }, []);
   const openMarkerMenu = useCallback((e: ReactMouseEvent, markerId: string) => {
     e.preventDefault();
@@ -577,8 +595,28 @@ export function Timeline({ className }: TimelineProps) {
           },
           { label: t.addComment, icon: MessageSquare, onSelect: () => setCommentBox({ x: m.x, y: m.y, frame: m.frame }) },
         ];
-      case "track":
+      case "track": {
+        const track = c.tracks.find((tr) => tr.id === m.trackId);
+        if (!track) return [];
+        const sound = track.kind === "audio" || track.kind === "video";
         return [
+          track.hidden
+            ? { label: t.showTrack, icon: Eye, onSelect: () => toggleTrackFlag(track.id, "hidden") }
+            : { label: t.hideTrack, icon: EyeOff, onSelect: () => toggleTrackFlag(track.id, "hidden") },
+          ...(sound
+            ? [
+                track.muted
+                  ? { label: t.unmuteTrack, icon: Volume2, onSelect: () => toggleTrackFlag(track.id, "muted") }
+                  : { label: t.muteTrack, icon: VolumeX, onSelect: () => toggleTrackFlag(track.id, "muted") },
+              ]
+            : []),
+          track.locked
+            ? { label: t.unlockTrack, icon: LockOpen, onSelect: () => toggleTrackFlag(track.id, "locked") }
+            : { label: t.lockTrack, icon: Lock, onSelect: () => toggleTrackFlag(track.id, "locked") },
+          ...(sound
+            ? [{ label: t.volume, icon: SlidersHorizontal, onSelect: () => {}, slider: { value: track.volume ?? 1, max: 2, onChange: (v: number) => setTrackVolume(track.id, v) } }]
+            : []),
+          null,
           { label: t.renameTrack, icon: Pencil, onSelect: () => setEditingTrack(m.trackId) },
           ...TRACK_KINDS.map((kind) => ({
             label: t.addTrackAbove.replace("{kind}", kindName(kind)),
@@ -591,6 +629,7 @@ export function Timeline({ className }: TimelineProps) {
           null,
           { label: t.deleteTrack, icon: Trash2, danger: true, onSelect: () => void runVideoCommandHere("track.remove", { track_id: m.trackId }) },
         ];
+      }
       case "marker":
         return [
           { label: t.askNyxs, icon: Sparkles, onSelect: () => askNyxs(m.x, m.y, { clipIds: [], markerId: m.markerId }) },
@@ -622,12 +661,25 @@ export function Timeline({ className }: TimelineProps) {
           icon: Plus,
           onSelect: () => void runVideoCommandHere("track.add", { kind, name: newTrackName(kind) }),
         }));
+      case "more":
+        return [
+          { label: t.addMarker, icon: Flag, kbd: "M", onSelect: () => void runVideoCommandHere("marker.toggle") },
+          {
+            label: t.trackHeight,
+            icon: Rows3,
+            onSelect: () => {},
+            chips: TRACK_SIZES.map((size) => ({ label: size.toUpperCase(), active: trackSize === size, onSelect: () => void runVideoCommandHere("view.trackSize", { size }) })),
+          },
+          { label: t.zoomFit, icon: Maximize2, onSelect: fit },
+          null,
+          { label: t.shortcuts, icon: Keyboard, kbd: "?", onSelect: () => setShortcutsOpen(true) },
+        ];
     }
   };
 
   if (status !== "ready" || !comp) {
     return (
-      <div className={cn("flex h-full items-center justify-center bg-bg-0 text-[12px] text-text-400", className)}>
+      <div className={cn("flex h-full items-center justify-center bg-bg-100 text-[12px] text-text-400", className)}>
         {status === "error" ? (
           <span className="flex max-w-[480px] items-start gap-2 whitespace-pre-wrap text-danger">
             <AlertTriangle className="mt-px h-4 w-4 shrink-0" />
@@ -642,6 +694,7 @@ export function Timeline({ className }: TimelineProps) {
     );
   }
 
+  const noClip = selection.clipIds.length === 0;
   const inShade = inPoint !== null || outPoint !== null;
   const zoomSlider = (Math.log(zoom) - Math.log(MIN_ZOOM)) / (Math.log(MAX_ZOOM) - Math.log(MIN_ZOOM));
 
@@ -651,30 +704,24 @@ export function Timeline({ className }: TimelineProps) {
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-label={t.label}
-      className={cn("flex h-full min-h-0 flex-col bg-bg-0 outline-none", className)}
+      className={cn("flex h-full min-h-0 flex-col bg-bg-100 outline-none", className)}
     >
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-bg-300 bg-bg-100 px-2">
+      <div className="@container/bar flex h-[42px] shrink-0 items-center gap-0.5 px-2">
+        <ToolbarButton text={t.split} label={t.splitAtPlayhead} kbd="S" icon={Scissors} onClick={() => void runVideoCommandHere("clip.splitAtPlayhead")} />
+        <ToolbarButton text={t.delete} label={t.delete} kbd="Del" icon={Trash2} disabled={noClip} onClick={() => void runVideoCommandHere("clip.deleteSelection")} />
+        <ToolbarButton text={t.duplicate} label={t.duplicate} kbd="Ctrl+D" icon={Copy} disabled={noClip} onClick={() => void runVideoCommandHere("clip.duplicateSelection")} />
+        <span className="mx-1 h-4 w-px shrink-0 bg-bg-300" />
+        {project && <SilenceButton workspace={project.workspace} slug={project.slug} comp={comp} />}
         <ToolbarButton
-          label={t.addTrack}
-          icon={Plus}
-          text={t.addTrack}
+          text={t.askNyxs.replace("…", "")}
+          label={t.askNyxs}
+          icon={Sparkles}
+          accent
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
-            setMenu({ kind: "addTrack", x: r.left, y: r.bottom + 4 });
+            askNyxs(r.left, r.bottom + 4);
           }}
         />
-        <span className="mx-1 h-4 w-px bg-bg-300" />
-        <ToolbarButton label={t.splitAtPlayhead} kbd="S" icon={Scissors} onClick={() => void runVideoCommandHere("clip.splitAtPlayhead")} />
-        <ToolbarButton
-          label={t.delete}
-          kbd="Del"
-          icon={Trash2}
-          disabled={selection.clipIds.length === 0}
-          onClick={() => void runVideoCommandHere("clip.deleteSelection")}
-        />
-        <ToolbarButton label={t.addMarker} kbd="M" icon={Flag} onClick={() => void runVideoCommandHere("marker.toggle")} />
-        <span className="mx-1 h-4 w-px bg-bg-300" />
-        {project && <SilenceButton workspace={project.workspace} slug={project.slug} comp={comp} />}
         {actionError && !externalError && !saveError && (
           <span className="ml-2 flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-danger" data-tooltip={actionError}>
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -690,28 +737,8 @@ export function Timeline({ className }: TimelineProps) {
             <span className="truncate">{externalError ? t.externalError : t.saveError}</span>
           </span>
         )}
-        <div className="ml-auto flex items-center gap-1">
-          <div role="group" aria-label={t.trackHeight} className="flex items-center gap-0.5">
-            {TRACK_SIZES.map((size) => (
-              <button
-                key={size}
-                type="button"
-                aria-label={t.trackSizes[size]}
-                aria-pressed={trackSize === size}
-                data-tooltip={t.trackSizes[size]}
-                onClick={() => void runVideoCommandHere("view.trackSize", { size })}
-                className={cn(
-                  "flex h-6 w-6 items-center justify-center rounded-[6px] text-[11px] font-medium uppercase hover:bg-bg-200",
-                  trackSize === size ? "bg-accent/12 text-accent hover:bg-accent/18" : "text-text-300 hover:text-text-100",
-                )}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-          <span className="mx-1 h-4 w-px bg-bg-300" />
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <ToolbarButton label={t.snapping} icon={Magnet} active={snapping} onClick={() => void runVideoCommandHere("view.snapping", { on: !snapping })} />
-          <span className="mx-1 h-4 w-px bg-bg-300" />
           <ToolbarButton label={t.zoomOut} icon={ZoomOut} onClick={() => zoomAround(zoom / 1.5)} />
           <input
             type="range"
@@ -721,19 +748,45 @@ export function Timeline({ className }: TimelineProps) {
             value={zoomSlider}
             aria-label={t.zoom}
             onChange={(e) => zoomAround(Math.exp(Math.log(MIN_ZOOM) + Number(e.target.value) * (Math.log(MAX_ZOOM) - Math.log(MIN_ZOOM))))}
-            className="h-1 w-24 cursor-pointer accent-[var(--accent)]"
+            className="mx-1 hidden h-1 w-24 cursor-pointer accent-[var(--text-100)] @[560px]/bar:block"
           />
           <ToolbarButton label={t.zoomIn} icon={ZoomIn} onClick={() => zoomAround(zoom * 1.5)} />
-          <ToolbarButton label={t.zoomFit} icon={Maximize2} onClick={fit} />
-          <ShortcutsPopover t={t} open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+          <button
+            ref={moreRef}
+            type="button"
+            aria-label={t.moreOptions}
+            aria-haspopup="menu"
+            aria-expanded={menu?.kind === "more"}
+            data-tooltip={menu?.kind === "more" ? undefined : t.moreOptions}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ kind: "more", x: r.right - 240, y: r.bottom + 4 });
+            }}
+            className={cn(TOOLBAR_BUTTON, "w-7 justify-center px-0", menu?.kind === "more" ? "bg-bg-200 text-text-100" : "text-text-300 hover:bg-bg-200 hover:text-text-100")}
+          >
+            <MoreHorizontal className="h-[15px] w-[15px]" />
+          </button>
+          <ShortcutsPopover t={t} anchorRef={moreRef} open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         </div>
       </div>
 
       <div ref={scrollerRef} className="relative min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
         <div className="relative" style={{ width: HEADER_WIDTH + laneWidth, minHeight: RULER_HEIGHT + lanesHeight }}>
           <div className="sticky top-0 z-30 flex" style={{ height: RULER_HEIGHT }}>
-            <div className="sticky left-0 z-10 flex shrink-0 items-center border-b border-r border-bg-300 bg-bg-100 px-2" style={{ width: HEADER_WIDTH }}>
-              <PlayheadTimecode fps={fps} />
+            <div className="sticky left-0 z-30 flex shrink-0 items-center justify-center bg-bg-100" style={{ width: HEADER_WIDTH }}>
+              <button
+                type="button"
+                aria-label={t.addTrack}
+                aria-haspopup="menu"
+                data-tooltip={menu?.kind === "addTrack" ? undefined : t.addTrack}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ kind: "addTrack", x: r.left, y: r.bottom + 4 });
+                }}
+                className="flex h-6 w-7 items-center justify-center rounded-[5px] text-text-400 hover:bg-bg-200 hover:text-text-100"
+              >
+                <Plus className="h-[15px] w-[15px]" />
+              </button>
             </div>
             <TimelineRuler
               width={laneWidth}
@@ -778,28 +831,12 @@ export function Timeline({ className }: TimelineProps) {
                   onEdit={setEditingTrack}
                   onRename={renameTrack}
                   onToggle={toggleTrackFlag}
-                  onVolume={setTrackVolume}
                   onReorderStart={act.trackReorderStart}
                   onResizeStart={act.trackResizeStart}
                   onResetHeight={resetTrackHeight}
-                  onContextMenu={openTrackMenu}
+                  onMenu={openTrackMenu}
                 />
               ))}
-              {layout.rows.length === 0 && (
-                <div className="flex flex-col gap-1 p-2">
-                  {TRACK_KINDS.map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      onClick={() => void runVideoCommandHere("track.add", { kind, name: newTrackName(kind) })}
-                      className="flex items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12px] text-text-300 hover:bg-bg-200 hover:text-text-100"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      {kindName(kind)}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
             <div
@@ -816,7 +853,7 @@ export function Timeline({ className }: TimelineProps) {
               onDragLeave={() => setDropRow(null)}
               onDrop={onDrop}
             >
-              <div className="pointer-events-none absolute inset-y-0 right-0 bg-bg-200/50" style={{ left: duration * zoom }} />
+              <div className="pointer-events-none absolute inset-y-0 right-0 rounded-l-[6px] bg-[var(--studio-well,var(--bg-200))] opacity-60" style={{ left: duration * zoom }} />
               {layout.rows.map((row) => {
                 const fromFrame = view.left / zoom;
                 const toFrame = view.right / zoom;
@@ -824,7 +861,7 @@ export function Timeline({ className }: TimelineProps) {
                   <div
                     key={row.track.id}
                     className={cn(
-                      "absolute inset-x-0 border-b border-bg-300/70",
+                      "absolute inset-x-0",
                       row.track.locked && "bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_srgb,var(--bg-300)_45%,transparent)_6px_7px)]",
                       dropRow === row.track.id && "bg-accent/10",
                     )}
@@ -863,6 +900,12 @@ export function Timeline({ className }: TimelineProps) {
                         />
                       );
                     })}
+                    {row.height >= 40 &&
+                      visibleClips(row.track.clips, fromFrame, toFrame).map((clip) =>
+                        joined.has(clip.id) && clip.transitionIn && clip.transitionIn.kind !== "none" ? (
+                          <TransitionBadge key={`t-${clip.id}`} clipId={clip.id} x={clip.from * zoom} label={t.editTransition} />
+                        ) : null,
+                      )}
                   </div>
                 );
               })}
@@ -935,14 +978,18 @@ function ToolbarButton({
   text,
   kbd,
   active,
+  accent,
   disabled,
   onClick,
 }: {
   label: string;
   icon: typeof Plus;
+  /** Its name beside the icon, while the bar has room for it. */
   text?: string;
   kbd?: string;
   active?: boolean;
+  /** The icon in the accent colour. */
+  accent?: boolean;
   disabled?: boolean;
   onClick(e: ReactMouseEvent<HTMLButtonElement>): void;
 }) {
@@ -952,28 +999,44 @@ function ToolbarButton({
       aria-label={label}
       aria-pressed={active}
       aria-keyshortcuts={kbd}
-      data-tooltip={text ? undefined : label}
-      data-tooltip-kbd={text ? undefined : kbd}
+      data-tooltip={text && !kbd ? undefined : label}
+      data-tooltip-kbd={kbd}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex h-6 items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] hover:bg-bg-200 disabled:pointer-events-none disabled:opacity-40",
-        active ? "bg-accent/12 text-accent hover:bg-accent/18" : "text-text-300 hover:text-text-100",
+        TOOLBAR_BUTTON,
+        !text && "w-7 justify-center px-0",
+        active ? "bg-bg-200 text-accent" : text ? "text-text-200 hover:bg-bg-200 hover:text-text-100" : "text-text-300 hover:bg-bg-200 hover:text-text-100",
       )}
     >
-      <Icon className="h-3.5 w-3.5" />
-      {text && <span>{text}</span>}
+      <Icon className={cn("h-[15px] w-[15px]", accent ? "text-accent" : text && "text-text-300")} />
+      {text && <span className={TOOLBAR_NAME}>{text}</span>}
     </button>
   );
 }
 
+/** The transition between two clips, on their joint: click to change it in the inspector. */
+const TransitionBadge = memo(function TransitionBadge({ clipId, x, label }: { clipId: string; x: number; label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      data-tooltip={label}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        revealClipSection(clipId, "transition");
+      }}
+      className="absolute top-1/2 z-[3] flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[5px] bg-text-100 text-bg-100 shadow-[0_0_0_2px_var(--bg-100)] hover:bg-accent"
+      style={{ left: x }}
+    >
+      <Blend className="h-3 w-3" />
+    </button>
+  );
+});
+
 /** Playhead line over the lanes; the only part of the lanes that re-renders during playback. */
 function PlayheadLine({ zoom }: { zoom: number }) {
   const frame = usePlayhead();
-  return <div className="pointer-events-none absolute inset-y-0 z-20 w-px bg-danger" style={{ left: frame * zoom }} />;
-}
-
-function PlayheadTimecode({ fps }: { fps: number }) {
-  const frame = usePlayhead();
-  return <span className="font-mono text-[12px] tabular-nums text-text-200">{formatTimecode(frame, fps)}</span>;
+  return <div className="pointer-events-none absolute inset-y-0 z-20 -ml-px w-0.5 bg-text-100" style={{ left: frame * zoom }} />;
 }

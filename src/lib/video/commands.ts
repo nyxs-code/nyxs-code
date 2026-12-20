@@ -6,6 +6,8 @@ import * as edits from "./agentEdits";
 import { VideoToolError, type EditResult } from "./agentEdits";
 import * as comments from "./comments";
 import { revealClipSection } from "./inspectorFocus";
+import { setLightCopiesEnabled } from "./lightCopies";
+import { changeFormat } from "./reframe";
 import { isPlayerFullscreen } from "./playerView";
 import { askVideoConfirm, videoConfirmAvailable } from "./confirm";
 import { flushSave, getClipboard, getTimelineState, setClipboard, timelineActions } from "./timelineStore";
@@ -491,6 +493,23 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
     readOnly: false,
     edit: (tl, compId, input) => edits.updateComposition(tl, compId, input),
   },
+  {
+    id: "composition.resize",
+    group: "timeline",
+    title: "Change the composition's format (the header's format menu): every clip keeps its place relative to the frame, and titles and shapes scale to fit it.",
+    args: "{width: number, height: number}",
+    readOnly: false,
+    edit: (tl, compId, input) => {
+      const comp = edits.requireComp(tl, compId);
+      const size = (v: unknown, name: string) => {
+        if (typeof v !== "number" || !Number.isInteger(v) || v < 16 || v > 7680 || v % 2) throw new VideoToolError(`Pass ${name}: an even number of pixels from 16 to 7680.`);
+        return v;
+      };
+      const width = size(input.width, "width");
+      const height = size(input.height, "height");
+      return { timeline: changeFormat(tl, compId, width, height), message: `Composition "${comp.id}" is ${width}×${height}; its clips moved with it, titles and shapes scaled to fit.` };
+    },
+  },
 
   // Effects: the list's arrows.
   {
@@ -622,7 +641,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       const shell = env.shell;
       if (!shell) throw new VideoToolError(NO_EDITOR);
       const comp = edits.requireComp(t.timeline(), t.compositionId());
-      if (env.input.zoom === "fit") timelineActions.setZoom(fitZoom(comp.durationInFrames, shell.timelineWidth() - HEADER_WIDTH));
+      if (env.input.zoom === "fit") timelineActions.setZoom(fitZoom(comp.durationInFrames, shell.timelineWidth() - HEADER_WIDTH), true);
       else {
         const zoom = Number(env.input.zoom);
         if (!Number.isFinite(zoom) || zoom <= 0) throw new VideoToolError("Pass zoom, pixels per frame, or \"fit\".");
@@ -656,6 +675,18 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       if (asked !== "s" && asked !== "m" && asked !== "l") throw new VideoToolError("Pass size: \"S\", \"M\" or \"L\".");
       timelineActions.setTrackSize(asked as TrackSize);
       return `Every track is size ${asked.toUpperCase()} now; heights set by hand are dropped.`;
+    },
+  },
+  {
+    id: "view.lightCopies",
+    group: "view",
+    title: "Play heavy footage from its light copies (on by default), or from the originals. The render always uses the originals.",
+    args: "{on: boolean}",
+    readOnly: true,
+    run: async (env) => {
+      if (typeof env.input.on !== "boolean") throw new VideoToolError("Pass on: true or false.");
+      setLightCopiesEnabled(env.input.on);
+      return `The player uses ${env.input.on ? "the light copies of heavy footage" : "the original footage"}.`;
     },
   },
   {

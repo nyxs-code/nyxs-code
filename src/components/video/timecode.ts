@@ -11,6 +11,11 @@ export function formatTimecode(frame: number, fps: number): string {
   return `${two(hh)}:${two(mm)}:${two(ss)}:${two(ff)}`;
 }
 
+/** The second a frame is in, as a clock reads it: `0:21`, `1:02:05`. */
+export function formatClock(frame: number, fps: number): string {
+  return formatDuration(Math.floor(Math.max(0, frame) / Math.max(1, fps)), 1);
+}
+
 /** A short duration for a badge: `0:07`, `1:02:05`. */
 export function formatDuration(frames: number, fps: number): string {
   const secs = Math.max(0, Math.round(frames / Math.max(1, fps)));

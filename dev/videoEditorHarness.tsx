@@ -1,0 +1,153 @@
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import "@fontsource-variable/inter/index.css";
+import "@/index.css";
+import type { Asset, Clip, Timeline } from "@/lib/video/timelineSchema";
+import type { LangCode } from "@/locales/types";
+
+/**
+ * The video editor on its own, with a sample project and no backend, to look at its design (dev
+ * only: `npm run dev`, then /dev/video-editor.html). Query: `theme` (`dark`, `light` or
+ * `cherry`), `lang`, `doc` (`trip`, `sounds` or `empty`), `select` (a clip's id) and `frame`.
+ * The pictures come from Unsplash.
+ */
+
+const q = new URLSearchParams(location.search);
+const photo = (id: string, w = 1280) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${Math.round((w * 9) / 16)}&fit=crop&q=75`;
+
+const FOOTAGE: [string, string, string, number][] = [
+  ["valle", "Amanecer en el valle", "1469474968028-56623f02e42e", 14],
+  ["barca", "Paseo en barca", "1476514525535-07fb3b4ae5f1", 22],
+  ["lago", "Lago di Braies", "1501785888041-af3ef285b470", 31],
+  ["ruta", "Carretera", "1500530855697-b586d89ba3ee", 18],
+  ["nubes", "Mar de nubes", "1506905925346-21bda4d32df4", 26],
+  ["globos", "Globos", "1530789253388-582c481c54b0", 19],
+  ["calle", "Casco antiguo", "1527631746610-bca00a040d60", 12],
+  ["playa", "Playa al atardecer", "1507525428034-b723cf961d3e", 24],
+];
+const FPS = 30;
+const sec = (s: number) => Math.round(s * FPS);
+
+const assets: Asset[] = [
+  ...FOOTAGE.map(([id, name, p, s]) => ({ id, kind: "video", src: photo(p), name, durationInFrames: sec(s), fps: FPS, width: 1920, height: 1080 }) as Asset),
+  { id: "voz", kind: "audio", src: "media/voz.wav", name: "Voz en off", durationInFrames: sec(64), fps: FPS } as Asset,
+  { id: "musica", kind: "audio", src: "media/horizonte.mp3", name: "Horizonte", durationInFrames: sec(80), fps: FPS } as Asset,
+];
+const video = (id: string, from: number, to: number, extra: object = {}) =>
+  ({ id: `v-${id}`, type: "video", assetId: id, from: sec(from), durationInFrames: sec(to - from), trimStart: 0, ...extra }) as Clip;
+const title = (id: string, from: number, to: number, text: string, extra: object = {}) =>
+  ({
+    id,
+    type: "text",
+    from: sec(from),
+    durationInFrames: sec(to - from),
+    text,
+    style: { fontFamily: "Inter", fontSize: 120, fontWeight: 800, color: "#ffffff", align: "left" },
+    ...extra,
+  }) as Clip;
+const audio = (id: string, assetId: string, from: number, to: number) => ({ id, type: "audio", assetId, from: sec(from), durationInFrames: sec(to - from), trimStart: sec(from), name: assetId === "voz" ? "Voz" : undefined }) as Clip;
+const fade = { transitionIn: { kind: "fade", durationInFrames: 15 } };
+
+const trip = {
+  assets,
+  tracks: [
+    { id: "music", name: "Música", kind: "audio", clips: [audio("music-1", "musica", 0, 64)] },
+    { id: "voice", name: "Voz", kind: "audio", clips: [audio("a1", "voz", 2, 16), audio("a2", "voz", 19, 36), audio("a3", "voz", 40, 62)] },
+    {
+      id: "video",
+      name: "Vídeo",
+      kind: "video",
+      clips: [
+        video("valle", 0, 9),
+        video("barca", 9, 18, fade),
+        video("lago", 18, 30, {
+          transform: { x: 960, y: 516, scale: 1.12, rotation: 0 },
+          effects: [{ kind: "sepia", amount: 0.2 }, { kind: "saturate", amount: 1.1 }, { kind: "brightness", amount: 1.03 }],
+        }),
+        video("ruta", 30, 38),
+        video("nubes", 38, 50, fade),
+        video("globos", 50, 64, fade),
+      ],
+    },
+    {
+      id: "text",
+      name: "Títulos",
+      kind: "text",
+      clips: [title("t1", 1, 8, "Viaje por los Alpes"), title("t2", 18.5, 26, "Día 2\nLago di Braies", { transform: { x: 560, y: 220, scale: 1, rotation: 0 } }), title("t3", 39, 46, "Día 3 · Mar de nubes")],
+    },
+  ],
+  seconds: 64,
+};
+/** Many short effects, as an animated video has. */
+const sounds = {
+  assets: [...assets.slice(0, 1), ...Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, kind: "audio", src: `media/${i}.wav`, name: `SFX ${["pop", "plop", "whoosh", "boing"][i % 4]}`, durationInFrames: 8 + (i % 5) * 6, fps: FPS }) as Asset)],
+  tracks: [
+    { id: "scene", name: "Escena", kind: "video", clips: [{ id: "sc", type: "scene", file: "GummyBears.tsx", exportName: "GummyBears", from: 0, durationInFrames: 630, name: "Ositos" } as unknown as Clip] },
+    ...[0, 1, 2].map((t) => ({ id: `sfx${t}`, name: `SFX ${t + 1}`, kind: "audio", clips: Array.from({ length: 10 }, (_, i) => ({ id: `sfx-${t}-${i}`, type: "audio", assetId: `s${t * 10 + i}`, from: 15 + i * 60 + t * 18, durationInFrames: 8 + ((t * 10 + i) % 5) * 6, trimStart: 0 }) as Clip) })),
+  ],
+  seconds: 21,
+};
+const DOCS = { trip, sounds, empty: { assets: [], tracks: [], seconds: 10 } };
+const sample = DOCS[(q.get("doc") as keyof typeof DOCS) ?? "trip"] ?? trip;
+
+const timeline = {
+  version: 1,
+  assets: sample.assets,
+  compositions: [{ id: "Main", name: "Main", width: 1920, height: 1080, fps: FPS, durationInFrames: sec(sample.seconds), background: "#000000", tracks: sample.tracks, markers: [] }],
+} as unknown as Timeline;
+
+const CHERRY: Record<string, string> = {
+  "--bg-0": "#120d13", "--bg-000": "#120d13", "--bg-100": "#22191e", "--bg-200": "#392830", "--bg-300": "#4a3a42",
+  "--text-100": "#fff0f3", "--text-200": "#e0c5cf", "--text-300": "#c3a4b0", "--text-400": "#a58a95", "--text-500": "#7d6670", "--accent": "#ef9cb2", "--accent-hover": "#f4b3c4",
+};
+const theme = q.get("theme") ?? "dark";
+document.documentElement.classList.toggle("dark", theme !== "light");
+if (theme === "cherry") for (const [k, v] of Object.entries(CHERRY)) document.documentElement.style.setProperty(k, v);
+
+mockWindows("main");
+let json = JSON.stringify(timeline);
+mockIPC(
+  (cmd, raw) => {
+    const args = (raw ?? {}) as Record<string, unknown>;
+    switch (cmd) {
+      case "video_read_timeline": return json;
+      case "video_write_timeline": json = String(args.json); return null;
+      case "video_player_start": return { url: "/dev/video-player-stub.html", port: 0 };
+      case "video_thumbnails": {
+        const f = FOOTAGE.find(([id]) => id === args.assetId);
+        return f ? Array.from({ length: Number(args.count) }, () => photo(f[2], 320)) : [];
+      }
+      case "video_waveform":
+        return Array.from({ length: Number(args.buckets) }, (_, i) => Math.min(1, Math.abs(Math.sin(i * 0.037) * Math.sin(i * 0.0083 + String(args.assetId).length)) * 0.8 + Math.abs(Math.sin(i * 1.9)) * 0.2));
+      case "video_detect_silences": return [[120, 160], [300, 345]];
+      default: return null;
+    }
+  },
+  { shouldMockEvents: true },
+);
+(window as unknown as { __TAURI_INTERNALS__: Record<string, unknown> }).__TAURI_INTERNALS__.convertFileSrc = (path: string) => path;
+
+// After the mocks: these modules talk to the backend as they load.
+const [{ createRoot }, { setLanguage }, { VideoEditor }, { TooltipLayer }, { timelineActions }] = await Promise.all([
+  import("react-dom/client"),
+  import("@/lib/i18n"),
+  import("@/components/video/VideoEditor"),
+  import("@/components/TooltipLayer"),
+  import("@/lib/video/timelineStore"),
+]);
+await setLanguage((q.get("lang") as LangCode) ?? "es-ES");
+const noop = () => {};
+createRoot(document.getElementById("root")!).render(
+  <>
+    <VideoEditor
+      workspace="dev"
+      project={{ slug: "viaje", kind: "nyxs", path: "dev/videos/viaje", name: "Viaje por los Alpes", compositions: [{ id: "Main", name: "Main", width: 1920, height: 1080, fps: FPS, durationInFrames: sec(sample.seconds), source: "timeline" }], updatedAt: 0, installed: true }}
+      start={{ frame: Number(q.get("frame") ?? sec(21.4)) }}
+      onBack={noop}
+      projectActions={{ renaming: null, busy: null, error: null, serverEpoch: 0, startRename: noop, cancelRename: noop, rename: noop, duplicate: noop, reveal: noop, convert: noop, askDelete: noop, cancelDelete: noop, deleteConfirmed: noop, clearError: noop, confirmDelete: null } as never}
+      visible
+    />
+    <TooltipLayer />
+  </>,
+);
+const select = q.get("select");
+if (select) setTimeout(() => timelineActions.select([select]), 600);
