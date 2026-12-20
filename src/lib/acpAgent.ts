@@ -28,6 +28,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { acpMcpServers, hostedServersFor } from "./mcpBridge";
 import { cliConfigTrusted } from "./cliTrust";
 import { getLanguage, getTranslations } from "./i18n";
+import { LocalizedError } from "./localizedError";
 import { acpExited, markAcpBusy, parkAcp, takeParkedAcp, takeSavedAcp, type LiveAcp } from "./acpProcesses";
 import { BROWSER_MCP_SERVER } from "./browserTools";
 import { VIDEO_MCP_SERVER } from "./videoToolCatalog";
@@ -593,7 +594,8 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
     // Not set, and not started with it either (Cursor's `--model`): the turn would quietly run on
     // the agent's own default instead of the model the chat shows.
     if (modelSet === false && !spec.args(t).includes(t.model.apiModel)) {
-      throw new Error(`${spec.label} no pudo usar el modelo ${t.model.name}: no lo ofrece en esta sesión o rechazó el cambio. Elige otro modelo para este chat.`);
+      const params = { agent: spec.label, model: t.model.name };
+      throw new LocalizedError("agentModelRefused", params, `${params.agent} couldn't use the model ${params.model}: the session doesn't offer it or refused the change.`);
     }
     const modeState = (session?.modes ?? {}) as Json;
     const modes = modeState.availableModes;

@@ -2523,6 +2523,7 @@ const t: Translations = {
     signInNoToken: "로그인하지 못했습니다. 서버가 세션 토큰을 보내지 않았습니다. 다시 시도하세요.",
     nyxsNoAccess: "이 계정에는 Nyxs 모델 접근 권한이 없습니다. 계속하려면 다른 모델을 선택하세요.",
     sessionEnded: "Nyxs 세션이 종료되었습니다. Nyxs 모델을 사용하려면 다시 로그인하세요.",
+    agentModelRefused: "{agent}에서 {model} 모델을 사용할 수 없습니다. 이 세션에서 제공되지 않거나 변경이 거부되었습니다. 이 채팅에 다른 모델을 선택하세요.",
   },
   helpModal: {
     availableCommands: "사용 가능한 명령",
@@ -2746,6 +2747,7 @@ const t: Translations = {
     memoryOpen: "메모 열기",
     proposalElsewhere: "다른 세션으로 보냄",
     proposalDone: "이미 완료됨",
+    pickFolderTitle: "작업 폴더 선택",
   },
   menu: {
     recommended: "추천",

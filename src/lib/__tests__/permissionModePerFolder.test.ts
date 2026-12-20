@@ -5,7 +5,9 @@ const settings = vi.hoisted(() => ({ permissions: {} as { defaultMode?: string }
 vi.mock("@/lib/settingsRuntime", () => ({ getMergedSnapshot: () => settings }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-import { loadPermissionMode, savePermissionMode } from "@/lib/workspace";
+import { open } from "@tauri-apps/plugin-dialog";
+import { getTranslations, LANGUAGES, setLanguage } from "@/lib/i18n";
+import { loadPermissionMode, pickWorkspace, savePermissionMode } from "@/lib/workspace";
 
 describe("permission mode per folder", () => {
   beforeEach(() => {
@@ -40,5 +42,16 @@ describe("permission mode per folder", () => {
     expect(loadPermissionMode("D:\\new")).toBe("ask");
     savePermissionMode("auto", "D:\\other");
     expect(loadPermissionMode("D:\\new")).toBe("auto");
+  });
+});
+
+describe("the folder picker", () => {
+  it("has its title in the app's language", async () => {
+    for (const { code } of LANGUAGES) {
+      await setLanguage(code);
+      await pickWorkspace();
+      expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ directory: true, title: getTranslations(code).chatUi.pickFolderTitle }));
+    }
+    expect(new Set(LANGUAGES.map((l) => getTranslations(l.code).chatUi.pickFolderTitle)).size).toBe(LANGUAGES.length);
   });
 });

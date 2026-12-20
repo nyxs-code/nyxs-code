@@ -2523,6 +2523,7 @@ const t: Translations = {
     signInNoToken: "Couldn't sign in: the server didn't send a session token. Try again.",
     nyxsNoAccess: "This account doesn't have access to the Nyxs model. Pick another model to continue.",
     sessionEnded: "Your Nyxs session has ended. Sign in again to use the Nyxs model.",
+    agentModelRefused: "{agent} couldn't use the model {model}: it isn't offered in this session, or the change was refused. Choose another model for this chat.",
   },
   helpModal: {
     availableCommands: "Available commands",
@@ -2746,6 +2747,7 @@ const t: Translations = {
     memoryOpen: "Open note",
     proposalElsewhere: "Sent to another session",
     proposalDone: "Already done",
+    pickFolderTitle: "Choose the working folder",
   },
   menu: {
     recommended: "Recommended",

@@ -2523,6 +2523,7 @@ const t: Translations = {
     signInNoToken: "Gagal masuk: server tidak mengirim token sesi. Coba lagi.",
     nyxsNoAccess: "Akun ini tidak memiliki akses ke model Nyxs. Pilih model lain untuk melanjutkan.",
     sessionEnded: "Sesi Nyxs Anda telah berakhir. Masuk lagi untuk memakai model Nyxs.",
+    agentModelRefused: "{agent} tidak bisa memakai model {model}: model itu tidak tersedia di sesi ini atau perubahannya ditolak. Pilih model lain untuk chat ini.",
   },
   helpModal: {
     availableCommands: "Perintah yang tersedia",
@@ -2746,6 +2747,7 @@ const t: Translations = {
     memoryOpen: "Buka catatan",
     proposalElsewhere: "Dikirim ke sesi lain",
     proposalDone: "Sudah selesai",
+    pickFolderTitle: "Pilih folder kerja",
   },
   menu: {
     recommended: "Disarankan",

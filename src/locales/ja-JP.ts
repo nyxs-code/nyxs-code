@@ -2523,6 +2523,7 @@ const t: Translations = {
     signInNoToken: "サインインできませんでした。サーバーからセッショントークンが返されませんでした。もう一度お試しください。",
     nyxsNoAccess: "このアカウントには Nyxs モデルへのアクセス権がありません。続けるには別のモデルを選んでください。",
     sessionEnded: "Nyxs のセッションが終了しました。Nyxs のモデルを使うには、もう一度サインインしてください。",
+    agentModelRefused: "{agent}でモデル{model}を使えませんでした。このセッションでは提供されていないか、変更が拒否されました。このチャットには別のモデルを選んでください。",
   },
   helpModal: {
     availableCommands: "利用可能なコマンド",
@@ -2746,6 +2747,7 @@ const t: Translations = {
     memoryOpen: "メモを開く",
     proposalElsewhere: "別のセッションに送信済み",
     proposalDone: "完了済み",
+    pickFolderTitle: "作業フォルダーを選択",
   },
   menu: {
     recommended: "推奨",

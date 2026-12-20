@@ -2523,6 +2523,7 @@ const t: Translations = {
     signInNoToken: "Connexion impossible : le serveur n'a pas renvoyé de jeton de session. Réessayez.",
     nyxsNoAccess: "Ce compte n'a pas accès au modèle de Nyxs. Choisissez un autre modèle pour continuer.",
     sessionEnded: "Votre session Nyxs a pris fin. Reconnectez-vous pour utiliser le modèle de Nyxs.",
+    agentModelRefused: "{agent} n'a pas pu utiliser le modèle {model} : il n'est pas proposé dans cette session ou le changement a été refusé. Choisissez un autre modèle pour ce chat.",
   },
   helpModal: {
     availableCommands: "Commandes disponibles",
@@ -2746,6 +2747,7 @@ const t: Translations = {
     memoryOpen: "Ouvrir la note",
     proposalElsewhere: "Envoyée à une autre session",
     proposalDone: "Déjà faite",
+    pickFolderTitle: "Choisissez le dossier de travail",
   },
   menu: {
     recommended: "Recommandé",

@@ -2523,6 +2523,7 @@ const t: Translations = {
     signInNoToken: "Anmeldung fehlgeschlagen: Der Server hat kein Sitzungstoken gesendet. Versuche es erneut.",
     nyxsNoAccess: "Dieses Konto hat keinen Zugriff auf das Nyxs-Modell. Wählen Sie ein anderes Modell, um fortzufahren.",
     sessionEnded: "Deine Nyxs-Sitzung ist beendet. Melde dich erneut an, um das Nyxs-Modell zu nutzen.",
+    agentModelRefused: "{agent} konnte das Modell {model} nicht verwenden: Es wird in dieser Sitzung nicht angeboten oder der Wechsel wurde abgelehnt. Wähle ein anderes Modell für diesen Chat.",
   },
   helpModal: {
     availableCommands: "Verfügbare Befehle",
@@ -2746,6 +2747,7 @@ const t: Translations = {
     memoryOpen: "Notiz öffnen",
     proposalElsewhere: "An eine andere Sitzung gesendet",
     proposalDone: "Bereits erledigt",
+    pickFolderTitle: "Arbeitsordner auswählen",
   },
   menu: {
     recommended: "Empfohlen",

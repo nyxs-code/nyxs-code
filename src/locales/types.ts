@@ -2505,6 +2505,7 @@ export interface Translations {
     signInNoToken: string;
     nyxsNoAccess: string;
     sessionEnded: string;
+    agentModelRefused: string;
   };
   helpModal: {
     availableCommands: string;
@@ -2727,6 +2728,7 @@ export interface Translations {
     memoryOpen: string;
     proposalElsewhere: string;
     proposalDone: string;
+    pickFolderTitle: string;
   };
   menu: {
     recommended: string;

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ModelMessage } from "ai";
 import type { ChatTurn } from "@/lib/ai";
+import type { LocalizedError } from "@/lib/localizedError";
 import type { ModelInfo } from "@/lib/models";
 
 type Json = Record<string, unknown>;
@@ -80,6 +81,7 @@ vi.mock("@tauri-apps/api/core", () => {
   };
 });
 
+const { getTranslations, LANGUAGES } = await import("@/lib/i18n");
 const { retryWaitMs, streamGrokCli } = await import("@/lib/grokCli");
 const { endAcpChat, resetAcpProcesses, sweepAcpRuns, forgetAcpForReload } = await import("@/lib/acpProcesses");
 const { streamCursorCli } = await import("@/lib/cursorCli");
@@ -1153,9 +1155,13 @@ describe("DeepSeek Harness over ACP", () => {
       else if (msg.method === "session/set_config_option") emit({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "model unavailable on this plan" } });
       else if (msg.method === "session/prompt") reply(msg.id, { stopReason: "end_turn" });
     };
-    await expect(streamDeepseekCli({ model: dsModel, history: [userTurn("hi")], planMode: false, effort: "high", onChunk: () => {} })).rejects.toThrow(
-      /DeepSeek-V4-Pro/,
-    );
+    const err = await streamDeepseekCli({ model: dsModel, history: [userTurn("hi")], planMode: false, effort: "high", onChunk: () => {} }).catch((e: unknown) => e);
+    expect(String(err)).toContain("couldn't use the model DeepSeek-V4-Pro");
+    // The chat shows it in the user's language.
+    for (const { code } of LANGUAGES) {
+      const t = getTranslations(code);
+      expect((err as LocalizedError).text(t)).toBe(t.pluginErrors.agentModelRefused.replace("{agent}", "DeepSeek Harness").replace("{model}", "DeepSeek-V4-Pro"));
+    }
     expect(fake.sent.some((m) => m.method === "session/prompt")).toBe(false);
   });
 

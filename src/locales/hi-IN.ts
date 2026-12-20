@@ -2523,6 +2523,7 @@ const t: Translations = {
     signInNoToken: "साइन इन नहीं हो सका: सर्वर ने सत्र टोकन नहीं भेजा। फिर से कोशिश करें।",
     nyxsNoAccess: "इस खाते के पास Nyxs मॉडल का एक्सेस नहीं है। जारी रखने के लिए कोई दूसरा मॉडल चुनें।",
     sessionEnded: "आपका Nyxs सत्र समाप्त हो गया है। Nyxs मॉडल इस्तेमाल करने के लिए फिर से साइन इन करें।",
+    agentModelRefused: "{agent} मॉडल {model} का इस्तेमाल नहीं कर सका: यह इस सेशन में उपलब्ध नहीं है या बदलाव अस्वीकार कर दिया गया। इस चैट के लिए कोई दूसरा मॉडल चुनें।",
   },
   helpModal: {
     availableCommands: "उपलब्ध कमांड",
@@ -2746,6 +2747,7 @@ const t: Translations = {
     memoryOpen: "नोट खोलें",
     proposalElsewhere: "दूसरे सत्र में भेजा गया",
     proposalDone: "पहले ही पूरा हो चुका है",
+    pickFolderTitle: "काम का फ़ोल्डर चुनें",
   },
   menu: {
     recommended: "अनुशंसित",

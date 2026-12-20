@@ -142,7 +142,7 @@ export async function pickWorkspace(): Promise<string | null> {
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Elige la carpeta de trabajo",
+    title: translationsNow(getLanguage()).chatUi.pickFolderTitle,
   });
   if (typeof selected === "string") return selected;
   return null;

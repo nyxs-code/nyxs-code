@@ -2556,6 +2556,7 @@ const t: Translations = {
     signInNoToken: "No se pudo iniciar sesión: el servidor no devolvió un token de sesión. Inténtalo de nuevo.",
     nyxsNoAccess: "Esta cuenta no tiene acceso al modelo de Nyxs. Elige otro modelo para continuar.",
     sessionEnded: "Tu sesión de Nyxs ha terminado. Inicia sesión de nuevo para usar el modelo de Nyxs.",
+    agentModelRefused: "{agent} no pudo usar el modelo {model}: no lo ofrece en esta sesión o rechazó el cambio. Elige otro modelo para este chat.",
   },
   helpModal: {
     availableCommands: "Comandos disponibles",
@@ -2779,6 +2780,7 @@ const t: Translations = {
     memoryOpen: "Abrir nota",
     proposalElsewhere: "Enviada a otra sesión",
     proposalDone: "Ya está hecha",
+    pickFolderTitle: "Elige la carpeta de trabajo",
   },
   menu: {
     recommended: "Recomendado",
