@@ -136,6 +136,9 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Read it with `readArgs`** (`lib/pcm.mjs`): `aresample=async=1:first_pts=0` keeps the place of a sound that starts later than its
   picture (phones), and only a video is jumped into, since a jump in an MP3 lands off. `libfdk_aac` writes six times faster
   than ffmpeg's own `aac`.
+- **The common volume** (-16 LUFS, `gainThatArrives`): the gain is tried through the limiter on pieces of the clip, and what the
+  limiter takes is made up for. It holds up to 12 dB of a peak: with 6, a voice with knocks on the table stayed 7 dB short.
+  Judge it on the voice alone: cleaned at 85 %, the noise left in the pauses lowers the whole file's reading, not the voice.
 - **A render waits for the sounds** (`soundsForRender` with progress, and `sound::for_render` again in Rust, also for proxies and
   standalone copies) and fails if one can't be made. Panned clips used to go out unpanned without a word.
 - **A download is asked for first**, with its size: the backend refuses without `download` and says the megabytes

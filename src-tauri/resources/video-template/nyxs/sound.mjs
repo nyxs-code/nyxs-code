@@ -256,28 +256,61 @@ async function prepare(renderer, opts) {
   return { output: opts.output, cleaned };
 }
 
+/** Pieces of a long clip that stand for all of it when the gain is tried. */
+const TRIED_BLOCKS = 6;
+
+/**
+ * The gain that leaves a clip at the common volume once its peaks are held: what the limiter takes from
+ * the loudness is measured on `pieces` of it and made up for.
+ */
+export function gainThatArrives(heard, pieces) {
+  const loudness = (gain) => {
+    const meter = new LoudnessMeter();
+    for (const p of pieces) meter.add(louder(null, p, null, gain));
+    return meter.result().lufs;
+  };
+  let db = gainFor(heard);
+  if (db === null || heard.peakDb + db <= CEILING_DB) return db;
+  const plain = loudness(1);
+  for (let i = 0; i < 4; i++) {
+    const lost = plain + db - loudness(10 ** (db / 20));
+    const next = gainFor(heard, Math.max(0, lost));
+    if (Math.abs(next - db) < 0.2) break;
+    db = next;
+  }
+  return db;
+}
+
 /** How loud the samples `from` to `to` are, with the noise gone when the clip has it off. */
 async function measure(renderer, opts) {
   const from = Math.max(0, Math.round(opts.fromSecs * SR));
   const to = Math.max(from + 1, Math.round(opts.toSecs * SR));
   const meter = new LoudnessMeter();
+  // Spread over the clip, and all of it when it's short.
+  const every = Math.max(1, Math.ceil((to - from) / BLOCK / TRIED_BLOCKS));
+  const pieces = [];
+  let heardBlocks = 0;
+  const hear = (block) => {
+    meter.add(block);
+    if (heardBlocks++ % every === 0) pieces.push(block);
+  };
   if (opts.clean > 0) {
     const blocks = [];
     for (let n = Math.floor(from / BLOCK); n * BLOCK < to; n++) blocks.push(n);
     await cleanBlocks(renderer, opts, blocks, (p) => emit({ type: "progress", stage: "clean", progress: p }));
     emit({ type: "progress", stage: "measure", progress: 0 });
-    for (const n of blocks) meter.add(cleanBlock(opts, n).map((x) => x.subarray(Math.max(0, from - n * BLOCK), Math.min(BLOCK, to - n * BLOCK))));
+    for (const n of blocks) hear(cleanBlock(opts, n).map((x) => x.subarray(Math.max(0, from - n * BLOCK), Math.min(BLOCK, to - n * BLOCK))));
   } else {
     emit({ type: "progress", stage: "measure", progress: 0 });
     const sound = openSound(renderer, opts, from, to);
     try {
-      for (let at = from; at < to; at += BLOCK) meter.add(await sound.read(Math.min(BLOCK, to - at)));
+      for (let at = from; at < to; at += BLOCK) hear(await sound.read(Math.min(BLOCK, to - at)));
     } finally {
       await sound.close();
     }
   }
   const heard = meter.result();
-  return { lufs: Math.round(heard.lufs * 10) / 10, peakDb: Math.round(heard.peakDb * 10) / 10, gainDb: gainFor(heard) };
+  return { lufs: Math.round(heard.lufs * 10) / 10, peakDb: Math.round(heard.peakDb * 10) / 10, gainDb: gainThatArrives(heard, pieces) };
 }
 
 async function main() {

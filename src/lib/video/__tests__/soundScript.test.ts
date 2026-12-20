@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { BANDS, HOP, LEAD, LOW_BINS, TAIL, bandWidths, cleanStretch } from "../../../../src-tauri/resources/video-template/nyxs/lib/denoise.mjs";
 import { gainFor, LoudnessMeter, TARGET_LUFS } from "../../../../src-tauri/resources/video-template/nyxs/lib/loudnessMeter.mjs";
 import { interleave, packBlock, PcmReader, readArgs, unpackBlock, wavStart } from "../../../../src-tauri/resources/video-template/nyxs/lib/pcm.mjs";
-import { measureLufs } from "../../../../src-tauri/resources/video-template/nyxs/lib/synth.mjs";
+import { limit, measureLufs } from "../../../../src-tauri/resources/video-template/nyxs/lib/synth.mjs";
+import { gainThatArrives, louder } from "../../../../src-tauri/resources/video-template/nyxs/sound.mjs";
 
 const SR = 48000;
 const sound = (secs: number, fn: (t: number) => number) => Float32Array.from({ length: Math.round(secs * SR) }, (_, i) => fn(i / SR));
@@ -116,8 +117,38 @@ describe("the common volume", () => {
     expect(gainFor({ lufs: -9, peakDb: -1 })).toBe(TARGET_LUFS + 9);
     expect(gainFor({ lufs: TARGET_LUFS, peakDb: -3 })).toBe(0);
     // Loud peaks leave less room.
-    expect(gainFor({ lufs: -30, peakDb: -2 })).toBe(6.5);
-    expect(gainFor({ lufs: -30, peakDb: 5 })).toBe(0);
+    expect(gainFor({ lufs: -30, peakDb: -2 })).toBe(12.5);
+    expect(gainFor({ lufs: -30, peakDb: 5 })).toBe(5.5);
+    expect(gainFor({ lufs: -30, peakDb: 11 })).toBe(0);
     expect(gainFor({ lufs: -62, peakDb: -50 })).toBeNull();
+  });
+
+  it("holds a peak without lowering the rest of the sound", () => {
+    const l = sound(2, (t) => 0.2 * Math.sin(2 * Math.PI * 220 * t));
+    const before = l.slice();
+    for (let i = SR; i < SR + 48; i++) l[i] = 1;
+    limit({ l, r: l.slice(), length: l.length }, 0.5);
+    expect(Math.max(...l.subarray(SR, SR + 48))).toBeLessThanOrEqual(0.5 + 1e-6);
+    expect(worst(l.subarray(0, SR * 0.5), before.subarray(0, SR * 0.5))).toBeLessThan(1e-3);
+    expect(worst(l.subarray(SR * 1.6), before.subarray(SR * 1.6))).toBeLessThan(1e-3);
+  });
+
+  it("leaves a voice with knocks as loud as one without them", () => {
+    const loudness = (l: Float32Array) => {
+      const meter = new LoudnessMeter();
+      meter.add([l, l]);
+      const heard = meter.result();
+      const [a, b] = louder(null, [l, l], null, 10 ** (gainThatArrives(heard, [[l, l]])! / 20));
+      const after = new LoudnessMeter();
+      after.add([a, b]);
+      return after.result();
+    };
+    const quiet = sound(8, (t) => 0.2 * voice(t));
+    const knocks = quiet.map((v, i) => (i % (2 * SR) < 240 ? v + 0.7 * Math.sin((2 * Math.PI * 900 * i) / SR) : v));
+    for (const l of [quiet, knocks]) {
+      const { lufs, peakDb } = loudness(l);
+      expect(Math.abs(lufs - TARGET_LUFS)).toBeLessThan(0.5);
+      expect(peakDb).toBeLessThan(-1.4);
+    }
   });
 });

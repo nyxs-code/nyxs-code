@@ -68,13 +68,15 @@ export const CEILING_DB = -1.5;
 const SILENT_LUFS = -50;
 const MAX_UP_DB = 20;
 const MAX_DOWN_DB = 30;
-/** How much of the peaks the limiter may take: more is heard as a squeezed voice. */
-const LIMITER_DB = 6;
+/** How much the limiter may take from the highest peak. It only acts around the peaks, so a knock on
+ *  the table doesn't keep the voice low; past this the knock itself sounds squashed. */
+const LIMITER_DB = 12;
 
 /** The gain, in tenths of a dB, that takes a sound to the target without ruining its peaks. Null for
- *  one that is close to silence, which stays as it is. */
-export function gainFor({ lufs, peakDb }) {
+ *  one that is close to silence, which stays as it is. `lost` is what the limiter took from the loudness
+ *  at the last try, to make up for it. */
+export function gainFor({ lufs, peakDb }, lost = 0) {
   if (lufs < SILENT_LUFS) return null;
-  const up = Math.min(TARGET_LUFS - lufs, MAX_UP_DB, Math.max(0, CEILING_DB + LIMITER_DB - peakDb));
+  const up = Math.min(TARGET_LUFS - lufs + lost, MAX_UP_DB, Math.max(0, CEILING_DB + LIMITER_DB - peakDb));
   return Math.round(Math.max(-MAX_DOWN_DB, up) * 10) / 10 + 0;
 }

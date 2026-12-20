@@ -397,6 +397,9 @@ export function limit(bus, ceiling) {
     const p = Math.max(Math.abs(bus.l[i]), Math.abs(bus.r[i]));
     needed[i] = p > ceiling ? ceiling / p : 1;
   }
+  // Apart from `needed`, which the queue still reads: written over it, the gain never came back up and
+  // everything before a peak stayed as low as the peak.
+  const gain = new Float32Array(n);
   // The smallest gain anywhere in the next `look` samples, in one pass (monotonic queue).
   const queue = new Int32Array(n);
   let head = 0;
@@ -410,11 +413,11 @@ export function limit(bus, ceiling) {
     // Runs backwards here so the gain eases down ahead of the peak; the forward pass below
     // gives the release its natural shape.
     g = min < g ? min : rel * g + (1 - rel) * min;
-    needed[i] = g;
+    gain[i] = g;
   }
-  g = needed[0];
+  g = gain[0] ?? 1;
   for (let i = 0; i < n; i++) {
-    g = needed[i] < g ? needed[i] : rel * g + (1 - rel) * needed[i];
+    g = gain[i] < g ? gain[i] : rel * g + (1 - rel) * gain[i];
     bus.l[i] *= g;
     bus.r[i] *= g;
   }
