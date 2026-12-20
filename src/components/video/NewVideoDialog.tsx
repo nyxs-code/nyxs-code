@@ -1,22 +1,130 @@
-import { useState } from "react";
-import { Clapperboard } from "lucide-react";
-import { useTranslations } from "@/lib/i18n";
+import { useEffect, useState, type ReactNode } from "react";
+import { ChevronLeft, Clapperboard, Loader2 } from "lucide-react";
+import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
+import { describeError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
-import type { VideoPreset } from "@/lib/video/videoApi";
+import type { TemplateFill as Filled } from "@/lib/video/templateCreate";
+import { listTemplates, type TemplateInfo, type VideoPreset } from "@/lib/video/videoApi";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AspectGlyph } from "./AspectGlyph";
 import { FORMATS, formatLabels, type FormatId } from "./formats";
-import { NumberInput } from "./inspector/fields";
+import { NumberInput, Segmented } from "./inspector/fields";
+import { TemplateFill } from "./templates/TemplateFill";
+import { TemplateList } from "./templates/TemplateList";
+import { useTemplateFill } from "./templates/useTemplateFill";
 
 const FPS = [24, 25, 30, 60];
 
-export function NewVideoDialog({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (name: string, preset: VideoPreset) => void }) {
-  if (!open) return null;
-  return <NewVideoBody onClose={onClose} onCreate={onCreate} />;
+interface Props {
+  workspace: string | null;
+  onClose: () => void;
+  onCreate: (name: string, preset: VideoPreset) => void;
+  onCreateFromTemplate: (template: TemplateInfo, fill: Filled) => void;
 }
 
-function NewVideoBody({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string, preset: VideoPreset) => void }) {
+/** A new video: blank, or from one of the user's templates. */
+export function NewVideoDialog({ open, ...props }: Props & { open: boolean }) {
+  return open ? <NewVideo {...props} /> : null;
+}
+
+function NewVideo({ workspace, onClose, onCreate, onCreateFromTemplate }: Props) {
+  const t = useTranslations().videoPanel;
+  const [from, setFrom] = useState<"blank" | "template">("blank");
+  const [templates, setTemplates] = useState<TemplateInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [filling, setFilling] = useState<TemplateInfo | null>(null);
+
+  const load = () =>
+    listTemplates().then(
+      (list) => {
+        setTemplates(list);
+        // The newest one is ready to go; a choice that was deleted isn't kept.
+        setChosen((id) => (list.some((x) => x.id === id) ? id : list.find((x) => !x.broken)?.id ?? null));
+      },
+      (e: unknown) => {
+        setTemplates([]);
+        setError(describeError(e, getTranslations(getLanguage())));
+      },
+    );
+  useEffect(() => {
+    void load();
+  }, []);
+
+  if (filling && workspace) {
+    return (
+      <FillBody
+        key={filling.id}
+        template={filling}
+        workspace={workspace}
+        onBack={() => setFilling(null)}
+        onClose={onClose}
+        onCreate={(fill) => {
+          onCreateFromTemplate(filling, fill);
+          onClose();
+        }}
+      />
+    );
+  }
+  const start = <Segmented value={from} options={[{ value: "blank", label: t.tplBlank }, { value: "template", label: t.tplFrom }]} onChange={setFrom} />;
+  if (from === "blank") return <BlankBody start={start} onClose={onClose} onCreate={onCreate} />;
+  const usable = (id: string | null) => templates?.find((x) => x.id === id && !x.broken) ?? null;
+  return (
+    <Dialog open onClose={onClose} className="max-w-lg">
+      <Header />
+      <div className="space-y-3.5 px-4 pb-1">
+        {start}
+        {error && <p role="alert" className="break-words rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
+        {templates ? <TemplateList templates={templates} chosen={chosen} onChoose={setChosen} onOpen={(id) => setFilling(usable(id))} onChanged={load} /> : <Loader2 className="mx-auto my-12 h-5 w-5 animate-spin text-text-400" />}
+      </div>
+      <DialogFooter>
+        <Button variant="ghost" onClick={onClose}>{t.cancel}</Button>
+        <Button variant="primary" onClick={() => setFilling(usable(chosen))} disabled={!usable(chosen)}>{t.tplNext}</Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+function Header() {
+  const t = useTranslations().videoPanel;
+  return (
+    <DialogHeader>
+      <Clapperboard className="h-4 w-4 text-accent" />
+      <DialogTitle>{t.newVideoTitle}</DialogTitle>
+    </DialogHeader>
+  );
+}
+
+function FillBody({ template, workspace, onBack, onClose, onCreate }: { template: TemplateInfo; workspace: string; onBack: () => void; onClose: () => void; onCreate: (fill: Filled) => void }) {
+  const t = useTranslations().videoPanel;
+  const fill = useTemplateFill(template);
+  const [name, setName] = useState("");
+  const create = () => {
+    if (fill.ready && !fill.looking) onCreate(fill.fill(name.trim() || template.name));
+  };
+  return (
+    <Dialog open onClose={onClose} className="flex max-h-[min(760px,calc(100vh-72px))] max-w-[576px] flex-col">
+      <DialogHeader>
+        <Button variant="ghost" icon onClick={onBack} aria-label={t.tplBack} className="-ml-1.5">
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+        <DialogTitle className="truncate">{template.name}</DialogTitle>
+      </DialogHeader>
+      <TemplateFill template={template} fill={fill} workspace={workspace} name={name} onName={setName} onSubmit={create} />
+      <DialogFooter>
+        <p className="mr-auto min-w-0 text-[11.5px] leading-snug text-text-400">{fill.unfilled > 0 && !fill.looking && (fill.unfilled === 1 ? t.tplLeftOne : t.tplLeft).replace("{n}", String(fill.unfilled))}</p>
+        <Button variant="ghost" onClick={onClose}>{t.cancel}</Button>
+        <Button variant="primary" onClick={create} disabled={!fill.ready || fill.looking}>
+          {fill.looking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {t.tplCreate}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+function BlankBody({ start, onClose, onCreate }: { start: ReactNode; onClose: () => void; onCreate: (name: string, preset: VideoPreset) => void }) {
   const t = useTranslations().videoPanel;
   const [name, setName] = useState("");
   const [presetId, setFormatId] = useState<FormatId>("landscape");
@@ -33,11 +141,9 @@ function NewVideoBody({ onClose, onCreate }: { onClose: () => void; onCreate: (n
 
   return (
     <Dialog open onClose={onClose} className="max-w-lg">
-      <DialogHeader>
-        <Clapperboard className="h-4 w-4 text-accent" />
-        <DialogTitle>{t.newVideoTitle}</DialogTitle>
-      </DialogHeader>
+      <Header />
       <div className="space-y-4 px-4 pb-1">
+        {start}
         <label className="block">
           <span className="mb-1.5 block text-[12px] font-medium text-text-200">{t.name}</span>
           <input

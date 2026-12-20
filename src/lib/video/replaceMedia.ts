@@ -61,6 +61,7 @@ export function replaceMedia(tl: Timeline, compId: string, input: ReplaceInput, 
       const at = n.shape.at === "sides" ? "sides" : "top and bottom";
       lines.push(n.shape.fills ? `the file has another shape and fills the frame, cropped at the ${at} (fit: "contain" shows it whole)` : `the file has another shape and shows whole, with empty bands at the ${at} (fit: "cover" fills the frame)`);
     }
+    if (n.covers) lines.push(`its ${n.covers > 1 ? `${n.covers} covered areas stay` : "covered area stays"} where ${n.covers > 1 ? "they were" : "it was"}, and what ${n.covers > 1 ? "they hide" : "it hides"} may be elsewhere in this file: look at several frames and move ${n.covers > 1 ? "them" : "it"} with frame before anything is exported`);
     if (n.lost.length) lines.push(`gone with the old file: ${n.lost.map((l) => ({ sound: "its sound", speed: "its speed change", zoom: "its slow zoom (kenBurns)" })[l]).join(", ")}`);
     if (n.oldSound.length) lines.push(`its detached sound (${n.oldSound.join(", ")}) is still the old file's`);
     if (n.oldCaptions) lines.push("the captions over it were written from the old file");

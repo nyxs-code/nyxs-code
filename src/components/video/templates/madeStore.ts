@@ -1,0 +1,29 @@
+import { useSyncExternalStore } from "react";
+import type { MadeFromTemplate } from "@/lib/video/templateCreate";
+
+/** The last video made from a template, while there is something to say about it. */
+let made: (MadeFromTemplate & { workspace: string }) | null = null;
+const listeners = new Set<() => void>();
+const set = (next: typeof made) => {
+  made = next;
+  for (const l of [...listeners]) l();
+};
+
+/** A place left empty on purpose isn't news; a lost file, one that failed or a
+ *  covered area to check is. */
+export function tellMade(workspace: string, result: MadeFromTemplate): void {
+  set(result.missing.length || result.failed.length || result.covers ? { ...result, workspace } : null);
+}
+export const dismissMade = () => set(null);
+
+export function useMadeNotice(workspace: string, slug: string): MadeFromTemplate | null {
+  const now = useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    () => made,
+    () => null,
+  );
+  return now && now.workspace === workspace && now.project.slug === slug ? now : null;
+}

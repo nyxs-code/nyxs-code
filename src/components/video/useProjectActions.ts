@@ -21,6 +21,7 @@ interface Options {
 export function useProjectActions({ workspace, copyName, refresh, openSlug, open }: Options) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<VideoProjectInfo | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState<VideoProjectInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Bumped when the open project's player server may have been stopped: the editor asks for it
@@ -124,6 +125,10 @@ export function useProjectActions({ workspace, copyName, refresh, openSlug, open
     duplicate,
     reveal,
     convert,
+    /** The project whose "Save as template" dialog is open. */
+    savingTemplate,
+    saveAsTemplate: setSavingTemplate,
+    closeTemplate: () => setSavingTemplate(null),
     requestDelete: setConfirmDelete,
     confirmDelete,
     cancelDelete: () => setConfirmDelete(null),

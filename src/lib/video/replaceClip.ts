@@ -3,6 +3,7 @@
  * transitions, and plays another video, picture or sound. The clip's menu, the inspector, a file
  * dropped on the clip and the agent's `replace_media` all go through here.
  */
+import { contentFields } from "./frameFields";
 import { fitsInTrack, getComposition, locateClip, sliceSpeedCurve, assetFramesInComp, inSync, trackAccepts } from "./timelineOps";
 import { clipEnd, speedCurveFrames, type Asset, type AudioClip, type Clip, type Composition, type ImageClip, type Timeline, type Track, type VideoClip } from "./timelineSchema";
 
@@ -53,6 +54,9 @@ export interface ReplaceNote {
   lost: ("sound" | "speed" | "zoom")[];
   /** The clips with its detached sound, which is still the old file's. */
   oldSound: string[];
+  /** Areas covered on it (a face, a number plate): they stay where they were, and what they hid may
+   *  be somewhere else in the new file. */
+  covers: number;
   /** The captions over it were written from the old file. */
   oldCaptions: boolean;
   /** Its volume was matched to the other clips' by measuring the old file: the new one has to be
@@ -199,6 +203,7 @@ function noteOf(before: MediaClip, after: MediaClip, old: Asset | undefined, ass
     curveCut,
     lost,
     oldSound: others.filter((c) => c.type === "audio" && inSync(before, c) && !together.has(c.id)).map((c) => c.id),
+    covers: contentFields(after).covers,
     leveled: after.type !== "image" && before.type !== "image" && before.sound?.gainDb !== undefined,
     oldCaptions: before.type !== "image" && others.some((c) => c.type === "captions" && c.from === before.from && c.durationInFrames === before.durationInFrames),
   };

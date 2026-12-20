@@ -114,7 +114,7 @@ fn resolve(dir: &Path, from: &Path, name: &str) -> Result<Option<PathBuf>, ()> {
 
 /// The scene's code: its file and every file of the project it imports. When one can't be followed,
 /// everything the bundler could take.
-fn sources(dir: &Path, entry: &Path) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn sources(dir: &Path, entry: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut found = BTreeMap::new();
     let mut queue = vec![entry.to_path_buf()];
     let mut all = false;

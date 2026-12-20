@@ -14,6 +14,7 @@ import { OVERVIEW_TOOLS } from "@/lib/video/tools/overview";
 import { REVIEW_TOOLS } from "@/lib/video/tools/review";
 import { MEDIA_TOOLS } from "@/lib/video/tools/media";
 import { PROJECT_TOOLS } from "@/lib/video/tools/projects";
+import { TEMPLATE_TOOLS } from "@/lib/video/tools/templates";
 import { VIEW_TOOLS } from "@/lib/video/tools/view";
 import { CLIP_TOOLS } from "@/lib/video/tools/clips";
 import { FRAME_TOOLS } from "@/lib/video/tools/frame";
@@ -43,6 +44,7 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
   ...REVIEW_TOOLS,
   ...MEDIA_TOOLS,
   ...PROJECT_TOOLS,
+  ...TEMPLATE_TOOLS,
   ...VIEW_TOOLS,
   ...CLIP_TOOLS,
   ...FRAME_TOOLS,

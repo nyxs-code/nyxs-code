@@ -43,6 +43,7 @@ Most requests are edits of an existing file ("cut the first 5 s of demo.mov and 
 
 1. **Import**: `create_project` with `from_media: ["<path>", …]` (videos, images, audio; in order), or `open_file`. The composition takes the first video's size, fps and length, and each file becomes a clip on the video track (a video clip carries its own sound). For a Remotion project the user already has, `create_project` with `project_path` adopts it; its compositions render as they are and can be placed as `scene` clips. If the user means a project already in `videos/`, use `open_project`. To add files to an open project: `import_media`, then `add_clip` with the asset's id.
 2. **Watch it** before cutting: `screenshot` at several frames spread over the whole video (start, every ~10–20 %, end), so you know what's in it: shots, talking head vs screen recording, existing text, black frames. For speech, `captions` gives you the transcript with timestamps: the fastest way to find "the part where they talk about pricing".
+   "Another one like this" or a series: a template. `template` with `save` keeps the open video (the footage and the texts change each time; the music, the voice and the logo go with it), and `create_project` with `template`, `files` and `texts` makes the next one.
 3. **Cut**:
    - Trim the start/end: `trim_clip` (it keeps the content in place), then `update_composition` with the new `durationInFrames`, or `set_in_out` and `trim_to_in_out`.
    - Remove a middle part: `split_clips` on each side, then `delete_clips` with `ripple: true`. For removing words or pauses, prefer the tools that do it on all tracks at once: `remove_silences` (pauses; padding 100–200 ms sounds natural, 0–60 ms is a jump-cut style; `preview: true` first when the user should approve the result) and `cut_by_transcript` (`transcript` first, then `words` ranges, `phrases`, filler words or whole sentences: needs a captions clip).
@@ -628,7 +629,7 @@ A video can't be changed here once it's on YouTube: the user does it in YouTube 
 ## Tools
 
 - Read: `guide`, `snapshot`, `find`, `check`, `contact_sheet`, `screenshot`, `screenshot_editor`, `audio_levels`, `console_logs`.
-- Navigate: `list_projects`, `open_project`, `create_project`, `open_file`, `set_view` (composition, panels, zooms).
+- Navigate: `list_projects`, `open_project`, `create_project`, `open_file`, `template`, `set_view` (composition, panels, zooms).
 - Transport: `transport` (play, pause, loop, rate, volume, mute), `seek` (frame, timecode, step), `set_in_out`, `wait_for_frame`.
 - Bulk: `apply`.
 - Clips: `add_clip`, `update_clip`, `move_clips`, `trim_clip`, `split_clips`, `duplicate_clips`, `delete_clips`, `replace_media`, `select`.

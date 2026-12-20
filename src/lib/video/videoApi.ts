@@ -4,7 +4,8 @@
  */
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@/lib/ipc";
-import type { Asset } from "./timelineSchema";
+import type { TemplateContent, TemplateSlot, TemplateText } from "./templates";
+import type { Asset, Timeline } from "./timelineSchema";
 
 export interface VideoEnv {
   /** e.g. "20.11.1", or null when Node.js isn't installed. */
@@ -144,6 +145,65 @@ export const createProject = (workspace: string, name: string, preset: VideoPres
 /** A new project from existing files, sized after the first video, the files on its tracks. */
 export const createFromMedia = (workspace: string, paths: string[], name?: string) =>
   invoke<VideoProjectInfo>("video_create_from_media", { workspace, paths, name: name ?? null });
+
+/** A video the user keeps to make more like it (src-tauri/src/video/templates.rs). */
+export interface TemplateInfo {
+  id: string;
+  name: string;
+  /** Milliseconds since the epoch. */
+  createdAt: number;
+  slots: TemplateSlot[];
+  texts: TemplateText[];
+  /** The files that stay in every video. */
+  fixed: TemplateFile[];
+  /** The ones among them that were lost. */
+  missing: TemplateFile[];
+  bytes: number;
+  /** Absolute paths, for `convertFileSrc`; `examples` by slot id. */
+  cover: string | null;
+  examples: Record<string, string>;
+  width: number;
+  height: number;
+  seconds: number;
+  /** It can't be read: it can only be deleted. */
+  broken: boolean;
+}
+
+export interface TemplateFile {
+  src: string;
+  name: string;
+}
+
+/** What a project's template would carry: the media folder's sizes by `src`, its scenes' code and the
+ *  media that code names. */
+export interface TemplateNeeds {
+  sizes: Record<string, number>;
+  sceneBytes: number;
+  sceneMedia: string[];
+}
+
+export const listTemplates = () => invoke<TemplateInfo[]>("video_templates");
+export const templateTimeline = (id: string) => invoke<string>("video_template_timeline", { id });
+export const templateNeeds = (workspace: string, slug: string, scenes: string[]) => invoke<TemplateNeeds>("video_template_needs", { workspace, slug, scenes });
+export const saveTemplate = (workspace: string, slug: string, template: TemplateContent & { name: string; replaces: string | null }) =>
+  invoke<TemplateInfo>("video_template_save", { workspace, slug, template });
+export const renameTemplate = (id: string, name: string) => invoke<TemplateInfo>("video_template_rename", { id, name });
+/** To the OS trash. */
+export const deleteTemplate = (id: string) => invoke<void>("video_template_delete", { id });
+/** A project with the template's files and this document. */
+export const createFromTemplate = (workspace: string, id: string, name: string, timeline: Timeline) =>
+  invoke<{ project: VideoProjectInfo; missing: TemplateFile[] }>("video_template_create", { workspace, id, name, timeline });
+
+/** A file chosen for a template, looked at before there is a project. */
+export interface ChosenFile {
+  path: string;
+  /** What it would be as an asset; null when it can't be used. */
+  asset: Asset | null;
+  error: "unsupported" | "unreadable" | "missing" | null;
+  picture: string | null;
+}
+
+export const lookAtFiles = (paths: string[]) => invoke<ChosenFile[]>("video_look_at_files", { paths });
 
 /** Opens a Remotion project from the workspace (writes a timeline.json if missing; its code and
  *  node_modules are left as they are). */

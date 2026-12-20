@@ -34,6 +34,7 @@ mod sound;
 mod sources;
 mod subtitles;
 mod sweep;
+mod templates;
 mod tools;
 #[cfg(test)]
 mod tools_e2e_tests;
@@ -60,6 +61,7 @@ pub use render::RenderOpts;
 pub use runtime::RuntimeStatus;
 pub use scene_check::SceneCheck;
 pub use scene_preview::{ScenePreviewRequest, ScenePreviewStatus};
+pub use templates::{ChosenFile, FromTemplate, SaveTemplate, TemplateInfo, TemplateNeeds};
 
 async fn blocking<T: Send + 'static, E: From<String> + Send + 'static>(
     f: impl FnOnce() -> Result<T, E> + Send + 'static,
@@ -491,6 +493,85 @@ pub async fn video_create_from_media(
     name: Option<String>,
 ) -> Result<VideoProjectInfo, CmdError> {
     blocking(move || sources::create_from_media(&app, &workspace, &paths, name.as_deref())).await
+}
+
+/// The user's video templates (`~/.nyxs/video-templates/`), newest first.
+#[tauri::command(async)]
+pub async fn video_templates() -> Result<Vec<TemplateInfo>, String> {
+    blocking(templates::list).await
+}
+
+#[tauri::command(async)]
+pub async fn video_template_timeline(id: String) -> Result<String, String> {
+    blocking(move || templates::timeline(&id)).await
+}
+
+/// What a template of this project would take with it: sizes, to tell them before saving.
+#[tauri::command(async)]
+pub async fn video_template_needs(
+    workspace: String,
+    slug: String,
+    scenes: Vec<String>,
+) -> Result<TemplateNeeds, String> {
+    blocking(move || templates::needs(&workspace, &slug, &scenes)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_template_save(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    template: SaveTemplate,
+) -> Result<TemplateInfo, String> {
+    blocking(move || {
+        templates::save(
+            templates::tools(&app).as_deref(),
+            &workspace,
+            &slug,
+            &template,
+        )
+    })
+    .await
+}
+
+#[tauri::command(async)]
+pub async fn video_template_rename(id: String, name: String) -> Result<TemplateInfo, String> {
+    blocking(move || templates::rename(&id, &name)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_template_delete(id: String) -> Result<(), String> {
+    blocking(move || templates::delete(&id)).await
+}
+
+/// A project with a template's files and the document made from its timeline.
+#[tauri::command(async)]
+pub async fn video_template_create(
+    app: AppHandle,
+    workspace: String,
+    id: String,
+    name: String,
+    timeline: serde_json::Value,
+) -> Result<FromTemplate, String> {
+    blocking(move || {
+        templates::create(
+            templates::tools(&app).as_deref(),
+            &workspace,
+            &id,
+            &name,
+            &timeline,
+        )
+    })
+    .await
+}
+
+/// The files chosen to fill a template, each looked at on its own.
+#[tauri::command(async)]
+pub async fn video_look_at_files(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<ChosenFile>, String> {
+    blocking(move || templates::look_at(templates::tools(&app).as_deref(), &paths)).await
 }
 
 #[tauri::command(async)]

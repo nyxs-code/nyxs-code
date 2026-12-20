@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Copy, FolderOpen, Pencil, RefreshCcw, Trash2, Upload } from "lucide-react";
+import { Copy, FolderOpen, LayoutTemplate, Pencil, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { listExports, type VideoExport } from "@/lib/video/publishApi";
@@ -81,6 +81,7 @@ export function ProjectActionsMenu({ project, actions, at, onClose, extra }: Pro
       {/* An adopted Remotion project keeps its own folder name; the backend refuses it. */}
       {project.kind !== "remotion" && item(<Pencil className={ic} />, t.renameProject, () => actions.startRename(project.slug))}
       {project.kind === "nyxs" && item(<Copy className={ic} />, t.duplicateProject, () => actions.duplicate(project))}
+      {project.kind === "nyxs" && item(<LayoutTemplate className={ic} />, t.tplSaveMenu, () => actions.saveAsTemplate(project))}
       {item(<FolderOpen className={ic} />, t.showInFolder, () => actions.reveal(project))}
       {actions.workspace && <PublishItem workspace={actions.workspace} project={project} onClose={onClose} />}
       {project.kind === "legacy" && item(<RefreshCcw className={ic} />, t.convertLight, () => actions.convert(project))}

@@ -7,6 +7,7 @@ import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
 import { describeError } from "@/lib/ipc";
 import { openExternalUrl } from "@/lib/openExternal";
 import { OPEN_VIDEO_EVENT, takePendingVideoOpen, type VideoOpenRequest } from "@/lib/video/videoOpen";
+import { makeFromTemplate, type TemplateFill } from "@/lib/video/templateCreate";
 import {
   adoptProject,
   checkEnv,
@@ -15,6 +16,7 @@ import {
   install,
   listProjects,
   onThumbnailReady,
+  type TemplateInfo,
   type VideoEnv,
   type VideoPreset,
   type VideoProjectInfo,
@@ -23,6 +25,8 @@ import { Button } from "@/components/ui/button";
 import { EDIT_VIDEO_FILE_EVENT, projectOwningFile, takePendingEditVideoFile } from "./editVideoFile";
 import { pathsOfDroppedFiles } from "./media";
 import { NewVideoDialog } from "./NewVideoDialog";
+import { SaveTemplateDialog } from "./templates/SaveTemplateDialog";
+import { tellMade } from "./templates/madeStore";
 import { ProjectPicker, type PendingProject, type ThumbUpdates } from "./ProjectPicker";
 import { VideoEditor, type EditorStart } from "./VideoEditor";
 import { useProjectActions } from "./useProjectActions";
@@ -212,6 +216,14 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
   const createNew = (name: string, preset: VideoPreset) => {
     if (workspace) void runPending(name, () => createProject(workspace, name, preset));
   };
+  const createFromTemplate = (template: TemplateInfo, fill: TemplateFill) => {
+    if (!workspace) return;
+    void runPending(fill.name, async () => {
+      const made = await makeFromTemplate(workspace, template, fill);
+      tellMade(workspace, made);
+      return made.project;
+    });
+  };
 
   /** A new project from these files, unless the only one already belongs to a project: then that
    *  project opens (a render in its out/ would otherwise become a second copy of the same video). */
@@ -285,6 +297,8 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
     />
   );
 
+  const templateDialog = workspace && actions.savingTemplate && <SaveTemplateDialog key={actions.savingTemplate.slug} workspace={workspace} project={actions.savingTemplate} onClose={actions.closeTemplate} />;
+
   const project = openSlug ? projects?.find((p) => p.slug === openSlug) ?? null : null;
   // A remembered project the list doesn't have shows the picker; if it appears later (the agent
   // just created it) it opens.
@@ -305,6 +319,7 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
       <>
         <VideoEditor key={`${workspace}|${project.slug}`} workspace={workspace} project={project} start={start} onBack={() => open(null)} projectActions={actions} visible={visible} thumbUpdate={thumbs[project.slug]} chatId={chatId} />
         {deleteDialog}
+        {templateDialog}
         <VideoConfirmHost />
       </>
     );
@@ -362,8 +377,9 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
           />
         )}
       </div>
-      <NewVideoDialog open={newOpen} onClose={() => setNewOpen(false)} onCreate={createNew} />
+      <NewVideoDialog open={newOpen} workspace={workspace} onClose={() => setNewOpen(false)} onCreate={createNew} onCreateFromTemplate={createFromTemplate} />
       {deleteDialog}
+      {templateDialog}
       <VideoConfirmHost />
     </div>
   );

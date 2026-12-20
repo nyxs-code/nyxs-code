@@ -173,6 +173,13 @@ describe("replaceClips", () => {
     expect(clipOf(replace(doc([lake({ sound: { clean: 0.85, gainDb: 6 } })]), "photo").timeline)).not.toHaveProperty("sound");
   });
 
+  it("keeps the covered areas, and says there are", () => {
+    const cover = { kind: "cover", shape: "rect", mode: "blur", amount: 1, x: 0.5, y: 0.5, width: 0.2, height: 0.1 } as const;
+    const r = replace(doc([lake({ effects: [cover] })]), "beach");
+    expect(clipOf(r.timeline).effects).toEqual([cover]);
+    expect(r.notes[0].covers).toBe(1);
+  });
+
   it("keeps what it doesn't know about a clip", () => {
     const clip = { ...lake(), somethingNew: { a: 1 } } as VideoClip;
     expect(clipOf(replaceClips(doc([clip]), "Main", ["v"], "beach").timeline)).toMatchObject({ somethingNew: { a: 1 } });

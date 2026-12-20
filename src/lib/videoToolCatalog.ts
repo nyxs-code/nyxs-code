@@ -40,6 +40,7 @@ export const VIDEO_TOOL_CATALOG: readonly { name: string; readOnly: boolean }[] 
   { name: "open_project", readOnly: true },
   { name: "create_project", readOnly: false },
   { name: "open_file", readOnly: false },
+  { name: "template", readOnly: false },
   { name: "library", readOnly: true },
   { name: "set_view", readOnly: true },
   { name: "transport", readOnly: true },

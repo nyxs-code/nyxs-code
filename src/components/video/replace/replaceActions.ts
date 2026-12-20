@@ -62,7 +62,7 @@ export function replaceableSelection(): string | null {
   return loc && isMediaClip(loc.clip) && !loc.track.locked ? loc.clip.id : null;
 }
 
-const worthTelling = (n: ReplaceNote) => n.missingFrames > 0 || n.shape !== null || n.lost.some((l) => l !== "speed") || n.oldSound.length > 0 || n.oldCaptions;
+const worthTelling = (n: ReplaceNote) => n.missingFrames > 0 || n.shape !== null || n.covers > 0 || n.lost.some((l) => l !== "speed") || n.oldSound.length > 0 || n.oldCaptions;
 
 let steps = 0;
 

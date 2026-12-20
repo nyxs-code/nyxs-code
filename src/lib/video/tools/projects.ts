@@ -6,6 +6,7 @@ import { noteSeen, openProjectFor, readVideoLog, targetFor, workspaceFor, type V
 import { type VideoToolDef, schema } from "./toolDef";
 import { clip, absolute } from "./shared";
 import { ensureRuntime } from "./jobs";
+import { projectFromTemplate } from "./templates";
 import { snapshotText } from "./describe";
 
 const FORMAT_PRESETS = {
@@ -75,10 +76,13 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
   {
     name: "create_project",
     description:
-      "Creates a project and opens it: blank (name, format or width/height, fps, duration_seconds), from the user's files (from_media: videos, images, audio to edit; takes the first video's size, fps and length) or an existing Remotion project (project_path; its code stays untouched). The first call installs the shared runtime once (a few minutes).",
+      "Creates a project and opens it: blank (name, format or width/height, fps, duration_seconds), from the user's files (from_media: videos, images, audio to edit; takes the first video's size, fps and length) from one of the user's templates (template: its id or name from the template tool; files for its places, in order or by id, and texts by key; a place left out keeps the example), or an existing Remotion project (project_path; its code stays untouched). The first call installs the shared runtime once (a few minutes).",
     inputSchema: schema({
       name: { type: "string", description: "The video's name; its folder slug comes from it. Required for a blank project." },
       from_media: { type: "array", items: { type: "string" }, description: "Files to edit, in order." },
+      template: { type: "string", description: "A template's id or name." },
+      files: { description: "With template: paths in the order of its files, or {file id: path}." },
+      texts: { type: "object", description: "With template: {text key: new text}." },
       project_path: { type: "string", description: "Folder of a Remotion project to adopt." },
       format: { type: "string", enum: Object.keys(FORMAT_PRESETS), description: "Frame size (default landscape, 1920×1080)." },
       width: { type: "number" },
@@ -91,7 +95,12 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
       const workspace = workspaceFor(ctx);
       await ensureRuntime(ctx.toolCallId);
       let info: VideoProjectInfo;
-      if (typeof input.project_path === "string") info = await adoptProject(workspace, absolute(ctx, workspace, input.project_path));
+      let note = "";
+      if (typeof input.template === "string") {
+        const r = await projectFromTemplate(input, ctx, workspace);
+        info = r.made.project;
+        note = r.note && `${r.note}\n`;
+      } else if (typeof input.project_path === "string") info = await adoptProject(workspace, absolute(ctx, workspace, input.project_path));
       else if (Array.isArray(input.from_media) && input.from_media.length) {
         info = await createFromMedia(workspace, input.from_media.map((p) => absolute(ctx, workspace, String(p))), typeof input.name === "string" ? input.name : undefined);
       } else {
@@ -104,7 +113,7 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
       }
       const t = await openProjectFor(ctx, info.slug);
       noteSeen(ctx, t);
-      return { text: afterOpen(t, "Created") };
+      return { text: `${note}${afterOpen(t, "Created")}` };
     },
   },
   {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useTranslations } from "@/lib/i18n";
+import { sizeText } from "./templates/words";
 import { registerVideoConfirmHost, type VideoConfirmRequest } from "@/lib/video/confirm";
 
 interface Pending {
@@ -21,7 +22,11 @@ export function VideoConfirmHost() {
   // Leaving the view is a "no": the agent's call must not wait forever.
   useEffect(() => () => pendingRef.current?.done(false), []);
   if (!pending) return null;
-  const project = pending.request.project;
+  const { request } = pending;
+  const words =
+    request.kind === "delete-template"
+      ? { title: t.tplDeleteTitle.replace("{name}", request.template.name), message: t.tplDeleteMessage.replace("{size}", sizeText(request.template.bytes)) }
+      : { title: t.deleteTitle.replace("{name}", request.project.name), message: (request.project.kind === "remotion" ? t.deleteMessageRemotion : t.deleteMessage).replace("{folder}", request.project.path) };
   const finish = (accepted: boolean) => {
     const p = pending;
     setPending(null);
@@ -29,8 +34,8 @@ export function VideoConfirmHost() {
   };
   return (
     <ConfirmDialog
-      title={t.deleteTitle.replace("{name}", project.name)}
-      message={(project.kind === "remotion" ? t.deleteMessageRemotion : t.deleteMessage).replace("{folder}", project.path)}
+      title={words.title}
+      message={words.message}
       confirmLabel={t.deleteProject}
       cancelLabel={t.cancel}
       danger

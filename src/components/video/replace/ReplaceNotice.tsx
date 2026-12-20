@@ -83,6 +83,7 @@ function Card({ notice, comp }: { notice: Notice; comp: Composition }) {
       </Part>,
     );
   }
+  if (note.covers > 0) parts.push(<Part key="covers" title={t.replaceCovers} text={t.replaceCoversHint} />);
   if (note.lost.includes("sound")) parts.push(<Part key="sound" text={t.replaceLostSound} />);
   if (note.lost.includes("zoom")) parts.push(<Part key="zoom" text={t.replaceLostZoom} />);
   if (note.oldSound.length > 0) {

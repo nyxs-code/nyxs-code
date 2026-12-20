@@ -130,6 +130,21 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   the browser hides the data: the asset is remembered in `dnd.ts`, and a file from the system only tells its MIME type. A
   clip under 48 px has no middle: the drop adds.
 - A button that goes away when it's pressed leaves the focus on `body`, and Ctrl+Z dead: call `focusTimeline`.
+- A clip that turns from video into image gets its `fit` written: left out, one shows whole and the other fills the frame.
+
+## Templates (December 2026)
+
+- **What and where**: `~/.nyxs/video-templates/<id>/` (`templates.rs`): `template.json`, `timeline.json`, `project/` (the media
+  that stays and the code its scenes import, nothing else of the project), `examples/` and `cover.*`. Written whole in
+  `.saving-…` beside it and then renamed; `list` clears what a closed app left and brings back one that was being replaced.
+- **Templates are only local**: their scenes are the user's own code, from this computer. If they are ever shared or
+  imported from somewhere, a scene runs code of somebody else: ask before using one, as with any foreign project.
+- `templates.ts` is pure: what changes (`templateDraft`), what is kept (`templateContent`) and the document of a new video
+  (`fillTemplate`, over `replaceClips`). The dialog runs `fillTemplate` with the chosen files to say how each one fits, so
+  what it says is what is made. A slot is a file, wherever it plays; a short one goes slower, down to 0.5x, and then its
+  last picture stays (`holdEnd`).
+- `templateCreate.ts` makes the video, for the view and for `create_project`: it exists from the first step, each file is
+  brought in on its own, and what couldn't be is told (`MadeNotice`), never a reason to stop.
 
 ## Crop, masks and covered areas (December 2026)
 
