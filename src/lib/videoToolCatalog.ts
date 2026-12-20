@@ -80,6 +80,7 @@ export const VIDEO_TOOL_CATALOG: readonly { name: string; readOnly: boolean }[] 
   { name: "cut_by_transcript", readOnly: false },
   { name: "captions", readOnly: false },
   { name: "improve_sound", readOnly: false },
+  { name: "beats", readOnly: false },
   { name: "subtitles", readOnly: false },
   { name: "shorts", readOnly: false },
   { name: "render", readOnly: false },

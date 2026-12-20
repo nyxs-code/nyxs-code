@@ -707,6 +707,8 @@ pub fn run() {
             video::video_prepare_sounds,
             video::video_voice_cleaner_mb,
             video::video_measure_sound,
+            video::video_beats,
+            video::video_beat_finder_mb,
             video::video_waveform,
             video::video_render,
             video::video_render_cancel,

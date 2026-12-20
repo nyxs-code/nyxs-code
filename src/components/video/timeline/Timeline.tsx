@@ -82,6 +82,7 @@ import { TimelineRuler } from "./TimelineRuler";
 import { TrackHeader } from "./TrackHeader";
 import { ContextMenu, ShortcutsPopover, type MenuItem } from "./TimelineMenus";
 import { shortcutAction } from "@/lib/video/shortcuts";
+import { BeatButton } from "./BeatButton";
 import { SilenceButton } from "./SilenceButton";
 import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 import { AskNyxsBox } from "./AskNyxsBox";
@@ -787,6 +788,7 @@ export function Timeline({ className }: TimelineProps) {
         <ToolbarButton text={t.duplicate} label={t.duplicate} kbd="Ctrl+D" icon={Copy} disabled={noClip} onClick={() => void runVideoCommandHere("clip.duplicateSelection")} />
         <span className="mx-1 h-4 w-px shrink-0 bg-bg-300" />
         {project && <SilenceButton workspace={project.workspace} slug={project.slug} comp={comp} />}
+        {project && <BeatButton workspace={project.workspace} slug={project.slug} comp={comp} />}
         <ToolbarButton
           text={t.askNyxs.replace("…", "")}
           label={t.askNyxs}

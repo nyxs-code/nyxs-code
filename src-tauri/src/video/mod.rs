@@ -4,6 +4,7 @@
 //! wrappers are `src/lib/video/videoApi.ts`.
 
 mod asset_library;
+mod beats;
 mod channel;
 mod convert;
 #[cfg(test)]
@@ -409,6 +410,33 @@ pub async fn video_prepare_sounds(
 #[tauri::command(async)]
 pub async fn video_voice_cleaner_mb() -> Result<u64, String> {
     blocking(|| Ok(sound::cleaner_download_mb())).await
+}
+
+/// The beats of an asset's sound (`beats::find`). Null when `only_kept` and nobody looked for them yet.
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub async fn video_beats(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    by: beats::By,
+    download: bool,
+    only_kept: bool,
+    job_id: Option<String>,
+) -> Result<Option<serde_json::Value>, String> {
+    blocking(move || {
+        beats::find(
+            &app, &workspace, &slug, &asset_id, by, download, only_kept, job_id,
+        )
+    })
+    .await
+}
+
+/// The megabytes the beat finder downloads the first time; 0 once they are here.
+#[tauri::command(async)]
+pub async fn video_beat_finder_mb() -> Result<u64, String> {
+    blocking(|| Ok(beats::finder_download_mb())).await
 }
 
 /// How loud a stretch of an asset is (seconds of its file), and the gain to the common volume.

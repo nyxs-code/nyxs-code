@@ -141,6 +141,11 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   Judge it on the voice alone: cleaned at 85 %, the noise left in the pauses lowers the whole file's reading, not the voice.
 - **A render waits for the sounds** (`soundsForRender` with progress, and `sound::for_render` again in Rust, also for proxies and
   standalone copies) and fails if one can't be made. Panned clips used to go out unpanned without a word.
+- **Beats** (`video/beats.rs`, `nyxs/beats.mjs`, `beats.ts`, `beatCut.ts`): found once per file, in seconds of it, by Beat This!
+  (small0; 10 to 20 s for a song) or by the app's own ear (`beatsByEar`, 1 s, worse without drums). The clip only keeps how to
+  count them (`beats: { tempo, strong }`); their frames come from `clipTime`, so a move, a trim or a speed need nothing.
+  Against 12 songs of a known tempo: 11 exact and one at half; speech and noise came out without a clear rhythm.
+- **`toolJob`** (`toolJob.ts`) runs a backend job with its progress and a signal that stops it: use it for the next one.
 - **A download is asked for first**, with its size: the backend refuses without `download` and says the megabytes
   (`SoundNeedsDownload`), also for a project opened on another computer.
 - **Models** are downloaded by `video/models.rs` (size and SHA-256, one ONNX Runtime for all): add a `Model`, don't write another

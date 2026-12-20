@@ -5,7 +5,8 @@
 import { isMusic } from "@/components/video/timeline/geometry";
 import { soundSpan, type Clip, type ClipSound, type Composition, type Timeline } from "./timelineSchema";
 import { locateClip, updateClip } from "./timelineOps";
-import { cancelTool, measureSound, onToolProgress, prepareSounds, type SoundFiles } from "./videoApi";
+import { JobCancelled, toolJob } from "./toolJob";
+import { measureSound, prepareSounds, type SoundFiles } from "./videoApi";
 
 export type SoundClip = Extract<Clip, { type: "video" | "audio" }>;
 
@@ -52,12 +53,7 @@ export interface SoundChange {
   files: SoundFiles;
 }
 
-export class SoundCancelled extends Error {
-  constructor() {
-    super("Cancelled.");
-    this.name = "SoundCancelled";
-  }
-}
+export { JobCancelled as SoundCancelled };
 
 /** The voice cleaner isn't on this computer yet. It's only downloaded once the user knows what it weighs. */
 export class SoundNeedsDownload extends Error {
@@ -100,31 +96,11 @@ function measuredSpan(clip: SoundClip, fps: number): [number, number] {
   return [start, start + MEASURE_MIN_SECS];
 }
 
-let seq = 0;
-
 /** Runs sound work under one job id: its progress arrives at `tell`, and the signal stops it. */
-export async function soundJob<T>(signal: AbortSignal | undefined, tell: ((stage: SoundStage, progress: number | null) => void) | undefined, run: (jobId: string, check: () => void) => Promise<T>): Promise<T> {
-  const jobId = `sound-${Date.now().toString(36)}-${++seq}`;
-  const check = () => {
-    if (signal?.aborted) throw new SoundCancelled();
-  };
-  check();
-  const off = tell
-    ? await onToolProgress((p) => {
-        if (p.jobId === jobId && STAGES.includes(p.stage)) tell(p.stage as SoundStage, p.progress ?? null);
-      }).catch(() => () => undefined)
-    : () => undefined;
-  const stop = () => void cancelTool(jobId).catch(() => undefined);
-  signal?.addEventListener("abort", stop, { once: true });
-  try {
-    return await run(jobId, check);
-  } catch (e) {
-    check();
+export function soundJob<T>(signal: AbortSignal | undefined, tell: ((stage: SoundStage, progress: number | null) => void) | undefined, run: (jobId: string, check: () => void) => Promise<T>): Promise<T> {
+  return toolJob(signal, tell && ((stage, progress) => STAGES.includes(stage) && tell(stage as SoundStage, progress)), run).catch((e: unknown) => {
     throw told(e);
-  } finally {
-    signal?.removeEventListener("abort", stop);
-    off();
-  }
+  });
 }
 
 /** What each clip is left with, measured and with its sound already made, so the change plays at once

@@ -22,6 +22,7 @@ import { FRAME_TOOLS } from "@/lib/video/tools/frame";
 import { REPLACE_TOOLS } from "@/lib/video/tools/replace";
 import { SCENE_TOOLS } from "@/lib/video/tools/scenes";
 import { FOOTAGE_TOOLS } from "@/lib/video/tools/footage";
+import { BEAT_TOOLS } from "@/lib/video/tools/beats";
 import { SOUND_TOOLS } from "@/lib/video/tools/sound";
 import { SUBTITLE_TOOLS } from "@/lib/video/tools/subtitles";
 import { SHORTS_TOOLS } from "@/lib/video/tools/shorts";
@@ -55,6 +56,7 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
   ...SCENE_TOOLS,
   ...FOOTAGE_TOOLS,
   ...SOUND_TOOLS,
+  ...BEAT_TOOLS,
   ...SUBTITLE_TOOLS,
   ...SHORTS_TOOLS,
   ...OUTPUT_TOOLS,

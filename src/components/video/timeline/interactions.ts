@@ -1,4 +1,5 @@
 import { useMemo, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { beatSnapFrames } from "@/lib/video/beatStore";
 import * as ops from "@/lib/video/timelineOps";
 import {
   beginGesture,
@@ -120,7 +121,9 @@ export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee,
 
     const snapFor = (comp: Composition, exclude: ReadonlySet<string>) => {
       const s = getTimelineState();
-      return ops.snapTargets(comp, { playhead: getPlayhead(), exclude, inPoint: s.inPoint, outPoint: s.outPoint });
+      const targets = ops.snapTargets(comp, { playhead: getPlayhead(), exclude, inPoint: s.inPoint, outPoint: s.outPoint });
+      const beats = beatSnapFrames(comp, exclude);
+      return beats.length ? [...new Set([...targets, ...beats])].sort((a, b) => a - b) : targets;
     };
     const snapping = (ev: PointerEvent) => getTimelineState().snapping && !ev.altKey;
 

@@ -176,6 +176,15 @@ export interface ClipSound {
 
 const hundredths = (v: number | undefined) => Math.floor((v ?? 0) * 100 + 0.5);
 
+/** The beats of a song shown over its clip, as the user counts them. They are found once per file and
+ *  kept apart (`beats.ts`): here is only how to read them. */
+export interface ClipBeats {
+  /** Half as fast, or twice. */
+  tempo?: 0.5 | 2;
+  /** Which beat of the bar is the strong one, counted from the one that was found. */
+  strong?: number;
+}
+
 /** What names the sound a clip needs among those made of its file ("85_60_-35": noise, gain, pan).
  *  Null for a clip that plays its file as it is. */
 export function soundKey(clip: { pan?: number; sound?: ClipSound }): string | null {
@@ -203,6 +212,7 @@ export interface VideoClip extends ClipBase {
   /** -1 (left) .. 1 (right). */
   pan?: number;
   sound?: ClipSound;
+  beats?: ClipBeats;
   fit?: "cover" | "contain" | "fill";
 }
 
@@ -223,6 +233,7 @@ export interface AudioClip extends ClipBase {
   /** -1 (left) .. 1 (right). */
   pan?: number;
   sound?: ClipSound;
+  beats?: ClipBeats;
   /** Frames. */
   fadeIn?: number;
   /** Frames. */
@@ -744,6 +755,12 @@ function checkSound(c: Checker, sound: unknown, path: string) {
   c.number(sound.gainDb, `${path}.gainDb`, { optional: true, min: -30, max: 20 });
 }
 
+function checkBeats(c: Checker, beats: unknown, path: string) {
+  if (beats === undefined || !c.object(beats, path)) return;
+  if (beats.tempo !== undefined && beats.tempo !== 0.5 && beats.tempo !== 2) c.fail(`${path}.tempo`, `must be 0.5 or 2 (leave it out for the song's own), got ${show(beats.tempo)}`);
+  c.number(beats.strong, `${path}.strong`, { optional: true, int: true, min: 0, max: 6 });
+}
+
 /** Collects errors with a JSON path, e.g. `compositions[0].tracks[1].clips[2].from`. */
 class Checker {
   errors: string[] = [];
@@ -1099,6 +1116,7 @@ function checkClip(
       c.animatable(clip.volume, `${path}.volume`, { optional: true, min: 0, max: 2 });
       checkPan(c, clip.pan, `${path}.pan`);
       checkSound(c, clip.sound, `${path}.sound`);
+      checkBeats(c, clip.beats, `${path}.beats`);
       if (clip.fit !== undefined) c.oneOf(clip.fit, ["cover", "contain", "fill"] as const, `${path}.fit`);
       break;
     }
@@ -1119,6 +1137,7 @@ function checkClip(
       c.animatable(clip.volume, `${path}.volume`, { optional: true, min: 0, max: 2 });
       checkPan(c, clip.pan, `${path}.pan`);
       checkSound(c, clip.sound, `${path}.sound`);
+      checkBeats(c, clip.beats, `${path}.beats`);
       c.number(clip.fadeIn, `${path}.fadeIn`, { optional: true, int: true, min: 0 });
       c.number(clip.fadeOut, `${path}.fadeOut`, { optional: true, int: true, min: 0 });
       const fades = (typeof clip.fadeIn === "number" ? clip.fadeIn : 0) + (typeof clip.fadeOut === "number" ? clip.fadeOut : 0);

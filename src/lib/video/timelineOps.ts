@@ -1108,8 +1108,9 @@ export function detachAudio(tl: Timeline, compId: string, clipId: string, newTra
     volume: v.volume,
     pan: v.pan,
     sound: v.sound,
+    beats: v.beats,
   });
-  let timeline = withComp(tl, compId, (c) => replaceClip(c, loc, stripUndefined({ ...v, volume: 0, pan: undefined, sound: undefined })));
+  let timeline = withComp(tl, compId, (c) => replaceClip(c, loc, stripUndefined({ ...v, volume: 0, pan: undefined, sound: undefined, beats: undefined })));
   const muted = getComposition(timeline, compId)!;
   let trackId = muted.tracks.find((t) => t.kind === "audio" && !t.locked && fitsInTrack(t, v.from, v.durationInFrames))?.id;
   if (!trackId) {

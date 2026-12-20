@@ -4,6 +4,7 @@
  */
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@/lib/ipc";
+import type { SongBeats } from "./beats";
 import type { TemplateContent, TemplateSlot, TemplateText } from "./templates";
 import type { Asset, Timeline } from "./timelineSchema";
 
@@ -274,6 +275,15 @@ export const voiceCleanerMb = () => invoke<number>("video_voice_cleaner_mb");
  *  to the volume every clip shares: null when there is nothing to hear. */
 export const measureSound = (workspace: string, slug: string, assetId: string, span: [number, number], clean: boolean, jobId: string, download: boolean) =>
   invoke<{ lufs: number; peakDb: number; gainDb: number | null }>("video_measure_sound", { workspace, slug, assetId, span, clean, jobId, download });
+
+/** The beats of a file's sound, found once and kept. `by`: "network" (downloaded first when `download`),
+ *  "ear" (the app's own, nothing to download) or "any" (what is kept or can be found without asking). With
+ *  `onlyKept` it answers null instead of listening. Progress arrives as `video-tool-progress`, stage "beats". */
+export const findBeats = (workspace: string, slug: string, assetId: string, opts: { by: "network" | "ear" | "any"; jobId: string; download?: boolean; onlyKept?: boolean }) =>
+  invoke<SongBeats | null>("video_beats", { workspace, slug, assetId, by: opts.by, download: opts.download ?? false, onlyKept: opts.onlyKept ?? false, jobId: opts.jobId });
+
+/** The megabytes the beat finder downloads the first time; 0 once they are here. */
+export const beatFinderMb = () => invoke<number>("video_beat_finder_mb");
 
 /** Silent stretches as `[start, end)` frame ranges at the asset's own fps. */
 export const detectSilences = (workspace: string, slug: string, assetId: string, thresholdDb: number, minDurationMs: number) =>

@@ -5,6 +5,7 @@ import { assetFramesInComp, keyframeFrames } from "@/lib/video/timelineOps";
 import { cn } from "@/lib/utils";
 import { CLIP_INSET, isMusic, SELECTED_HANDLE_PX, TRIM_HANDLE_PX } from "./geometry";
 import { FRAME_STRIP_MIN_ZOOM, frameStrip } from "./frameStrip";
+import { BeatMarks } from "./BeatMarks";
 import { useFrames, useThumbnails, useWaveform, type MediaProject } from "./mediaCache";
 
 export type ClipPart = "body" | "start" | "end";
@@ -102,6 +103,7 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
         <ThumbStrip {...p} width={width} visFrom={visFrom} visTo={visTo} />
       )}
       {clip.type === "audio" && <Waveform {...p} width={width} visFrom={visFrom} visTo={visTo} className={style.wave} />}
+      <BeatMarks clip={clip} project={p.project} fps={p.fps} zoom={zoom} height={boxH} visFrom={visFrom} visTo={visTo} />
 
       {transition && transition.kind !== "none" && (
         <div

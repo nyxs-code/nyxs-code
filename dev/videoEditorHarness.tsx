@@ -12,8 +12,8 @@ import type { LangCode } from "@/locales/types";
  * only: `npm run dev`, then /dev/video-editor.html). Query: `theme` (`dark`, `light` or
  * `cherry`), `lang`, `doc` (`trip`, `sounds`, `subtitles`, `talk` or `empty`), `select` (a clip's id), `tab`
  * (a tool of the library) and `frame`.
- * `slowsound` leaves the sound work halfway and `download` is a
- * computer without the voice cleaner, to see them. The pictures come from Unsplash.
+ * `slowsound` leaves the sound work halfway, `download` is a
+ * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. The pictures come from Unsplash.
  */
 
 const q = new URLSearchParams(location.search);
@@ -196,6 +196,16 @@ mockIPC(
         if (!q.has("slowsound")) return { lufs: -22, peakDb: -9, gainDb: 6 };
         void emit("video-tool-progress", { jobId: args.jobId, stage: args.clean ? "clean" : "measure", progress: 0.42 });
         return new Promise(() => {});
+      case "video_beats": {
+        if (args.onlyKept && !q.has("beats")) return null;
+        if (q.has("download") && args.by === "network" && !args.download) throw "The beat finder isn't on this computer (26 MB to download).";
+        if (q.has("slowsound")) {
+          void emit("video-tool-progress", { jobId: args.jobId, stage: "beats", progress: 0.42 });
+          return new Promise(() => {});
+        }
+        const beats = Array.from({ length: 150 }, (_, i) => 0.3 + i * 0.5);
+        return { bpm: 120, meter: 4, beats, places: beats.map((_, i) => i % 4), clear: q.get("beats") !== "none", by: args.by === "ear" ? "ear" : "network" };
+      }
       case "video_voice_cleaner_mb": return q.has("download") ? 24 : 0;
       case "video_prepare_sounds": {
         if (q.has("download") && !args.download) throw "The voice cleaner isn't on this computer (24 MB to download).";

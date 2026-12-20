@@ -306,9 +306,9 @@ pub fn shutdown_all() {
     }
 }
 
-/// One sound at a time in the whole app, so a small computer stays usable: the others wait, and can be
-/// cancelled meanwhile.
-fn one_at_a_time<T>(
+/// One sound, or song listened to (`beats.rs`), at a time in the whole app, so a small computer stays
+/// usable: the others wait, and can be cancelled meanwhile.
+pub(super) fn one_at_a_time<T>(
     job: &str,
     run: impl FnOnce(&AtomicBool) -> Result<T, String>,
 ) -> Result<T, String> {
