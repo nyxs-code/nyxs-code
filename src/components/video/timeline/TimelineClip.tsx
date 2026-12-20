@@ -40,6 +40,8 @@ export interface TimelineClipProps {
   agentTouched?: boolean;
   locked: boolean;
   dimmed: boolean;
+  /** Held over others, off its place by `--held-x` and `--held-y`; `settling` once let go. */
+  held?: "held" | "settling";
   /** Draw keyframe diamonds (the only selected clip). */
   showKeyframes: boolean;
   /** Touches the previous clip, so a transition can join them. */
@@ -99,8 +101,10 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
         p.agentTouched && "ring-2 ring-inset ring-amber-400 motion-safe:animate-pulse",
         p.dimmed && "opacity-45",
         p.locked ? "cursor-default" : "cursor-grab active:cursor-grabbing",
+        p.held ? "z-30 shadow-[0_8px_24px_rgba(0,0,0,0.45)]" : "motion-safe:group-data-[making-room]/lanes:transition-[left] motion-safe:group-data-[making-room]/lanes:duration-150",
+        p.held === "settling" && "motion-safe:transition-transform motion-safe:duration-150",
       )}
-      style={{ left, top: CLIP_INSET, width: Math.max(2, width - 1), height: boxH }}
+      style={{ left, transform: p.held && "translate(var(--held-x, 0), var(--held-y, 0))", top: CLIP_INSET, width: Math.max(2, width - 1), height: boxH }}
       onPointerDown={(e) => p.onPointerDown(e, clip.id, "body")}
       onContextMenu={(e) => p.onContextMenu(e, clip.id)}
     >

@@ -4517,6 +4517,9 @@ const t: Translations = {
     beatApplyOne: "Bagi 1 klip",
     beatLength: "Durasinya menjadi {to}, bukan {from}.",
     beatEnds: "Gambar berakhir di {end}, sedangkan video berdurasi {total}: bagian akhirnya tanpa gambar.",
+    reorderStays: "Ini tidak bisa ikut dengan klip dan tetap di tempatnya: {names}.",
+    reorderLostOne: "1 transisi dihapus karena tidak ada lagi klip sebelumnya.",
+    reorderLostMany: "{n} transisi dihapus karena tidak ada lagi klip sebelumnya.",
   },
   mods: {
     consentQuestion: "Aktifkan mod yang ditulis Nyxs di sesi ini?",

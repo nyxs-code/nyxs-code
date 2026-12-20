@@ -6,6 +6,7 @@
 import type { Clip, Composition, Effect, Keyframe, Marker, Timeline, Track, TrackKind, Transition } from "./timelineSchema";
 import { clipEnd, EFFECT_KINDS, newId, TRACK_KINDS, TRANSITION_KINDS, validateTimeline } from "./timelineSchema";
 import { coverPaths, framePaths } from "./frameFields";
+import { insertClips } from "./reorder";
 import * as ops from "./timelineOps";
 import { curveFromPairs, curveUsage, fitSpeedCurve } from "./speedCurve";
 
@@ -204,9 +205,34 @@ export function updateClip(tl: Timeline, compId: string, input: { clip_id?: unkn
   };
 }
 
-export function moveClips(tl: Timeline, compId: string, input: { clip_ids?: unknown; frame?: unknown; delta?: unknown; track_id?: unknown }): EditResult {
+/** `move_clips` with before or after: the clips go in between others, as when they're dropped on them. */
+function putBetween(tl: Timeline, comp: Composition, ids: string[], input: { before?: unknown; after?: unknown; frame?: unknown; delta?: unknown; track_id?: unknown }): EditResult {
+  if (input.before !== undefined && input.after !== undefined) throw new VideoToolError("Pass before or after, not both.");
+  if (input.frame !== undefined || input.delta !== undefined) throw new VideoToolError("before and after say where the clips go: leave out frame and delta.");
+  const side = input.before !== undefined ? "before" : "after";
+  const mark = requireClip(comp, input[side]);
+  if (ids.includes(mark.clip.id)) throw new VideoToolError(`"${mark.clip.id}" is one of the clips to move: pass another one for ${side}.`);
+  if (input.track_id !== undefined && requireTrack(comp, input.track_id) !== mark.track) throw new VideoToolError(`"${mark.clip.id}" isn't on that track: leave track_id out, the clips go to its track "${mark.track.name}".`);
+  const locs = ids.map((id) => requireClip(comp, id));
+  for (const l of [...locs, mark]) requireUnlocked(l.track);
+  const wrong = locs.find((l) => !ops.trackAccepts(mark.track.kind, l.clip.type));
+  if (wrong) throw new VideoToolError(`A ${wrong.clip.type} clip can't go on ${mark.track.kind} track "${mark.track.name}".`);
+  const next = mark.track.clips.slice(mark.clipIndex + 1).find((c) => !ids.includes(c.id));
+  const done = insertClips(tl, comp.id, { clipIds: ids, trackId: mark.track.id, before: side === "before" ? mark.clip.id : next?.id ?? null });
+  if (typeof done === "string") throw new VideoToolError("Those clips can't go there.");
+  if (done.timeline === tl) return { timeline: tl, clipIds: ids, message: `They are already ${side} "${mark.clip.id}".` };
+  const notes = [
+    done.followed.length ? `Went along with them, and with the clips that made room: ${done.followed.join(", ")} (captions and detached sound are cut where the clips were).` : "",
+    done.stays.length ? `Couldn't follow, so they stay where they were: ${done.stays.map((s) => `${s.id} ("${s.name}")`).join(", ")}. Look at them: they may be out of step now.` : "",
+    done.lostTransitions.length ? `Lost their transition, as nothing comes before them now: ${done.lostTransitions.join(", ")}.` : "",
+  ];
+  return { timeline: done.timeline, clipIds: done.clipIds, message: [`Put ${done.clipIds.map((id) => `"${id}"`).join(", ")} ${side} "${mark.clip.id}", at ${done.from}–${done.to}. The others made room${locs.every((l) => l.track === mark.track) ? " and the gap closed" : ""}.`, ...notes].filter(Boolean).join(" ") };
+}
+
+export function moveClips(tl: Timeline, compId: string, input: { clip_ids?: unknown; frame?: unknown; delta?: unknown; track_id?: unknown; before?: unknown; after?: unknown }): EditResult {
   const comp = requireComp(tl, compId);
   const ids = clipIdsOf(input.clip_ids);
+  if (input.before !== undefined || input.after !== undefined) return putBetween(tl, comp, ids, input);
   const locs = ids.map((id) => requireClip(comp, id));
   for (const l of locs) requireUnlocked(l.track);
   const first = Math.min(...locs.map((l) => l.clip.from));

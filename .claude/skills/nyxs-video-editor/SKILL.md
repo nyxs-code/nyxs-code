@@ -399,6 +399,24 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   `--mute-audio` and the player muted. Count draws, shader links and `texSubImage2D` per 250 ms and rAF stalls;
   a CDP CPU profile names the rest. Another session rendering (`review.mjs`) skews every number: wait for it.
 
+## Putting a clip between others (December 2026)
+
+- **`reorder.ts` (`insertClips`) is the only place that does it**: the drag over other clips and the agent's `move_clips`
+  with `before`/`after` both come there, and a test compares what each leaves. A move to a free place is still
+  `constrainMove` and carries nothing.
+- **Nothing gets out of step without a word.** Texts and pictures go with the clip under them, detached sound and captions
+  are cut where their clips part ways, and captions follow whoever speaks (under a voice-over they stay with it). What can't
+  follow (it lies over the cut, its track is locked, there's no room) stays and is named in `ReorderNotice` and in the tool's
+  answer. Music, and a text, picture or voice over 90 % of the track, stays without a word: it was never tied to one
+  clip. Captions and a clip's own sound are always named, however long: one clip of captions for the whole video is usual.
+- **The gap closes only on the clips' own track order**: coming from another track, the place they left stays empty, or
+  everything tied to that track would move too.
+- **A transition stays while some clip still touches before it**, shortened to what that one has; otherwise it goes, and it's said.
+- **While it's held the document already has the new order** (one gesture, one undo, Escape leaves the same object): the
+  others slide there (150 ms), and the held ones are drawn off their place with `--held-x`/`--held-y`, written on the lanes
+  so that each pointer move draws no component.
+- jsdom has no `scrollBy`, and the drag scrolls at the edges: stub it or nothing moves, with no error in the test itself.
+
 ## Keys
 
 `src/lib/video/shortcuts.ts` is the one list: the panel draws it and handlers ask `shortcutAction`. The

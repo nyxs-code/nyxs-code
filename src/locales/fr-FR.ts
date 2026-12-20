@@ -4517,6 +4517,9 @@ const t: Translations = {
     beatApplyOne: "Répartir 1 clip",
     beatLength: "Ils dureront {to} au lieu de {from}.",
     beatEnds: "L'image s'arrêtera à {end} et la vidéo dure {total} : la fin restera sans image.",
+    reorderStays: "Ceci n'a pas pu suivre les clips et reste où c'était : {names}.",
+    reorderLostOne: "1 transition a été retirée : aucun clip ne la précède plus.",
+    reorderLostMany: "{n} transitions ont été retirées : aucun clip ne les précède plus.",
   },
   mods: {
     consentQuestion: "Activer les mods que Nyxs écrit dans cette session ?",

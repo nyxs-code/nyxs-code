@@ -1,5 +1,6 @@
 import { useMemo, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { beatSnapFrames } from "@/lib/video/beatStore";
+import { insertClips, nearestSlot, type Reordered } from "@/lib/video/reorder";
 import * as ops from "@/lib/video/timelineOps";
 import {
   beginGesture,
@@ -21,6 +22,20 @@ export interface MarqueeRect {
   h: number;
 }
 
+/** Clips held over others of a track: where they go in if they're let go now. */
+export interface Insertion {
+  clipIds: readonly string[];
+  trackId: string;
+  /** The room made for them, in frames. */
+  from: number;
+  to: number;
+  /** Let go: they're on their way to that place. */
+  settling?: boolean;
+}
+
+/** How long the held clips take to fall into place. */
+export const SETTLE_MS = 150;
+
 interface DragSpec {
   /** Pixels before it counts as a drag (default DRAG_THRESHOLD_PX). */
   threshold?: number;
@@ -40,6 +55,9 @@ interface Options {
   scroller: RefObject<HTMLDivElement | null>;
   setGuide(frame: number | null): void;
   setMarquee(rect: MarqueeRect | null): void;
+  setInsertion(at: Insertion | null): void;
+  /** Clips were put between others. */
+  onReordered(done: Reordered): void;
   focus(): void;
 }
 
@@ -54,8 +72,15 @@ function currentComp(): Composition | null {
  * directly (never stale props) and are stable, so memoized clips don't re-render for them.
  * Every drag is a store gesture: one undo step, cancelled with Escape.
  */
-export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee, focus }: Options) {
+export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee, setInsertion, onReordered, focus }: Options) {
   return useMemo(() => {
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    /** How far from their place the held clips are drawn. A variable and not state: it changes with every
+     *  move of the pointer, and only their style reads it. */
+    const hold = (x: number, y: number) => {
+      lanes.current?.style.setProperty("--held-x", `${x}px`);
+      lanes.current?.style.setProperty("--held-y", `${y}px`);
+    };
     const lanePoint = (ev: { clientX: number; clientY: number }) => {
       const r = lanes.current?.getBoundingClientRect();
       return r ? { x: ev.clientX - r.left, y: ev.clientY - r.top } : { x: 0, y: 0 };
@@ -191,11 +216,46 @@ export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee,
       const row0 = rowAt(rows, p0.y);
       const moving = ids.map((id) => ops.locateClip(comp, id)?.clip).filter((c): c is NonNullable<typeof c> => !!c);
       const targets = snapFor(comp, new Set(ids));
+      const earliest = Math.min(...moving.map((c) => c.from));
+      // What goes between others is what is held on this track; the rest of the selection goes with it when it's over it.
+      const held = loc.track.clips.filter((c) => ids.includes(c.id));
+      const heldIds = new Set(held.map((c) => c.id));
+      const before = held.filter((c) => c.from < loc.clip.from).reduce((sum, c) => sum + c.durationInFrames, 0);
+      let base: ReturnType<typeof getTimelineState>["timeline"] = null;
+      let placed: Reordered | null = null;
+      let placedAt = "";
+      const leave = () => {
+        placed = null;
+        placedAt = "";
+        setInsertion(null);
+      };
+      /** Over other clips there is no free place: they make room. False where that can't be. */
+      const insert = (track: Composition["tracks"][number], dx: number, p: { x: number; y: number }): boolean => {
+        const slot = nearestSlot(track, heldIds, loc.clip.from + dx - before);
+        const key = `${track.id} ${slot}`;
+        if (key !== placedAt) {
+          const done = insertClips(base!, comp.id, { clipIds: [...heldIds], trackId: track.id, before: slot });
+          if (typeof done === "string") return false;
+          placed = done;
+          placedAt = key;
+          updateGesture(() => done.timeline);
+          setInsertion({ clipIds: done.clipIds, trackId: done.trackId, from: done.from, to: done.to });
+        }
+        const top = (id: string) => rows.find((r) => r.track.id === id)?.top ?? 0;
+        hold((loc.clip.from + dx - (placed!.from + before)) * zoom, p.y - p0.y - (top(track.id) - top(loc.track.id)));
+        return true;
+      };
       run(e, {
-        start: beginGesture,
+        start() {
+          clearTimeout(settle);
+          setInsertion(null);
+          base = getTimelineState().timeline;
+          beginGesture();
+        },
         move(ev) {
           const p = lanePoint(ev);
           let dx = (p.x - p0.x) / zoom;
+          const raw = dx;
           const row = rowAt(rows, p.y);
           const trackDelta = row && row0 ? row.index - row0.index : 0;
           let guide: number | null = null;
@@ -209,16 +269,32 @@ export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee,
           }
           const delta = Math.round(dx);
           const allowed = ops.constrainMove(comp, ids, delta, trackDelta);
-          updateGesture((base, c) => ops.moveClips(base, c, ids, delta, trackDelta));
+          if (allowed.delta !== Math.max(delta, -earliest)) {
+            const over = comp.tracks[loc.trackIndex + trackDelta];
+            const fits = over && !over.locked && held.every((c) => ops.trackAccepts(over.kind, c.type));
+            if (insert(fits ? over : loc.track, raw, p)) {
+              setGuide(null);
+              return;
+            }
+          }
+          if (placed) leave();
+          updateGesture((tl, c) => ops.moveClips(tl, c, ids, delta, trackDelta));
           setGuide(guide !== null && allowed.delta === delta ? guide : null);
         },
         end() {
           endGesture();
           setGuide(null);
+          if (!placed) return;
+          const { clipIds, trackId, from, to } = placed;
+          setInsertion({ clipIds, trackId, from, to, settling: true });
+          hold(0, 0);
+          settle = setTimeout(() => setInsertion(null), SETTLE_MS);
+          if (placed.timeline !== base) onReordered(placed);
         },
         cancel() {
           cancelGesture();
           setGuide(null);
+          leave();
         },
         click() {
           // A plain click on a clip of a multi-selection selects just that clip.
@@ -388,5 +464,5 @@ export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee,
       transitionPointerDown,
       trackReorderStart,
     };
-  }, [lanes, scroller, setGuide, setMarquee, focus]);
+  }, [lanes, scroller, setGuide, setMarquee, setInsertion, onReordered, focus]);
 }

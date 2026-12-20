@@ -4517,6 +4517,9 @@ const t: Translations = {
     beatApplyOne: "1 クリップを割り振る",
     beatLength: "長さは {from} から {to} になります。",
     beatEnds: "映像は {end} で終わりますが、動画は {total} あるため、最後は映像がなくなります。",
+    reorderStays: "クリップと一緒に動かせず、元の位置に残りました：{names}",
+    reorderLostOne: "前のクリップがなくなったため、トランジションを1個外しました。",
+    reorderLostMany: "前のクリップがなくなったため、トランジションを{n}個外しました。",
   },
   mods: {
     consentQuestion: "このセッションで Nyxs が書く MOD を有効にしますか？",

@@ -4488,6 +4488,9 @@ export interface Translations {
     beatApplyOne: string;
     beatLength: string;
     beatEnds: string;
+    reorderStays: string;
+    reorderLostOne: string;
+    reorderLostMany: string;
   };
   mods: {
     consentQuestion: string;

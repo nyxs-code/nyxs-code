@@ -4517,6 +4517,9 @@ const t: Translations = {
     beatApplyOne: "클립 1개 나누기",
     beatLength: "길이가 {from}에서 {to}(으)로 바뀝니다.",
     beatEnds: "화면은 {end}에 끝나지만 동영상은 {total}이어서 끝부분에는 화면이 없습니다.",
+    reorderStays: "클립과 함께 옮길 수 없어 원래 자리에 남았습니다: {names}.",
+    reorderLostOne: "앞에 클립이 없어져서 전환 1개를 뺐습니다.",
+    reorderLostMany: "앞에 클립이 없어져서 전환 {n}개를 뺐습니다.",
   },
   mods: {
     consentQuestion: "이 세션에서 Nyxs가 작성하는 모드를 켤까요?",

@@ -68,8 +68,8 @@ export const CLIP_TOOLS: VideoToolDef[] = [
   },
   {
     name: "move_clips",
-    description: "Moves clips in time (frame: where the earliest one lands; or delta) and/or to another track (track_id). Refuses an overlap instead of shifting anything.",
-    inputSchema: schema({ clip_ids: { type: "array", items: { type: "string" } }, frame: { type: "number" }, delta: { type: "number" }, track_id: { type: "string" } }, ["clip_ids"]),
+    description: "Moves clips in time (frame: where the earliest one lands; or delta) and/or to another track (track_id): that refuses an overlap instead of shifting anything. To change their order, before or after another clip: they go in there together, the others make room and the gap they leave closes, with the titles, captions and detached sound that go with each clip; the answer says what couldn't follow.",
+    inputSchema: schema({ clip_ids: { type: "array", items: { type: "string" } }, frame: { type: "number" }, delta: { type: "number" }, track_id: { type: "string" }, before: { type: "string", description: "A clip id: they go right before it, on its track." }, after: { type: "string", description: "Or right after it." } }, ["clip_ids"]),
     readOnly: false,
     run: (input, ctx) => edit(ctx, (tl, c) => edits.moveClips(tl, c, input)),
   },

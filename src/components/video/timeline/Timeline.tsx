@@ -77,7 +77,7 @@ import { revealClipSection } from "@/lib/video/inspectorFocus";
 import { useTranscriptSelectionFrames } from "@/lib/video/transcriptSelection";
 import { useSilencePreview } from "@/lib/video/silencePreview";
 import { askNyxsAboutVideo, selectionOf, type VideoSelection } from "@/lib/video/editorSelection";
-import { HEADER_WIDTH, RULER_HEIGHT, TAIL_PX, fitZoom, layoutRows, rowAt, visibleClips } from "./geometry";
+import { CLIP_INSET, HEADER_WIDTH, RULER_HEIGHT, TAIL_PX, fitZoom, layoutRows, rowAt, visibleClips } from "./geometry";
 import { TimelineClip } from "./TimelineClip";
 import { TimelineRuler } from "./TimelineRuler";
 import { TrackHeader } from "./TrackHeader";
@@ -89,7 +89,9 @@ import { SilenceButton } from "./SilenceButton";
 import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 import { AskNyxsBox } from "./AskNyxsBox";
 import { TimelineCommentBox } from "./TimelineCommentBox";
-import { useTimelineInteractions, type MarqueeRect } from "./interactions";
+import { useTimelineInteractions, type Insertion, type MarqueeRect } from "./interactions";
+import { ReorderNotice } from "./ReorderNotice";
+import { tellReordered } from "./reorderTold";
 import {
   VIDEO_ASSET_MIME,
   VIDEO_CAPTION_STYLE_MIME,
@@ -178,6 +180,7 @@ export function Timeline({ className }: TimelineProps) {
   const [view, setView] = useState({ left: 0, right: 2048, width: 0, height: 0 });
   const [guide, setGuide] = useState<number | null>(null);
   const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
+  const [insertion, setInsertion] = useState<Insertion | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   // "Ask Nyxs…" is open: where it was asked from and the selection frozen at that click.
   const [ask, setAsk] = useState<{ x: number; y: number; selection: VideoSelection; initialText?: string } | null>(null);
@@ -195,7 +198,7 @@ export function Timeline({ className }: TimelineProps) {
   const silenceCut = useSilencePreview();
 
   const focus = useCallback(() => rootRef.current?.focus({ preventScroll: true }), []);
-  const act = useTimelineInteractions({ lanes: lanesRef, scroller: scrollerRef, setGuide, setMarquee, focus });
+  const act = useTimelineInteractions({ lanes: lanesRef, scroller: scrollerRef, setGuide, setMarquee, setInsertion, onReordered: tellReordered, focus });
 
   const mediaProject = useMemo<MediaProject | null>(() => (project ? { workspace: project.workspace, slug: project.slug } : null), [project]);
   const assets = useMemo(() => new Map((timeline?.assets ?? []).map((a) => [a.id, a])), [timeline?.assets]);
@@ -791,8 +794,9 @@ export function Timeline({ className }: TimelineProps) {
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-label={t.label}
-      className={cn("flex h-full min-h-0 flex-col bg-bg-100 outline-none", className)}
+      className={cn("relative flex h-full min-h-0 flex-col bg-bg-100 outline-none", className)}
     >
+      <ReorderNotice />
       <div inert={looking} className={cn("@container/bar flex h-[42px] shrink-0 items-center gap-0.5 px-2", looking && "opacity-50")}>
         <ToolbarButton text={t.split} label={t.splitAtPlayhead} kbd="S" icon={Scissors} onClick={() => void runVideoCommandHere("clip.splitAtPlayhead")} />
         <ToolbarButton text={t.delete} label={t.delete} kbd="Del" icon={Trash2} disabled={noClip} onClick={() => void runVideoCommandHere("clip.deleteSelection")} />
@@ -932,7 +936,8 @@ export function Timeline({ className }: TimelineProps) {
 
             <div
               ref={lanesRef}
-              className="relative"
+              data-making-room={insertion ? "" : undefined}
+              className="group/lanes relative"
               style={{ width: laneWidth, height: lanesHeight }}
               onPointerDown={act.lanePointerDown}
               onContextMenu={(e) => {
@@ -960,6 +965,7 @@ export function Timeline({ className }: TimelineProps) {
                     )}
                     style={{ top: row.top, height: row.height }}
                   >
+                    {insertion?.trackId === row.track.id && <InsertionPlace at={insertion} zoom={zoom} />}
                     {visibleClips(row.track.clips, fromFrame, toFrame).map((clip) => {
                       const isSel = selected.has(clip.id);
                       return (
@@ -973,6 +979,7 @@ export function Timeline({ className }: TimelineProps) {
                           zoom={zoom}
                           height={row.height}
                           selected={isSel}
+                          held={insertion?.clipIds.includes(clip.id) ? (insertion.settling ? "settling" : "held") : undefined}
                           locked={!!row.track.locked}
                           dimmed={!!row.track.hidden || (!!row.track.muted && row.track.kind === "audio")}
                           showKeyframes={isSel && selection.clipIds.length === 1}
@@ -995,6 +1002,7 @@ export function Timeline({ className }: TimelineProps) {
                       );
                     })}
                     {row.height >= 40 &&
+                      !insertion &&
                       visibleClips(row.track.clips, fromFrame, toFrame).map((clip) =>
                         joined.has(clip.id) && clip.transitionIn && clip.transitionIn.kind !== "none" ? (
                           <TransitionBadge key={`t-${clip.id}`} clipId={clip.id} x={clip.from * zoom} label={t.editTransition} />
@@ -1131,6 +1139,15 @@ const TransitionBadge = memo(function TransitionBadge({ clipId, x, label }: { cl
     </button>
   );
 });
+
+/** Where the held clips go in: the room the others made, with a line at its start. */
+function InsertionPlace({ at, zoom }: { at: Insertion; zoom: number }) {
+  return (
+    <div data-insertion aria-hidden className="pointer-events-none absolute z-[1] rounded-[6px] border border-dashed border-accent/70 bg-accent/10" style={{ left: at.from * zoom, width: Math.max(2, (at.to - at.from) * zoom - 1), top: CLIP_INSET, bottom: CLIP_INSET }}>
+      <span className="absolute -left-[2px] z-40 w-[3px] rounded-full bg-accent" style={{ top: -CLIP_INSET, bottom: -CLIP_INSET }} />
+    </div>
+  );
+}
 
 /** Playhead line over the lanes; the only part of the lanes that re-renders during playback. */
 function PlayheadLine({ zoom }: { zoom: number }) {
