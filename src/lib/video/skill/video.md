@@ -47,6 +47,7 @@ Most requests are edits of an existing file ("cut the first 5 s of demo.mov and 
    - Trim the start/end: `trim_clip` (it keeps the content in place), then `update_composition` with the new `durationInFrames`, or `set_in_out` and `trim_to_in_out`.
    - Remove a middle part: `split_clips` on each side, then `delete_clips` with `ripple: true`. For removing words or pauses, prefer the tools that do it on all tracks at once: `remove_silences` (pauses; padding 100–200 ms sounds natural, 0–60 ms is a jump-cut style; `preview: true` first when the user should approve the result) and `cut_by_transcript` (`transcript` first, then `words` ranges, `phrases`, filler words or whole sentences: needs a captions clip).
    - Reorder: `move_clips`.
+   - Another file in the same place (a better take, the client's photo): `replace_media`, never delete and add again. Place, length, framing, effects, keyframes and transitions stay, and a clip at the shared volume is measured again. `path` brings the file in, in the same step. When the new one is shorter the clip gets shorter and nothing else moves: `if_short: "slow"` fills its place (down to 0.5x), `"close"` closes the gap. Several clips cut from one file change together with all their ids. The answer says what no longer fits: a cropped shape, its detached sound, its captions, and keyframes that followed a face (run `reframe` again).
    - Speed: `set_speed` (0.25–4); hold a frame: `freeze_frame`.
    - A speed that changes inside the clip: `set_speed` with `curve: [[frame, speed], …]` (frames of the clip, 0.25–4, at least two pairs; `clear: true` removes it). The clip keeps its length and plays more or less source, so it needs those source frames left after its trim. It is the same curve the editor draws in the inspector's Speed tab, so the frame at N is the same in the agent's render and in the user's preview.
    - Separate the sound: `detach_audio`.
@@ -620,7 +621,7 @@ A video can't be changed here once it's on YouTube: the user does it in YouTube 
 - Navigate: `list_projects`, `open_project`, `create_project`, `open_file`, `set_view` (composition, panels, zooms).
 - Transport: `transport` (play, pause, loop, rate, volume, mute), `seek` (frame, timecode, step), `set_in_out`, `wait_for_frame`.
 - Bulk: `apply`.
-- Clips: `add_clip`, `update_clip`, `move_clips`, `trim_clip`, `split_clips`, `duplicate_clips`, `delete_clips`, `select`.
+- Clips: `add_clip`, `update_clip`, `move_clips`, `trim_clip`, `split_clips`, `duplicate_clips`, `delete_clips`, `replace_media`, `select`.
 - The rest of the timeline: `track`, `marker`, `comment`, `keyframe`, `set_transition`, `effect`, `update_composition`, `undo`, `redo`.
 - Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `improve_sound`, `captions`, `subtitles` (files and a second language), `reframe`.
 - Export (the final file only after the user's yes): `proxy`, `render` (`normalize_lufs: true` levels the finished file to -14 LUFS and says what it measured before and after), `render_status`, `loudness` (a render's final level: -14 LUFS for YouTube), `still`, `export_standalone`. The first call that needs it installs the shared runtime once (a few minutes).

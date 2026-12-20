@@ -20,6 +20,7 @@ import { thumbnailUrl } from "./media";
 import { RenameInput, type ThumbUpdates } from "./ProjectPicker";
 import type { ProjectActions } from "./useProjectActions";
 import { IconBtn, PlayerPane } from "./PlayerPane";
+import { ReplaceHost } from "./replace/ReplaceHost";
 import { RenderDialog } from "./render/RenderDialog";
 import { RenderQueue } from "./render/RenderQueue";
 import { isRenderActive, useRenderJobs } from "./render/renderJobs";
@@ -470,6 +471,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         <div data-drag-shield className={cn("fixed inset-0 z-[60]", dragging === "timeline" ? "cursor-row-resize" : "cursor-col-resize")} />
       )}
 
+      <ReplaceHost workspace={workspace} slug={slug} visible={visible} />
       {comp && (
         <RenderDialog
           open={renderOpen}

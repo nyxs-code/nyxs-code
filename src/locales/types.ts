@@ -3939,6 +3939,34 @@ export interface Translations {
     moreMotion: string;
     lightPreview: string;
     lightMaking: string;
+    replace: string;
+    replaceMenu: string;
+    replaceTitle: string;
+    replaceKeeps: string;
+    replaceNoOther: string;
+    replaceAllOne: string;
+    replaceAll: string;
+    replacePick: string;
+    replaceDropHere: string;
+    replaceShorterThan: string;
+    replaceShorter: string;
+    replaceGapLeft: string;
+    replaceEndsBefore: string;
+    replaceCurveCut: string;
+    replaceSlow: string;
+    replaceCloseGap: string;
+    replaceVertical: string;
+    replaceHorizontal: string;
+    replaceOtherShape: string;
+    replaceCropTop: string;
+    replaceCropSides: string;
+    replaceShowWhole: string;
+    replaceLostSound: string;
+    replaceLostZoom: string;
+    replaceOldSound: string;
+    replaceOldSoundToo: string;
+    replaceOldCaptions: string;
+    replaceNotPossible: string;
     soundTitle: string;
     soundClean: string;
     soundCleanAmount: string;
@@ -3965,6 +3993,9 @@ export interface Translations {
     soundDownload: string;
     soundNotNow: string;
     soundRenderDownload: string;
+    replaceBarsSides: string;
+    replaceBarsTop: string;
+    replaceFillScreen: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;
@@ -4101,6 +4132,7 @@ export interface Translations {
     moreOptions: string;
     trackOptions: string;
     editTransition: string;
+    scReplace: string;
   };
   mods: {
     consentQuestion: string;

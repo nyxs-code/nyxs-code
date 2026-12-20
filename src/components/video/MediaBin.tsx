@@ -9,6 +9,7 @@ import { useLightCopy } from "@/lib/video/lightCopies";
 import { getPlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { importMedia } from "@/lib/video/videoApi";
 import { Button } from "@/components/ui/button";
+import { droppedSubtitles, importSubtitles } from "./library/captionLanguageActions";
 import { FilterChip, PanelHeader, PanelSearch } from "./library/PanelChrome";
 import { setAssetDragData } from "./timeline/dnd";
 import { ClipIcon } from "./ClipIcon";
@@ -90,6 +91,9 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
         // The chat composer listens for drops on the window; this one is for the video.
         e.stopPropagation();
         const files = Array.from(e.dataTransfer.files);
+        // Subtitles aren't media: they go to their own tab, as when they're dropped on the timeline.
+        const subtitles = droppedSubtitles(files);
+        if (subtitles) return void importSubtitles(subtitles);
         void runImport(() => pathsOfDroppedFiles(workspace, files));
       }}
     >

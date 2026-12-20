@@ -31,6 +31,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Replace,
   Rows3,
   Scissors,
   SlidersHorizontal,
@@ -50,10 +51,11 @@ import { useTranslations } from "@/lib/i18n";
 import { invoke } from "@/lib/ipc";
 import { runVideoCommandHere } from "@/lib/video/commands";
 import { cn } from "@/lib/utils";
-import type { Asset, Clip, TimelineComment, TrackKind } from "@/lib/video/timelineSchema";
+import type { Asset, Clip, TimelineComment, Track, TrackKind } from "@/lib/video/timelineSchema";
 import { addCommentTo, commentsOf, removeCommentIn, reopenCommentIn, resolveCommentIn } from "@/lib/video/comments";
 import { TRACK_KINDS, newId } from "@/lib/video/timelineSchema";
 import * as ops from "@/lib/video/timelineOps";
+import { isMediaClip } from "@/lib/video/replaceClip";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -92,9 +94,15 @@ import {
   VIDEO_MOTION_MIME,
   VIDEO_SOUND_MIME,
   VIDEO_TRANSITION_MIME,
+  assetBeingDragged,
   hasTimelineDragData,
 } from "./dnd";
-import { hasOsFiles } from "../media";
+import { hasOsFiles, pathsOfDroppedFiles } from "../media";
+import { draggedFiles, dropPlan, kindOfMime, type DraggedMedia } from "../replace/dropPlan";
+import { ReplaceTarget } from "../replace/DropHint";
+import { clipBox } from "../replace/clipElement";
+import { DropStatus } from "../replace/DropStatus";
+import { addFiles, openReplace, replaceableSelection, replaceWith, replaceWithFile } from "../replace/replaceActions";
 import { openLibrary } from "../library/openLibrary";
 import { droppedSubtitles, importSubtitles } from "../library/captionLanguageActions";
 import { dropSound, type SoundDrag } from "../library/soundActions";
@@ -135,7 +143,7 @@ export interface TimelineProps {
  */
 export function Timeline({ className }: TimelineProps) {
   const agentClips = useVideoAgentClips();
-  const t = useTranslations().videoTimeline;
+  const { videoTimeline: t, videoPanel: tp } = useTranslations();
   const timeline = useTimeline();
   const comp = useComposition();
   const selection = useSelection();
@@ -169,6 +177,8 @@ export function Timeline({ className }: TimelineProps) {
   const [editingMarker, setEditingMarker] = useState<string | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dropRow, setDropRow] = useState<string | null>(null);
+  /** The clip whose file what is being dragged would replace. */
+  const [dropOn, setDropOn] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const zoomAnchor = useRef<{ frame: number; offset: number } | null>(null);
   const transcriptCut = useTranscriptSelectionFrames();
@@ -322,6 +332,12 @@ export function Timeline({ className }: TimelineProps) {
       case "delete": void runVideoCommandHere("clip.deleteSelection"); break;
       case "ripple-delete": void runVideoCommandHere("clip.deleteSelection", { ripple: true }); break;
       case "marker": void runVideoCommandHere("marker.toggle"); break;
+      case "replace": {
+        const id = replaceableSelection();
+        const box = id && clipBox(id);
+        if (id) openReplace(id, box ? box.left : 0, box ? box.bottom + 4 : 0);
+        break;
+      }
       case "in": void runVideoCommandHere("timeline.markIn"); break;
       case "out": void runVideoCommandHere("timeline.markOut"); break;
       case "frame-back":
@@ -430,17 +446,43 @@ export function Timeline({ className }: TimelineProps) {
     setEditingMarker(null);
   }, []);
 
+  const draggedMedia = (assetId: string | null): DraggedMedia | null => {
+    const asset = assetId ? assets.get(assetId) : undefined;
+    const clip = asset && comp ? ops.clipFromAsset(asset, comp, 0) : null;
+    return asset ? { kind: asset.kind, assetId: asset.id, frames: clip?.durationInFrames } : null;
+  };
+  const clearDrop = () => {
+    setDropRow(null);
+    setDropOn(null);
+    setGuide(null);
+  };
   const onDragOver = (e: ReactDragEvent) => {
-    // A file's name isn't known until it is dropped: what isn't subtitles goes on to the chat, as before.
-    if (hasOsFiles(e)) e.preventDefault();
-    if (!hasTimelineDragData(e.dataTransfer)) return;
+    const files = hasOsFiles(e);
+    if (!files && !hasTimelineDragData(e.dataTransfer)) return;
     e.preventDefault();
+    // The chat composer listens for files dragged over the window; here they are for the video.
+    if (files) e.stopPropagation();
     e.dataTransfer.dropEffect = "copy";
-    const row = rowAt(layout.rows, act.lanePoint(e).y);
-    const id = row && act.lanePoint(e).y < layout.height ? row.track.id : null;
-    if (id !== dropRow) setDropRow(id);
+    const p = act.lanePoint(e);
+    const row = p.y < layout.height ? rowAt(layout.rows, p.y) : null;
+    const media = files ? draggedFiles(e.dataTransfer) : e.dataTransfer.types.includes(VIDEO_ASSET_MIME) ? draggedMedia(assetBeingDragged()) : null;
+    const plan = dropPlan(row?.track ?? null, Math.max(0, p.x / zoom), zoom, media);
+    setDropOn(plan.kind === "replace" ? plan.clipId : null);
+    setDropRow(plan.kind === "replace" ? null : row?.track.id ?? null);
+    setGuide(plan.kind === "add" ? plan.frame : null);
+  };
+  /** Files from the system: one over the middle of a clip replaces its file, the rest are added. */
+  const dropFiles = (files: File[], track: Track | null, at: number) => {
+    const workspace = project?.workspace;
+    if (!workspace || !files.length) return;
+    const paths = () => pathsOfDroppedFiles(workspace, files);
+    const kind = files.length === 1 ? kindOfMime(files[0].type) : null;
+    const plan = dropPlan(track, at, zoom, kind && { kind });
+    if (plan.kind === "replace") void replaceWithFile([plan.clipId], paths);
+    else void addFiles(paths, files.length, { frame: Math.round(at), trackId: track?.id ?? null }, newTrackName);
   };
   const onDrop = (e: ReactDragEvent) => {
+    clearDrop();
     const subtitles = droppedSubtitles(e.dataTransfer.files);
     if (subtitles) {
       e.preventDefault();
@@ -449,19 +491,29 @@ export function Timeline({ className }: TimelineProps) {
       void importSubtitles(subtitles);
       return;
     }
-    if (!hasTimelineDragData(e.dataTransfer) || !timeline) return;
+    const files = hasOsFiles(e);
+    if ((!files && !hasTimelineDragData(e.dataTransfer)) || !timeline) return;
     e.preventDefault();
-    setDropRow(null);
     focus();
     const p = act.lanePoint(e);
     const frame = Math.max(0, Math.round(p.x / zoom));
     const row = p.y < layout.height ? rowAt(layout.rows, p.y) : null;
     const trackId = row?.track.id ?? null;
+    if (files) {
+      e.stopPropagation();
+      dropFiles(Array.from(e.dataTransfer.files), row?.track ?? null, Math.max(0, p.x / zoom));
+      return;
+    }
     try {
       const assetData = e.dataTransfer.getData(VIDEO_ASSET_MIME);
       if (assetData) {
         const { assetId } = JSON.parse(assetData) as { assetId: string };
         const asset = timeline.assets.find((a) => a.id === assetId);
+        const plan = dropPlan(row?.track ?? null, Math.max(0, p.x / zoom), zoom, draggedMedia(assetId));
+        if (plan.kind === "replace") {
+          replaceWith([plan.clipId], assetId);
+          return;
+        }
         const kind: TrackKind = asset?.kind === "audio" ? "audio" : "video";
         timelineActions.placeAsset(assetId, trackId, frame, newTrackName(kind));
         return;
@@ -543,9 +595,11 @@ export function Timeline({ className }: TimelineProps) {
         });
         const prev = ops.adjacentPrev(c, m.clipId);
         const clip = loc?.clip;
+        const replace: MenuItem[] = clip && isMediaClip(clip) ? [{ label: tp.replaceMenu, icon: Replace, kbd: "R", disabled: locked, onSelect: () => openReplace(m.clipId, m.x, m.y) }] : [];
         const footage: (MenuItem | null)[] =
           clip?.type === "video"
             ? [
+                ...replace,
                 {
                   label: t.detachAudio,
                   icon: Unlink,
@@ -571,7 +625,9 @@ export function Timeline({ className }: TimelineProps) {
                 },
                 null,
               ]
-            : [];
+            : replace.length
+              ? [...replace, null]
+              : [];
         return [
           { label: t.askNyxs, icon: Sparkles, onSelect: () => askNyxs(m.x, m.y) },
           null,
@@ -735,6 +791,7 @@ export function Timeline({ className }: TimelineProps) {
             askNyxs(r.left, r.bottom + 4);
           }}
         />
+        <DropStatus />
         {actionError && !externalError && !saveError && (
           <span className="ml-2 flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-danger" data-tooltip={actionError}>
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -863,7 +920,9 @@ export function Timeline({ className }: TimelineProps) {
                 setMenu({ kind: "lane", x: e.clientX, y: e.clientY, frame: Math.round(act.frameAt(e)), ...(row ? { trackId: row.track.id } : {}) });
               }}
               onDragOver={onDragOver}
-              onDragLeave={() => setDropRow(null)}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) clearDrop();
+              }}
               onDrop={onDrop}
             >
               <div className="pointer-events-none absolute inset-y-0 right-0 rounded-l-[6px] bg-[var(--studio-well,var(--bg-200))] opacity-60" style={{ left: duration * zoom }} />
@@ -902,6 +961,7 @@ export function Timeline({ className }: TimelineProps) {
                           typeLabel={t.clipTypes[clip.type]}
                           addTransitionLabel={t.addTransition}
                           transitionLabel={t.transition}
+                          transitionNames={tp.transitions}
                           keyframeLabel={t.keyframe}
                           onPointerDown={act.clipPointerDown}
                           onContextMenu={openClipMenu}
@@ -919,6 +979,7 @@ export function Timeline({ className }: TimelineProps) {
                           <TransitionBadge key={`t-${clip.id}`} clipId={clip.id} x={clip.from * zoom} label={t.editTransition} />
                         ) : null,
                       )}
+                    {row.track.clips.map((clip) => (clip.id === dropOn ? <ReplaceTarget key={`r-${clip.id}`} clip={clip} zoom={zoom} height={row.height} /> : null))}
                   </div>
                 );
               })}

@@ -7,8 +7,15 @@ export const VIDEO_ASSET_MIME = "application/x-nyxs-video-asset";
  *  `id` and `from` are replaced where it is dropped. */
 export const VIDEO_CLIP_MIME = "application/x-nyxs-video-clip";
 
+let draggedAsset: string | null = null;
+
+/** The media-bin asset being dragged right now: a drag's own data can't be read until it's dropped. */
+export const assetBeingDragged = (): string | null => draggedAsset;
+
 /** Call from a media-bin item's `onDragStart`. */
 export function setAssetDragData(dt: DataTransfer, assetId: string): void {
+  draggedAsset = assetId;
+  window.addEventListener("dragend", () => (draggedAsset = null), { once: true });
   dt.setData(VIDEO_ASSET_MIME, JSON.stringify({ assetId }));
   dt.effectAllowed = "copy";
 }

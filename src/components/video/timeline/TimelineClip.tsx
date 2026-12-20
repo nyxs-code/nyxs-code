@@ -46,6 +46,8 @@ export interface TimelineClipProps {
   typeLabel: string;
   addTransitionLabel: string;
   transitionLabel: string;
+  /** Each transition's name in the user's language, by its kind in camelCase. */
+  transitionNames: Readonly<Record<string, string>>;
   keyframeLabel: string;
   onPointerDown(e: ReactPointerEvent, clipId: string, part: ClipPart): void;
   onContextMenu(e: ReactMouseEvent, clipId: string): void;
@@ -105,7 +107,7 @@ export const TimelineClip = memo(function TimelineClip(p: TimelineClipProps) {
         <div
           className="absolute inset-y-0 left-0 border-r border-white/60 bg-[linear-gradient(90deg,rgba(0,0,0,0.5),rgba(0,0,0,0.08))]"
           style={{ width: Math.min(width, transition.durationInFrames * zoom) }}
-          data-tooltip={p.transitionLabel.replace("{kind}", transition.kind)}
+          data-tooltip={p.transitionLabel.replace("{kind}", p.transitionNames[transition.kind.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())] ?? transition.kind)}
           onDoubleClick={(e) => {
             e.stopPropagation();
             p.onRemoveTransition(clip.id);

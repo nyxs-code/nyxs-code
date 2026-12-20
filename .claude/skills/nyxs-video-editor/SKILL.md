@@ -118,6 +118,19 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Models** are downloaded by `video/models.rs` (size and SHA-256, one ONNX Runtime for all): add a `Model`, don't write another
   download.
 
+## Replacing a clip's file (December 2026)
+
+- `src/lib/video/replaceClip.ts` (pure) is the one way in: the clip's menu, R, the inspector's row, a drop on the middle of
+  a clip and the agent's `replace_media` (`replaceMedia.ts`). The interface is `src/components/video/replace/`; the panel
+  and the notice are drawn by `ReplaceHost`, and `replaceActions.ts` opens them.
+- What it decides: same length as the old file (a new version of it) keeps the cut, anything else starts at 0; shorter
+  shortens the clip and moves nothing; a speed curve is cut like a trim, never stretched. Each `ReplaceNote` says what is
+  left to decide, and a new field of a clip that a picture can't have has to be dropped there (`withAsset`).
+- **What a drop will do is decided once** (`dropPlan.ts`), for the hint while dragging and for the drop. While dragging,
+  the browser hides the data: the asset is remembered in `dnd.ts`, and a file from the system only tells its MIME type. A
+  clip under 48 px has no middle: the drop adds.
+- A button that goes away when it's pressed leaves the focus on `body`, and Ctrl+Z dead: call `focusTimeline`.
+
 ## Rules
 
 - **The agent can do everything the editor does, with the same result** (the user's rule). A new button, menu

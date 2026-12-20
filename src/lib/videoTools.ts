@@ -16,6 +16,7 @@ import { MEDIA_TOOLS } from "@/lib/video/tools/media";
 import { PROJECT_TOOLS } from "@/lib/video/tools/projects";
 import { VIEW_TOOLS } from "@/lib/video/tools/view";
 import { CLIP_TOOLS } from "@/lib/video/tools/clips";
+import { REPLACE_TOOLS } from "@/lib/video/tools/replace";
 import { SCENE_TOOLS } from "@/lib/video/tools/scenes";
 import { FOOTAGE_TOOLS } from "@/lib/video/tools/footage";
 import { SOUND_TOOLS } from "@/lib/video/tools/sound";
@@ -43,6 +44,7 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
   ...PROJECT_TOOLS,
   ...VIEW_TOOLS,
   ...CLIP_TOOLS,
+  ...REPLACE_TOOLS,
   ...SCENE_TOOLS,
   ...FOOTAGE_TOOLS,
   ...SOUND_TOOLS,

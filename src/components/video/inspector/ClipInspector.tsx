@@ -28,6 +28,7 @@ import { PropsForm } from "./PropsForm";
 import { AdjustSection, LooksSection } from "./PictureSections";
 import { ColorInput, NumberInput, Pair, Row, SecondsField, Section, SectionAction, Segmented, Select, SliderField, TextInput, Toggle } from "./fields";
 import { openLibrary } from "../library/openLibrary";
+import { ReplaceRow } from "../replace/ReplaceRow";
 import { ReframeDialog } from "./ReframeDialog";
 import { SoundSection } from "./SoundSection";
 import { SpeedCurveEditor } from "./SpeedCurveEditor";
@@ -66,6 +67,7 @@ export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip:
   if (tab === "audio") {
     return (
       <>
+        {clip.type === "audio" && <ReplaceRow clip={clip} asset={asset} workspace={workspace} slug={slug} />}
         <AudioSection ed={ed} t={t} workspace={workspace} slug={slug} />
         <SoundSection clip={clip} comp={comp} workspace={workspace} slug={slug} t={t} />
         {footage && <FootageSection part="sound" clip={footage} comp={comp} timeline={timeline} workspace={workspace} slug={slug} t={t} />}
@@ -102,6 +104,7 @@ export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip:
   }
   return (
     <>
+      {picture && <ReplaceRow clip={clip} asset={asset} workspace={workspace} slug={slug} />}
       {clip.type === "text" && <TextSection ed={ed} t={t} projectFonts={projectFonts} />}
       {clip.type === "captions" && <CaptionsSection ed={ed} t={t} projectFonts={projectFonts} />}
       {clip.type === "shape" && <ShapeSection ed={ed} t={t} />}

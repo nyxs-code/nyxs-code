@@ -284,7 +284,7 @@ export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: b
 }
 
 /** Runs an op against the current document and composition and commits its result. */
-export function apply(fn: (tl: Timeline, compId: string) => Timeline, opts?: { coalesce?: string; selection?: TimelineSelection }): boolean {
+export function apply(fn: (tl: Timeline, compId: string) => Timeline, opts?: { coalesce?: string; sticky?: boolean; selection?: TimelineSelection }): boolean {
   const { timeline, compositionId } = state;
   if (!timeline || !compositionId) return false;
   return commit(fn(timeline, compositionId), opts);

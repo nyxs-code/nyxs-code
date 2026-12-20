@@ -27,6 +27,7 @@ export type ShortcutAction =
   | "cut"
   | "paste"
   | "duplicate"
+  | "replace"
   | "select-all"
   | "in"
   | "out"
@@ -49,6 +50,7 @@ export type ShortcutLabel =
   | "scRedo"
   | "scClipboard"
   | "scDuplicate"
+  | "scReplace"
   | "scSelectAll"
   | "scInOut"
   | "scMarker"
@@ -158,6 +160,7 @@ export const SHORTCUTS: readonly ShortcutRow[] = [
     ],
   },
   { group: "edit", keys: "Ctrl+D", label: "scDuplicate", bindings: [{ action: "duplicate", key: "d", mod: true }] },
+  { group: "edit", keys: "R", label: "scReplace", bindings: [{ action: "replace", key: "r" }] },
   { group: "edit", keys: "Ctrl+A", label: "scSelectAll", bindings: [{ action: "select-all", key: "a", mod: true }] },
   {
     group: "edit",
