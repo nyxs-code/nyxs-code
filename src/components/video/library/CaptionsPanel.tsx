@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useTranslations, type Translations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { PanelHeader } from "./PanelChrome";
 import { CAPTION_STYLES, CAPTION_STYLE_LABEL_KEY, captionCardLook, captionCardPosition, type CaptionStyleDef, type CaptionStyleId } from "@/lib/video/captionStyles";
 import { captionNeedsWords, captionWords, type CaptionLookInput } from "@/lib/video/captionLook";
+import { splitWords } from "@/lib/video/wordAlign";
 // The cards draw each style in its own font. The app's security policy doesn't load Google Fonts,
 // so the faces the styles use come bundled, as Inter does (the video loads them from Google).
 import "@fontsource/montserrat/latin-800.css";
@@ -19,18 +21,26 @@ import "@fontsource/bangers/latin-400.css";
 import "@fontsource/space-mono/latin-700.css";
 import "@fontsource/playfair-display/latin-600.css";
 import { setCaptionStyleDragData } from "../timeline/dnd";
+import { hasOsFiles } from "../media";
 import { applyCaptionStyle, clearCaptionStyleNotice, useCaptionStyleNotice } from "./captionActions";
+import { clearCaptionNote, importSubtitles, useCaptionLanguages } from "./captionLanguageActions";
+import { CaptionLanguages } from "./CaptionLanguages";
 
 const LABEL_KEYS = CAPTION_STYLE_LABEL_KEY as Record<CaptionStyleId, keyof Translations["videoLibrary"]["captionStyles"]>;
 
 /** The scene every card draws its sample on, so the styles compare like with like. */
 const SCENE = "radial-gradient(120% 90% at 18% 8%, #5a6478 0%, rgba(90,100,120,0) 55%), linear-gradient(160deg, #3a4658 0%, #7a5a45 52%, #23262c 100%)";
 
-/** The Subtitles tab: every ready-made style, played on its card while hovered, dropped or double-clicked. */
-export function CaptionsPanel() {
-  const t = useTranslations().videoLibrary;
+/** The Subtitles tab: the captions by language and as files, and every ready-made style, played on its
+ *  card while hovered, dropped or double-clicked. */
+export function CaptionsPanel({ workspace, slug }: { workspace: string; slug: string }) {
+  const tr = useTranslations();
+  const t = tr.videoLibrary;
   const names = t.captionStyles;
   const notice = useCaptionStyleNotice();
+  const { note, placing } = useCaptionLanguages();
+  const [dropping, setDropping] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => clearCaptionStyleNotice(), []);
   const error =
     notice?.kind === "error"
@@ -42,8 +52,46 @@ export function CaptionsPanel() {
       : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader title={t.captions} />
+    <div
+      className="relative flex h-full min-h-0 flex-col"
+      onDragOver={(e) => {
+        if (!hasOsFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = "copy";
+        if (!dropping) setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        if (!hasOsFiles(e)) return;
+        e.preventDefault();
+        // The chat composer listens for drops on the window; this one is for the video.
+        e.stopPropagation();
+        const [file] = Array.from(e.dataTransfer.files);
+        if (file) void importSubtitles(file);
+      }}
+    >
+      <PanelHeader title={t.captions}>
+        <Button variant="ghost" className="bg-bg-200 px-2.5 text-[12.5px] text-text-100" onClick={() => fileRef.current?.click()} disabled={placing}>
+          {placing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5 text-text-300" />}
+          {tr.videoPanel.import}
+        </Button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".srt,.vtt"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            // The same file can be picked again.
+            e.target.value = "";
+            if (file) void importSubtitles(file);
+          }}
+        />
+      </PanelHeader>
       {notice?.kind === "working" && (
         <div className="mx-2 mb-2 flex items-center gap-1.5 rounded-[6px] bg-bg-200 px-2 py-1.5 text-[11.5px] text-text-300">
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
@@ -68,7 +116,10 @@ export function CaptionsPanel() {
           </button>
         </div>
       )}
+      {note && <NoteLine error={note.kind === "error"} text={note.text} dismiss={t.dismiss} onDismiss={clearCaptionNote} />}
+      <CaptionLanguages workspace={workspace} slug={slug} />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2.5 custom-scrollbar">
+        <p className="mx-0.5 mb-2 text-[12px] font-semibold text-text-100">{t.subsStyles}</p>
         <div className="flex flex-col gap-1.5">
           {CAPTION_STYLES.map((def) => (
             <CaptionCard key={def.id} def={def} label={names[LABEL_KEYS[def.id]]} />
@@ -76,6 +127,23 @@ export function CaptionsPanel() {
         </div>
         <p className="mx-0.5 mt-2 text-[11px] leading-[1.35] text-text-400">{t.captionHint}</p>
       </div>
+      {dropping && (
+        <div className="pointer-events-none absolute inset-1 flex items-center justify-center rounded-[8px] border-2 border-dashed border-accent/60 bg-accent/5">
+          <span className="text-[12.5px] text-text-200">{t.subsDropHere}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A result or an error of the tab, until it's dismissed. */
+function NoteLine({ error, text, dismiss, onDismiss }: { error?: boolean; text: string; dismiss: string; onDismiss: () => void }) {
+  return (
+    <div role={error ? "alert" : "status"} className={cn("mx-3 mb-2 flex items-start gap-1 rounded-[6px] px-2 py-1.5 text-[11.5px] leading-snug", error ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-bg-200 text-text-200")}>
+      <span className="min-w-0 flex-1 break-words">{text}</span>
+      <button type="button" onClick={onDismiss} aria-label={dismiss} className={cn("shrink-0 rounded-[4px] p-0.5", error ? "hover:bg-red-500/10" : "hover:bg-bg-300")}>
+        <X className="h-3 w-3" />
+      </button>
     </div>
   );
 }
@@ -93,7 +161,7 @@ function CaptionCard({ def, label }: { def: CaptionStyleDef; label: string }) {
       className={cn("cursor-grab overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-0))] active:cursor-grabbing", hovered && "ring-1 ring-text-400")}
     >
       <div
-        className={cn("relative flex h-[72px] overflow-hidden px-2", place === "mid" ? "items-center justify-center" : place === "low" ? "items-end justify-center pb-[7px]" : "items-end justify-center pb-[14px]")}
+        className={cn("relative flex h-[72px] overflow-hidden px-2 text-center", place === "mid" ? "items-center justify-center" : place === "low" ? "items-end justify-center pb-[7px]" : "items-end justify-center pb-[14px]")}
         style={{ background: SCENE }}
       >
         <Sample def={def} hovered={hovered} />
@@ -107,7 +175,6 @@ function CaptionCard({ def, label }: { def: CaptionStyleDef; label: string }) {
 
 const easeOut = (k: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
 const WORD_MS = 420;
-const PHRASE = ["Esto", "lo", "cambia", "todo", "para", "siempre"];
 
 /** How a page comes on screen, as the engine's `pageEnter`. */
 function enterScale(animation: CaptionStyleDef["animation"], ageMs: number): { scale: number; opacity: number } {
@@ -122,6 +189,8 @@ function enterScale(animation: CaptionStyleDef["animation"], ageMs: number): { s
 
 /** The sample phrase, paged and timed like transcribed words, drawn by the same `captionWords` as the video. */
 function Sample({ def, hovered }: { def: CaptionStyleDef; hovered: boolean }) {
+  const sample = useTranslations().videoLibrary.captionSample;
+  const phrase = useMemo(() => splitWords(sample), [sample]);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!hovered) return;
@@ -135,13 +204,13 @@ function Sample({ def, hovered }: { def: CaptionStyleDef; hovered: boolean }) {
     return () => cancelAnimationFrame(raf);
   }, [hovered]);
 
-  const per = def.maxWords ?? PHRASE.length;
+  const per = def.maxWords ?? phrase.length;
   // Off the card the sample rests on its second word, without an effect resetting anything.
-  const ms = hovered ? tick % ((PHRASE.length + 1) * WORD_MS) : WORD_MS * 1.5;
-  const index = Math.min(PHRASE.length - 1, Math.floor(ms / WORD_MS));
+  const ms = hovered ? tick % ((phrase.length + 1) * WORD_MS) : WORD_MS * 1.5;
+  const index = Math.min(phrase.length - 1, Math.floor(ms / WORD_MS));
   const first = Math.floor(index / per) * per;
-  const tokens = PHRASE.slice(first, first + per).map((word, i) => ({
-    text: i ? ` ${word}` : word,
+  const tokens = phrase.slice(first, first + per).map((word, i) => ({
+    text: i ? word : word.trimStart(),
     fromMs: (first + i) * WORD_MS,
     toMs: (first + i + 1) * WORD_MS,
   }));

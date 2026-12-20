@@ -1,0 +1,252 @@
+/** Where each word of a transcript is said when only its text is known: the text is laid over the
+ *  stretches between the audio's pauses, choosing the split whose lengths and punctuation fit them
+ *  best. Against narrations with known word times (18 min of speech, December 2026) half the words
+ *  land within 65 ms and nine in ten within 190, and a cut between two sentences falls in the pause
+ *  between them 444 times in 446; spreading the words over the voiced parts gave 230 ms, 740 ms and
+ *  61 in 446. Pure: no audio or model loads here. */
+
+export type Range = [number, number];
+
+export interface TimedWord {
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
+const FRAME_MS = 20;
+/** Shorter than this, a quiet moment may be the stop of a "t" or a "p" inside a word. */
+export const MIN_PAUSE_MS = 80;
+/** The level of a pause is judged against the sound around it, this far on each side. */
+const AROUND_MS = 5000;
+const STEP_FRAMES = 10;
+
+/** The quiet stretches of `samples`, in ms from its start. */
+export function pausesOf(samples: Float32Array, sampleRate: number, minMs = MIN_PAUSE_MS): Range[] {
+  const size = Math.max(1, Math.round((sampleRate * FRAME_MS) / 1000));
+  const frames = Math.floor(samples.length / size);
+  const rms = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    let sum = 0;
+    for (let i = f * size; i < (f + 1) * size; i++) sum += samples[i] * samples[i];
+    rms[f] = Math.sqrt(sum / size);
+  }
+  // One threshold every fifth of a second: sorting the surroundings of every frame took most of the time.
+  const around = Math.round(AROUND_MS / FRAME_MS);
+  const limits: number[] = [];
+  for (let f = 0; f < frames; f += STEP_FRAMES) {
+    const near = rms.slice(Math.max(0, f - around), f + around).sort();
+    const low = near[Math.floor(near.length * 0.1)];
+    const high = near[Math.floor(near.length * 0.9)];
+    limits.push(Math.max(0.004, low + (high - low) * 0.12));
+  }
+  const out: Range[] = [];
+  let start = -1;
+  for (let f = 0; f <= frames; f++) {
+    const quiet = f < frames && rms[f] <= limits[Math.floor(f / STEP_FRAMES)];
+    if (quiet && start < 0) start = f;
+    if (quiet || start < 0) continue;
+    if ((f - start) * FRAME_MS >= minMs) out.push([start * FRAME_MS, f * FRAME_MS]);
+    start = -1;
+  }
+  return out;
+}
+
+/** The parts of `pauses` between two times, counted from the first one. */
+export function pausesWithin(pauses: readonly Range[], fromMs: number, toMs: number): Range[] {
+  return pauses.flatMap(([a, b]): Range[] => (b > fromMs && a < toMs ? [[Math.max(a, fromMs) - fromMs, Math.min(b, toMs) - fromMs]] : []));
+}
+
+const HAN = /\p{Script=Han}/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}ー]/u;
+/** Scripts written without spaces between words. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]/u;
+
+/** Whether `text` is mostly written without spaces between its words. */
+export function isUnspaced(text: string): boolean {
+  let unspaced = 0;
+  let letters = 0;
+  for (const c of text) {
+    if (!/\p{L}/u.test(c)) continue;
+    letters++;
+    if (UNSPACED.test(c)) unspaced++;
+  }
+  return unspaced > 0 && unspaced * 2 >= letters;
+}
+
+/** The words of a text with the white space that goes before each one kept (" the", "\nand"): a
+ *  language without spaces gets its words from the dictionary, its punctuation with the word before. */
+export function splitWords(text: string): string[] {
+  const out: string[] = [];
+  for (const [, gap, chunk] of text.trim().matchAll(/(\s*)(\S+)/g)) {
+    const space = out.length === 0 ? "" : gap.includes("\n") ? "\n" : gap ? " " : "";
+    const parts = isUnspaced(chunk) ? dictionaryWords(chunk) : [chunk];
+    parts.forEach((p, i) => out.push(i === 0 ? space + p : p));
+  }
+  return out;
+}
+
+let segmenter: Intl.Segmenter | null | undefined;
+
+function dictionaryWords(chunk: string): string[] {
+  if (segmenter === undefined) segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "word" }) : null;
+  if (!segmenter) return [...chunk];
+  const out: string[] = [];
+  let opening = "";
+  for (const { segment, isWordLike } of segmenter.segment(chunk)) {
+    const before = out[out.length - 1];
+    // "A/B" or "3.5" inside such a text stays in one piece.
+    if (isWordLike && before && !opening && !UNSPACED.test(before.slice(-1)) && !UNSPACED.test(segment[0]) && !/[\u3000-\u303f\uff00-\uffef]$/.test(before)) out[out.length - 1] += segment;
+    else if (isWordLike) {
+      out.push(opening + segment);
+      opening = "";
+    } else if (out.length === 0 || /^[\p{Ps}\p{Pi}]+$/u.test(segment)) opening += segment;
+    else out[out.length - 1] += segment;
+  }
+  if (opening) {
+    if (out.length) out[out.length - 1] += opening;
+    else out.push(opening);
+  }
+  return out;
+}
+
+/** About how long a word takes to say, in a unit of its own. */
+export function wordWeight(word: string): number {
+  const plain = word.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const letters = [...plain].filter((c) => /[\p{L}\p{N}]/u.test(c));
+  if (letters.length === 0) return 0.2;
+  let syllables = (plain.match(/[aeiouyаеёиоуыэюяαεηιουω]+/g) ?? []).length;
+  if (syllables === 0 || isUnspaced(word)) {
+    syllables = 0;
+    for (const c of word.normalize("NFC")) {
+      if (HAN.test(c) || /\p{Script=Hangul}/u.test(c)) syllables += 1;
+      else if (KANA.test(c)) syllables += 0.6;
+      else if (/\p{L}/u.test(c)) syllables += 0.4;
+    }
+    return 0.15 + Math.max(0.5, syllables) * 0.8 + countDigits(plain) * 0.75;
+  }
+  return 0.15 + 0.5 * (Math.max(1, syllables) + countDigits(plain) * 1.5) + 0.14 * letters.length;
+}
+
+const countDigits = (s: string) => (s.match(/\p{N}/gu) ?? []).length;
+
+const CLOSE = `["'”’»)\\]」』）]*$`;
+const SENTENCE_END = new RegExp(`[.?!…。？！؟।]${CLOSE}`, "u");
+const CLAUSE_END = new RegExp(`[,;:—–、，；：،]${CLOSE}`, "u");
+
+export const endsSentence = (word: string): boolean => SENTENCE_END.test(word);
+export const endsClause = (word: string): boolean => CLAUSE_END.test(word);
+
+/** The words laid over the stretches with voice, each with time by its length: what is left when the text
+ *  doesn't fit the pauses. Without stretches, over the whole span. */
+export function spreadWords(words: readonly string[], durationMs: number, voiced: readonly Range[] = []): TimedWord[] {
+  if (words.length === 0 || !(durationMs > 0)) return [];
+  const spans = voiced.filter(([s, e]) => e > s).map(([s, e]): Range => [Math.max(0, s), Math.min(durationMs, e)]);
+  const ranges: Range[] = spans.length > 0 ? spans : [[0, durationMs]];
+  const speech = ranges.reduce((n, [s, e]) => n + (e - s), 0);
+  const weights = words.map((w) => w.trim().length + 1);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const at = (position: number): number => {
+    let left = position;
+    for (const [s, e] of ranges) {
+      if (left <= e - s) return Math.round(s + left);
+      left -= e - s;
+    }
+    return Math.round(ranges[ranges.length - 1][1]);
+  };
+  let done = 0;
+  return words.map((text, i) => {
+    const startMs = at((done / total) * speech);
+    done += weights[i];
+    return { text, startMs, endMs: at((done / total) * speech) };
+  });
+}
+
+/** How many pauses in a row may fall inside one stretch of words. */
+const MAX_SKIPPED = 5;
+
+/** Past these, the text and the pauses don't tell the same story (no punctuation, or words the speech
+ *  doesn't have) and the fit is no better than a guess. With the right text at most 21 % of the pauses
+ *  fell where nothing is marked and the cost stayed under 1.4; without punctuation, all of them and 2. */
+const MAX_UNMARKED = 0.22;
+const MAX_COST = 1.5;
+
+/** The words' times, or null when the text doesn't fit the pauses: the caller then places the words its
+ *  own way. `pauses` are in ms from the start of the audio the words are said in. */
+export function alignWords(words: readonly string[], durationMs: number, pauses: readonly Range[]): TimedWord[] | null {
+  const n = words.length;
+  if (n === 0 || !(durationMs > 0)) return null;
+  const inner = pausesWithin(pauses, 0, durationMs);
+  const lead = inner.length && inner[0][0] <= FRAME_MS * 2 ? inner.shift()![1] : 0;
+  const tail = inner.length && inner[inner.length - 1][1] >= durationMs - FRAME_MS * 2 ? inner.pop()![0] : durationMs;
+  if (tail - lead < n * 20) return null;
+  const m = inner.length;
+  const length = inner.map(([a, b]) => b - a);
+  const weights = [0];
+  for (const w of words) weights.push(weights[weights.length - 1] + wordWeight(w));
+  const perWeight = (tail - lead - length.reduce((a, b) => a + b, 0)) / weights[n];
+  if (!(perWeight > 0)) return null;
+  // 2 after a sentence, 1 after a comma, 0 inside a clause.
+  const mark = words.map((w) => (endsSentence(w) ? 2 : endsClause(w) ? 1 : 0));
+  // What it costs that the marks before word i are read without a pause.
+  const unpaused = [0, 0];
+  for (let i = 1; i <= n; i++) unpaused[i + 1] = unpaused[i] + [0, 0.35, 1.6][mark[i - 1]];
+  const startOf = (j: number) => (j === 0 ? lead : inner[j - 1][1]);
+  const endOf = (j: number) => (j > m ? tail : inner[j - 1][0]);
+
+  // cost[j][i]: the best way to have said i words by pause j (0 is the start, m + 1 the end).
+  const cost = Array.from({ length: m + 2 }, () => new Float64Array(n + 1).fill(Infinity));
+  const back = Array.from({ length: m + 2 }, () => new Int32Array(n + 1));
+  cost[0][0] = 0;
+  for (let j = 1; j <= m + 1; j++) {
+    let skipped = 0;
+    let silence = 0;
+    for (let p = j - 1; p >= 0 && j - p <= MAX_SKIPPED; p--) {
+      if (p < j - 1) {
+        skipped += 0.6 + length[p] / 90;
+        silence += length[p];
+      }
+      const room = endOf(j) - startOf(p) - silence;
+      if (room <= 0) continue;
+      for (let i0 = 0; i0 < n; i0++) {
+        if (cost[p][i0] === Infinity) continue;
+        for (let i = j > m ? n : i0 + 1; i <= n; i++) {
+          const expected = (weights[i] - weights[i0]) * perWeight;
+          if (j <= m && expected > room * 2.6 + 400) break;
+          const off = (room - expected) / (Math.sqrt(expected * 90) + 40);
+          let c = cost[p][i0] + 0.5 * off * off + skipped + unpaused[i] - unpaused[i0 + 1];
+          if (j <= m) c += mark[i - 1] === 2 ? 0 : mark[i - 1] === 1 ? 0.5 + Math.max(0, length[j - 1] - 350) / 300 : 1.2 + Math.min(4, length[j - 1] / 130);
+          if (c < cost[j][i]) {
+            cost[j][i] = c;
+            back[j][i] = p * (n + 1) + i0;
+          }
+        }
+      }
+    }
+  }
+  if (cost[m + 1][n] > MAX_COST * (m + 1)) return null;
+
+  const out: TimedWord[] = new Array(n);
+  let used = 0;
+  let unmarked = 0;
+  for (let j = m + 1, i = n; j > 0; ) {
+    const p = Math.floor(back[j][i] / (n + 1));
+    const i0 = back[j][i] % (n + 1);
+    const inside = inner.slice(p, j - 1);
+    const room = endOf(j) - startOf(p) - inside.reduce((a, [s, e]) => a + e - s, 0);
+    // A time along the speech of this stretch, with the pauses inside it put back.
+    const at = (share: number, isEnd: boolean) => {
+      let t = startOf(p) + share * room;
+      for (const [s, e] of inside) if (isEnd ? t > s : t >= s) t += e - s;
+      return Math.round(t);
+    };
+    const span = weights[i] - weights[i0];
+    for (let w = i0; w < i; w++) out[w] = { text: words[w], startMs: at((weights[w] - weights[i0]) / span, false), endMs: at((weights[w + 1] - weights[i0]) / span, true) };
+    if (j <= m) {
+      used++;
+      if (mark[i - 1] === 0) unmarked++;
+    }
+    j = p;
+    i = i0;
+  }
+  return unmarked > used * MAX_UNMARKED ? null : out;
+}

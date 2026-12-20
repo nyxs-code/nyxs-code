@@ -94,6 +94,9 @@ import {
   VIDEO_TRANSITION_MIME,
   hasTimelineDragData,
 } from "./dnd";
+import { hasOsFiles } from "../media";
+import { openLibrary } from "../library/openLibrary";
+import { droppedSubtitles, importSubtitles } from "../library/captionLanguageActions";
 import { dropSound, type SoundDrag } from "../library/soundActions";
 import { applyMotion } from "../library/motionActions";
 import { applyTransition } from "../library/transitionActions";
@@ -428,6 +431,8 @@ export function Timeline({ className }: TimelineProps) {
   }, []);
 
   const onDragOver = (e: ReactDragEvent) => {
+    // A file's name isn't known until it is dropped: what isn't subtitles goes on to the chat, as before.
+    if (hasOsFiles(e)) e.preventDefault();
     if (!hasTimelineDragData(e.dataTransfer)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
@@ -436,6 +441,14 @@ export function Timeline({ className }: TimelineProps) {
     if (id !== dropRow) setDropRow(id);
   };
   const onDrop = (e: ReactDragEvent) => {
+    const subtitles = droppedSubtitles(e.dataTransfer.files);
+    if (subtitles) {
+      e.preventDefault();
+      e.stopPropagation();
+      openLibrary("captions");
+      void importSubtitles(subtitles);
+      return;
+    }
     if (!hasTimelineDragData(e.dataTransfer) || !timeline) return;
     e.preventDefault();
     setDropRow(null);

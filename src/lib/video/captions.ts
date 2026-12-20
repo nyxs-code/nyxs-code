@@ -2,6 +2,9 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { AUTH_BASE, checkSession, getToken } from "@/lib/auth";
 import { invoke } from "@/lib/ipc";
 import { encodeWavBase64, isSilenceHallucination } from "@/lib/transcribe";
+import { needsSpace } from "./captionLook";
+import { clipTime } from "./clipTime";
+import { alignWords, pausesOf, splitWords, spreadWords } from "./wordAlign";
 import {
   newId,
   validateTimeline,
@@ -170,31 +173,7 @@ export function voicedRanges(samples: Float32Array, sampleRate: number): [number
 /** Spreads the words of `text` over the speech: each word gets time in proportion to its
  *  length, laid over the voiced ranges (or the whole span when nothing reads as voiced). */
 export function estimateWordTimings(text: string, durationMs: number, voiced: [number, number][] = []): WordTiming[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length === 0 || durationMs <= 0) return [];
-  const spans = voiced.filter(([s, e]) => e > s).map(([s, e]) => [Math.max(0, s), Math.min(durationMs, e)] as [number, number]);
-  const ranges: [number, number][] = spans.length > 0 ? spans : [[0, durationMs]];
-  const speech = ranges.reduce((n, [s, e]) => n + (e - s), 0);
-  const weights = words.map((w) => w.length + 1);
-  const totalWeight = weights.reduce((a, b) => a + b, 0);
-  // Maps a position along the concatenated speech back to a time in the chunk.
-  const at = (pos: number): number => {
-    let left = pos;
-    for (const [s, e] of ranges) {
-      if (left <= e - s) return s + left;
-      left -= e - s;
-    }
-    return ranges[ranges.length - 1][1];
-  };
-  const out: WordTiming[] = [];
-  let acc = 0;
-  words.forEach((w, i) => {
-    const startPos = (acc / totalWeight) * speech;
-    acc += weights[i];
-    const endPos = (acc / totalWeight) * speech;
-    out.push({ text: w, startMs: Math.round(at(startPos)), endMs: Math.round(at(endPos)) });
-  });
-  return out;
+  return spreadWords(text.split(/\s+/).filter(Boolean), durationMs, voiced);
 }
 
 /** Word times from a transcription response, if it has any: `words: [{ word|text, start, end }]`
@@ -217,15 +196,18 @@ export function parseBackendWords(data: unknown, offsetMs = 0): WordTiming[] | n
   return out;
 }
 
-/** Word timings as Remotion `Caption` tokens: every token after the first starts with a space,
- *  times scaled by `timeScale` (1 / playbackRate) and kept in order without overlaps. */
-export function toCaptions(words: WordTiming[], timeScale = 1): Caption[] {
+/** Word timings as Remotion `Caption` tokens: every token after the first starts with a space (but in
+ *  languages without them), times scaled by `timeScale` (1 / playbackRate, or the clip time of each
+ *  moment) and kept in order without overlaps. */
+export function toCaptions(words: WordTiming[], timeScale: number | ((ms: number) => number) = 1): Caption[] {
+  const at = typeof timeScale === "number" ? (ms: number) => ms * timeScale : timeScale;
   const out: Caption[] = [];
   let prevEnd = 0;
   words.forEach((w, i) => {
-    const startMs = Math.max(prevEnd, Math.round(w.startMs * timeScale));
-    const endMs = Math.max(startMs + 1, Math.round(w.endMs * timeScale));
-    const c: Caption = { text: i === 0 ? w.text : ` ${w.text}`, startMs, endMs, timestampMs: Math.round((startMs + endMs) / 2) };
+    const startMs = Math.max(prevEnd, Math.round(at(w.startMs)));
+    const endMs = Math.max(startMs + 1, Math.round(at(w.endMs)));
+    const text = i === 0 ? w.text.trimStart() : /^\s/.test(w.text) || !needsSpace(words[i - 1].text, w.text) ? w.text : ` ${w.text}`;
+    const c: Caption = { text, startMs, endMs, timestampMs: Math.round((startMs + endMs) / 2) };
     if (w.confidence !== undefined) c.confidence = w.confidence;
     out.push(c);
     prevEnd = endMs;
@@ -358,11 +340,19 @@ export async function transcribeSamples(
       words.push(...res.words.map((w) => ({ ...w, startMs: w.startMs + offsetMs, endMs: w.endMs + offsetMs })));
     } else {
       estimated = true;
-      const durationMs = (part.length / sampleRate) * 1000;
-      words.push(...estimateWordTimings(res.text, durationMs, voiced).map((w) => ({ ...w, startMs: w.startMs + offsetMs, endMs: w.endMs + offsetMs })));
+      words.push(...placeWords(res.text, part, sampleRate, voiced).map((w) => ({ ...w, startMs: w.startMs + offsetMs, endMs: w.endMs + offsetMs })));
     }
   }
   return { words, timing: estimated ? "estimated" : "backend" };
+}
+
+/** The words of a chunk in their place: by its pauses, or spread over its voiced parts when the text
+ *  doesn't fit them. */
+export function placeWords(text: string, samples: Float32Array, sampleRate: number, voiced = voicedRanges(samples, sampleRate)): WordTiming[] {
+  const words = splitWords(text);
+  const durationMs = (samples.length / sampleRate) * 1000;
+  const placed = alignWords(words, durationMs, pausesOf(samples, sampleRate)) ?? spreadWords(words, durationMs, voiced);
+  return placed.map((w) => ({ ...w, text: w.text.trim() }));
 }
 
 /** Good enough for speech recognition, which only needs the 0–8 kHz band. */
@@ -399,7 +389,7 @@ async function toMono16k(decoded: AudioBuffer, startMs: number, endMs: number): 
 
 /** The asset's audio between `startMs` and `endMs`, 16 kHz mono. Prefers the backend's ffmpeg
  *  extraction (any format); falls back to decoding a video file in the WebView. */
-async function loadAudio(workspace: string, slug: string, assetId: string, assetSrc: string, kind: string, startMs: number, endMs: number): Promise<Float32Array> {
+export async function loadAudio(workspace: string, slug: string, assetId: string, assetSrc: string, kind: string, startMs: number, endMs: number): Promise<Float32Array> {
   // Through a command: the CSP keeps the page (and mods' Workers) from fetching local files.
   const bytesOf = (path: string) => invoke<ArrayBuffer>("agent_read_media_bytes", { path, scope: null });
   let firstError: unknown;
@@ -449,15 +439,15 @@ export async function captionsClipFor(timeline: Timeline, opts: GenerateCaptions
   }
   const asset = timeline.assets.find((a) => a.id === clip.assetId);
   if (!asset) throw new CaptionsError("not-found", `Clip "${clipId}" uses asset "${clip.assetId}", which isn't in assets.`);
-  const rate = clip.type === "video" ? clip.playbackRate ?? 1 : 1;
-  // The clip plays asset time [trim, trim + duration × rate]; captions are in clip time.
+  const time = clipTime(clip, comp.fps);
+  // The clip plays asset time [trim, trim + what its speed takes]; captions are in clip time.
   const startMs = (clip.trimStart / comp.fps) * 1000;
-  const endMs = startMs + (clip.durationInFrames / comp.fps) * 1000 * rate;
+  const endMs = startMs + time.sourceMs;
   const samples = await loadAudio(workspace, slug, asset.id, asset.src, asset.kind, startMs, endMs);
   const { words, timing } = await transcribeSamples(samples, SAMPLE_RATE, { language, transcribe, signal });
   if (words.length === 0) throw new CaptionsError("empty", "No speech was found in the clip's audio.");
   signal?.throwIfAborted();
-  return { clip: buildCaptionsClip(clip, comp, toCaptions(words, 1 / rate), mode), words: words.length, timing };
+  return { clip: buildCaptionsClip(clip, comp, toCaptions(words, time.toClipMs), mode), words: words.length, timing };
 }
 
 /** Transcribes a clip's audio and saves a captions clip covering it in timeline.json. */

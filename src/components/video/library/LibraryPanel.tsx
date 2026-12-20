@@ -64,7 +64,7 @@ export function LibraryPanel({ workspace, slug }: { workspace: string; slug: str
     media: () => <MediaBin workspace={workspace} slug={slug} />,
     sounds: () => <SoundsPanel />,
     text: () => <TextsPanel />,
-    captions: () => <CaptionsPanel />,
+    captions: () => <CaptionsPanel workspace={workspace} slug={slug} />,
     transitions: () => <TransitionsPanel />,
     motion: () => <MotionPanel />,
     color: () => <ColorPanel />,

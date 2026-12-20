@@ -13,6 +13,8 @@ import type {
   Animatable,
   AudioClip,
   Asset,
+  Caption,
+  CaptionsClip,
   Clip,
   ClipType,
   Composition,
@@ -23,6 +25,7 @@ import type {
   TrackKind,
   Transition,
 } from "./timelineSchema";
+import { captionsFollowSpeed } from "./clipTime";
 import { clipEnd, defaultTransform, newId, resolveAnimatable, speedAtFrame, speedCurveFrames, type SpeedCurve } from "./timelineSchema";
 
 export { clipEnd };
@@ -220,15 +223,22 @@ export function shiftClipKeyframes(clip: Clip, delta: number): Clip {
  *  before the clip now starts. */
 function shiftCaptions(clip: Clip, ms: number): Clip {
   if (clip.type !== "captions" || ms === 0) return clip;
-  const captions = clip.captions
-    .filter((c) => c.endMs - ms > 0)
-    .map((c) => ({
-      ...c,
-      startMs: Math.max(0, c.startMs - ms),
-      endMs: c.endMs - ms,
-      ...(c.timestampMs !== undefined ? { timestampMs: Math.max(0, c.timestampMs - ms) } : {}),
-    }));
-  return { ...clip, captions };
+  return mapCaptions(clip, (c) =>
+    c.endMs - ms > 0
+      ? {
+          ...c,
+          startMs: Math.max(0, c.startMs - ms),
+          endMs: c.endMs - ms,
+          ...(c.timestampMs !== undefined ? { timestampMs: Math.max(0, c.timestampMs - ms) } : {}),
+        }
+      : null,
+  );
+}
+
+/** A captions clip with the captions of its languages changed by `fn`, without the ones it drops. */
+export function mapCaptions(clip: CaptionsClip, fn: (c: Caption) => Caption | null): CaptionsClip {
+  const all = (list: Caption[]) => list.flatMap((c) => fn(c) ?? []);
+  return { ...clip, captions: all(clip.captions), ...(clip.second ? { second: { ...clip.second, captions: all(clip.second.captions) } } : {}) };
 }
 
 /** How many composition frames of the asset exist (Infinity when unknown or not timed). */
@@ -544,7 +554,7 @@ export function splitClipParts(clip: Clip, frame: number, fps: number, rightId =
   }
   if (left.type === "captions") {
     const cutMs = (offset * 1000) / fps;
-    left = { ...left, captions: left.captions.filter((c) => c.startMs < cutMs).map((c) => ({ ...c, endMs: Math.min(c.endMs, cutMs) })) };
+    left = mapCaptions(left, (c) => (c.startMs < cutMs ? { ...c, endMs: Math.min(c.endMs, cutMs) } : null));
   }
   right = shiftCaptions(shiftClipKeyframes(right, -offset), (offset * 1000) / fps);
   return [capTransition(stripUndefined(left)), stripUndefined(right)];
@@ -685,7 +695,7 @@ export function updateClip(tl: Timeline, compId: string, clipId: string, patch: 
     next.from = Math.round(next.from);
     next.durationInFrames = Math.max(1, Math.round(next.durationInFrames));
     if (!fitsInTrack(loc.track, next.from, next.durationInFrames, new Set([clipId]))) return null;
-    return replaceClip(comp, loc, next);
+    return captionsFollowSpeed(replaceClip(comp, loc, next), loc.clip, next);
   });
 }
 
@@ -1303,7 +1313,8 @@ export function freezeFrame(
 /**
  * Changes a video clip's speed (0.25..4). The clip keeps the same source content, so its
  * duration changes (capped by the media length); later clips on its track move to follow it and
- * keyframes are rescaled. Audio detached from it does not follow (audio clips have no rate).
+ * keyframes are rescaled. The captions made over it follow too. Audio detached from it does not (audio
+ * clips have no rate).
  */
 export function setClipSpeed(tl: Timeline, compId: string, clipId: string, rate: number): Timeline {
   return withComp(tl, compId, (comp) => {
@@ -1323,7 +1334,7 @@ export function setClipSpeed(tl: Timeline, compId: string, clipId: string, rate:
     const end = clipEnd(clip);
     const clips = loc.track.clips.map((c) => (c.id === clipId ? sped : c.from >= end ? { ...c, from: c.from + delta } : c));
     if (next === 1) delete (sped as { playbackRate?: number }).playbackRate;
-    return replaceTrack(comp, loc.trackIndex, { ...loc.track, clips });
+    return captionsFollowSpeed(replaceTrack(comp, loc.trackIndex, { ...loc.track, clips }), clip, sped, delta);
   });
 }
 

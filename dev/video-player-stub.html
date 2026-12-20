@@ -33,6 +33,26 @@
           const k = 100 / c.width;
           d.style.cssText = `left:${((x.transform?.x ?? c.width / 2) / c.width) * 100}%;top:${((x.transform?.y ?? c.height / 2) / c.height) * 100}%;font-size:${x.style.fontSize * (typeof x.transform?.scale === "number" ? x.transform.scale : 1) * k}cqw;font-weight:${x.style.fontWeight};color:${x.style.color};line-height:1.05;letter-spacing:-0.03em`;
           return d;
+        }), ...here.filter((x) => x.type === "captions").map((x) => {
+          const ms = ((frame - x.from) / c.fps) * 1000;
+          const k = 100 / c.width;
+          const line = (text, s) => {
+            const d = document.createElement("div");
+            d.textContent = x.uppercase ? text.toUpperCase() : text;
+            d.style.cssText = `font-family:${s.fontFamily},Inter,sans-serif;font-size:${s.fontSize * k}cqw;font-weight:${s.fontWeight};color:${s.color};line-height:${s.lineHeight ?? 1.2};white-space:pre-line;text-wrap:balance;text-align:center;paint-order:stroke fill;${s.stroke ? `-webkit-text-stroke:${(s.strokeWidth ?? s.fontSize * 0.07) * k}cqw ${s.stroke};` : ""}`;
+            return d;
+          };
+          const box = document.createElement("div");
+          box.className = "t";
+          box.style.cssText = `left:50%;top:${(x.transform.y / c.height) * 100}%;width:${(x.style.maxWidth / c.width) * 100}%;display:flex;flex-direction:${x.second?.position === "above" ? "column-reverse" : "column"};gap:${x.style.fontSize * 0.22 * k}cqw`;
+          // Whole phrases only: this page can't import the engine's own paging.
+          const ends = x.captions.findIndex((w) => w.phraseEnd && w.endMs > ms);
+          const first = x.captions.slice(0, Math.max(0, ends)).findLastIndex((w) => w.phraseEnd) + 1;
+          if (ends >= 0 && x.captions[first].startMs <= ms) box.append(line(x.captions.slice(first, ends + 1).map((w) => w.text).join("").trim(), x.style));
+          const other = !x.second?.hidden && x.second?.captions.find((w) => w.startMs <= ms && w.endMs > ms);
+          const size = x.second?.size ?? 0.72;
+          if (other) box.append(line(other.text, { ...x.style, fontSize: x.style.fontSize * size, strokeWidth: (x.style.strokeWidth ?? 4) * size }));
+          return box;
         }));
       };
       const play = (on) => {

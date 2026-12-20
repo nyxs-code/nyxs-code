@@ -211,6 +211,9 @@ export const detectSilences = (workspace: string, slug: string, assetId: string,
 export const extractAudio = (workspace: string, slug: string, assetId: string, startMs?: number, endMs?: number) =>
   invoke<string>("video_extract_audio", { workspace, slug, assetId, startMs: startMs ?? null, endMs: endMs ?? null });
 
+/** Saves a subtitle file; `picked` when the user chose its place in the system's dialog. */
+export const writeSubtitleFile = (path: string, content: string, picked: boolean) => invoke<void>("video_write_subtitles", { path, content, picked });
+
 /** Path of a full-size PNG of the asset itself (not the composition) at `timeSecs` (cached). */
 export const assetFrame = (workspace: string, slug: string, assetId: string, timeSecs: number, small = false) =>
   invoke<string>("video_asset_frame", { workspace, slug, assetId, timeSecs, small });

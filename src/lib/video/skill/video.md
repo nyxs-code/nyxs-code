@@ -120,7 +120,7 @@ type Clip =
   | { type: "text"; text: string; style: TextStyle; animation?: { in?: TextAnimation; out?: TextAnimation } }
   | { type: "shape"; shape: "rect" | "circle" | "line"; fill: string; stroke?; strokeWidth?; radius?; width: number; height: number }
   | { type: "scene"; file: string; exportName: string; props?: Record<string, unknown> }
-  | { type: "captions"; captions: Caption[]; style: TextStyle; mode: "line" | "word-highlight" | "karaoke"; highlightColor?; maxWords?: number; animation?: "none" | "pop" | "bounce" | "fade" | "typewriter"; uppercase?: boolean; active?: { color?; background?; scale?: number; radius?: number /*em*/; padding?: number /*em*/; glow?; skew?: number }; dim?: number /*0..1*/; reveal?: boolean; tilt?: number /*deg*/ };
+  | { type: "captions"; captions: Caption[]; style: TextStyle; mode: "line" | "word-highlight" | "karaoke"; highlightColor?; maxWords?: number; animation?: "none" | "pop" | "bounce" | "fade" | "typewriter"; uppercase?: boolean; active?: { color?; background?; scale?: number; radius?: number /*em*/; padding?: number /*em*/; glow?; skew?: number }; dim?: number /*0..1*/; reveal?: boolean; tilt?: number /*deg*/; language?: string /*"es"*/; second?: { language: string; captions: Caption[] /*whole phrases*/; size?: number /*0.72*/; position?: "below" | "above"; hidden?: boolean } };
   // (each also has the ClipBase fields)
 
 interface TextStyle {
@@ -395,6 +395,19 @@ role", `headline`, `tag`), social (`word-by-word` for a hook, `call-to-action`, 
 - **Ready-made styles.** `captions {clip_id, style}` builds the captions clip with one of the editor's Subtitles-tab looks, through the same code the panel uses, so the result is identical. `library {section: "captions"}` lists the 24 ids with what each fits. Rebuilt originals: `classic`, `yellow`, `karaoke`, `one-word`, `box`, `podcast`, `shorts`, `serif`, `neon`, `typewriter`, `outline`, `minimal`; newer short-form looks: `hormozi`, `mrbeast`, `pill-purple`, `pill-green`, `reveal`, `focus`, `gradient`, `comic`, `marker`, `film`, `retro`, `glow`. Pick by the video, not by the name: punchy caps with a popping word for talking-head shorts, a pill for creator explainers, `focus` or `minimal` for calm content, `film` for long-form and translations. An existing captions clip takes a style with `update_clip` and the style's own fields; the ids are the same either way.
 - **The spoken word.** In `"word-highlight"` mode, `active` styles the word being said: `color`, a `background` pill (`radius`, `padding` in em), `scale` (1 = like the others), a `glow` colour, a `skew`. `dim` sets the opacity of the other words (karaoke: the ones not sung yet), `reveal: true` shows words only as they're said, and `tilt` slants the whole caption. `style.strokeWidth` (px) sets the outline's thickness and `style.gradient` paints the words with a gradient. The inspector has the same controls. Every style sits in the lower part of the frame (y ≥ 75 %) so it doesn't cover faces or what matters; move it with `transform.y` when the picture needs it.
 
+- **The times of the words** come from the sound: the text is fitted to the pauses, so a sentence starts and ends where it's said, usually within a tenth of a second. When the text doesn't fit them (music over the voice, no punctuation) the words are spread over the speech instead, and the answer says the times are estimated either way: look at the sync before lighting words one by one.
+- **Speed.** Captions that cover exactly one video clip follow its `set_speed`, curve included, and so do the clips after them on their track.
+
+### Subtitle files and a second language
+
+`subtitles` does what the top of the editor's Subtitles tab does, for all the captions of a track at once:
+
+- `import` a `.srt` or `.vtt`: each phrase keeps the file's times and is shown whole. With captions already there, say `as`: `second` (another language of the same speech), `replace` or `new`. If the answer says the encoding was a guess, read the phrases it shows: wrong accents mean importing again with `encoding`.
+- `export` to `srt` or `vtt`, `languages` `first`, `second` or `both`; it goes to the project's `out/` without `path`. The times are the finished video's, with its cuts and speed. Export after the last cut, not before. A file doesn't burn anything in: to have the captions in the picture, they're in the render anyway.
+- A second language: `translate {language}` asks the chat's own model, block by block, and puts in every phrase or none. It spends the user's usage, so on a long video say how many phrases there are first. Or translate yourself: `read` (numbered phrases with their time), then `set_translation` with `lines`. Keep each line short enough to read in its time, about 17 letters a second, and never move meaning from one line to another.
+- `look` sets its `size` next to the first language's (0.72), `position` and `hidden`; everything else (font, colour, outline) is the first language's. `swap` makes it the main one, to then `remove_second` and leave only the translation.
+- After fixing words of the first language, its translation stays as it was: correct those lines with `set_translation`.
+
 ## Cutting by the transcript
 
 `transcript` reads the composition's speech from its captions as numbered words (`[12] the`), one paragraph per line with its m:ss: the same text the editor's Transcript tab shows. `cut_by_transcript` takes `words: [[first, last], …]` (indexes from `transcript`) and cuts them out of every unlocked track. The editor selects words and presses Delete with the same functions, so the same words give the same cut, padding included (40 ms by default, `padding_ms` to change it).
@@ -605,7 +618,7 @@ A video can't be changed here once it's on YouTube: the user does it in YouTube 
 - Bulk: `apply`.
 - Clips: `add_clip`, `update_clip`, `move_clips`, `trim_clip`, `split_clips`, `duplicate_clips`, `delete_clips`, `select`.
 - The rest of the timeline: `track`, `marker`, `comment`, `keyframe`, `set_transition`, `effect`, `update_composition`, `undo`, `redo`.
-- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `captions`, `reframe`.
+- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `captions`, `subtitles` (files and a second language), `reframe`.
 - Export (the final file only after the user's yes): `proxy`, `render` (`normalize_lufs: true` levels the finished file to -14 LUFS and says what it measured before and after), `render_status`, `loudness` (a render's final level: -14 LUFS for YouTube), `still`, `export_standalone`. The first call that needs it installs the shared runtime once (a few minutes).
 - Asset library (models, textures, skies): `asset_library`, `asset_web_search`, `asset_import`.
 - The channel's memory: `channel_read`, `channel_save`, `channel_results`, `channel_review`, `channel_weekly`, `channel_delete`.

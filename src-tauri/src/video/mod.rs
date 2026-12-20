@@ -31,6 +31,7 @@ mod scene_preview_e2e_tests;
 mod scene_source;
 mod sfx_library;
 mod sources;
+mod subtitles;
 mod sweep;
 mod tools;
 #[cfg(test)]
@@ -477,6 +478,16 @@ pub async fn video_detect_silences(
         )
     })
     .await
+}
+
+/// Saves a subtitle file. `picked`: the user chose where, in the system's dialog.
+#[tauri::command(async)]
+pub async fn video_write_subtitles(
+    path: String,
+    content: String,
+    picked: bool,
+) -> Result<(), String> {
+    blocking(move || subtitles::write(&path, &content, picked)).await
 }
 
 #[tauri::command(async)]

@@ -215,6 +215,24 @@ export interface CaptionsClip extends ClipBase {
   reveal?: boolean;
   /** The whole caption slanted, degrees. */
   tilt?: number;
+  /** The language of the captions, as a code ("es"). */
+  language?: string;
+  /** The same speech in another language, shown with it. */
+  second?: SecondCaptions;
+}
+
+/** A second language of the captions: whole phrases, not words, in the look of the first one. */
+export interface SecondCaptions {
+  /** A code ("en"). */
+  language: string;
+  /** Times relative to the clip start. */
+  captions: Caption[];
+  /** Its size next to the first language's; 0.72 when missing. */
+  size?: number;
+  /** Under the first language when missing. */
+  position?: "below" | "above";
+  /** Kept, but not shown in the video. */
+  hidden?: boolean;
 }
 
 /** The word being said. Sizes in em, so they follow the font size. */
@@ -242,6 +260,9 @@ export interface Caption {
   endMs: number;
   timestampMs?: number;
   confidence?: number;
+  /** The last word of a phrase that came whole (from a subtitle file): the phrase never shares the
+   *  screen with the next one and goes away at its own time. */
+  phraseEnd?: boolean;
 }
 
 export interface TextStyle {
@@ -714,6 +735,23 @@ function checkTextStyle(c: Checker, s: unknown, path: string) {
   if (s.box !== undefined) c.oneOf(s.box, ["ribbon", "bubble"] as const, `${path}.box`);
 }
 
+function checkCaptions(c: Checker, captions: unknown, path: string) {
+  if (!c.array(captions, path)) return;
+  captions.forEach((cap, i) => {
+    const p = `${path}[${i}]`;
+    if (!c.object(cap, p)) return;
+    c.string(cap.text, `${p}.text`, { nonEmpty: false });
+    const okS = c.number(cap.startMs, `${p}.startMs`, { min: 0 });
+    const okE = c.number(cap.endMs, `${p}.endMs`, { min: 0 });
+    if (okS && okE && (cap.endMs as number) < (cap.startMs as number)) {
+      c.fail(p, `endMs (${String(cap.endMs)}) is before startMs (${String(cap.startMs)})`);
+    }
+    c.number(cap.timestampMs, `${p}.timestampMs`, { optional: true, min: 0 });
+    c.number(cap.confidence, `${p}.confidence`, { optional: true, min: 0, max: 1 });
+    c.bool(cap.phraseEnd, `${p}.phraseEnd`);
+  });
+}
+
 function checkCaptionActive(c: Checker, a: unknown, path: string) {
   if (a === undefined) return;
   if (!c.object(a, path)) return;
@@ -939,19 +977,15 @@ function checkClip(
       break;
     }
     case "captions": {
-      if (c.array(clip.captions, `${path}.captions`)) {
-        clip.captions.forEach((cap, i) => {
-          const p = `${path}.captions[${i}]`;
-          if (!c.object(cap, p)) return;
-          c.string(cap.text, `${p}.text`, { nonEmpty: false });
-          const okS = c.number(cap.startMs, `${p}.startMs`, { min: 0 });
-          const okE = c.number(cap.endMs, `${p}.endMs`, { min: 0 });
-          if (okS && okE && (cap.endMs as number) < (cap.startMs as number)) {
-            c.fail(p, `endMs (${String(cap.endMs)}) is before startMs (${String(cap.startMs)})`);
-          }
-          c.number(cap.timestampMs, `${p}.timestampMs`, { optional: true, min: 0 });
-          c.number(cap.confidence, `${p}.confidence`, { optional: true, min: 0, max: 1 });
-        });
+      checkCaptions(c, clip.captions, `${path}.captions`);
+      c.string(clip.language, `${path}.language`, { optional: true });
+      if (clip.second !== undefined && c.object(clip.second, `${path}.second`)) {
+        const second = clip.second;
+        c.string(second.language, `${path}.second.language`);
+        checkCaptions(c, second.captions, `${path}.second.captions`);
+        c.number(second.size, `${path}.second.size`, { optional: true, min: 0.3, max: 2 });
+        c.oneOf(second.position, ["below", "above"] as const, `${path}.second.position`, true);
+        c.bool(second.hidden, `${path}.second.hidden`);
       }
       checkTextStyle(c, clip.style, `${path}.style`);
       c.oneOf(clip.mode, ["line", "word-highlight", "karaoke"] as const, `${path}.mode`);

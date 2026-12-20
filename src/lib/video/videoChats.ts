@@ -2,9 +2,18 @@
 // its permission mode and the user's Stop. Kept apart from videoControl.ts, which brings the
 // editor's engine with it, so the app can say this from its start without loading that.
 
+import type { Settings } from "@/lib/settings";
+
+/** The model a chat answers with, for what the editor asks it on its own (translating subtitles). */
+export interface ChatModel {
+  modelId: string;
+  settings: Settings;
+}
+
 let activeChat: () => string | undefined = () => undefined;
 let workspaceOfChat: (chat: string) => string | null | undefined = () => undefined;
 let abortChat: (chat: string) => void = () => undefined;
+let modelOfChat: (chat: string | undefined) => ChatModel | null = () => null;
 
 const planChats = new Set<string>();
 const stoppedChats = new Set<string>();
@@ -19,6 +28,14 @@ export function setVideoChatContext(ctx: { active: () => string | undefined; wor
 export function setVideoAgentStopper(stop: (chat: string) => void): void {
   abortChat = stop;
 }
+
+/** The app says which model each chat has; without a chat, the one picked in the composer. */
+export function setVideoModelSource(source: (chat: string | undefined) => ChatModel | null): void {
+  modelOfChat = source;
+}
+
+/** The model of `chat`, or of the chat on screen. */
+export const videoChatModel = (chat = activeChat()): ChatModel | null => modelOfChat(chat);
 
 /** A turn starts in `chat`: the user's Stop lasts until they send something, and the MCP path
  *  has no other way to learn the chat's permission mode. */
@@ -59,4 +76,5 @@ export function resetVideoChatsForTests(): void {
   stoppedChats.clear();
   activeChat = () => undefined;
   workspaceOfChat = () => undefined;
+  modelOfChat = () => null;
 }

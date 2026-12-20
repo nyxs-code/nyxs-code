@@ -133,7 +133,7 @@ function fontRequests(timeline: Timeline, composition: Composition): { assets: A
       const lower = family.toLowerCase();
       if (assetNames.has(lower) || GENERIC_FAMILIES.has(lower) || SYSTEM_FAMILIES.has(lower)) continue;
       const key = `${lower}:${clip.style.fontWeight}`;
-      const text = clip.type === "text" ? clip.text : clip.captions.map((c) => c.text).join(" ");
+      const text = clip.type === "text" ? clip.text : [...clip.captions, ...(clip.second?.hidden ? [] : clip.second?.captions ?? [])].map((c) => c.text).join(" ");
       if (!seen.has(key)) {
         seen.add(key);
         google.push({ family, weight: clip.style.fontWeight, text: "" });

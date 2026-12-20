@@ -1,43 +1,9 @@
 import React, { useMemo } from "react";
 import * as Remotion from "remotion";
 import { useVideoConfig } from "remotion";
-import { createTikTokStyleCaptions } from "@remotion/captions";
-import type { Caption as RemotionCaption, TikTokPage } from "@remotion/captions";
 import type { CaptionsClip } from "./schema";
 import { textStyleCss } from "./text";
-import { captionNeedsWords, captionWords, type CaptionLookInput } from "./captionLook";
-
-/** Ends a page every `maxWords` words, and at the end of a sentence so two never share one. */
-function breakPages(captions: RemotionCaption[], maxWords: number) {
-  let words = 0;
-  for (const c of captions) {
-    words += c.text.trim().split(/\s+/).length;
-    if (words >= maxWords || /[.!?…]["'”’)]*$/.test(c.text.trim())) {
-      c.pageBreakAfter = true;
-      words = 0;
-    }
-  }
-}
-
-/**
- * Word-level captions (one word per caption, as transcription returns them) are joined into
- * pages. TikTok-style tokens expect a leading space before every word but the first.
- */
-function toPages(clip: CaptionsClip): TikTokPage[] {
-  const captions: RemotionCaption[] = [...clip.captions]
-    .sort((a, b) => a.startMs - b.startMs)
-    .map((c, i) => ({
-      text: i === 0 || /^\s/.test(c.text) ? c.text : ` ${c.text}`,
-      startMs: c.startMs,
-      endMs: c.endMs,
-      timestampMs: c.timestampMs ?? null,
-      confidence: c.confidence ?? null,
-    }));
-  if (clip.maxWords) breakPages(captions, clip.maxWords);
-  // With a word count the breaks decide, so time never does.
-  const combine = clip.maxWords ? Infinity : clip.mode === "line" ? 2400 : 1200;
-  return createTikTokStyleCaptions({ captions, combineTokensWithinMilliseconds: combine }).pages;
-}
+import { captionNeedsWords, captionPages, captionWords, phraseAt, SECOND_SIZE, sizedStyle, type CaptionLookInput, type CaptionPage } from "./captionLook";
 
 /** In an adopted project Remotion may be too old to have `getRemotionEnvironment`. */
 function isRendering(): boolean {
@@ -104,17 +70,44 @@ function pageEnter(animation: CaptionsClip["animation"], ageMs: number): React.C
 }
 
 const CaptionsText: React.FC<CaptionsProps> = ({ clip, frame, fps }) => {
-  const pages = useMemo(() => toPages(clip), [clip]);
+  const pages = useMemo(() => captionPages(clip), [clip]);
   const ms = (frame / fps) * 1000;
-  const page = pages.find((p) => ms >= p.startMs && ms < p.startMs + p.durationMs);
+  const page = pages.find((p) => ms >= p.startMs && ms < p.endMs);
+  const other = clip.second && !clip.second.hidden ? phraseAt(clip.second.captions, ms) : null;
+
+  // Keep the box in place between pages so the clip stays selectable on the canvas.
+  if (!page && !other) return <div style={{ ...textStyleCss(clip.style), width: "100%", visibility: "hidden" }}>&nbsp;</div>;
+  const first = page ? <PageText clip={clip} page={page} ms={ms} /> : null;
+  if (!other) return first;
+  const side = clip.style.align === "left" ? "flex-start" : clip.style.align === "right" ? "flex-end" : "center";
+  return (
+    <div style={{ display: "flex", flexDirection: clip.second?.position === "above" ? "column-reverse" : "column", alignItems: side, gap: Math.round(clip.style.fontSize * 0.22) }}>
+      {first}
+      <SecondText clip={clip} text={other} />
+    </div>
+  );
+};
+
+/** The second language's phrase, in the clip's look and at its own size, without the per-word effects. */
+const SecondText: React.FC<{ clip: CaptionsClip; text: string }> = ({ clip, text }) => {
+  const style = sizedStyle(clip.style, clip.second?.size ?? SECOND_SIZE);
+  const said = clip.uppercase ? text.toUpperCase() : text;
+  const [word] = captionWords({ mode: "line", gradient: style.gradient }, [{ text: said, fromMs: 0, toMs: 0 }], 0);
+  return (
+    <div dir="auto" style={{ ...textStyleCss(style), width: style.background ? "max-content" : "100%", textWrap: "balance", ...(clip.tilt ? { transform: `rotate(${clip.tilt}deg)` } : null) }}>
+      {style.gradient ? <span style={{ ...(word.css as React.CSSProperties), display: "inline" }}>{said}</span> : said}
+    </div>
+  );
+};
+
+const PageText: React.FC<{ clip: CaptionsClip; page: CaptionPage; ms: number }> = ({ clip, page, ms }) => {
   const shown = (text: string) => (clip.uppercase ? text.toUpperCase() : text);
   const base = textStyleCss(clip.style);
   // A style with a box (black bar, podcast) hugs the words instead of covering the whole width.
   const width = clip.style.background ? "max-content" : "100%";
-  const box: React.CSSProperties = { ...base, width, ...(clip.style.background ? { margin: "0 auto" } : null) };
-
-  // Keep the box in place between pages so the clip stays selectable on the canvas.
-  if (!page) return <div style={{ ...base, width: "100%", visibility: "hidden" }}>&nbsp;</div>;
+  // A file's phrase is shown whole: in lines of a similar length, never with a word alone in the last one.
+  const balance: React.CSSProperties | null = clip.captions.some((c) => c.phraseEnd) ? { textWrap: "balance" } : null;
+  const box: React.CSSProperties = { ...base, width, ...balance, ...(clip.style.background ? { margin: "0 auto" } : null) };
 
   const enter = pageEnter(clip.animation, ms - page.startMs);
   if (clip.tilt) enter.transform = `${enter.transform ?? ""} rotate(${clip.tilt}deg)`.trim();
@@ -130,7 +123,7 @@ const CaptionsText: React.FC<CaptionsProps> = ({ clip, frame, fps }) => {
   // Letters appear with the word's own time, as if typed.
   if (clip.animation === "typewriter") {
     return (
-      <div style={{ ...box, ...enter }}>
+      <div dir="auto" style={{ ...box, ...enter }}>
         {page.tokens.map((token, i) => {
           const text = shown(i === 0 ? token.text.trimStart() : token.text);
           const f = token.toMs > token.fromMs ? Math.max(0, Math.min(1, (ms - token.fromMs) / (token.toMs - token.fromMs))) : ms >= token.fromMs ? 1 : 0;
@@ -148,7 +141,7 @@ const CaptionsText: React.FC<CaptionsProps> = ({ clip, frame, fps }) => {
   }
 
   if (!captionNeedsWords(look)) {
-    return <div style={{ ...box, ...enter }}>{shown(page.text.trim())}</div>;
+    return <div dir="auto" style={{ ...box, ...enter }}>{shown(page.text.trim())}</div>;
   }
 
   const words = captionWords(
@@ -157,10 +150,10 @@ const CaptionsText: React.FC<CaptionsProps> = ({ clip, frame, fps }) => {
     ms,
   );
   return (
-    <div style={{ ...box, ...enter }}>
+    <div dir="auto" style={{ ...box, ...enter }}>
       {words.map((word, i) => (
         <React.Fragment key={i}>
-          {word.space ? " " : null}
+          {word.newLine ? <br /> : word.space ? " " : null}
           <span style={word.css as React.CSSProperties}>
             {word.fill === undefined ? (
               word.text

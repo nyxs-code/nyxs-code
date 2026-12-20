@@ -555,6 +555,21 @@ export async function runEdit(ctx: VideoCallContext, fn: (timeline: Timeline, co
   });
 }
 
+/** An edit of the editor's own that took a while to prepare (a translation): it goes to its project, also
+ *  when another one, or none, is open by then. One undo step. */
+export async function editProject(workspace: string, slug: string, fn: (timeline: Timeline) => Timeline): Promise<void> {
+  await inTurn(keyOf(workspace, slug), async () => {
+    await waitForUser(undefined);
+    const target = await targetOf({ workspace, slug });
+    const base = target.timeline();
+    const next = fn(base);
+    if (next === base) return;
+    const problem = timelineError(ops.repairTimeline(next));
+    if (problem) throw new VideoToolError(problem);
+    await target.commit(next, {});
+  });
+}
+
 // The agent at work, as the editor shows it.
 
 export interface VideoAgentActivity {

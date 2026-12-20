@@ -48,6 +48,8 @@ export interface CaptionWord {
   text: string;
   /** A space goes before it. */
   space: boolean;
+  /** It starts a new line (another person speaks). */
+  newLine?: boolean;
   css: Css;
   /** Karaoke: how much of the word is filled, 0 to 1, drawn as a clipped copy in `fillColor`. */
   fill?: number;
@@ -55,6 +57,88 @@ export interface CaptionWord {
 }
 
 const DEFAULT_HIGHLIGHT = "#FFD60A";
+
+/** Scripts written without spaces between words, and their punctuation. */
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u3000-\u303f\uff00-\uffefー]/u;
+
+/** Whether a word written without its space gets one after `before`. */
+export function needsSpace(before: string, word: string): boolean {
+  return !WIDE.test([...before].at(-1) ?? "") && !WIDE.test([...word][0] ?? "");
+}
+
+export interface CaptionPage {
+  startMs: number;
+  /** When it leaves the screen. */
+  endMs: number;
+  text: string;
+  tokens: CaptionToken[];
+}
+
+interface TimedCaption {
+  text: string;
+  startMs: number;
+  endMs: number;
+  phraseEnd?: boolean;
+}
+
+/** The words as the screens they are shown in: `maxWords` at a time, or by time without it. A sentence's
+ *  end also ends a page, so two never share one, and a phrase that came whole from a file is kept whole.
+ *  A page stays until the next one, or until the end of its phrase. */
+export function captionPages({ captions, mode, maxWords }: { captions: readonly TimedCaption[]; mode: CaptionLookInput["mode"]; maxWords?: number }): CaptionPage[] {
+  const sorted = [...captions].sort((a, b) => a.startMs - b.startMs);
+  const byTime = maxWords || sorted.some((c) => c.phraseEnd) ? Infinity : mode === "line" ? 2400 : 1200;
+  const pages: (CaptionPage & { whole: boolean })[] = [];
+  let tokens: CaptionToken[] = [];
+  let count = 0;
+  let before = "";
+  const close = (whole: boolean) => {
+    if (tokens.length) pages.push({ startMs: tokens[0].fromMs, endMs: tokens[tokens.length - 1].toMs, text: tokens.map((t) => t.text).join(""), tokens, whole });
+    tokens = [];
+    count = 0;
+  };
+  for (const c of sorted) {
+    const word = c.text.trim();
+    if (word) {
+      if (tokens.length && tokens[tokens.length - 1].toMs - tokens[0].fromMs > byTime) close(false);
+      // In a file, a line that starts with a dash is another person speaking: the only break kept.
+      const gap = !before ? "" : /^\s*\n\s*[-–—]/.test(c.text) ? "\n" : /^[^\S\n]/.test(c.text) || needsSpace(before, word) ? " " : "";
+      tokens.push({ text: tokens.length ? gap + word : word, fromMs: c.startMs, toMs: c.endMs });
+      before = word;
+      count += word.split(/\s+/).length;
+    }
+    if (c.phraseEnd) close(true);
+    else if (maxWords && (count >= maxWords || /[.!?…。！？]["'”’)」』]*$/.test(word))) close(false);
+  }
+  close(false);
+  return pages.map(({ whole, ...page }, i) => ({ ...page, endMs: whole || i === pages.length - 1 ? page.endMs : pages[i + 1].startMs }));
+}
+
+/** The second language's phrase at `ms`: it stays until the next one, as the pages do. */
+export function phraseAt(captions: readonly TimedCaption[], ms: number): string | null {
+  let found = -1;
+  captions.forEach((c, i) => {
+    if (c.startMs <= ms && (found < 0 || c.startMs >= captions[found].startMs)) found = i;
+  });
+  if (found < 0) return null;
+  const c = captions[found];
+  const last = !captions.some((o) => o.startMs > c.startMs);
+  return (c.phraseEnd || last) && ms >= c.endMs ? null : c.text.trim() || null;
+}
+
+export const SECOND_SIZE = 0.72;
+
+/** A caption's text style at another size, with its outline, box and shadow in proportion. */
+export function sizedStyle<T extends { fontSize: number; strokeWidth?: number; letterSpacing?: number; padding?: number; shadow?: string }>(style: T, size: number): T {
+  const px = (v: number) => Math.round(v * size * 10) / 10;
+  return {
+    ...style,
+    fontSize: Math.max(8, Math.round(style.fontSize * size)),
+    ...(style.strokeWidth !== undefined ? { strokeWidth: px(style.strokeWidth) } : {}),
+    ...(style.letterSpacing !== undefined ? { letterSpacing: px(style.letterSpacing) } : {}),
+    ...(style.padding !== undefined ? { padding: px(style.padding) } : {}),
+    ...(style.shadow !== undefined ? { shadow: style.shadow.replace(/(-?\d+(?:\.\d+)?)px/g, (_, n: string) => `${px(Number(n))}px`) } : {}),
+  };
+}
 
 /** Whether the look needs each word on its own (any per-word change), or the page can be one run of text. */
 export function captionNeedsWords(look: CaptionLookInput): boolean {
@@ -66,7 +150,8 @@ export function captionWords(look: CaptionLookInput, tokens: CaptionToken[], ms:
   const highlight = look.active?.color ?? look.highlightColor ?? DEFAULT_HIGHLIGHT;
   return tokens.map((token, i) => {
     const text = token.text.trimStart();
-    const space = i > 0;
+    const space = i > 0 && /^\s/.test(token.text);
+    const newLine = i > 0 && token.text.startsWith("\n") ? { newLine: true } : {};
     const said = ms >= token.toMs;
     const saying = ms >= token.fromMs && ms < token.toMs;
     const css: Css = { display: "inline-block" };
@@ -80,14 +165,14 @@ export function captionWords(look: CaptionLookInput, tokens: CaptionToken[], ms:
     if (look.mode === "karaoke") {
       const fill = said ? 1 : saying ? (ms - token.fromMs) / Math.max(1, token.toMs - token.fromMs) : 0;
       if (look.dim !== undefined && fill === 0) css.opacity = look.dim;
-      return { text, space, css, fill: Math.round(fill * 1000) / 1000, fillColor: highlight };
+      return { text, space, ...newLine, css, fill: Math.round(fill * 1000) / 1000, fillColor: highlight };
     }
     if (look.mode === "word-highlight" && saying) {
       Object.assign(css, activeCss(look.active, highlight));
     } else if (look.dim !== undefined && !saying) {
       css.opacity = look.dim;
     }
-    return { text, space, css };
+    return { text, space, ...newLine, css };
   });
 }
 

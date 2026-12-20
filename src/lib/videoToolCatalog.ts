@@ -75,6 +75,7 @@ export const VIDEO_TOOL_CATALOG: readonly { name: string; readOnly: boolean }[] 
   { name: "reframe", readOnly: false },
   { name: "cut_by_transcript", readOnly: false },
   { name: "captions", readOnly: false },
+  { name: "subtitles", readOnly: false },
   { name: "render", readOnly: false },
   { name: "render_status", readOnly: true },
   { name: "still", readOnly: false },

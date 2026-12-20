@@ -51,7 +51,7 @@ tool or default changes, change the guide in the same commit.
 - **The user often has `tauri dev` open** (look for `target\debug\app.exe` and who serves :1420 before starting one or
   saving a file): each save in `src/` reloads their window, each one in `src-tauri/` restarts it, and a full test run beside
   it stutters. Batch the edits, then run tests with `--maxWorkers=3` and cargo at idle priority.
-- **See it without the app**: `npx vite --port 1437`, then `/dev/video-editor.html?theme=cherry|dark|light&lang=&doc=trip|sounds|empty&select=v-lago`
+- **See it without the app**: `npx vite --port 1437`, then `/dev/video-editor.html?theme=cherry|dark|light&lang=&doc=trip|sounds|subtitles|empty&tab=captions&select=v-lago`
   draws the real editor with a sample project and a stand-in for the player's page. Check it at 480, 640, 900, 1296, 1920
   and 2560 px wide, and in German. With `deviceScaleFactor` over 1, headless Edge draws the player's iframe too small:
   that is the capture, not the editor. Restart Vite with `--force` if it answers "Outdated Optimize Dep".
@@ -78,6 +78,26 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Deleting a project another program watches** (a dev server watches each folder inside) fails as a whole on Windows
   and works piece by piece (`trash_pieces`).
 - How others do it: light copies made by themselves for what is heavy, hardware decoding, and drawing only what shows.
+
+## Captions, subtitle files and two languages (December 2026)
+
+- **Where**: `wordAlign.ts` (words on the sound), `subtitleFile.ts` (SRT and VTT, encodings), `captionLanguages.ts` (words ↔
+  phrases, the second language, the finished video's times), `subtitleTranslate.ts` (prompt, blocks, what is missing),
+  `subtitleActions.ts` (what the tab and the `subtitles` tool share), `clipTime.ts` (speed). UI in `library/CaptionLanguages.tsx`.
+- **Two shapes of the same text**: the clip keeps words, which the styles light; files, translations and `second` are
+  phrases. `phrasesOf` is the only place that decides where one ends. `phraseEnd` marks one that came whole from a file: it
+  never shares the screen and leaves at its own time, not when the next one comes.
+- **Captions are a track, not a clip**: a cut leaves several, so every language action goes through `updateTrackCaptions`.
+  Anything that changes caption times must change both languages (`mapCaptions`, `captionsFollowSpeed`).
+- **Word times**: the transcription gives text only. `alignWords` fits it to the pauses by punctuation and length; on 18
+  minutes with known times half the words land within 65 ms (230 before), and sentence cuts fall in silence 444 times in
+  446 (61 before). It returns null when the text and the pauses disagree, and `spreadWords`, the old way, takes over. With a
+  whole sentence missing from the text 13 chunks of 66 came out worse than before: judge on the sound, not only on tests.
+- **Paging is ours** (`captionPages` in `captionLook.ts`), equal to `createTikTokStyleCaptions` on the 5,883 pages of the
+  channel's videos; that one can't page a language without spaces. `lib/audit.mjs` has its own copy of the rule.
+- **Nothing may add spaces to Chinese, Japanese or Thai**: join words with `captionsText` or `needsSpace`, split with
+  `splitWords`, never `split(/\s+/)`.
+- **Work that ends later** (a translation) goes in with `editProject`, which finds its project even when another one is open.
 
 ## Rules
 

@@ -2,12 +2,15 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "@fontsource-variable/inter/index.css";
 import "@/index.css";
 import type { Asset, Clip, Timeline } from "@/lib/video/timelineSchema";
+import { captionsFromCues, secondFromCues } from "@/lib/video/captionLanguages";
+import { CAPTION_STYLES, captionStyleById, withCaptionStyle } from "@/lib/video/captionStyles";
 import type { LangCode } from "@/locales/types";
 
 /**
  * The video editor on its own, with a sample project and no backend, to look at its design (dev
  * only: `npm run dev`, then /dev/video-editor.html). Query: `theme` (`dark`, `light` or
- * `cherry`), `lang`, `doc` (`trip`, `sounds` or `empty`), `select` (a clip's id) and `frame`.
+ * `cherry`), `lang`, `doc` (`trip`, `sounds`, `subtitles` or `empty`), `select` (a clip's id), `tab`
+ * (a tool of the library) and `frame`.
  * The pictures come from Unsplash.
  */
 
@@ -86,7 +89,25 @@ const sounds = {
   ],
   seconds: 21,
 };
-const DOCS = { trip, sounds, empty: { assets: [], tracks: [], seconds: 10 } };
+/** The trip with its captions in two languages (one with `&second=0`). */
+const SAID: [number, number, string, string][] = [
+  [1, 4.2, "Salimos de casa cuando todavía era de noche.", "We left home while it was still dark."],
+  [4.6, 8.4, "El valle se iba iluminando poco a poco.", "The valley was lighting up little by little."],
+  [9, 13.5, "Cruzamos el lago en una barca de madera.", "We crossed the lake in a wooden boat."],
+  [18.6, 23.4, "El agua está tan quieta que el bosque se ve dos veces.", "The water is so still that you see the forest twice."],
+  [24, 28.5, "Nos quedamos un buen rato sin decir nada.", "We stayed a good while without saying a word."],
+];
+const spoken = (language: 2 | 3) => SAID.map((s) => ({ startMs: s[0] * 1000, endMs: s[1] * 1000, text: s[language] }));
+const captions = {
+  ...withCaptionStyle(
+    { id: "subs", type: "captions", name: "Subtítulos", from: 0, durationInFrames: sec(30), captions: captionsFromCues(spoken(2)), mode: "line", style: { fontFamily: "Inter", fontSize: 60, fontWeight: 700, color: "#fff", align: "center" }, language: "es" },
+    captionStyleById(q.get("style") ?? "classic") ?? CAPTION_STYLES[0],
+    { width: 1920, height: 1080 },
+  ),
+  ...(q.get("second") === "0" ? {} : { second: secondFromCues(spoken(3), "en") }),
+} as Clip;
+const subtitles = { ...trip, tracks: [...trip.tracks.filter((t) => t.id !== "text"), { id: "captions", name: "Subtítulos", kind: "text", clips: [captions] }] };
+const DOCS = { trip, sounds, subtitles, empty: { assets: [], tracks: [], seconds: 10 } };
 const sample = DOCS[(q.get("doc") as keyof typeof DOCS) ?? "trip"] ?? trip;
 
 const timeline = {
@@ -149,5 +170,7 @@ createRoot(document.getElementById("root")!).render(
     <TooltipLayer />
   </>,
 );
+const tab = q.get("tab");
+if (tab) void import("@/components/video/library/libraryTab").then((m) => m.setLibraryTab(tab as never));
 const select = q.get("select");
 if (select) setTimeout(() => timelineActions.select([select]), 600);

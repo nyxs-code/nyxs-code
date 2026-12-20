@@ -6079,6 +6079,48 @@ export interface Translations {
     moods: Record<"confident" | "uplifting" | "calm" | "tense" | "playful" | "ambient", string>;
     /** One per kind of src/lib/video/sfxTool.ts SFX_KINDS. */
     kinds: Record<"hit" | "thud" | "punch" | "boom" | "cannon" | "crash" | "glass" | "crack" | "creak" | "hammer" | "chain" | "whoosh" | "whip" | "riser" | "pop" | "boing" | "slide_up" | "slide_down" | "splash" | "plop" | "bubbles" | "water" | "rain" | "wind" | "fire" | "thunder" | "sea" | "leaves" | "footsteps" | "running" | "march" | "gallop" | "steps_grass" | "steps_gravel" | "steps_wood" | "steps_snow" | "steps_water" | "bell" | "ding" | "chime" | "coin" | "tick" | "spark" | "electric" | "drum_roll" | "fail" | "surprise" | "suspense" | "laugh" | "gasp" | "cheer" | "boo" | "applause" | "crowd" | "breath" | "birds" | "crickets" | "bark" | "meow" | "purr" | "quack" | "cluck" | "crow" | "peep" | "honk" | "hoot" | "squawk" | "tweet" | "door_open" | "door_close" | "knock" | "paper" | "typewriter" | "camera" | "car" | "horn" | "train" | "cloth", string>;
+    subsTranscribe: string;
+    subsDropHint: string;
+    subsDropHere: string;
+    subsPlacing: string;
+    subsPhrase: string;
+    subsPhrases: string;
+    subsOriginal: string;
+    subsSecond: string;
+    subsAddSecond: string;
+    subsModel: string;
+    subsParts: string;
+    subsTranslate: string;
+    subsCancel: string;
+    subsProgress: string;
+    subsKeepEditing: string;
+    subsSize: string;
+    subsBelow: string;
+    subsAbove: string;
+    subsSave: string;
+    subsBoth: string;
+    subsFormat: string;
+    subsSaved: string;
+    subsSaveFailed: string;
+    subsShow: string;
+    subsHide: string;
+    subsMore: string;
+    subsMakeMain: string;
+    subsRetranslate: string;
+    subsRemove: string;
+    subsLooksWrong: string;
+    subsReplace: string;
+    subsAdd: string;
+    subsSkipped: string;
+    subsPastEnd: string;
+    subsErrEmpty: string;
+    subsErrFormat: string;
+    subsErrBig: string;
+    subsErrNoModel: string;
+    subsErrIncomplete: string;
+    subsErrTranslate: string;
+    subsStyles: string;
+    captionSample: string;
   };
   /** The sessions in the cloud (src/lib/cloud/): where they work, and what they say on screen. */
   cloudSessions: {

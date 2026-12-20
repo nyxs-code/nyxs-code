@@ -17,18 +17,30 @@ export function spans(frames, gap = 2) {
   return out;
 }
 
-/** What each caption shows and when, as the engine pages them (engine/captions.tsx). */
+/** The second language's phrases said during a page. */
+function secondText(clip, startMs, endMs) {
+  return clip.second.captions
+    .filter((c) => c.startMs < endMs && c.endMs > startMs)
+    .map((c) => c.text.trim())
+    .sort((a, b) => b.length - a.length)[0] ?? "";
+}
+
+/** What each caption shows and when, as the engine pages them (captionPages in engine/captionLook.ts). */
 export function captionPages(clip, fps) {
   const pages = [];
   let page = null;
   let words = 0;
-  const limit = clip.mode === "line" ? 2400 : 1200;
+  const limit = clip.captions.some((c) => c.phraseEnd) ? Infinity : clip.mode === "line" ? 2400 : 1200;
   for (const c of [...clip.captions].sort((a, b) => a.startMs - b.startMs)) {
     if (!page || (!clip.maxWords && c.startMs - page.startMs > limit)) pages.push((page = { text: "", startMs: c.startMs, endMs: c.endMs }));
     page.text = `${page.text} ${c.text.trim()}`.trim();
     page.endMs = c.endMs;
     words += c.text.trim().split(/\s+/).length;
-    if (clip.maxWords && (words >= clip.maxWords || /[.!?…]["'”’)]*$/.test(c.text.trim()))) {
+    if (c.phraseEnd) {
+      page.whole = true;
+      page = null;
+      words = 0;
+    } else if (clip.maxWords && (words >= clip.maxWords || /[.!?…]["'”’)]*$/.test(c.text.trim()))) {
       page = null;
       words = 0;
     }
@@ -36,11 +48,13 @@ export function captionPages(clip, fps) {
   const frame = (ms) => clip.from + Math.round((ms / 1000) * fps);
   return pages.map((p, i) => ({
     text: p.text,
+    /** The longest phrase of the second language shown with it. */
+    ...(clip.second && !clip.second.hidden ? { second: secondText(clip, p.startMs, p.endMs) } : {}),
     from: frame(p.startMs),
     /** The last word's end. */
     said: frame(p.endMs),
     /** It stays until the next one. */
-    to: Math.min(clip.from + clip.durationInFrames, frame(i + 1 < pages.length ? pages[i + 1].startMs : p.endMs)),
+    to: Math.min(clip.from + clip.durationInFrames, frame(i + 1 < pages.length && !p.whole ? pages[i + 1].startMs : p.endMs)),
   }));
 }
 
@@ -51,10 +65,14 @@ export function captionBox(clip, page, comp) {
   const y = clip.transform?.y ?? comp.height / 2;
   const scale = clip.transform?.scale ?? 1;
   const max = clip.style?.maxWidth ?? comp.width;
-  const wide = page.text.length * size * 0.6;
-  const lines = Math.max(1, Math.ceil(wide / max));
-  const w = Math.min(wide, max) * scale;
-  const h = lines * size * (clip.style?.lineHeight ?? 1.2) * scale;
+  const block = (text, letter) => {
+    const wide = text.length * letter * 0.6;
+    return { w: Math.min(wide, max), h: Math.max(1, Math.ceil(wide / max)) * letter * (clip.style?.lineHeight ?? 1.2) };
+  };
+  const first = block(page.text, size);
+  const second = page.second ? block(page.second, size * (clip.second?.size ?? 0.72)) : null;
+  const w = Math.max(first.w, second?.w ?? 0) * scale;
+  const h = (first.h + (second ? second.h + size * 0.22 : 0)) * scale;
   return [(x - w / 2) / comp.width, (y - h / 2) / comp.height, (x + w / 2) / comp.width, (y + h / 2) / comp.height];
 }
 
