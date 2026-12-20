@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::project::{self, VideoProjectInfo};
-use super::{export, history, player};
+use super::{export, kept, player};
 use crate::error::CmdError;
 
 /// Whether `dir` is the project's own folder under `videos/` (not an adopted project elsewhere,
@@ -84,7 +84,7 @@ pub fn delete(workspace: &str, slug: &str) -> Result<(), CmdError> {
         project::write_adopted(workspace, &list)?;
     }
     remove_cache(workspace, slug);
-    history::set_aside(workspace, slug);
+    kept::video_gone(workspace, slug);
     Ok(())
 }
 
@@ -121,7 +121,7 @@ pub fn rename(workspace: &str, slug: &str, name: &str) -> Result<VideoProjectInf
             remove_cache(workspace, slug);
         }
     }
-    history::renamed(workspace, slug, &wanted);
+    kept::video_renamed(workspace, slug, &wanted);
     Ok(project::project_info(workspace, &wanted, &new_dir))
 }
 
@@ -149,7 +149,7 @@ pub fn duplicate(
     let new_dir = root.join(&new_slug);
     export::copy_tree(&dir, &new_dir, &["out", "node_modules"])
         .map_err(|e| format!("Couldn't copy the project: {e}"))?;
-    history::set_aside(workspace, &new_slug);
+    kept::video_gone(workspace, &new_slug);
     project::write_name(&new_dir, &name)?;
     Ok(project::project_info(workspace, &new_slug, &new_dir))
 }

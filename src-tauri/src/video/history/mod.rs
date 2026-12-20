@@ -13,19 +13,16 @@ mod versions;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::project;
+use super::kept::{aside, forget_deleted, now_ms};
+use super::{kept, project, recording};
 
 pub use steps::{Appended, Delta, Stored};
 pub use versions::{Difference, FilesBack, Listing, Restored, Version};
-
-/// A deleted video's history stays this long, in case the video comes back from the trash.
-const DELETED_KEEP: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-const DELETED: &str = ".deleted-";
 
 fn root(workspace: &str) -> Result<PathBuf, String> {
     crate::project_paths::project_feature_dir(workspace, "video-history")
@@ -40,10 +37,6 @@ fn dir_of(workspace: &str, slug: &str) -> Result<PathBuf, String> {
 /// One thing at a time on a video's history, whoever asks.
 fn lock(dir: &Path) -> std::sync::Arc<std::sync::Mutex<()>> {
     crate::agent::text_io::edit_lock(&dir.join("history").to_string_lossy())
-}
-
-fn now_ms() -> u64 {
-    ms(SystemTime::now())
 }
 
 fn ms(t: SystemTime) -> u64 {
@@ -113,12 +106,9 @@ pub fn set_aside(workspace: &str, slug: &str) {
     let Ok(dir) = dir_of(workspace, slug) else {
         return;
     };
-    if dir.is_dir() {
-        let aside = dir.with_file_name(format!("{DELETED}{slug}--{}", now_ms()));
-        if let Err(e) = fs::rename(&dir, &aside) {
-            log::info!("video: couldn't put {} aside: {e}", dir.display());
-            let _ = fs::remove_dir_all(&dir);
-        }
+    if let Err(e) = kept::put_aside(&dir) {
+        log::info!("video: couldn't put {} aside: {e}", dir.display());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 
@@ -134,46 +124,21 @@ pub fn renamed(workspace: &str, from: &str, to: &str) {
     }
 }
 
-/// `(folder, slug, when it was deleted)` of each history put aside.
-fn aside(root: &Path) -> Vec<(PathBuf, String, u64)> {
-    fs::read_dir(root)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let (slug, at) = name.strip_prefix(DELETED)?.rsplit_once("--")?;
-            Some((e.path(), slug.to_string(), at.parse().ok()?))
-        })
-        .collect()
-}
-
-/// Forgets the ones deleted long ago.
-fn forget_deleted(root: &Path, now: u64) {
-    for (path, _, at) in aside(root) {
-        if now.saturating_sub(at) > DELETED_KEEP.as_millis() as u64 {
-            let _ = fs::remove_dir_all(path);
-        }
-    }
-}
-
 /// A video with no history whose document is one a deleted one of that name had: it came back from
-/// the trash, and its history with it.
-fn bring_back(root: &Path, dir: &Path, slug: &str, head: &str) {
+/// the trash, and its history with it. Answers when it was deleted.
+fn bring_back(root: &Path, dir: &Path, slug: &str, head: &str) -> Option<u64> {
     if dir.exists() {
-        return;
+        return None;
     }
     let mut of_it: Vec<_> = aside(root)
         .into_iter()
         .filter(|(_, s, _)| s == slug)
         .collect();
     of_it.sort_by_key(|(_, _, at)| std::cmp::Reverse(*at));
-    for (path, _, _) in of_it {
-        if steps::knows(&path, head) || object_path(&path, head).is_file() {
-            let _ = fs::rename(path, dir);
-            return;
-        }
-    }
+    let (path, _, at) = of_it
+        .into_iter()
+        .find(|(path, _, _)| steps::knows(path, head) || object_path(path, head).is_file())?;
+    fs::rename(path, dir).ok().map(|()| at)
 }
 
 // What the commands call.
@@ -187,7 +152,9 @@ pub fn open(workspace: &str, slug: &str) -> Result<Stored, String> {
     let _held = l.lock().unwrap_or_else(|e| e.into_inner());
     let root = root(workspace)?;
     forget_deleted(&root, now_ms());
-    bring_back(&root, &dir, slug, &head);
+    if let Some(at) = bring_back(&root, &dir, slug, &head) {
+        recording::bring_back(workspace, slug, at);
+    }
     Ok(steps::open(&dir, &head))
 }
 

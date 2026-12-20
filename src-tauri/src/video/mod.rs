@@ -14,6 +14,7 @@ mod env;
 mod export;
 mod footage;
 mod history;
+mod kept;
 mod light_copy;
 mod manage;
 mod media;
@@ -25,6 +26,7 @@ mod project;
 mod publish;
 mod publish_check;
 mod publish_upload;
+mod recording;
 mod reframe;
 mod render;
 mod runtime;
@@ -970,6 +972,80 @@ pub async fn video_stage_file(request: tauri::ipc::Request<'_>) -> Result<String
         None => media::stage_file(&workspace, &name, &bytes),
     })
     .await
+}
+
+/// Gets a recording of the user's (their voice, the screen, the camera) ready to receive its pieces, and
+/// answers its id. Fails with `DISK_FULL` when there isn't room to start.
+#[tauri::command(async)]
+pub async fn video_record_start(
+    workspace: String,
+    slug: String,
+    info: recording::Info,
+) -> Result<String, String> {
+    blocking(move || recording::start(&workspace, &slug, &info)).await
+}
+
+/// Adds a piece to a recording: the bytes as the raw body; `x-workspace`, `x-slug` and `x-id` say which.
+#[tauri::command(async)]
+pub async fn video_record_write(
+    request: tauri::ipc::Request<'_>,
+) -> Result<recording::Space, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("video_record_write expects the piece's bytes as a raw body.".into());
+    };
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(percent_decode)
+            .ok_or_else(|| format!("video_record_write is missing the {k} header."))
+    };
+    let (workspace, slug, id) = (header("x-workspace")?, header("x-slug")?, header("x-id")?);
+    let bytes = bytes.clone();
+    blocking(move || recording::write(&workspace, &slug, &id, &bytes)).await
+}
+
+/// Where a voice starts: the frame of the composition, and the samples heard before it was on screen.
+#[tauri::command(async)]
+pub async fn video_record_note(
+    workspace: String,
+    slug: String,
+    id: String,
+    frame: u64,
+    skip: u64,
+) -> Result<(), String> {
+    blocking(move || recording::note(&workspace, &slug, &id, frame, skip)).await
+}
+
+/// Makes a recording a file of the project, with its asset (not in the timeline yet) and where it goes.
+#[tauri::command(async)]
+pub async fn video_record_finish(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    id: String,
+) -> Result<recording::Finished, CmdError> {
+    blocking(move || recording::finish(&app, &workspace, &slug, &id)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_record_discard(
+    workspace: String,
+    slug: String,
+    id: String,
+) -> Result<(), String> {
+    blocking(move || recording::discard(&workspace, &slug, &id)).await
+}
+
+/// The recordings that were never finished (the app closed), but the one being made now.
+#[tauri::command(async)]
+pub async fn video_recordings_left(
+    workspace: String,
+    slug: String,
+    live: Option<String>,
+) -> Result<Vec<recording::Left>, String> {
+    blocking(move || recording::left(&workspace, &slug, live.as_deref())).await
 }
 
 /// N frames of a composition or a media asset as one labeled image in the cache.

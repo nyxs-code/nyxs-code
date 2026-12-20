@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { getLanguage, getTranslations } from "@/lib/i18n";
 import { describeError } from "@/lib/ipc";
+import { stopRecording } from "@/lib/video/recorder";
 import { flushSave } from "@/lib/video/timelineStore";
 import { revalidatePlayer } from "./playerClient";
 import { convertToLight, deleteProject, duplicateProject, renameProject, revealProject, type VideoProjectInfo } from "@/lib/video/videoApi";
@@ -58,8 +59,12 @@ export function useProjectActions({ workspace, copyName, refresh, openSlug, open
       const clean = name.trim();
       if (!workspace || !clean || clean === p.name) return;
       void run(p.slug, async () => {
-        // A debounced save still pending would land in the old folder after the move.
-        if (openSlug === p.slug) await flushSave();
+        // A debounced save still pending would land in the old folder after the move, and so would what is
+        // being recorded.
+        if (openSlug === p.slug) {
+          await stopRecording();
+          await flushSave();
+        }
         const info = await renameProject(workspace, p.slug, clean);
         await refresh();
         // The folder follows the name when that slug is free, and the backend stops the player

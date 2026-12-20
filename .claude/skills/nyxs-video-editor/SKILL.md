@@ -372,6 +372,25 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 timeline handles its own keys first; `VideoEditor.tsx` handles transport plus in/out/marker anywhere in the
 editor. Symbols (`?`) ignore Shift, whatever the layout.
 
+## Recording the user (December 2026)
+
+- **Only a press of the user's starts it**; the agent's `record.open` opens the panel. `recorder.ts` is the one state (outside the
+  panel, so it goes on in another tab), `recordCapture.ts` the browser's side, `video/recording.rs` the disk, `record/` the interface.
+- **A microphone or a camera is only open while something on screen says so**: `RecordHost` keeps the red dot in sight (over the
+  app when the editor isn't) and, when the editor goes, stops and saves. The level before recording needs the permission given.
+- **One use of the microphone at a time**: everything opens it with `openMic` (`micAccess.ts`); the recorder with `yields`. When
+  dictation or a call wants it, the recording is saved and lets go; while they have it, it doesn't start.
+- **Where a voice goes** (`recordClock.ts`): the microphone opens before the video plays, and the place is worked out afterwards
+  from three clocks: the samples' (the device says 10 ms, a real one took 17 to 24), the player's frames and how far behind them its
+  videos really are (`nyxs/mediaLag.ts`, with `requestVideoFrameCallback`: `currentTime` runs ahead of the picture). Against the
+  real player it falls -9 to +19 ms from what was seen; without the last one, up to 81.
+- **The disk**: a piece a second in `video-recordings/<slug>/<id>/` (PCM for a voice, fragmented MP4 for a picture, readable even
+  cut halfway); `finish` makes the project's file. It stops before the disk fills. They can't be made again, so they aren't in the
+  cache: `kept.rs` takes them and the history along when the video is renamed, and keeps them 30 days when it's deleted.
+- The Record button asks `isUserPress`: a script's press records nothing.
+- The audio worklet is a file of its own (`?url&no-inline`): the CSP refuses a `data:` one, which is what Vite makes of a small file.
+- **See it**: the harness with a fake microphone (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`), `&left=1`, `&space=low`.
+
 ## Testing
 
 - Logic: vitest next to the file (`src/lib/video/__tests__`). Engine and kit: `tsc -p tsconfig.json` in a folder

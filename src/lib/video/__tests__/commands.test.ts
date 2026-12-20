@@ -128,6 +128,7 @@ function sampleFor(trackId: string): Record<string, Record<string, unknown>> {
     "view.trackSize": { size: "M" },
     "view.panel": { panel: "inspector", open: true },
     "view.lightCopies": { on: true },
+    "record.open": { kind: "voice" },
     "layout.get": {},
     "layout.set": { timeline: 220 },
     "layout.reset": {},

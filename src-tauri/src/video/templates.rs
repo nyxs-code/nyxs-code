@@ -596,7 +596,7 @@ pub fn create(
         .unwrap_or("Video");
     let slug = project::free_slug(workspace, &videos, name);
     let dir = videos.join(&slug);
-    super::history::set_aside(workspace, &slug);
+    super::kept::video_gone(workspace, &slug);
     let fill = || -> Result<(), String> {
         for sub in ["scenes", "media"] {
             fs::create_dir_all(dir.join(sub)).map_err(io(&dir))?;

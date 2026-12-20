@@ -729,3 +729,40 @@ export const onThumbnailReady = (cb: (p: ThumbnailReady) => void): Promise<Unlis
 
 export const onRenderProgress = (cb: (p: RenderProgress) => void): Promise<UnlistenFn> =>
   listen<RenderProgress>("video-render-progress", (e) => cb(e.payload));
+
+/** A recording of the user's (recording.rs): their voice, the screen or the camera. */
+export interface RecordingInfo {
+  kind: "voice" | "screen" | "camera";
+  /** `pcm` for a voice: one channel of 16-bit samples. */
+  format: "pcm" | "mp4" | "webm";
+  /** Samples per second of a voice. */
+  rate: number;
+  started: number;
+  /** Where a voice goes, and the samples from before that frame was on screen. */
+  compositionId: string | null;
+  frame: number;
+  skip: number;
+}
+
+/** One that was never finished, since the app closed. */
+export interface RecordingLeft {
+  id: string;
+  kind: RecordingInfo["kind"];
+  started: number;
+  secs: number;
+}
+
+export const recordStart = (workspace: string, slug: string, info: RecordingInfo) => invoke<string>("video_record_start", { workspace, slug, info });
+
+/** Adds a piece, and answers how the disk is: `full` means to stop now. */
+export const recordWrite = (workspace: string, slug: string, id: string, bytes: Uint8Array) =>
+  invoke<"fine" | "low" | "full">("video_record_write", bytes, { headers: { "x-workspace": encodeURIComponent(workspace), "x-slug": encodeURIComponent(slug), "x-id": id } });
+
+export const recordNote = (workspace: string, slug: string, id: string, frame: number, skip: number) => invoke<void>("video_record_note", { workspace, slug, id, frame, skip });
+
+/** Makes it a file of the project. Adding its asset to the timeline is the caller's. */
+export const recordFinish = (workspace: string, slug: string, id: string) => invoke<{ asset: Asset; info: RecordingInfo }>("video_record_finish", { workspace, slug, id });
+
+export const recordDiscard = (workspace: string, slug: string, id: string) => invoke<void>("video_record_discard", { workspace, slug, id });
+
+export const recordingsLeft = (workspace: string, slug: string, live: string | null) => invoke<RecordingLeft[]>("video_recordings_left", { workspace, slug, live });

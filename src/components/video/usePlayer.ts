@@ -11,6 +11,7 @@ import { useLightCopies } from "@/lib/video/lightCopies";
 import { originalClip, subscribeOriginal } from "@/lib/video/soundJobs";
 import { soundUrls, subscribeSounds, useClipSounds } from "@/lib/video/soundSources";
 import { getPlayhead, getShownState, getTimelineState, isGestureActive, setPlayhead, subscribePlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
+import { notePlayerFrame } from "@/lib/video/recorder";
 import { logSlowShaders, logVideoEvent, registerLivePlayer, type SceneIssue } from "@/lib/video/videoControl";
 import { acquirePlayer, releasePlayer, resetPlayer } from "./playerClient";
 import { createLoadSender, type LoadSender } from "./playerSync";
@@ -268,6 +269,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
           if (msg.playing) drawnRef.current.clear();
           if (stateRef.current.ready && stateRef.current.playing !== msg.playing) patch({ playing: msg.playing });
           setPlayhead(msg.frame, "player");
+          notePlayerFrame(msg.frame, msg.playing, msg.at ?? Date.now(), msg.behind);
           break;
         case "ended":
           patch({ playing: false });

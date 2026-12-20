@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ipc", () => ({ invoke }));
 
-const { openMic } = await import("@/lib/micAccess");
+const { markMicUse, micInUse, onMicWanted, openCamera, openMic } = await import("@/lib/micAccess");
 
 const stream = { getTracks: () => [] } as unknown as MediaStream;
 const getUserMedia = vi.fn();
@@ -27,6 +27,44 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe("one use of the microphone at a time", () => {
+  it("tells whoever yields, and knows when it's free again", async () => {
+    const track = { readyState: "live" };
+    getUserMedia.mockResolvedValue({ getTracks: () => [track] });
+    const wanted = vi.fn();
+    const off = onMicWanted(wanted);
+    await openMic(undefined, {}, { yields: true });
+    expect(wanted).not.toHaveBeenCalled();
+    expect(micInUse()).toBe(false);
+    await openMic();
+    expect(wanted).toHaveBeenCalledTimes(1);
+    expect(micInUse()).toBe(true);
+    track.readyState = "ended";
+    expect(micInUse()).toBe(false);
+    markMicUse("voice-call", true);
+    markMicUse("voice-call", true);
+    expect(wanted).toHaveBeenCalledTimes(2);
+    expect(micInUse()).toBe(true);
+    markMicUse("voice-call", false);
+    expect(micInUse()).toBe(false);
+    off();
+  });
+});
+
+describe("openCamera", () => {
+  it("asks again after a refusal, and says why it didn't open", async () => {
+    permission = "denied";
+    await openCamera(undefined);
+    expect(invoke).toHaveBeenCalledWith("camera_permission_forget");
+    getUserMedia.mockRejectedValue(named("NotAllowedError"));
+    await expect(openCamera(undefined)).rejects.toMatchObject({ reason: "camera-refused" });
+    invoke.mockImplementation(async (command: string) => command === "camera_blocked_by_system");
+    await expect(openCamera(undefined)).rejects.toMatchObject({ reason: "camera-blocked" });
+    getUserMedia.mockRejectedValue(named("NotFoundError"));
+    await expect(openCamera("usb")).rejects.toMatchObject({ reason: "no-camera" });
+  });
+});
 
 describe("openMic", () => {
   it("forgets an earlier refusal before asking, so the user gets the question again", async () => {

@@ -6,6 +6,7 @@ import { soundKey, type Asset, type AudioClip, type Clip, type Timeline } from "
 import { captionsFromCues, secondFromCues } from "@/lib/video/captionLanguages";
 import { CAPTION_STYLES, captionStyleById, withCaptionStyle } from "@/lib/video/captionStyles";
 import type { LangCode } from "@/locales/types";
+import type { RecordingInfo } from "@/lib/video/videoApi";
 
 /**
  * The video editor on its own, with a sample project and no backend, to look at its design (dev
@@ -14,8 +15,10 @@ import type { LangCode } from "@/locales/types";
  * (a tool of the library) and `frame`.
  * `said=1`: the sample's files are transcribed, `looked` (`0`: nothing yet) looked at, to see the Media tab's search.
  * `slowsound` leaves the sound work halfway, `download` is a
- * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. `cutouts` is
- * the address of what is ready without its background (`{ sources, trial }`); `slowcut` leaves that work halfway. The pictures come from Unsplash.
+ * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. `left` has a
+ * recording that wasn't finished, and `space` (`low`, `full`) says how the disk is while recording. `player` and `json` are
+ * the address of a real player and of its project's timeline.json, and `cutouts` that of what it has ready without
+ * its background (`{ sources, trial }`); `slowcut` leaves that work halfway. The pictures come from Unsplash.
  */
 
 const q = new URLSearchParams(location.search);
@@ -176,16 +179,29 @@ const VERSIONS = [
 ];
 
 mockWindows("main");
+/** What was recorded, for a script to look at: the pieces as they would be on the disk. */
+const recorded = { info: null as RecordingInfo | null, pieces: [] as Uint8Array[] };
+Object.assign(window, { recorded });
 
-let json = JSON.stringify(timeline);
+let json = q.has("json") ? await (await fetch(q.get("json")!)).text() : JSON.stringify(timeline);
 const cutouts = q.has("cutouts") ? await (await fetch(q.get("cutouts")!)).json() : { sources: {}, trial: { output: photo("1589903308904-1010c2294adc"), people: 0.3, msPerLook: 103, msPerFrame: 16 } };
 mockIPC(
   (cmd, raw) => {
     const args = (raw ?? {}) as Record<string, unknown>;
     switch (cmd) {
+      case "plugin:path|resolve_directory": return "C:/Users/dev";
       case "video_read_timeline": return json;
       case "video_write_timeline": json = String(args.json); return null;
-      case "video_player_start": return { url: "/dev/video-player-stub.html", port: 0 };
+      case "video_player_start": return { url: q.get("player") ?? "/dev/video-player-stub.html", port: 0 };
+      case "video_record_start": recorded.info = args.info as RecordingInfo; recorded.pieces = []; return "rec-1";
+      case "video_record_write": recorded.pieces.push(new Uint8Array(raw as unknown as Uint8Array)); return q.get("space") ?? "fine";
+      case "video_record_note": Object.assign(recorded.info!, { frame: args.frame, skip: args.skip }); return null;
+      case "video_recordings_left": return q.has("left") ? [{ id: "rec-0", kind: "voice", started: ago(0, 18, 42), secs: 72 }] : [];
+      case "video_record_finish": {
+        const info = recorded.info ?? { kind: "voice", format: "pcm", rate: 48000, started: 0, compositionId: "Main", frame: sec(21.4), skip: 0 };
+        const secs = info.kind === "voice" && recorded.pieces.length ? (recorded.pieces.reduce((n, p) => n + p.length, 0) / 2 - info.skip) / info.rate : 8;
+        return { info, asset: { id: `rec-${Date.now()}`, kind: info.kind === "voice" ? "audio" : "video", src: info.kind === "voice" ? "media/voice.m4a" : photo("1589903308904-1010c2294adc"), name: info.kind, durationInFrames: Math.round(secs * 30), fps: 30, width: 1920, height: 1080 } };
+      }
       case "video_thumbnails": {
         const f = FOOTAGE.find(([id]) => id === args.assetId);
         return f ? Array.from({ length: Number(args.count) }, () => photo(f[2], 320)) : cutouts.frame ? Array.from({ length: Number(args.count) }, () => cutouts.frame) : [];

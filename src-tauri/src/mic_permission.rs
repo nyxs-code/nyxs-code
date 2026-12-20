@@ -1,14 +1,21 @@
-//! The microphone's permission. WebView2 asks the user once and keeps the answer, a refusal too:
+//! The microphone's permission, and the camera's. WebView2 asks the user once and keeps the answer, a refusal too:
 //! from then on it refuses by itself, and it has no page where the user could change it. So the app
-//! forgets a refusal before it asks for the microphone again.
+//! forgets a refusal before it asks for the device again.
 //!
 //! The system has a switch of its own. On Windows it is one for all desktop apps (only Store apps
-//! get one each), and the microphone shows there as used by "Microsoft Edge WebView2".
+//! get one each), and the device shows there as used by "Microsoft Edge WebView2".
 
-/// Where Windows keeps its microphone switches.
+/// A device the system and WebView2 keep a permission for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Device {
+    Microphone,
+    Camera,
+}
+
+/// Where Windows keeps its switches, each device's in a key of its own.
 #[cfg(windows)]
 const CONSENT: &str =
-    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
 
 /// The profile `webview` keeps its permissions in.
 #[cfg(windows)]
@@ -24,14 +31,19 @@ unsafe fn permissions_of(
         .cast()
 }
 
-/// Forgets that the user refused the microphone to `origin` in `webview`'s profile, so it is asked
+/// Forgets that the user refused `device` to `origin` in `webview`'s profile, so it is asked
 /// about again. A permission that was given stays. Not for the main thread: it waits for WebView2.
 #[cfg(windows)]
-pub fn forget_refusal(webview: &tauri::Webview, origin: &str) -> Result<(), String> {
+pub fn forget_refusal(
+    webview: &tauri::Webview,
+    origin: &str,
+    device: Device,
+) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2PermissionSettingCollectionView, COREWEBVIEW2_PERMISSION_KIND,
-        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_STATE,
-        COREWEBVIEW2_PERMISSION_STATE_DEFAULT, COREWEBVIEW2_PERMISSION_STATE_DENY,
+        COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_PERMISSION_STATE, COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+        COREWEBVIEW2_PERMISSION_STATE_DENY,
     };
     use webview2_com::{
         GetNonDefaultPermissionSettingsCompletedHandler, SetPermissionStateCompletedHandler,
@@ -42,6 +54,7 @@ pub fn forget_refusal(webview: &tauri::Webview, origin: &str) -> Result<(), Stri
     unsafe fn refused(
         all: &ICoreWebView2PermissionSettingCollectionView,
         origin: &str,
+        wanted: COREWEBVIEW2_PERMISSION_KIND,
     ) -> windows_core::Result<Vec<String>> {
         let mut count = 0;
         all.Count(&mut count)?;
@@ -55,7 +68,7 @@ pub fn forget_refusal(webview: &tauri::Webview, origin: &str) -> Result<(), Stri
             let mut at = PWSTR::null();
             setting.PermissionOrigin(&mut at)?;
             let at = webview2_com::take_pwstr(at);
-            if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE
+            if kind == wanted
                 && state == COREWEBVIEW2_PERMISSION_STATE_DENY
                 && same_origin(&at, origin)
             {
@@ -65,7 +78,11 @@ pub fn forget_refusal(webview: &tauri::Webview, origin: &str) -> Result<(), Stri
         Ok(found)
     }
 
-    const NO_ANSWER: &str = "WebView2 didn't answer about the microphone's permission";
+    const NO_ANSWER: &str = "WebView2 didn't answer about the device's permission";
+    let wanted = match device {
+        Device::Microphone => COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        Device::Camera => COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+    };
     let wait = std::time::Duration::from_secs(5);
 
     let origin = origin.to_string();
@@ -76,7 +93,7 @@ pub fn forget_refusal(webview: &tauri::Webview, origin: &str) -> Result<(), Stri
             let handler = GetNonDefaultPermissionSettingsCompletedHandler::create(Box::new(
                 move |result, all| {
                     let found = result.and_then(|()| match &all {
-                        Some(all) => refused(all, &origin),
+                        Some(all) => refused(all, &origin, wanted),
                         None => Ok(Vec::new()),
                     });
                     let _ = done.send(found.map_err(|e| e.to_string()));
@@ -103,7 +120,7 @@ pub fn forget_refusal(webview: &tauri::Webview, origin: &str) -> Result<(), Stri
                 }));
                 let started = permissions_of(&pw).and_then(|p| {
                     p.SetPermissionState(
-                        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+                        wanted,
                         &HSTRING::from(at),
                         COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
                         &handler,
@@ -133,13 +150,27 @@ fn same_origin(a: &str, b: &str) -> bool {
 #[tauri::command(async)]
 pub fn mic_permission_forget(webview: tauri::Webview) -> Result<(), String> {
     let page = webview.url().map_err(|e| e.to_string())?;
-    forget_refusal(&webview, page.as_str())
+    forget_refusal(&webview, page.as_str(), Device::Microphone)
+}
+
+/// The same for the camera.
+#[cfg(windows)]
+#[tauri::command(async)]
+pub fn camera_permission_forget(webview: tauri::Webview) -> Result<(), String> {
+    let page = webview.url().map_err(|e| e.to_string())?;
+    forget_refusal(&webview, page.as_str(), Device::Camera)
 }
 
 /// Elsewhere the webview keeps no answer of its own.
 #[cfg(not(windows))]
 #[tauri::command(async)]
 pub fn mic_permission_forget(_webview: tauri::Webview) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(windows))]
+#[tauri::command(async)]
+pub fn camera_permission_forget(_webview: tauri::Webview) -> Result<(), String> {
     Ok(())
 }
 
@@ -152,13 +183,16 @@ fn any_denied(switches: &[Option<String>]) -> bool {
         .any(|value| value.eq_ignore_ascii_case("deny"))
 }
 
-/// Whether it is the system that keeps the microphone from the app, so asking again can't help.
-/// Read after the microphone failed to open: on macOS the webview always lets the app through, so
-/// a refusal there is the system's.
-#[tauri::command(async)]
-pub fn mic_blocked_by_system() -> bool {
+/// Whether it is the system that keeps a device from the app, so asking again can't help. Read after
+/// it failed to open: on macOS the webview always lets the app through, so a refusal there is the
+/// system's.
+fn blocked_by_system(device: Device) -> bool {
     #[cfg(windows)]
     {
+        let consent = match device {
+            Device::Microphone => format!(r"{CONSENT}\microphone"),
+            Device::Camera => format!(r"{CONSENT}\webcam"),
+        };
         use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
         use winreg::RegKey;
         let read = |root, path: &str| {
@@ -168,26 +202,49 @@ pub fn mic_blocked_by_system() -> bool {
                 .ok()
         };
         any_denied(&[
-            read(HKEY_LOCAL_MACHINE, CONSENT),
-            read(HKEY_CURRENT_USER, CONSENT),
-            read(HKEY_CURRENT_USER, &format!(r"{CONSENT}\NonPackaged")),
+            read(HKEY_LOCAL_MACHINE, &consent),
+            read(HKEY_CURRENT_USER, &consent),
+            read(HKEY_CURRENT_USER, &format!(r"{consent}\NonPackaged")),
         ])
     }
     #[cfg(not(windows))]
     {
+        let _ = device;
         cfg!(target_os = "macos")
     }
 }
 
-/// Opens the system's microphone privacy page.
 #[tauri::command(async)]
-pub fn mic_open_system_settings() -> Result<(), String> {
+pub fn mic_blocked_by_system() -> bool {
+    blocked_by_system(Device::Microphone)
+}
+
+#[tauri::command(async)]
+pub fn camera_blocked_by_system() -> bool {
+    blocked_by_system(Device::Camera)
+}
+
+/// Opens the system's privacy page of a device.
+fn open_system_settings(device: Device) -> Result<(), String> {
     #[cfg(windows)]
-    let command = Some(("explorer.exe", "ms-settings:privacy-microphone"));
+    let command = Some((
+        "explorer.exe",
+        match device {
+            Device::Microphone => "ms-settings:privacy-microphone",
+            Device::Camera => "ms-settings:privacy-webcam",
+        },
+    ));
     #[cfg(target_os = "macos")]
     let command = Some((
         "open",
-        "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+        match device {
+            Device::Microphone => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+            }
+            Device::Camera => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"
+            }
+        },
     ));
     #[cfg(not(any(windows, target_os = "macos")))]
     let command: Option<(&str, &str)> = None;
@@ -198,7 +255,17 @@ pub fn mic_open_system_settings() -> Result<(), String> {
         .arg(page)
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("Couldn't open the microphone settings: {e}"))
+        .map_err(|e| format!("Couldn't open the privacy settings: {e}"))
+}
+
+#[tauri::command(async)]
+pub fn mic_open_system_settings() -> Result<(), String> {
+    open_system_settings(Device::Microphone)
+}
+
+#[tauri::command(async)]
+pub fn camera_open_system_settings() -> Result<(), String> {
+    open_system_settings(Device::Camera)
 }
 
 #[cfg(test)]

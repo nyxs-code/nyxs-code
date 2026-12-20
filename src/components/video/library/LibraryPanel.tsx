@@ -3,6 +3,8 @@ import { Blend, Captions, Folder, Move, Music, Palette, Type, type LucideIcon } 
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { MediaBin } from "../MediaBin";
+import { useRecordPanel } from "../record/recordPanelState";
+import { RecordPanel } from "../record/RecordPanel";
 import { setLibraryTab, useLibraryTab, type LibraryTab } from "./libraryTab";
 import { CaptionsPanel } from "./CaptionsPanel";
 import { ColorPanel } from "./ColorPanel";
@@ -60,8 +62,9 @@ export function LibraryRail({ row, open, onToggle }: { row: 54 | 44 | 32; open: 
 /** What the chosen tool has: the project's media or one of the ready-made libraries. */
 export function LibraryPanel({ workspace, slug }: { workspace: string; slug: string }) {
   const tab = useLibraryTab();
+  const recording = useRecordPanel().open;
   const panels: Record<LibraryTab, () => ReactNode> = {
-    media: () => <MediaBin workspace={workspace} slug={slug} />,
+    media: () => (recording ? <RecordPanel workspace={workspace} slug={slug} /> : <MediaBin workspace={workspace} slug={slug} />),
     sounds: () => <SoundsPanel />,
     text: () => <TextsPanel />,
     captions: () => <CaptionsPanel workspace={workspace} slug={slug} />,

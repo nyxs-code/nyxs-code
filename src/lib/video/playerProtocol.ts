@@ -64,7 +64,9 @@ export interface ProjectCompositionInfo {
 export type FromPlayerMessage =
   /** `smoothPreviews`: the page can play the scenes' previews (it can decode video by hand). */
   | { type: "ready"; remotionVersion: string; smoothPreviews?: boolean }
-  | { type: "frame"; frame: number; playing: boolean }
+  /** For a voice being recorded: `at`, when it was drawn, in ms since 1970, and `behind`, the ms its videos and
+   *  sounds are behind it (null while they start). */
+  | { type: "frame"; frame: number; playing: boolean; at?: number; behind?: number | null }
   | { type: "ended" }
   | { type: "error"; message: string; stack?: string }
   /** One scene failed on its own; the rest of the video keeps playing. */

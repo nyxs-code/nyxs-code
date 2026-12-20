@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { droppedSubtitles, importSubtitles } from "./library/captionLanguageActions";
 import { FilterChip, PanelHeader, PanelSearch } from "./library/PanelChrome";
 import { setAssetDragData } from "./timeline/dnd";
+import { openRecordPanel } from "./record/recordPanelState";
 import { FootageResults } from "./search/FootageResults";
 import { longEnough, openShorts } from "./shorts/shortsActions";
 import { ClipIcon } from "./ClipIcon";
@@ -26,7 +27,7 @@ const MEDIA_EXTENSIONS = ["mp4", "mov", "webm", "mkv", "avi", "m4v", "png", "jpg
 
 /** The left column: the project's media, to import and drag onto the timeline. */
 export function MediaBin({ workspace, slug }: { workspace: string; slug: string }) {
-  const t = useTranslations().videoPanel;
+  const { videoPanel: t, videoRecord: tr } = useTranslations();
   const assets = useTimelineStore((s) => s.timeline?.assets ?? EMPTY);
   const comp = useComposition();
   const tracks = comp?.tracks;
@@ -105,12 +106,18 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
         void runImport(() => pathsOfDroppedFiles(workspace, files));
       }}
     >
-      <PanelHeader title={t.media}>
-        <Button variant="ghost" className="shrink-0 bg-bg-200 px-2.5 text-[12.5px] text-text-100" onClick={() => void pick()} disabled={importing > 0}>
-          {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5 text-text-300" />}
-          {t.import}
-        </Button>
-      </PanelHeader>
+      <div className="@container shrink-0">
+        <PanelHeader title={t.media}>
+          <Button variant="ghost" aria-label={tr.record} className="bg-bg-200 px-2.5 text-[12.5px] text-text-100" onClick={() => openRecordPanel()}>
+            <span aria-hidden className="h-2 w-2 rounded-full bg-red-600" />
+            <span className="hidden @[250px]:inline">{tr.record}</span>
+          </Button>
+          <Button variant="ghost" className="shrink-0 bg-bg-200 px-2.5 text-[12.5px] text-text-100" onClick={() => void pick()} disabled={importing > 0}>
+            {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5 text-text-300" />}
+            {t.import}
+          </Button>
+        </PanelHeader>
+      </div>
       {assets.length > 0 && (
         <div className="shrink-0 space-y-2 px-3 pb-2.5">
           <PanelSearch value={query} onChange={setQuery} placeholder={t.filterPlaceholder} clearLabel={t.searchClear} />

@@ -1,6 +1,7 @@
 import { invoke } from "@/lib/ipc";
 import { clearFinished, getRenderJobs, type RenderJob } from "@/components/video/render/renderJobs";
 import { HEADER_WIDTH, fitZoom } from "@/components/video/timeline/geometry";
+import { openRecordPanel } from "@/components/video/record/recordPanelState";
 import { revalidatePlayer } from "@/components/video/playerClient";
 import * as edits from "./agentEdits";
 import { compositionUser, removalProblem, removeComposition, renameComposition, showAfterRemoval } from "./compositions";
@@ -8,6 +9,7 @@ import { VideoToolError, type EditResult } from "./agentEdits";
 import * as comments from "./comments";
 import { revealClipSection } from "./inspectorFocus";
 import { setLightCopiesEnabled } from "./lightCopies";
+import { canRecord } from "./recorder";
 import { changeFormat } from "./reframe";
 import { isPlayerFullscreen } from "./playerView";
 import { askVideoConfirm, videoConfirmAvailable } from "./confirm";
@@ -737,6 +739,23 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       const want = typeof env.input.open === "boolean" ? env.input.open : !isOpen;
       if (want !== isOpen) shell.togglePanel(panel);
       return `The ${panel === "bin" ? "media bin" : "inspector"} is ${want ? "open" : "closed"}.`;
+    },
+  },
+
+  {
+    id: "record.open",
+    group: "view",
+    title: "Open the recorder (the user's voice over the video, the screen or the camera). It only opens it: the user presses Record.",
+    args: "{kind?: \"voice\"|\"screen\"|\"camera\"}",
+    readOnly: true,
+    needs: "editor",
+    run: async (env) => {
+      if (!env.shell) throw new VideoToolError(NO_EDITOR);
+      const kind = env.input.kind;
+      if (kind !== undefined && kind !== "voice" && kind !== "screen" && kind !== "camera") throw new VideoToolError("kind must be voice, screen or camera.");
+      if (kind && !canRecord(kind)) throw new VideoToolError(`This computer can't record the ${kind === "voice" ? "microphone" : kind} from Nyxs.`);
+      openRecordPanel(kind);
+      return "The recorder is open. Nothing is being recorded: tell the user to press its Record button when they're ready. A voice starts at the playhead, on its own track; the screen and the camera go to the media.";
     },
   },
 

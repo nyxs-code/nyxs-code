@@ -20,6 +20,7 @@ import { thumbnailUrl } from "./media";
 import { RenameInput, type ThumbUpdates } from "./ProjectPicker";
 import type { ProjectActions } from "./useProjectActions";
 import { IconBtn, PlayerPane } from "./PlayerPane";
+import { RecordChip, RecordHost } from "./record/RecordHost";
 import { ReplaceHost } from "./replace/ReplaceHost";
 import { MadeNotice } from "./templates/MadeNotice";
 import { SilentNotice } from "./SilentNotice";
@@ -345,6 +346,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         {width >= NARROW_HEADER && <VersionsButton disabled={!comp} />}
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <RecordChip />
           {agent && (
             <span role="status" className="mr-1 flex shrink-0 items-center gap-1 rounded-[6px] bg-accent/10 py-0.5 pl-1.5 pr-0.5 text-[11.5px] text-text-200">
               <Loader2 className="h-3 w-3 animate-spin text-accent" />
@@ -493,6 +495,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         <div data-drag-shield className={cn("fixed inset-0 z-[60]", dragging === "timeline" ? "cursor-row-resize" : "cursor-col-resize")} />
       )}
 
+      <RecordHost workspace={workspace} slug={slug} visible={visible} />
       <ReplaceHost workspace={workspace} slug={slug} visible={visible} />
       <ShortsHost workspace={workspace} slug={slug} visible={visible} />
       {comp && (

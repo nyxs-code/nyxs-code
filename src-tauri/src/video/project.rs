@@ -501,7 +501,7 @@ pub fn scaffold(
     let slug = free_slug(workspace, &root, name);
     let dir = root.join(&slug);
     // Of a video with this name deleted outside Nyxs.
-    super::history::set_aside(workspace, &slug);
+    super::kept::video_gone(workspace, &slug);
     for sub in ["scenes", "media"] {
         fs::create_dir_all(dir.join(sub))
             .map_err(|e| format!("Couldn't create {}: {e}", dir.join(sub).display()))?;

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { ChatMessage } from "@/components/Message";
+import { markMicUse } from "@/lib/micAccess";
 
 // A voice call with Claude in one chat, on the user's Claude plan: Anthropic's dictation hears
 // the user, each finished sentence goes to the chat as the user's message, the session's own
@@ -49,6 +50,7 @@ const listeners = new Set<() => void>();
 /** For the engine (callEngine.ts). */
 export function setCallState(patch: Partial<CallState>): void {
   state = { ...state, ...patch };
+  markMicUse("voice-call", state.phase !== "idle" && state.phase !== "error");
   listeners.forEach((l) => l());
 }
 

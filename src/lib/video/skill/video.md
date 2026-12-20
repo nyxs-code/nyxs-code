@@ -71,6 +71,8 @@ The player plays the original until a clip's own sound is ready; a render waits 
 
 **Cutting to a song**: `beats` finds the beats of any song (one made with `music` too), shows them over its clip and lists their frames; `action: "cut"` lays a run of clips out on them, a cut every `every` beats (1 for a burst, 4 for most montages, 8 or 16 for calm footage; by default, the closest to what the clips last now, so the montage keeps more or less its length). Say `preview: true` first when there is speech, titles over several clips or a fixed length: with fewer beats the montage gets much shorter and the end is left without a picture (the answer says from when), and what goes over several clips stays where it was. A count that came out half, double or off by one is put right with `tempo` and `strong_beat`. Without a clear rhythm, say so: don't invent the cuts. The first search on a computer needs a download: tell the user its size and wait for their yes.
 
+**The user's own voice, screen or camera**: only they record, with the Record button beside Import in Media. When the video needs it ("I'll narrate it myself"), put the playhead where the voice starts, open the panel with `editor run record.open` (`kind`: voice, screen or camera) and tell them to press Record. The voice comes in on its own track where it was said; the screen and the camera come in as media. Nothing is recorded by opening it, so never say that it is. `record` is something else: it records a website.
+
 ## Project layout
 
 ```

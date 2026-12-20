@@ -84,6 +84,7 @@ import { TrackHeader } from "./TrackHeader";
 import { ContextMenu, ShortcutsPopover, type MenuItem } from "./TimelineMenus";
 import { shortcutAction } from "@/lib/video/shortcuts";
 import { BeatButton } from "./BeatButton";
+import { RecordLane } from "../record/RecordLane";
 import { SilenceButton } from "./SilenceButton";
 import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 import { AskNyxsBox } from "./AskNyxsBox";
@@ -1004,6 +1005,7 @@ export function Timeline({ className }: TimelineProps) {
                 );
               })}
 
+              <RecordLane compositionId={compositionId} top={layout.height + 4} zoom={zoom} fps={fps} viewLeft={view.left} viewRight={view.right} />
               {inShade && (
                 <>
                   {inPoint !== null && inPoint > 0 && (

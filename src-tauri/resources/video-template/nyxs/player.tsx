@@ -22,6 +22,7 @@ import type { Clip, Composition, PreviewSource, ResolvedTransform, CutoutSources
 import { CroppingClip } from "./engine/pictureFrame";
 import { clipSpace, FrameOverlay, pressOnClip, shownOutline, turnHandle, withFrameValues, type FrameEdit, type FrameValues } from "./frameOverlay";
 import type { CollectedComposition } from "./remotionShim";
+import { MediaLag } from "./mediaLag";
 import { watchShaders } from "./shaderWatch";
 
 // Startup phases, readable with performance.getEntriesByType("mark") when timing a player open.
@@ -85,7 +86,9 @@ type ProjectCompositionInfo = {
 type FromPlayerMessage =
   /** `smoothPreviews`: the page can play the scenes' previews (it can decode video by hand). */
   | { type: "ready"; remotionVersion: string; smoothPreviews?: boolean }
-  | { type: "frame"; frame: number; playing: boolean }
+  /** For a voice being recorded: `at`, when it was drawn, in ms since 1970, and `behind`, the ms its videos and
+   *  sounds are behind it (null while they start). */
+  | { type: "frame"; frame: number; playing: boolean; at?: number; behind?: number | null }
   | { type: "ended" }
   | { type: "error"; message: string; stack?: string }
   /** A scene that failed on its own: that clip shows a quiet state, the video goes on. */
@@ -954,13 +957,22 @@ const App: React.FC = () => {
     else if (pending.playing === false) player.pause();
     let raf = 0;
     let stopped = 0;
+    const lag = new MediaLag();
     // Remotion's seek pauses and plays again a frame later: that isn't a pause, and the scenes must not wake for it.
     const notePlaying = () => {
       window.clearTimeout(stopped);
       if (player.isPlaying()) setPlaying(true);
-      else stopped = window.setTimeout(() => setPlaying(player.isPlaying()), 100);
+      else
+        stopped = window.setTimeout(() => {
+          setPlaying(player.isPlaying());
+          if (!player.isPlaying()) lag.stopped();
+        }, 100);
     };
     const stutter = new StutterWatch();
+    const onPlay = () => {
+      lag.started(player.getCurrentFrame());
+      sendFrame();
+    };
     const sendFrame = () => {
       previews.at(player.getCurrentFrame());
       notePlaying();
@@ -971,8 +983,9 @@ const App: React.FC = () => {
         if (!p) return;
         const frame = p.getCurrentFrame();
         frameStore.set(frame);
-        post({ type: "frame", frame, playing: p.isPlaying() });
         const s = stateRef.current;
+        const fps = s?.timeline?.compositions.find((c) => c.id === s.compositionId)?.fps ?? 30;
+        post({ type: "frame", frame, playing: p.isPlaying(), at: Date.now(), ...(p.isPlaying() ? { behind: lag.behind(frame, fps) } : {}) });
         const comp = p.isPlaying() && s?.rate === 1 && !document.hidden ? s.timeline?.compositions.find((c) => c.id === s.compositionId) : undefined;
         const live = comp && liveScene(comp, frame);
         if (!comp || !live) stutter.reset();
@@ -990,7 +1003,7 @@ const App: React.FC = () => {
       post({ type: "error", message, stack });
     };
     player.addEventListener("frameupdate", sendFrame);
-    player.addEventListener("play", sendFrame);
+    player.addEventListener("play", onPlay);
     player.addEventListener("pause", sendFrame);
     player.addEventListener("seeked", sendFrame);
     player.addEventListener("ended", onEnded);
@@ -1000,7 +1013,7 @@ const App: React.FC = () => {
       if (raf) cancelAnimationFrame(raf);
       window.clearTimeout(stopped);
       player.removeEventListener("frameupdate", sendFrame);
-      player.removeEventListener("play", sendFrame);
+      player.removeEventListener("play", onPlay);
       player.removeEventListener("pause", sendFrame);
       player.removeEventListener("seeked", sendFrame);
       player.removeEventListener("ended", onEnded);

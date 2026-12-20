@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Nyxs uses the microphone to transcribe your voice into the chat when you hold the dictation button.</string>
+  <string>Nyxs uses the microphone to transcribe your voice into the chat and to record your voice in the video editor, only when you ask for it.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Nyxs uses the camera to record you in the video editor, only when you press Record.</string>
 </dict>
 </plist>
