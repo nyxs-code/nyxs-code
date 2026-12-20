@@ -45,7 +45,10 @@ export function normalizeBaseUrl(raw: string): string {
 }
 
 async function getJson(url: string, headers: Record<string, string>): Promise<unknown> {
-  const res = await httpFetch(url, { headers });
+  // The HTTP plugin adds the app's own `Origin`, so the call looks like a browser's: Anthropic
+  // rejects it when the org limits CORS, and some gateways answer 403 to any origin they don't
+  // know. An empty value makes the plugin send none, as model calls do (model_fetch.rs).
+  const res = await httpFetch(url, { headers: isTauri ? { ...headers, Origin: "" } : headers });
   const body = await res.text();
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText}${body ? `: ${body.slice(0, 200)}` : ""}`);
@@ -107,15 +110,12 @@ export async function fetchProviderModels(
 
   switch (provider.kind) {
     case "anthropic": {
-      // The HTTP plugin adds `Origin: tauri://localhost`, which Anthropic reads as a browser call
-      // and rejects when the org limits CORS; an empty value makes the plugin omit it. A real
-      // browser does need the direct-browser header instead.
       const anthropicHeaders: Record<string, string> = {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
       };
-      if (isTauri) anthropicHeaders["Origin"] = "";
-      else anthropicHeaders["anthropic-dangerous-direct-browser-access"] = "true";
+      // A real browser always sends its Origin, and needs this header for CORS.
+      if (!isTauri) anthropicHeaders["anthropic-dangerous-direct-browser-access"] = "true";
       // An organization-scoped key isn't bound to a workspace, so it must name one.
       const workspaceId = cfg.workspaceId?.trim();
       if (workspaceId) anthropicHeaders["anthropic-workspace-id"] = workspaceId;

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROVIDERS } from "@/lib/models";
 
+const tauriFetch = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-http", () => ({ fetch: tauriFetch }));
+
 interface Call {
   url: string;
   headers: Record<string, string>;
@@ -22,6 +25,7 @@ async function loadFetchModels() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  tauriFetch.mockReset();
   vi.resetModules();
 });
 
@@ -63,5 +67,22 @@ describe("fetchProviderModels (Google)", () => {
     const err = await fetchProviderModels(PROVIDERS.google, { apiKey: "AIza-secret" }).catch((e: unknown) => String(e));
     expect(err).toContain("no devolvió JSON");
     expect(err).not.toContain("AIza-secret");
+  });
+});
+
+describe("fetchProviderModels in the desktop app", () => {
+  it.each([
+    ["custom", { apiKey: "sk-test", baseUrl: "https://gateway.example/v1" }, "https://gateway.example/v1/models"],
+    ["anthropic", { apiKey: "sk-ant-test" }, "https://api.anthropic.com/v1/models?limit=1000"],
+  ] as const)("asks the HTTP plugin to send no Origin (%s)", async (id, cfg, url) => {
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    tauriFetch.mockResolvedValue(new Response(JSON.stringify({ data: [{ id: "some/model" }] })));
+    const fetchProviderModels = await loadFetchModels();
+
+    const models = await fetchProviderModels(PROVIDERS[id], cfg);
+
+    expect(models.map((m) => m.apiModel)).toEqual(["some/model"]);
+    expect(tauriFetch.mock.calls[0][0]).toBe(url);
+    expect(tauriFetch.mock.calls[0][1].headers).toMatchObject({ Origin: "" });
   });
 });
