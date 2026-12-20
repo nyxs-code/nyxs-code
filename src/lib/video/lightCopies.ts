@@ -69,11 +69,14 @@ export function useLightCopy(workspace: string, slug: string, assetId: string): 
   return useSyncExternalStore(subscribe, () => known[key] ?? null, () => null);
 }
 
-/** The videos a project has, as a stable text: the timeline changes with every edit and they don't. */
+/** The videos a project has, as a stable text: the timeline changes with every edit and they don't. The ones that
+ *  play come first, in the order their copies are made. */
 export function videoAssetIds(timeline: Timeline | null): string {
+  const played = new Set((timeline?.compositions ?? []).flatMap((c) => c.tracks.flatMap((t) => t.clips.flatMap((k) => (k.type === "video" ? [k.assetId] : [])))));
   return (timeline?.assets ?? [])
     .filter((a) => a.kind === "video" && !/^https?:/i.test(a.src))
     .map((a) => a.id)
+    .sort((a, b) => Number(played.has(b)) - Number(played.has(a)))
     .join("\n");
 }
 

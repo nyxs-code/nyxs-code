@@ -28,8 +28,10 @@ pub const STAGE: &str = "waiting in line";
 pub enum Rank {
     /// Minutes or hours, while the user goes on with something else.
     Long,
-    /// A light copy: the player goes better once it's there. Not held by a render, which can last hours.
+    /// A light copy of a project that isn't on screen. Like the next, not held by a render, which can last hours.
     Copy,
+    /// A light copy of the project on screen: the player goes better once it's there.
+    Shown,
     /// Asked for and there in about a minute.
     Short,
     /// What an export waits for.
@@ -138,7 +140,7 @@ fn next() -> u64 {
 
 impl Desk {
     fn allowed(&self, e: &Entry) -> bool {
-        self.renders == 0 || e.rank >= Rank::Export || e.rank == Rank::Copy
+        self.renders == 0 || e.rank >= Rank::Export || matches!(e.rank, Rank::Copy | Rank::Shown)
     }
 
     /// Who should be working now.
@@ -395,6 +397,15 @@ fn room() -> &'static Room {
 /// it starts again from what it had finished.
 pub fn run<T>(ask: Ask, work: impl FnMut() -> Result<T, String>) -> Result<T, String> {
     room().run(ask, work)
+}
+
+/// A job became more or less urgent: the turns are given again.
+pub(super) fn rerank(job: &str, rank: Rank) {
+    room().change(|d| {
+        if let Some(e) = d.of(job) {
+            e.rank = rank;
+        }
+    });
 }
 
 /// The process a job works with: what is suspended or ended when another goes first. A job that has no turn

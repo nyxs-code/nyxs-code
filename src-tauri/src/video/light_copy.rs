@@ -5,11 +5,12 @@
 //! with the original and 13 with its copy, and without hardware decoding 645 and 51.
 //!
 //! One at a time, in the turn all this work shares (`turns.rs`), below normal priority and with few
-//! threads, so a small computer stays usable meanwhile. They live in `<cache>/light/` and are made again when needed.
+//! threads, so a small computer stays usable meanwhile. The project on screen goes first: what another was
+//! making stops where it is. A file that is in two projects has its copy made once. They live in `<cache>/light/` and are made again when needed.
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +19,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
 
 use super::{env, media, project, runtime, turns};
@@ -95,17 +97,82 @@ impl Job {
     }
 }
 
+/// The copies of one project, made one after another.
 #[derive(Default)]
-struct Queue {
+struct Lane {
+    workspace: String,
+    slug: String,
     waiting: VecDeque<Job>,
     running: Option<(Job, f64)>,
     child: Option<Arc<Mutex<Child>>>,
     /// Takes the running one out of the line, if it waits there.
     stop: Arc<AtomicBool>,
     working: bool,
+}
+
+#[derive(Default)]
+struct Queue {
+    lanes: Vec<Lane>,
+    /// The project on screen, the last that asked: its copies go before those of any other.
+    shown: Option<(String, String)>,
     /// Not tried again until the app restarts or the file changes (its copy has another name then).
     failed: HashSet<PathBuf>,
     closing: bool,
+}
+
+impl Queue {
+    fn lane(&mut self, workspace: &str, slug: &str) -> &mut Lane {
+        let at = self
+            .lanes
+            .iter()
+            .position(|l| l.workspace == workspace && l.slug == slug);
+        let at = at.unwrap_or_else(|| {
+            self.lanes.push(Lane {
+                workspace: workspace.into(),
+                slug: slug.into(),
+                ..Default::default()
+            });
+            self.lanes.len() - 1
+        });
+        &mut self.lanes[at]
+    }
+
+    fn rank(&self, workspace: &str, slug: &str) -> turns::Rank {
+        if self
+            .shown
+            .as_ref()
+            .is_some_and(|(w, s)| w == workspace && s == slug)
+        {
+            turns::Rank::Shown
+        } else {
+            turns::Rank::Copy
+        }
+    }
+}
+
+/// What the turns know a copy by.
+fn turn_of(job: &Job) -> String {
+    job.out.to_string_lossy().into_owned()
+}
+
+/// The project whose copies go first from now on. What another was making stops where it is, and goes on after.
+fn show(workspace: &str, slug: &str) {
+    let ranks: Vec<(String, turns::Rank)> = {
+        let mut q = queue();
+        q.shown = Some((workspace.into(), slug.into()));
+        q.lanes
+            .iter()
+            .filter_map(|l| {
+                Some((
+                    turn_of(&l.running.as_ref()?.0),
+                    q.rank(&l.workspace, &l.slug),
+                ))
+            })
+            .collect()
+    };
+    for (job, rank) in ranks {
+        turns::rerank(&job, rank);
+    }
 }
 
 fn queue() -> MutexGuard<'static, Queue> {
@@ -153,8 +220,8 @@ pub(super) fn unsettled(workspace: &str, slug: &str, asset_id: &str, file: &Path
     target(workspace, slug, asset_id, file).is_ok_and(|p| !easy_mark(&p).is_file())
 }
 
-/// What is known of each asset's copy, queueing the ones that may need it. Answers at once: whether
-/// a file needs one is looked at in the background too.
+/// What is known of each asset's copy, queueing the ones that may need it, in the order given. Answers at
+/// once: whether a file needs one is looked at in the background too. Asked by the project on screen.
 pub fn request(
     app: &AppHandle,
     workspace: &str,
@@ -162,6 +229,7 @@ pub fn request(
     ids: &[String],
 ) -> Result<Vec<LightCopy>, String> {
     let dir = project::project_dir(workspace, slug)?;
+    show(workspace, slug);
     let mut out = Vec::new();
     for id in ids {
         let Ok((asset, file)) = project::find_asset(&dir, id) else {
@@ -179,6 +247,12 @@ pub fn request(
         };
         out.push(ask(app, job));
     }
+    let place = |j: &Job| ids.iter().position(|id| *id == j.asset_id);
+    queue()
+        .lane(workspace, slug)
+        .waiting
+        .make_contiguous()
+        .sort_by_key(place);
     Ok(out)
 }
 
@@ -189,6 +263,11 @@ fn ask(app: &AppHandle, job: Job) -> LightCopy {
             .append(true)
             .open(&job.out)
             .and_then(|f| f.set_modified(SystemTime::now()));
+        if !same_mark(&job.out).is_file() {
+            // Made before copies were shared.
+            let job = job.clone();
+            std::thread::spawn(move || mark_content(&job.out, &job.file));
+        }
         return job.tell(LightState::Ready, 1.0);
     }
     if easy_mark(&job.out).is_file() {
@@ -198,17 +277,19 @@ fn ask(app: &AppHandle, job: Job) -> LightCopy {
     if q.closing || q.failed.contains(&job.out) {
         return job.tell(LightState::Failed, 0.0);
     }
-    if let Some((_, progress)) = q.running.as_ref().filter(|(r, _)| r.out == job.out) {
+    let lane = q.lane(&job.workspace, &job.slug);
+    if let Some((_, progress)) = lane.running.as_ref().filter(|(r, _)| r.out == job.out) {
         return job.tell(LightState::Making, *progress);
     }
     let told = job.tell(LightState::Waiting, 0.0);
-    if !q.waiting.iter().any(|w| w.out == job.out) {
-        q.waiting.push_back(job);
+    let (workspace, slug) = (job.workspace.clone(), job.slug.clone());
+    if !lane.waiting.iter().any(|w| w.out == job.out) {
+        lane.waiting.push_back(job);
     }
-    if !q.working {
-        q.working = true;
+    if !lane.working {
+        lane.working = true;
         let app = app.clone();
-        std::thread::spawn(move || work(&app));
+        std::thread::spawn(move || work(&app, &workspace, &slug));
     }
     told
 }
@@ -218,20 +299,22 @@ fn easy_mark(out: &Path) -> PathBuf {
     out.with_extension("plays")
 }
 
-fn work(app: &AppHandle) {
+fn work(app: &AppHandle, workspace: &str, slug: &str) {
     loop {
         let job = {
             let mut q = queue();
-            q.running = None;
-            q.child = None;
-            q.stop = Arc::default();
-            match q.waiting.pop_front().filter(|_| !q.closing) {
+            let closing = q.closing;
+            let lane = q.lane(workspace, slug);
+            lane.running = None;
+            lane.child = None;
+            lane.stop = Arc::default();
+            match lane.waiting.pop_front().filter(|_| !closing) {
                 Some(job) => {
-                    q.running = Some((job.clone(), 0.0));
+                    lane.running = Some((job.clone(), 0.0));
                     job
                 }
                 None => {
-                    q.working = false;
+                    lane.working = false;
                     return;
                 }
             }
@@ -245,7 +328,7 @@ fn work(app: &AppHandle) {
             }
         };
         // Stopped because its project is going away: nobody waits for an answer.
-        if queue().running.is_some() {
+        if queue().lane(workspace, slug).running.is_some() {
             let _ = app.emit(EVENT, job.tell(state, 1.0));
         }
     }
@@ -446,6 +529,9 @@ fn make(app: &AppHandle, job: &Job) -> Result<LightState, String> {
     let tools = runtime::tools_for(app, &dir)?;
     let parent = job.out.parent().ok_or("no folder for it")?;
     fs::create_dir_all(parent).map_err(|e| format!("couldn't create {}: {e}", parent.display()))?;
+    if take_another(job) {
+        return Ok(LightState::Ready);
+    }
     let mut f = look(&tools, &job.file)?;
     let mut deaf = f.sound.as_deref().is_some_and(|s| !heard(s));
     if deaf && !reads_sound(&tools, &job.file)? {
@@ -467,12 +553,12 @@ fn make(app: &AppHandle, job: &Job) -> Result<LightState, String> {
     let partial = job.out.with_extension("partial.mp4");
     let mut last = String::new();
     for how in ways {
-        if queue().running.is_none() {
+        if queue().lane(&job.workspace, &job.slug).running.is_none() {
             return Err("its project is closing".into());
         }
         let tell = |progress: f64| {
             let mut q = queue();
-            let Some((_, at)) = q.running.as_mut() else {
+            let Some((_, at)) = q.lane(&job.workspace, &job.slug).running.as_mut() else {
                 return false;
             };
             *at = progress;
@@ -483,30 +569,39 @@ fn make(app: &AppHandle, job: &Job) -> Result<LightState, String> {
         let tell_waiting = {
             let (app, job) = (app.clone(), job.clone());
             move || {
-                let at = queue().running.as_ref().map(|(_, at)| *at);
+                let at = queue()
+                    .lane(&job.workspace, &job.slug)
+                    .running
+                    .as_ref()
+                    .map(|(_, at)| *at);
                 if let Some(at) = at {
                     let _ = app.emit(EVENT, job.tell(LightState::Waiting, at));
                 }
             }
         };
-        let name = job.out.to_string_lossy();
-        let stop = queue().stop.clone();
+        let name = turn_of(job);
+        let (rank, stop) = {
+            let mut q = queue();
+            let rank = q.rank(&job.workspace, &job.slug);
+            (rank, q.lane(&job.workspace, &job.slug).stop.clone())
+        };
         let made = turns::run(
             turns::Ask {
                 job: &name,
-                rank: turns::Rank::Copy,
+                rank,
                 place: String::new(),
                 resumes: false,
                 stop: &stop,
                 waits: Arc::new(tell_waiting),
             },
-            || encode(&tools, (&name, &job.file), &f, how, &partial, &tell),
+            || encode(&tools, (&name, job), &f, how, &partial, &tell),
         );
         match made {
             Ok(()) => {
                 fs::rename(&partial, &job.out)
                     .map_err(|e| format!("couldn't write {}: {e}", job.out.display()))?;
                 forget_older(&job.out);
+                mark_content(&job.out, &job.file);
                 return Ok(LightState::Ready);
             }
             Err(e) => {
@@ -705,13 +800,13 @@ fn picture_args(f: &Footage, how: Way, side: u32, threads: &str) -> Vec<String> 
 /// `tell` gets how far it is, and answers whether to go on.
 fn encode(
     tools: &Path,
-    (job, file): (&str, &Path),
+    (name, job): (&str, &Job),
     f: &Footage,
     how: Way,
     out: &Path,
     tell: &dyn Fn(f64) -> bool,
 ) -> Result<(), String> {
-    let args = encode_args(f, how, side(), threads(), file, out);
+    let args = encode_args(f, how, side(), threads(), &job.file, out);
     let mut cmd = env::toolchain().remotion(tools, &args)?;
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = super::render::spawn_render_process(&mut cmd)
@@ -724,8 +819,8 @@ fn encode(
         })
     });
     let child = Arc::new(Mutex::new(child));
-    queue().child = Some(child.clone());
-    turns::started(job, &child);
+    queue().lane(&job.workspace, &job.slug).child = Some(child.clone());
+    turns::started(name, &child);
     let mut told = 0.0;
     for line in stdout
         .into_iter()
@@ -743,7 +838,7 @@ fn encode(
             }
         }
     }
-    turns::ended(job);
+    turns::ended(name);
     let ended = child
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -767,32 +862,114 @@ fn progress_of(line: &str, secs: f64) -> Option<f64> {
 pub fn stop(workspace: &str, slug: &str) {
     let child = {
         let mut q = queue();
-        q.waiting
-            .retain(|j| j.workspace != workspace || j.slug != slug);
-        if !q
-            .running
-            .as_ref()
-            .is_some_and(|(j, _)| j.workspace == workspace && j.slug == slug)
-        {
-            return;
-        }
-        q.running = None;
-        q.stop.store(true, Ordering::SeqCst);
-        q.child.take()
+        let lane = q.lane(workspace, slug);
+        lane.waiting.clear();
+        lane.running = None;
+        lane.stop.store(true, Ordering::SeqCst);
+        lane.child.take()
     };
     kill(child);
 }
 
 pub fn shutdown_all() {
-    let child = {
+    let children: Vec<_> = {
         let mut q = queue();
         q.closing = true;
-        q.waiting.clear();
-        q.running = None;
-        q.stop.store(true, Ordering::SeqCst);
-        q.child.take()
+        q.lanes
+            .iter_mut()
+            .map(|lane| {
+                lane.waiting.clear();
+                lane.running = None;
+                lane.stop.store(true, Ordering::SeqCst);
+                lane.child.take()
+            })
+            .collect()
     };
-    kill(child);
+    children.into_iter().for_each(kill);
+}
+
+// The same file in two projects: its copy is made once, and each has it.
+
+/// How much of a file tells it from any other, besides its size: pieces all along it, read in a moment also
+/// from one of several gigabytes. An edit changes the size, and a copy is only to look at.
+const PIECES: u64 = 16;
+const PIECE: usize = 64 * 1024;
+
+fn content_key(file: &Path) -> Option<String> {
+    let mut f = fs::File::open(file).ok()?;
+    let size = f.metadata().ok()?.len();
+    let mut h = Sha256::new();
+    h.update(size.to_le_bytes());
+    let mut piece = vec![0; PIECE];
+    for i in 0..PIECES {
+        let at = size.saturating_sub(PIECE as u64) / (PIECES - 1) * i;
+        f.seek(SeekFrom::Start(at)).ok()?;
+        let mut had = 0;
+        while had < PIECE {
+            match f.read(&mut piece[had..]).ok()? {
+                0 => break,
+                n => had += n,
+            }
+        }
+        h.update(&piece[..had]);
+    }
+    Some(format!("{size:x}-{:x}", h.finalize()))
+}
+
+/// Beside a copy, what its original holds.
+fn same_mark(out: &Path) -> PathBuf {
+    out.with_extension("same")
+}
+
+fn mark_content(out: &Path, file: &Path) {
+    if let Some(key) = content_key(file) {
+        let _ = fs::write(same_mark(out), key);
+    }
+}
+
+/// Takes the copy another project has of the same file. True when there was one.
+fn take_another(job: &Job) -> bool {
+    // <projects>/<workspace>/video/<project>/light/<copy>
+    let Some(projects) = job.out.ancestors().nth(5) else {
+        return false;
+    };
+    let mut key = None;
+    for copy in copies_in(projects) {
+        let mine = key.get_or_insert_with(|| content_key(&job.file));
+        let Some(mine) = mine else { return false };
+        if copy != job.out
+            && fs::read_to_string(same_mark(&copy)).is_ok_and(|k| k == *mine)
+            && (fs::hard_link(&copy, &job.out).is_ok() || fs::copy(&copy, &job.out).is_ok())
+        {
+            forget_older(&job.out);
+            let _ = fs::write(same_mark(&job.out), mine);
+            return true;
+        }
+    }
+    false
+}
+
+/// The copies every project has, made as they are made now, that say what they are of.
+fn copies_in(projects: &Path) -> Vec<PathBuf> {
+    let inside = |dir: PathBuf| {
+        fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+    };
+    let made = format!("-{VERSION}-{}", side());
+    inside(projects.to_path_buf())
+        .flat_map(|w| inside(w.join("video")))
+        .flat_map(|p| inside(p.join(DIR)))
+        .filter(|f| f.extension().is_some_and(|x| x == "same"))
+        .filter(|f| {
+            f.file_stem()
+                .is_some_and(|s| s.to_string_lossy().ends_with(&made))
+        })
+        .map(|f| f.with_extension("mp4"))
+        .filter(|f| f.is_file())
+        .collect()
 }
 
 fn kill(child: Option<Arc<Mutex<Child>>>) {
@@ -1040,7 +1217,9 @@ mod tests {
                 let out = std::env::temp_dir()
                     .join(format!("nyxs-light-{how:?}-{}.mp4", std::process::id()));
                 let start = std::time::Instant::now();
-                if let Err(e) = encode(&tools, ("", &file), &f, how, &out, &|_| true) {
+                if let Err(e) = encode(&tools, ("", &job_for(&file, &out)), &f, how, &out, &|_| {
+                    true
+                }) {
                     println!("  {how:?}: {e}");
                     assert_eq!(how, Way::Card, "only the card may be missing");
                     continue;
@@ -1105,5 +1284,66 @@ mod tests {
         left.sort();
         assert_eq!(left, ["asset-a-0002-1-720.mp4", "asset-b-0001-1-720.mp4"]);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn job_for(file: &Path, out: &Path) -> Job {
+        Job {
+            workspace: "w".into(),
+            slug: "s".into(),
+            asset_id: "a".into(),
+            file: file.into(),
+            out: out.into(),
+        }
+    }
+
+    #[test]
+    fn a_file_in_two_projects_has_its_copy_made_once() {
+        let root = std::env::temp_dir().join(media::new_id("nyxs-light-same"));
+        let light = |project: &str| {
+            let dir = root.join("ws").join("video").join(project).join(DIR);
+            fs::create_dir_all(&dir).unwrap();
+            dir
+        };
+        let name = |asset: &str| format!("{asset}-0123-{VERSION}-{}.mp4", side());
+        let film: Vec<u8> = (0..3_000_000u32).map(|i| (i / 7) as u8).collect();
+        let (file, same, other) = (root.join("a.mkv"), root.join("b.mkv"), root.join("c.mkv"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(&file, &film).unwrap();
+        fs::write(&same, &film).unwrap();
+        let mut changed = film;
+        changed[1_400_000..1_600_000].fill(9);
+        fs::write(&other, &changed).unwrap();
+
+        let made = light("one").join(name("x"));
+        fs::write(&made, "the copy").unwrap();
+        // One that doesn't say what it is of isn't taken.
+        let wanted = job_for(&same, &light("two").join(name("y")));
+        assert!(!take_another(&wanted));
+        mark_content(&made, &file);
+        assert!(take_another(&wanted));
+        assert_eq!(fs::read_to_string(&wanted.out).unwrap(), "the copy");
+        // And it serves others, also when the first project goes away.
+        fs::remove_dir_all(root.join("ws").join("video").join("one")).unwrap();
+        assert!(take_another(&job_for(
+            &file,
+            &light("three").join(name("z"))
+        )));
+        assert!(!take_another(&job_for(
+            &other,
+            &light("four").join(name("w"))
+        )));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_project_on_screen_goes_first() {
+        let mut q = Queue::default();
+        q.lane("w", "a");
+        q.lane("w", "b");
+        q.lane("w", "a");
+        assert_eq!(q.lanes.len(), 2);
+        q.shown = Some(("w".into(), "b".into()));
+        assert_eq!(q.rank("w", "b"), turns::Rank::Shown);
+        assert_eq!(q.rank("w", "a"), turns::Rank::Copy);
     }
 }

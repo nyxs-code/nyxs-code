@@ -64,6 +64,25 @@ fn the_one_that_waits_less_goes_first_and_the_other_goes_on_after() {
 }
 
 #[test]
+fn the_copy_of_the_project_on_screen_goes_before_the_others() {
+    let now = Instant::now();
+    let mut d = desk(vec![entry(Rank::Shown, State::Waiting)]);
+    d.arrange(now, &TIMES);
+    // Another project opens: the one that was on screen waits where it is, and goes on when its turn comes.
+    d.entries[0].rank = Rank::Copy;
+    d.entries[0].resumes = false;
+    d.entries.push(entry(Rank::Shown, State::Waiting));
+    d.arrange(now, &TIMES);
+    assert_eq!(working(&d), [1]);
+    assert_eq!(d.entries[0].state, State::Held(now));
+    d.arrange(now + TIMES.held * 3, &TIMES);
+    assert!(matches!(d.entries[0].state, State::Held(_)));
+    d.entries.pop();
+    d.arrange(now, &TIMES);
+    assert_eq!(working(&d), [0]);
+}
+
+#[test]
 fn among_equals_the_first_to_come_goes_on_to_its_end() {
     let now = Instant::now();
     let mut d = desk(vec![

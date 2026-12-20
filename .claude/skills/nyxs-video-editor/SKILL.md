@@ -67,6 +67,14 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   a time below normal priority. On a weak computer playback went from 0.71x to 1.00x, a jump from 2.3 s to 0.17 and the
   CPU from 91 % to 44 %. Same frames at the same times as the original (`copies_real_footage`, `--ignored`). Only
   `player.tsx` gets them; a render must never. The player takes them only while paused: a swap turns the picture black.
+- **The project on screen makes its copies first** (`Lane` and `show` in `light_copy.rs`, `Rank::Shown`): each project has its own
+  row, and the copy of another one is held where it is, not thrown away (the 8K's picture came out the same after 48 s held).
+  In the row goes first what plays in the composition (`videoAssetIds`).
+- **The same file in two projects has its copy made once**: `content_key` is the size and 16 pieces of 64 KB, never the name, kept
+  beside the copy in a `.same` file. Another project's copy is hard-linked, or copied on another disk, so deleting a project
+  takes nothing from the rest. Copies from before get their `.same` when their project opens.
+- **A heavy original can stop for seconds** (8K AV1 at 60 fps without the graphics card: 8-9 s): only the copy solves it, so
+  `LoadingNotice` says it's loading and how far the copy is.
 - **Also for the sound and the kind of file.** Tried one by one in WebView2: AC-3, E-AC-3, DTS, TrueHD, MP2, ALAC and AMR play in
   silence with no error, and an AVI, an MPEG-TS or an FLV doesn't open. When the picture already plays, `Way::Sound` copies it
   and converts only the sound (0.2 s); from an AVI it's made again, since a copied picture with B-frames loses its order there.
