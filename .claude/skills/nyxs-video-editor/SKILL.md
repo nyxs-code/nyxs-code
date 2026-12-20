@@ -67,6 +67,8 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   a time below normal priority. On a weak computer playback went from 0.71x to 1.00x, a jump from 2.3 s to 0.17 and the
   CPU from 91 % to 44 %. Same frames at the same times as the original (`copies_real_footage`, `--ignored`). Only
   `player.tsx` gets them; a render must never. The player takes them only while paused: a swap turns the picture black.
+- **A new project takes the usual rate beside its first video's** (`usual_rate`, 2 %): a phone's average of 23.85 gave a project,
+  and an export, at 23.85. The asset keeps its own rate, which is what its frames are counted at.
 - **ffmpeg and ffprobe run straight from Remotion's package** (`Toolchain::bundled` in `env.rs`), never through its CLI:
   0.07 s against 1.6. The strip's 24 pictures of one video took about 38 s of Node start-up.
 - **Until a heavy video's copy is ready** the strip shows six keyframes (`thumbnails/…/keys`); `onLightCopySettled` asks

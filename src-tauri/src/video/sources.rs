@@ -66,7 +66,23 @@ fn push_clip(comp: &mut Value, track: &str, clip: Value) {
     }
 }
 
-/// How many composition frames an asset lasts.
+/// The rates a video is made at.
+const USUAL_RATES: [f64; 8] = [23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0];
+/// How far from one of them a file's own may be: a phone or a screen recording that missed some frames
+/// says 23.85 or 29.6, and isn't at another speed.
+const RATE_SLACK: f64 = 0.02;
+
+/// The rate for a project made from a file at `fps`: the usual one beside it, or its own. Only the
+/// project's: the file keeps the one it has, and its clip is placed by its seconds.
+fn usual_rate(fps: f64) -> f64 {
+    USUAL_RATES
+        .into_iter()
+        .min_by(|a, b| (a - fps).abs().total_cmp(&(b - fps).abs()))
+        .filter(|r| (r - fps).abs() <= r * RATE_SLACK)
+        .unwrap_or(fps)
+}
+
+/// How many composition frames an asset lasts, all of them inside the file.
 fn clip_frames(a: &Asset, comp_fps: f64) -> u64 {
     let secs = match a.kind {
         "image" => IMAGE_SECS,
@@ -75,7 +91,7 @@ fn clip_frames(a: &Asset, comp_fps: f64) -> u64 {
             _ => UNKNOWN_SECS,
         },
     };
-    ((secs * comp_fps).round() as u64).max(1)
+    ((secs * comp_fps + 1e-6).floor() as u64).max(1)
 }
 
 /// Sizes the first composition after the first video (else the first image), adds the assets
@@ -118,7 +134,7 @@ pub fn lay_out_media(mut timeline: Value, assets: &[Asset]) -> Value {
     if let Some(s) = source {
         comp["width"] = json!(s.width);
         comp["height"] = json!(s.height);
-        if let Some(f) = s.fps.filter(|_| s.kind == "video") {
+        if let Some(f) = s.fps.filter(|_| s.kind == "video").map(usual_rate) {
             comp["fps"] = if f.fract() == 0.0 {
                 json!(f as u64)
             } else {
@@ -424,6 +440,49 @@ mod tests {
         );
         assert_eq!(comp["durationInFrames"], 780);
         assert_eq!(tl["assets"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn takes_the_usual_rate_beside_the_files() {
+        for (own, usual) in [
+            (23.85, 23.976),
+            (23.98, 23.976),
+            (24.0, 24.0),
+            (24.9, 25.0),
+            (29.6, 29.97),
+            (30.02, 30.0),
+            (49.5, 50.0),
+            (59.1, 59.94),
+            (60.1, 60.0),
+            // On purpose, or too far to say: a GIF made into a video, slow motion.
+            (15.0, 15.0),
+            (27.3, 27.3),
+            (120.0, 120.0),
+        ] {
+            assert_eq!(usual_rate(own), usual, "{own}");
+        }
+    }
+
+    #[test]
+    fn a_file_at_an_odd_rate_keeps_its_length_and_its_sound() {
+        // 100 s at 23.85, as a phone says it, and a voice as long.
+        let assets = [
+            asset("a", "video", Some(2385), Some(23.85), Some((1080, 1920))),
+            asset("b", "audio", Some(3000), Some(30.0), None),
+        ];
+        let tl = lay_out_media(project::initial_timeline(None, "Demo", &FALLBACK), &assets);
+        let comp = &tl["compositions"][0];
+        assert_eq!(comp["fps"], 23.976);
+        assert_eq!(tl["assets"][0]["fps"], 23.85);
+        let lengths: Vec<u64> = comp["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|t| t["clips"].as_array().unwrap())
+            .map(|c| c["durationInFrames"].as_u64().unwrap())
+            .collect();
+        // Under a frame of 100 s, and never past the end of the file.
+        assert_eq!(lengths, [2397, 2397]);
     }
 
     #[test]
