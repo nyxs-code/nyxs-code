@@ -13,6 +13,189 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.19",
+    "date": "December 19, 2026",
+    "added": [
+      "A second mascot: Avellana, a 3D squirrel that stands on the message box and shows what the agent is doing, with her own gesture for each thing: planning, browsing, reviewing, orchestrating agents and more. Choose between her and Bandi in Settings › Appearance › Mascot; Bandi stays unless you change it."
+    ],
+    "improved": [
+      "When a request waits in the queue of the Nyxs model, the chat says so after a couple of seconds instead of more than a minute, and the request keeps its place."
+    ],
+    "fixed": [
+      "Dictation no longer writes the same text twice, nor brings back in the next dictation a message you had already sent.",
+      "Custom providers whose server turned Nyxs down with a 403 error when listing their models now show them."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Meet Avellana",
+            "es-ES": "Conoce a Avellana",
+            "fr-FR": "Voici Avellana",
+            "de-DE": "Das ist Avellana",
+            "it-IT": "Ecco Avellana",
+            "pt-BR": "Conheça a Avellana",
+            "id-ID": "Kenalan dengan Avellana",
+            "ja-JP": "Avellanaが登場",
+            "ko-KR": "Avellana를 만나요",
+            "hi-IN": "मिलिए Avellana से"
+          },
+          "desc": {
+            "en-US": "A 3D squirrel joins Bandi. Choose her in Settings › Appearance › Mascot.",
+            "es-ES": "Una ardilla en 3D se une a Bandi. Elígela en Ajustes › Apariencia › Mascota.",
+            "fr-FR": "Un écureuil en 3D rejoint Bandi. Choisis-le dans les réglages d'apparence.",
+            "de-DE": "Ein 3D-Eichhörnchen gesellt sich zu Bandi. Wähle es in den Einstellungen.",
+            "it-IT": "Uno scoiattolo in 3D si unisce a Bandi. Sceglilo nelle impostazioni.",
+            "pt-BR": "Um esquilo em 3D se junta ao Bandi. Escolha nas configurações de aparência.",
+            "id-ID": "Tupai 3D menemani Bandi. Pilih di pengaturan tampilan.",
+            "ja-JP": "3DのリスがBandiの仲間に。外観の設定で選べます。",
+            "ko-KR": "3D 다람쥐가 Bandi와 함께해요. 모양 설정에서 고를 수 있어요.",
+            "hi-IN": "3D गिलहरी Bandi के साथ आ गई। उसे दिखावट की सेटिंग में चुनें।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "surprised",
+                "label": {
+                  "en-US": "Who's that?",
+                  "es-ES": "¿Quién es?",
+                  "fr-FR": "Qui est-ce ?",
+                  "de-DE": "Wer ist das?",
+                  "it-IT": "Chi è?",
+                  "pt-BR": "Quem é?",
+                  "id-ID": "Siapa itu?",
+                  "ja-JP": "誰かな？",
+                  "ko-KR": "누구지?",
+                  "hi-IN": "यह कौन?"
+                }
+              },
+              {
+                "pose": "wave",
+                "label": {
+                  "en-US": "Hi, Avellana!",
+                  "es-ES": "¡Hola, Avellana!",
+                  "fr-FR": "Salut Avellana !",
+                  "de-DE": "Hi, Avellana!",
+                  "it-IT": "Ciao, Avellana!",
+                  "pt-BR": "Oi, Avellana!",
+                  "id-ID": "Hai, Avellana!",
+                  "ja-JP": "やあ、Avellana",
+                  "ko-KR": "안녕, Avellana!",
+                  "hi-IN": "Hi, Avellana!"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Dictation, written once",
+            "es-ES": "Dictado sin repeticiones",
+            "fr-FR": "Dictée sans doublons",
+            "de-DE": "Diktat ohne Dopplungen",
+            "it-IT": "Dettatura senza doppioni",
+            "pt-BR": "Ditado sem repetições",
+            "id-ID": "Dikte tanpa pengulangan",
+            "ja-JP": "重複しない音声入力",
+            "ko-KR": "중복 없는 받아쓰기",
+            "hi-IN": "डिक्टेशन, बिना दोहराव"
+          },
+          "desc": {
+            "en-US": "What you say is written once, and a sent message doesn't come back.",
+            "es-ES": "Lo que dices se escribe una vez, y un mensaje enviado ya no vuelve a aparecer.",
+            "fr-FR": "Ce que tu dis s'écrit une fois, et un message envoyé ne revient plus.",
+            "de-DE": "Was du sagst, steht einmal da, und Gesendetes taucht nicht wieder auf.",
+            "it-IT": "Ciò che dici si scrive una volta, e un messaggio inviato non ritorna.",
+            "pt-BR": "O que você diz é escrito uma vez, e mensagens enviadas não voltam.",
+            "id-ID": "Ucapan Anda ditulis sekali, dan pesan terkirim tidak muncul lagi.",
+            "ja-JP": "話した内容は一度だけ入力され、送信済みの文は戻りません。",
+            "ko-KR": "말한 내용은 한 번만 적히고, 보낸 메시지는 다시 나타나지 않아요.",
+            "hi-IN": "आपकी बात एक ही बार लिखी जाती है, भेजा संदेश वापस नहीं आता।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "Add a dark mode",
+              "es-ES": "Añade un modo oscuro",
+              "fr-FR": "Ajoute un mode sombre",
+              "de-DE": "Füge einen Dunkelmodus hinzu",
+              "it-IT": "Aggiungi un tema scuro",
+              "pt-BR": "Adicione um modo escuro",
+              "id-ID": "Tambahkan mode gelap",
+              "ja-JP": "ダークモードを追加して",
+              "ko-KR": "다크 모드를 추가해 줘",
+              "hi-IN": "डार्क मोड जोड़ो"
+            },
+            "voice": true
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E mais",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Fewer waits without news, and more providers that connect.",
+            "es-ES": "Menos esperas sin noticias y más proveedores que conectan.",
+            "fr-FR": "Moins d'attente sans nouvelles et plus de fournisseurs connectés.",
+            "de-DE": "Weniger Warten ohne Hinweis und mehr Anbieter, die sich verbinden.",
+            "it-IT": "Meno attese senza notizie e più provider che si collegano.",
+            "pt-BR": "Menos espera sem notícias e mais provedores que conectam.",
+            "id-ID": "Lebih jarang menunggu tanpa kabar, lebih banyak penyedia terhubung.",
+            "ja-JP": "待ち状況が早くわかり、つながるプロバイダーも増えました。",
+            "ko-KR": "대기 상황을 빨리 알려 주고, 더 많은 공급자가 연결돼요.",
+            "hi-IN": "बिना खबर का इंतज़ार कम, और ज़्यादा प्रोवाइडर जुड़ते हैं।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "The chat says at once if you're in the queue",
+                  "es-ES": "El chat avisa enseguida si estás en la cola",
+                  "fr-FR": "Le chat signale vite la file d'attente",
+                  "de-DE": "Der Chat sagt gleich, wenn du wartest",
+                  "it-IT": "La chat avvisa subito se sei in coda",
+                  "pt-BR": "O chat avisa logo se você está na fila",
+                  "id-ID": "Chat langsung memberi tahu jika mengantre",
+                  "ja-JP": "順番待ちをチャットがすぐお知らせ",
+                  "ko-KR": "대기 중이면 채팅이 바로 알려요",
+                  "hi-IN": "कतार में हों तो चैट तुरंत बताती है"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "More custom providers list their models",
+                  "es-ES": "Más proveedores propios muestran sus modelos",
+                  "fr-FR": "Plus de fournisseurs affichent leurs modèles",
+                  "de-DE": "Mehr eigene Anbieter zeigen ihre Modelle",
+                  "it-IT": "Più provider mostrano i loro modelli",
+                  "pt-BR": "Mais provedores mostram seus modelos",
+                  "id-ID": "Lebih banyak penyedia menampilkan model",
+                  "ja-JP": "カスタムプロバイダーのモデル表示を修正",
+                  "ko-KR": "더 많은 공급자가 모델을 표시해요",
+                  "hi-IN": "ज़्यादा प्रोवाइडर अपने मॉडल दिखाते हैं"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.18",
     "date": "December 19, 2026",
     "added": [

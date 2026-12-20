@@ -1,4 +1,16 @@
 {
+ "0.9.19": {
+  "added": [
+   "Maskot kedua: Avellana, tupai 3D yang berdiri di atas kotak pesan dan menunjukkan apa yang dikerjakan agen, dengan gerakan sendiri untuk tiap hal: merencanakan, menjelajah, meninjau, mengatur agen, dan lainnya. Pilih antara dia dan Bandi di Pengaturan › Tampilan › Maskot; Bandi tetap ada jika Anda tidak mengubahnya."
+  ],
+  "improved": [
+   "Saat permintaan menunggu di antrean model Nyxs, chat memberi tahu setelah dua detik, bukan lebih dari satu menit, dan permintaan tetap memegang tempatnya."
+  ],
+  "fixed": [
+   "Dikte tidak lagi menulis teks yang sama dua kali, atau memunculkan kembali pesan yang sudah dikirim pada dikte berikutnya.",
+   "Penyedia kustom yang servernya menolak Nyxs dengan kesalahan 403 saat menampilkan daftar model kini menampilkannya."
+  ]
+ },
  "0.9.18": {
   "added": [
    "Mulai sesi tanpa membuka folder: pilih \"Mulai dari awal\" di tempat folder, atau langsung tulis saja. Nyxs memberi sesi itu foldernya sendiri, dan bilah samping mengumpulkan sesi seperti ini di \"Tanpa folder\"."

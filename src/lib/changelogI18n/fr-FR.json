@@ -1,4 +1,16 @@
 {
+ "0.9.19": {
+  "added": [
+   "Une deuxième mascotte : Avellana, un écureuil en 3D qui se tient sur la zone de message et montre ce que fait l'agent, avec un geste pour chaque chose : planifier, naviguer, relire, orchestrer des agents et plus encore. Choisis entre elle et Bandi dans Paramètres › Apparence › Mascotte ; Bandi reste tant que tu ne changes rien."
+  ],
+  "improved": [
+   "Quand une demande attend dans la file du modèle de Nyxs, le chat le dit au bout de deux secondes au lieu de plus d'une minute, et la demande garde sa place."
+  ],
+  "fixed": [
+   "La dictée n'écrit plus deux fois le même texte et ne ramène plus, à la dictée suivante, un message déjà envoyé.",
+   "Les fournisseurs personnalisés dont le serveur refusait Nyxs avec une erreur 403 au moment de lister leurs modèles les affichent maintenant."
+  ]
+ },
  "0.9.18": {
   "added": [
    "Commence une session sans ouvrir de dossier : choisis « Partir de zéro » à la place du dossier, ou écris directement. Nyxs donne à la session son propre dossier, et la barre latérale réunit ces sessions sous « Sans dossier »."

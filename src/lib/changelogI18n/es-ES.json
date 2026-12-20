@@ -1,4 +1,16 @@
 {
+ "0.9.19": {
+  "added": [
+   "Una segunda mascota: Avellana, una ardilla en 3D que se apoya en la caja de mensajes y muestra lo que hace el agente, con un gesto propio para cada cosa: planificar, navegar, revisar, orquestar agentes y más. Elige entre ella y Bandi en Ajustes › Apariencia › Mascota; Bandi sigue ahí si no lo cambias."
+  ],
+  "improved": [
+   "Cuando una petición espera en la cola del modelo de Nyxs, el chat lo dice a los dos segundos y no después de más de un minuto, y la petición conserva su puesto."
+  ],
+  "fixed": [
+   "El dictado ya no escribe dos veces el mismo texto ni trae de vuelta, en el dictado siguiente, un mensaje que ya habías enviado.",
+   "Los proveedores propios cuyo servidor rechazaba a Nyxs con un error 403 al listar sus modelos ahora los muestran."
+  ]
+ },
  "0.9.18": {
   "added": [
    "Empieza una sesión sin abrir una carpeta: elige «Empezar desde cero» donde va la carpeta, o escribe directamente. Nyxs le da a la sesión una carpeta propia, y la barra lateral reúne estas sesiones en «Sin carpeta»."

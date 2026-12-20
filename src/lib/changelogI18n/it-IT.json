@@ -1,4 +1,16 @@
 {
+ "0.9.19": {
+  "added": [
+   "Una seconda mascotte: Avellana, uno scoiattolo in 3D che sta sopra la casella dei messaggi e mostra cosa fa l'agente, con un gesto per ogni cosa: pianificare, navigare, revisionare, orchestrare agenti e altro. Scegli tra lei e Bandi in Impostazioni › Aspetto › Mascotte; Bandi resta se non cambi nulla."
+  ],
+  "improved": [
+   "Quando una richiesta aspetta nella coda del modello di Nyxs, la chat lo dice dopo un paio di secondi invece che dopo più di un minuto, e la richiesta mantiene il suo posto."
+  ],
+  "fixed": [
+   "La dettatura non scrive più due volte lo stesso testo e non riporta, nella dettatura successiva, un messaggio già inviato.",
+   "I provider personalizzati il cui server rifiutava Nyxs con un errore 403 nell'elencare i modelli ora li mostrano."
+  ]
+ },
  "0.9.18": {
   "added": [
    "Inizia una sessione senza aprire una cartella: scegli «Inizia da zero» al posto della cartella, oppure scrivi e basta. Nyxs dà alla sessione una cartella tutta sua e la barra laterale riunisce queste sessioni in «Nessuna cartella»."

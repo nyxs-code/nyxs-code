@@ -1,4 +1,16 @@
 {
+ "0.9.19": {
+  "added": [
+   "Uma segunda mascote: Avellana, um esquilo em 3D que fica sobre a caixa de mensagem e mostra o que o agente está fazendo, com um gesto para cada coisa: planejar, navegar, revisar, orquestrar agentes e mais. Escolha entre ela e o Bandi em Configurações › Aparência › Mascote; o Bandi continua se você não mudar nada."
+  ],
+  "improved": [
+   "Quando um pedido espera na fila do modelo do Nyxs, o chat avisa em dois segundos, e não depois de mais de um minuto, e o pedido mantém o lugar."
+  ],
+  "fixed": [
+   "O ditado não escreve mais o mesmo texto duas vezes nem traz de volta, no ditado seguinte, uma mensagem já enviada.",
+   "Provedores personalizados cujo servidor recusava o Nyxs com um erro 403 ao listar os modelos agora os mostram."
+  ]
+ },
  "0.9.18": {
   "added": [
    "Comece uma sessão sem abrir uma pasta: escolha \"Começar do zero\" no lugar da pasta, ou simplesmente escreva. O Nyxs dá à sessão uma pasta própria, e a barra lateral reúne essas sessões em \"Sem pasta\"."

@@ -1,4 +1,16 @@
 {
+ "0.9.19": {
+  "added": [
+   "Ein zweites Maskottchen: Avellana, ein 3D-Eichhörnchen, das auf dem Nachrichtenfeld steht und zeigt, was der Agent tut, mit einer eigenen Geste für alles: planen, surfen, prüfen, Agenten koordinieren und mehr. Wähle unter Einstellungen › Darstellung › Maskottchen zwischen ihr und Bandi; Bandi bleibt, solange du nichts änderst."
+  ],
+  "improved": [
+   "Wartet eine Anfrage in der Warteschlange des Nyxs-Modells, sagt der Chat das nach zwei Sekunden statt nach über einer Minute, und die Anfrage behält ihren Platz."
+  ],
+  "fixed": [
+   "Das Diktat schreibt denselben Text nicht mehr doppelt und holt beim nächsten Diktat keine schon gesendete Nachricht zurück.",
+   "Eigene Anbieter, deren Server Nyxs beim Auflisten der Modelle mit einem 403-Fehler abwies, zeigen ihre Modelle jetzt an."
+  ]
+ },
  "0.9.18": {
   "added": [
    "Starte eine Sitzung, ohne einen Ordner zu öffnen: Wähle an der Stelle des Ordners „Von Grund auf neu“ oder schreib einfach los. Nyxs gibt der Sitzung einen eigenen Ordner, und die Seitenleiste sammelt diese Sitzungen unter „Kein Ordner“."
