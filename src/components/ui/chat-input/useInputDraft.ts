@@ -43,6 +43,17 @@ export function useInputDraft(draftKey: string) {
         draftRef.current = { message, files, pastedContent, elements: attachedElements };
         saveDraft(draftKeyRef.current, draftRef.current);
     }, [message, files, pastedContent, attachedElements]);
+    /** Empties the box and forgets its draft now: the message was sent. A first message opens its chat
+     *  before the emptied box is ever drawn, and this box, going away, saved the sent text again: it
+     *  was waiting in the next new session. */
+    const clearDraft = () => {
+        draftRef.current = { message: "", files: [], pastedContent: [], elements: [] };
+        saveDraft(draftKeyRef.current, draftRef.current);
+        setMessage("");
+        setFiles([]);
+        setPastedContent([]);
+        setAttachedElements([]);
+    };
     // The first character in an empty box: a Claude Code session's process can start meanwhile.
     const typedRef = useRef(message.trim() !== "");
     useEffect(() => {
@@ -50,5 +61,5 @@ export function useInputDraft(draftKey: string) {
         if (typed && !typedRef.current) noteComposerTyping(draftKey);
         typedRef.current = typed;
     }, [message, draftKey]);
-    return { message, setMessage, files, setFiles, pastedContent, setPastedContent, attachedElements, setAttachedElements };
+    return { message, setMessage, files, setFiles, pastedContent, setPastedContent, attachedElements, setAttachedElements, clearDraft };
 }

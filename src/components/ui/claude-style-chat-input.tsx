@@ -165,7 +165,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const translations = useTranslations();
     const t = translations.chatInput;
     const enterNewline = (useSettings().settings as { enterNewline?: boolean }).enterNewline ?? false;
-    const { message, setMessage, files, setFiles, pastedContent, setPastedContent, attachedElements, setAttachedElements } = useInputDraft(draftKey);
+    const { message, setMessage, files, setFiles, pastedContent, setPastedContent, attachedElements, setAttachedElements, clearDraft } = useInputDraft(draftKey);
     const [isThinkingEnabled] = useState(false);
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -244,10 +244,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         // Words that came and were sent in one go never reached a commit: the box goes from empty
         // to empty, the effect above doesn't run and the next dictation would start from them.
         messageRef.current = "";
-        setMessage("");
-        setFiles([]);
-        setPastedContent([]);
-        setAttachedElements([]);
+        clearDraft();
         setMentionOpen(false);
         setSlashOpen(false);
         if (textareaRef.current) textareaRef.current.style.height = "auto";
