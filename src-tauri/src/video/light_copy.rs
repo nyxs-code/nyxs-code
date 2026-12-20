@@ -37,6 +37,9 @@ const EASY_FPS: f64 = 61.0;
 const EASY_BITS: f64 = 30_000_000.0;
 /// A jump decodes from the keyframe before it: further apart than this, it is felt.
 const EASY_KEY_GAP: f64 = 2.0;
+/// The sounds the window plays on any computer, besides PCM (tried one by one in WebView2, December
+/// 2026). AC-3, E-AC-3, DTS, TrueHD, MP2, ALAC and AMR play in silence, with no error.
+const HEARD: [&str; 5] = ["aac", "mp3", "opus", "vorbis", "flac"];
 /// How much of the file is read to see how far apart its keyframes are.
 const KEYS_LOOK: f64 = 12.0;
 
@@ -206,9 +209,9 @@ fn ask(app: &AppHandle, job: Job) -> LightCopy {
     told
 }
 
-/// Remembers that a file plays well as it is.
+/// Remembers that a file plays well as it is. (Those called `.easy` hadn't looked at the sound.)
 fn easy_mark(out: &Path) -> PathBuf {
-    out.with_extension("easy")
+    out.with_extension("plays")
 }
 
 fn work(app: &AppHandle) {
@@ -253,10 +256,20 @@ struct Footage {
     secs: f64,
     alpha: bool,
     hdr: bool,
+    /// Its first sound's codec.
+    sound: Option<String>,
+    /// ffprobe's names for the kind of file: "mov,mp4,m4a,3gp,3g2,mj2", "avi"…
+    container: String,
 }
 
 fn footage(json: &Value) -> Option<Footage> {
-    let s = json.get("streams")?.as_array()?.first()?;
+    let streams = json.get("streams")?.as_array()?;
+    let kind = |k: &str| {
+        streams
+            .iter()
+            .find(|s| s.get("codec_type").and_then(Value::as_str) == Some(k))
+    };
+    let s = kind("video")?;
     let text = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let num = |v: Option<&Value>| -> f64 {
         v.and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()))
@@ -281,6 +294,17 @@ fn footage(json: &Value) -> Option<Footage> {
             .get("bit_rate")
             .or_else(|| format.and_then(|f| f.get("bit_rate")))),
         secs: num(format.and_then(|f| f.get("duration"))),
+        sound: kind("audio").map(|a| {
+            a.get("codec_name")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string()
+        }),
+        container: format
+            .and_then(|f| f.get("format_name"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
         hdr: matches!(
             text("color_transfer").as_str(),
             "smpte2084" | "arib-std-b67"
@@ -296,10 +320,24 @@ fn plays(f: &Footage) -> bool {
     eight && matches!(f.codec.as_str(), "h264" | "vp8" | "vp9" | "av1")
 }
 
-/// Why a file needs a copy, from what it says of itself; None when only its keyframes can tell.
+/// Whether the window opens that kind of file, whatever is inside: not an AVI, an MPEG-TS or an FLV.
+fn opens(f: &Footage) -> bool {
+    f.container
+        .split(',')
+        .any(|c| matches!(c, "mp4" | "mov" | "webm" | "matroska" | "ogg"))
+}
+
+fn heard(codec: &str) -> bool {
+    HEARD.contains(&codec) || codec.starts_with("pcm_")
+}
+
+/// Why a file's picture needs a copy, from what it says of itself; None when only its keyframes can
+/// tell.
 fn heavy(f: &Footage) -> Option<&'static str> {
     if !plays(f) {
         Some("format")
+    } else if !opens(f) {
+        Some("container")
     } else if f.alpha {
         None
     } else if f.side > EASY_SIDE {
@@ -339,10 +377,8 @@ fn look(tools: &Path, file: &Path) -> Result<Footage, String> {
         "ffprobe",
         "-v",
         "error",
-        "-select_streams",
-        "v:0",
         "-show_entries",
-        "stream=codec_name,pix_fmt,width,height,avg_frame_rate,bit_rate,color_transfer:stream_tags=alpha_mode:format=duration,bit_rate",
+        "stream=codec_type,codec_name,pix_fmt,width,height,avg_frame_rate,bit_rate,color_transfer:stream_tags=alpha_mode:format=format_name,duration,bit_rate",
         "-of",
         "json",
     ]);
@@ -377,19 +413,55 @@ fn far_keys(tools: &Path, file: &Path) -> Result<bool, String> {
     Ok(out.ok() && key_gap(&String::from_utf8_lossy(&out.stdout)) > EASY_KEY_GAP)
 }
 
+/// Whether this ffmpeg reads the file's sound. It's a small one: of those the window doesn't play it
+/// knows AC-3 (December 2026).
+fn reads_sound(tools: &Path, file: &Path) -> Result<bool, String> {
+    let mut args = strings(&["ffmpeg", "-v", "error", "-nostdin", "-i"]);
+    args.push(file.to_string_lossy().into_owned());
+    args.extend(strings(&["-map", "0:a:0", "-t", "0.2", "-f", "null", "-"]));
+    Ok(env::run_capture(env::toolchain().remotion(tools, &args)?, PROBE_TIMEOUT)?.ok())
+}
+
+/// The ways to make a file's copy, best first; none when it plays as well as it can be made to.
+/// `far`: its keyframes are far apart. `deaf`: its sound isn't heard, and it can be converted.
+fn plan(f: &Footage, far: bool, deaf: bool) -> Vec<Way> {
+    if heavy(f).is_some() || (far && !f.alpha) {
+        ways()
+    } else if deaf && !f.alpha {
+        let mut all = vec![Way::Sound];
+        all.extend(ways());
+        all
+    } else {
+        Vec::new()
+    }
+}
+
 fn make(app: &AppHandle, job: &Job) -> Result<LightState, String> {
     let dir = project::project_dir(&job.workspace, &job.slug)?;
     let tools = runtime::tools_for(app, &dir)?;
     let parent = job.out.parent().ok_or("no folder for it")?;
     fs::create_dir_all(parent).map_err(|e| format!("couldn't create {}: {e}", parent.display()))?;
-    let f = look(&tools, &job.file)?;
-    if heavy(&f).is_none() && (f.alpha || !far_keys(&tools, &job.file)?) {
+    let mut f = look(&tools, &job.file)?;
+    let mut deaf = f.sound.as_deref().is_some_and(|s| !heard(s));
+    if deaf && !reads_sound(&tools, &job.file)? {
+        // A copy with the picture alone is still worth making; one only for the sound isn't.
+        log::info!(
+            "video: the sound of {} ({}) can't be read",
+            job.file.display(),
+            f.sound.take().unwrap_or_default()
+        );
+        deaf = false;
+    }
+    let far = heavy(&f).is_none() && !f.alpha && far_keys(&tools, &job.file)?;
+    let ways = plan(&f, far, deaf);
+    if ways.is_empty() {
+        let _ = fs::remove_file(job.out.with_extension("easy"));
         let _ = fs::write(easy_mark(&job.out), "");
         return Ok(LightState::NotNeeded);
     }
     let partial = job.out.with_extension("partial.mp4");
     let mut last = String::new();
-    for how in ways() {
+    for how in ways {
         if queue().running.is_none() {
             return Err("its project is closing".into());
         }
@@ -448,6 +520,8 @@ fn forget_older(out: &Path) {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
+    /// The picture as it is, and only the sound converted: seconds for an hour of video.
+    Sound,
     /// The graphics card encodes.
     Card,
     Processor,
@@ -498,12 +572,40 @@ fn encode_args(
         "-progress",
         "pipe:1",
     ]);
-    if how != Way::Plain {
+    if how == Way::Sound {
+        // As the file has them: ffmpeg starts at the first sound, often a moment before the picture.
+        a.push("-copyts".into());
+    } else if how != Way::Plain {
         // Falls back to the processor by itself when the card can't decode the file.
         a.extend(strings(&["-hwaccel", "auto"]));
     }
     a.extend(strings(&["-threads", &threads, "-i"]));
     a.push(file.to_string_lossy().into_owned());
+    a.extend(strings(&["-map", "0:v:0"]));
+    if f.sound.is_some() {
+        a.extend(strings(&["-map", "0:a:0"]));
+    }
+    if how == Way::Sound {
+        a.extend(strings(&["-c:v", "copy"]));
+    } else {
+        a.extend(picture_args(f, how, side, &threads));
+    }
+    a.extend(strings(&[
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+    ]));
+    a.push(out.to_string_lossy().into_owned());
+    a
+}
+
+/// What makes the picture light.
+fn picture_args(f: &Footage, how: Way, side: u32, threads: &str) -> Vec<String> {
     // Its own short side at most, the other one even.
     let mut filter = format!(
         "scale=w='if(gt(iw,ih),-2,min(iw,{side}))':h='if(gt(iw,ih),min(ih,{side}),-2)':flags=fast_bilinear"
@@ -513,17 +615,16 @@ fn encode_args(
         filter += ",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
     }
     filter += ",format=yuv420p";
-    a.extend(strings(&[
-        "-map", "0:v:0", "-map", "0:a:0?", "-vf", &filter,
-    ]));
     // The same frames at the same times, also when they aren't evenly spaced (phones): a cut lands
     // on the same picture with the copy and with the original.
-    a.extend(strings(&[
+    let mut a = strings(&[
+        "-vf",
+        &filter,
         "-fps_mode",
         "passthrough",
         "-enc_time_base",
         "-1",
-    ]));
+    ]);
     a.extend(strings(if how == Way::Card {
         &[
             "-c:v",
@@ -536,6 +637,9 @@ fn encode_args(
             "27",
             "-b:v",
             "0",
+            // Without it the card only makes the keyframes of `-g`, one every two seconds at 30 fps.
+            "-forced-idr",
+            "1",
         ]
     } else {
         &[
@@ -551,23 +655,14 @@ fn encode_args(
     }));
     a.extend(strings(&[
         "-threads",
-        &threads,
+        threads,
         "-g",
         "60",
         "-bf",
         "0",
         "-force_key_frames",
         "expr:gte(t,n_forced*0.5)",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "160k",
-        "-ac",
-        "2",
-        "-movflags",
-        "+faststart",
     ]));
-    a.push(out.to_string_lossy().into_owned());
     a
 }
 
@@ -679,8 +774,57 @@ mod tests {
             fps: 30.0,
             bits: 12_000_000.0,
             secs: 20.0,
+            sound: Some("aac".into()),
+            container: "mov,mp4,m4a,3gp,3g2,mj2".into(),
             ..Footage::default()
         }
+    }
+
+    #[test]
+    fn makes_a_copy_for_what_is_not_heard_or_opened() {
+        let with = |sound: &str, container: &str| Footage {
+            sound: Some(sound.into()),
+            container: container.into(),
+            ..phone()
+        };
+        for s in ["aac", "opus", "pcm_s24le"] {
+            assert!(heard(s), "{s}");
+        }
+        for s in ["ac3", "eac3", "dts", "truehd", "mp2", "alac", "amr_nb"] {
+            assert!(!heard(s), "{s}");
+        }
+        assert_eq!(heavy(&with("aac", "matroska,webm")), None);
+        for c in ["avi", "mpegts", "flv"] {
+            assert_eq!(heavy(&with("aac", c)), Some("container"), "{c}");
+        }
+        assert!(plan(&phone(), false, false).is_empty());
+        // Only the sound: the picture is copied first, and made again if that can't be.
+        let sound = plan(&with("ac3", "matroska,webm"), false, true);
+        assert_eq!((sound[0], sound.len() > 1), (Way::Sound, true));
+        // The picture needs one anyway: it is made whole.
+        assert!(!plan(&phone(), true, true).contains(&Way::Sound));
+        assert!(!plan(&with("ac3", "avi"), false, true).contains(&Way::Sound));
+        // An overlay would lose its transparency.
+        let overlay = Footage {
+            alpha: true,
+            ..phone()
+        };
+        assert!(plan(&overlay, true, true).is_empty());
+    }
+
+    #[test]
+    fn copies_the_picture_when_only_the_sound_is_converted() {
+        let args = |f: &Footage, how| {
+            encode_args(f, how, 720, 2, Path::new("in.mkv"), Path::new("out.mp4")).join(" ")
+        };
+        let a = args(&phone(), Way::Sound);
+        assert!(a.contains("-copyts -threads 2 -i in.mkv") && a.contains("-c:v copy -c:a aac"));
+        assert!(!a.contains("-vf") && !a.contains("libx264"));
+        let silent = Footage {
+            sound: None,
+            ..phone()
+        };
+        assert!(!args(&silent, Way::Plain).contains("0:a:0"));
     }
 
     #[test]
@@ -734,9 +878,9 @@ mod tests {
     #[test]
     fn reads_what_ffprobe_says() {
         let f = footage(&json!({
-            "streams": [{ "codec_name": "hevc", "pix_fmt": "yuv420p10le", "width": 2160, "height": 3840,
+            "streams": [{ "codec_type": "audio", "codec_name": "eac3" }, { "codec_type": "video", "codec_name": "hevc", "pix_fmt": "yuv420p10le", "width": 2160, "height": 3840,
                 "avg_frame_rate": "60000/1001", "color_transfer": "arib-std-b67" }],
-            "format": { "duration": "12.5", "bit_rate": "41000000" }
+            "format": { "format_name": "matroska,webm", "duration": "12.5", "bit_rate": "41000000" }
         }))
         .unwrap();
         assert_eq!(
@@ -744,7 +888,11 @@ mod tests {
             (2160, true, false, 12.5, 41_000_000.0)
         );
         assert!((f.fps - 59.94).abs() < 0.01);
-        let vp9 = footage(&json!({ "streams": [{ "codec_name": "vp9", "pix_fmt": "yuv420p", "tags": { "alpha_mode": "1" } }] })).unwrap();
+        assert_eq!(
+            (f.sound.as_deref(), f.container.as_str()),
+            (Some("eac3"), "matroska,webm")
+        );
+        let vp9 = footage(&json!({ "streams": [{ "codec_type": "video", "codec_name": "vp9", "pix_fmt": "yuv420p", "tags": { "alpha_mode": "1" } }] })).unwrap();
         assert!(vp9.alpha);
         assert!(footage(&json!({ "streams": [] })).is_none());
     }
@@ -781,6 +929,11 @@ mod tests {
                 .join(" ")
                 .contains("tonemap")
         );
+        assert!(
+            encode_args(&phone(), Way::Card, 720, 2, Path::new("i"), Path::new("o"))
+                .join(" ")
+                .contains("-forced-idr 1")
+        );
         // The last try depends on nothing of the computer's.
         let plain = encode_args(&hdr, Way::Plain, 720, 2, Path::new("i"), Path::new("o")).join(" ");
         assert!(
@@ -802,7 +955,8 @@ mod tests {
                 "-select_streams",
                 "v:0",
                 "-show_entries",
-                "packet=pts_time",
+                // An AVI's packets say no time; its frames do.
+                "frame=best_effort_timestamp_time",
                 "-of",
                 "csv=p=0",
             ]);
@@ -825,14 +979,24 @@ mod tests {
             .split(';')
             .map(PathBuf::from)
         {
-            let f = look(&tools, &file).unwrap();
+            let mut f = look(&tools, &file).unwrap();
+            let mut deaf = f.sound.as_deref().is_some_and(|s| !heard(s));
+            if deaf && !reads_sound(&tools, &file).unwrap() {
+                println!("{:?} can't be read", f.sound.take());
+                deaf = false;
+            }
             println!(
                 "{}: {f:?} -> {:?}, keyframes far apart: {}",
                 file.display(),
                 heavy(&f),
                 far_keys(&tools, &file).unwrap()
             );
-            for how in [Way::Card, Way::Processor, Way::Plain] {
+            let all = if deaf && opens(&f) && plays(&f) {
+                vec![Way::Sound, Way::Card, Way::Processor, Way::Plain]
+            } else {
+                vec![Way::Card, Way::Processor, Way::Plain]
+            };
+            for how in all {
                 let out = std::env::temp_dir()
                     .join(format!("nyxs-light-{how:?}-{}.mp4", std::process::id()));
                 let start = std::time::Instant::now();
@@ -849,9 +1013,21 @@ mod tests {
                     copy.side,
                     copy.codec
                 );
-                assert!(plays(&copy) && heavy(&copy).is_none() && !far_keys(&tools, &out).unwrap());
+                assert!(plays(&copy) && opens(&copy));
+                assert!(
+                    how == Way::Sound
+                        || (heavy(&copy).is_none() && !far_keys(&tools, &out).unwrap())
+                );
+                assert_eq!(copy.sound.as_deref(), f.sound.as_ref().map(|_| "aac"));
                 let (a, b) = (times(&file), times(&out));
-                assert_eq!(a.len(), b.len(), "{how:?} lost or repeated frames");
+                // An AVI doesn't tell the time of its last frames when they were coded out of order.
+                let untold = if f.container == "avi" {
+                    b.len() - a.len()
+                } else {
+                    0
+                };
+                assert!(untold < 4);
+                assert_eq!(a.len() + untold, b.len(), "{how:?} lost or repeated frames");
                 assert!(
                     a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 0.002),
                     "{how:?} moved frames"

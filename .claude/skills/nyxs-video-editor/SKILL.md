@@ -67,6 +67,10 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   a time below normal priority. On a weak computer playback went from 0.71x to 1.00x, a jump from 2.3 s to 0.17 and the
   CPU from 91 % to 44 %. Same frames at the same times as the original (`copies_real_footage`, `--ignored`). Only
   `player.tsx` gets them; a render must never. The player takes them only while paused: a swap turns the picture black.
+- **Also for the sound and the kind of file.** Tried one by one in WebView2: AC-3, E-AC-3, DTS, TrueHD, MP2, ALAC and AMR play in
+  silence with no error, and an AVI, an MPEG-TS or an FLV doesn't open. When the picture already plays, `Way::Sound` copies it
+  and converts only the sound (0.2 s); from an AVI it's made again, since a copied picture with B-frames loses its order there.
+  The runtime's ffmpeg only reads AC-3 of those: with the others the copy has the picture alone, if it needed one.
 - **A new project takes the usual rate beside its first video's** (`usual_rate`, 2 %): a phone's average of 23.85 gave a project,
   and an export, at 23.85. The asset keeps its own rate, which is what its frames are counted at.
 - **ffmpeg and ffprobe run straight from Remotion's package** (`Toolchain::bundled` in `env.rs`), never through its CLI:
