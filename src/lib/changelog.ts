@@ -13,6 +13,285 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.20",
+    "date": "December 20, 2026",
+    "added": [
+      "Make vertical shorts out of a long video. Nyxs transcribes up to 3 hours, your model picks the best moments, and each one you choose comes with captions and follows the face on screen.",
+      "Remove the background of people in a video or a photo without a green screen: leave it empty, blurred, or with a color or a picture. You can also put a text between the person and the background.",
+      "Record your voice over the video, the screen (on Windows) or the camera, from Media in the video editor. It's saved as you record, and Nyxs offers to recover it if something closes.",
+      "Clean the noise and the music behind a voice, and bring every clip to the same volume.",
+      "Cut a montage to the beat of its song.",
+      "Find a moment in your footage by what is said or by what is seen, and split a finished video into its shots.",
+      "Import, export and translate subtitles, and show two languages at once.",
+      "Crop, mask, place and cover parts of a picture, right over the video.",
+      "Save a video as a template, replace a clip's file and keep everything else, and go back to an earlier version of a video."
+    ],
+    "improved": [
+      "The video editor has a new look that fits any screen size.",
+      "Drag a clip over others to change their order: they make room, and its titles, captions and sound go with it.",
+      "Heavy footage plays from a light copy that Nyxs makes in the background, starting with the video you have open. Exports still use the original.",
+      "New captions change screen where a sentence ends or the voice pauses, and the words follow the voice more closely.",
+      "Without a Claude plan, dictation is transcribed on Nyxs' own servers and can last up to 10 minutes."
+    ],
+    "fixed": [
+      "Reframe to 9:16 no longer leaves black at one side, or the whole picture black. Videos you reframed before are put right when you open them.",
+      "Undo, Space and the other shortcuts of the video editor work right after you touch the video.",
+      "The pictures on the timeline are the ones of each moment, also in long videos.",
+      "Videos whose sound can't be read are exported in silence, and Nyxs says so, instead of failing.",
+      "Sounds with a single channel are exported as loud as you hear them in the editor.",
+      "The window to choose a folder is in your language."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Shorts from long videos",
+            "es-ES": "Shorts de vídeos largos",
+            "fr-FR": "Shorts d'une longue vidéo",
+            "de-DE": "Shorts aus langen Videos",
+            "it-IT": "Short da video lunghi",
+            "pt-BR": "Shorts de vídeos longos",
+            "id-ID": "Short dari video panjang",
+            "ja-JP": "長い動画からショート",
+            "ko-KR": "긴 영상으로 쇼츠",
+            "hi-IN": "लंबे वीडियो से शॉर्ट"
+          },
+          "desc": {
+            "en-US": "Nyxs finds the best moments and makes them vertical, with captions.",
+            "es-ES": "Nyxs encuentra los mejores momentos y los pone en vertical, con subtítulos.",
+            "fr-FR": "Nyxs trouve les meilleurs moments et les met à la verticale, sous-titrés.",
+            "de-DE": "Nyxs findet die besten Momente und macht sie vertikal, mit Untertiteln.",
+            "it-IT": "Nyxs trova i momenti migliori e li rende verticali, con sottotitoli.",
+            "pt-BR": "O Nyxs encontra os melhores momentos e os deixa na vertical, com legendas.",
+            "id-ID": "Nyxs menemukan momen terbaik dan membuatnya vertikal, dengan subtitle.",
+            "ja-JP": "Nyxsが見どころを見つけ、字幕付きの縦型動画にします。",
+            "ko-KR": "Nyxs가 좋은 순간을 찾아 자막이 있는 세로 영상으로 만들어요.",
+            "hi-IN": "Nyxs अच्छे पल ढूँढकर उन्हें कैप्शन के साथ वर्टिकल बनाता है।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Finding moments",
+                  "es-ES": "Busca momentos",
+                  "fr-FR": "Trie les moments",
+                  "de-DE": "Sucht Momente",
+                  "it-IT": "Cerca i momenti",
+                  "pt-BR": "Busca momentos",
+                  "id-ID": "Mencari momen",
+                  "ja-JP": "見どころを探し中",
+                  "ko-KR": "순간 찾는 중",
+                  "hi-IN": "पल ढूँढ रहा है"
+                }
+              },
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Adding captions",
+                  "es-ES": "Pone subtítulos",
+                  "fr-FR": "Sous-titre",
+                  "de-DE": "Setzt Untertitel",
+                  "it-IT": "Aggiunge testi",
+                  "pt-BR": "Põe legendas",
+                  "id-ID": "Memberi subtitle",
+                  "ja-JP": "字幕を追加中",
+                  "ko-KR": "자막 넣는 중",
+                  "hi-IN": "कैप्शन जोड़ रहा है"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "3 shorts ready",
+                  "es-ES": "3 shorts listos",
+                  "fr-FR": "3 shorts prêts",
+                  "de-DE": "3 Shorts fertig",
+                  "it-IT": "3 short pronti",
+                  "pt-BR": "3 shorts prontos",
+                  "id-ID": "3 short siap",
+                  "ja-JP": "ショート3本完成",
+                  "ko-KR": "쇼츠 3개 완성",
+                  "hi-IN": "3 शॉर्ट तैयार"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "No green screen needed",
+            "es-ES": "Sin pantalla verde",
+            "fr-FR": "Sans fond vert",
+            "de-DE": "Ganz ohne Greenscreen",
+            "it-IT": "Senza green screen",
+            "pt-BR": "Sem tela verde",
+            "id-ID": "Tanpa layar hijau",
+            "ja-JP": "グリーンバック不要",
+            "ko-KR": "그린 스크린 없이",
+            "hi-IN": "ग्रीन स्क्रीन के बिना"
+          },
+          "desc": {
+            "en-US": "Remove the background of people, and put a text behind them.",
+            "es-ES": "Quita el fondo de las personas y pon un texto detrás de ellas.",
+            "fr-FR": "Supprime l'arrière-plan des personnes et mets un texte derrière elles.",
+            "de-DE": "Entferne den Hintergrund von Personen und setz Text dahinter.",
+            "it-IT": "Rimuovi lo sfondo delle persone e metti un testo dietro di loro.",
+            "pt-BR": "Remova o fundo das pessoas e ponha um texto atrás delas.",
+            "id-ID": "Hapus latar belakang orang dan taruh teks di belakangnya.",
+            "ja-JP": "人物の背景を消して、後ろに文字を置けます。",
+            "ko-KR": "사람의 배경을 지우고 뒤에 글자를 넣어요.",
+            "hi-IN": "लोगों का बैकग्राउंड हटाएँ और उनके पीछे टेक्स्ट रखें।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "Put the title behind me",
+              "es-ES": "Pon el título detrás de mí",
+              "fr-FR": "Mets le titre derrière moi",
+              "de-DE": "Setz den Titel hinter mich",
+              "it-IT": "Metti il titolo dietro di me",
+              "pt-BR": "Ponha o título atrás de mim",
+              "id-ID": "Taruh judul di belakangku",
+              "ja-JP": "タイトルを私の後ろに",
+              "ko-KR": "제목을 내 뒤에 넣어 줘",
+              "hi-IN": "टाइटल मेरे पीछे रखो"
+            },
+            "attach": [
+              {
+                "icon": "image",
+                "label": "intro.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Record in the editor",
+            "es-ES": "Graba en el editor",
+            "fr-FR": "Enregistre dans l'éditeur",
+            "de-DE": "Aufnehmen im Editor",
+            "it-IT": "Registra nell'editor",
+            "pt-BR": "Grave no editor",
+            "id-ID": "Rekam di editor",
+            "ja-JP": "エディターで録画",
+            "ko-KR": "편집기에서 녹화",
+            "hi-IN": "एडिटर में रिकॉर्ड करें"
+          },
+          "desc": {
+            "en-US": "Your voice over the video, the camera or, on Windows, the screen.",
+            "es-ES": "Tu voz sobre el vídeo, la cámara o, en Windows, la pantalla.",
+            "fr-FR": "Ta voix sur la vidéo, la caméra ou, sous Windows, l'écran.",
+            "de-DE": "Deine Stimme zum Video, die Kamera oder unter Windows den Bildschirm.",
+            "it-IT": "La tua voce sul video, la fotocamera o, su Windows, lo schermo.",
+            "pt-BR": "Sua voz sobre o vídeo, a câmera ou, no Windows, a tela.",
+            "id-ID": "Suara Anda di atas video, kamera, atau layar di Windows.",
+            "ja-JP": "動画に重ねる声、カメラ、Windowsでは画面も録れます。",
+            "ko-KR": "동영상에 입힐 목소리, 카메라, Windows에서는 화면까지.",
+            "hi-IN": "वीडियो पर आपकी आवाज़, कैमरा या Windows पर स्क्रीन।"
+          },
+          "scene": {
+            "kind": "icon",
+            "icon": "mic"
+          }
+        },
+        {
+          "title": {
+            "en-US": "A new video editor",
+            "es-ES": "Nuevo editor de vídeo",
+            "fr-FR": "Nouvel éditeur vidéo",
+            "de-DE": "Neuer Videoeditor",
+            "it-IT": "Nuovo editor video",
+            "pt-BR": "Novo editor de vídeo",
+            "id-ID": "Editor video baru",
+            "ja-JP": "新しい動画エディター",
+            "ko-KR": "새 동영상 편집기",
+            "hi-IN": "नया वीडियो एडिटर"
+          },
+          "desc": {
+            "en-US": "A new look for any screen, and heavy videos that play smoothly.",
+            "es-ES": "Un aspecto nuevo para cualquier pantalla y vídeos pesados que van fluidos.",
+            "fr-FR": "Une nouvelle apparence pour tout écran, et des vidéos lourdes fluides.",
+            "de-DE": "Neues Aussehen für jeden Bildschirm, und große Videos laufen flüssig.",
+            "it-IT": "Un nuovo aspetto per ogni schermo e video pesanti più fluidi.",
+            "pt-BR": "Um visual novo para qualquer tela e vídeos pesados mais fluidos.",
+            "id-ID": "Tampilan baru untuk semua layar, dan video berat lebih lancar.",
+            "ja-JP": "どの画面にも合う新デザイン。重い動画もなめらかに再生。",
+            "ko-KR": "모든 화면에 맞는 새 모습, 무거운 영상도 부드럽게.",
+            "hi-IN": "हर स्क्रीन के लिए नया रूप, और भारी वीडियो भी आराम से चलते हैं।"
+          },
+          "scene": {
+            "kind": "icon",
+            "icon": "layers"
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E mais",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Subtitles in two languages, templates, cuts to the beat and more.",
+            "es-ES": "Subtítulos en dos idiomas, plantillas, cortes al ritmo y más.",
+            "fr-FR": "Sous-titres en deux langues, modèles, coupes en rythme et plus.",
+            "de-DE": "Untertitel in zwei Sprachen, Vorlagen, Schnitte im Takt und mehr.",
+            "it-IT": "Sottotitoli in due lingue, modelli, tagli a ritmo e altro.",
+            "pt-BR": "Legendas em dois idiomas, modelos, cortes no ritmo e mais.",
+            "id-ID": "Subtitle dua bahasa, templat, potongan sesuai irama, dan lainnya.",
+            "ja-JP": "2言語の字幕、テンプレート、リズムに合わせたカットなど。",
+            "ko-KR": "두 언어 자막, 템플릿, 박자에 맞춘 컷 등.",
+            "hi-IN": "दो भाषाओं में सबटाइटल, टेम्पलेट, ताल पर कट और बहुत कुछ।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Drag clips to change their order",
+                  "es-ES": "Arrastra los clips para cambiar el orden",
+                  "fr-FR": "Glisse les clips pour changer l'ordre",
+                  "de-DE": "Clips per Ziehen neu ordnen",
+                  "it-IT": "Trascina le clip per riordinarle",
+                  "pt-BR": "Arraste os clipes para mudar a ordem",
+                  "id-ID": "Seret klip untuk mengubah urutan",
+                  "ja-JP": "クリップをドラッグして並べ替え",
+                  "ko-KR": "클립을 끌어 순서를 바꿔요",
+                  "hi-IN": "क्लिप खींचकर क्रम बदलें"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "No more black in reframed videos",
+                  "es-ES": "Sin negro en los vídeos reencuadrados",
+                  "fr-FR": "Plus de noir dans les vidéos recadrées",
+                  "de-DE": "Kein Schwarz mehr beim Umrahmen",
+                  "it-IT": "Niente più nero nei video ricomposti",
+                  "pt-BR": "Sem preto nos vídeos reenquadrados",
+                  "id-ID": "Tanpa hitam di video bingkai ulang",
+                  "ja-JP": "リフレームの黒い部分を修正",
+                  "ko-KR": "리프레임 영상의 검은 부분 해결",
+                  "hi-IN": "रीफ़्रेम वीडियो में अब काला हिस्सा नहीं"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.19",
     "date": "December 19, 2026",
     "added": [

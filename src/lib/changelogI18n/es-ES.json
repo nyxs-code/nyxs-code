@@ -1,4 +1,32 @@
 {
+ "0.9.20": {
+  "added": [
+   "Saca shorts verticales de un vídeo largo. Nyxs transcribe hasta 3 horas, tu modelo elige los mejores momentos, y cada uno que escojas viene con subtítulos y sigue a la cara que sale en pantalla.",
+   "Quita el fondo de las personas en un vídeo o una foto sin pantalla verde: déjalo vacío, borroso, o con un color o una imagen. También puedes poner un texto entre la persona y el fondo.",
+   "Graba tu voz sobre el vídeo, la pantalla (en Windows) o la cámara, desde Medios en el editor de vídeo. Se guarda mientras grabas, y Nyxs te ofrece recuperarlo si algo se cierra.",
+   "Limpia el ruido y la música de detrás de una voz, y deja todos los clips al mismo volumen.",
+   "Corta un montaje al ritmo de su canción.",
+   "Encuentra un momento de tus vídeos por lo que se dice o por lo que se ve, y separa un vídeo ya montado en sus tomas.",
+   "Importa, exporta y traduce subtítulos, y muestra dos idiomas a la vez.",
+   "Recorta, enmascara, coloca y tapa partes de una imagen, directamente sobre el vídeo.",
+   "Guarda un vídeo como plantilla, reemplaza el archivo de un clip conservando todo lo demás, y vuelve a una versión anterior de un vídeo."
+  ],
+  "improved": [
+   "El editor de vídeo tiene un aspecto nuevo que se adapta a cualquier tamaño de pantalla.",
+   "Arrastra un clip sobre otros para cambiar el orden: le hacen sitio, y sus títulos, subtítulos y sonido van con él.",
+   "Los vídeos pesados se reproducen con una copia ligera que Nyxs prepara en segundo plano, empezando por el vídeo que tienes abierto. Al exportar se sigue usando el original.",
+   "Los subtítulos nuevos cambian de pantalla donde acaba una frase o la voz hace una pausa, y las palabras siguen la voz más de cerca.",
+   "Sin un plan de Claude, el dictado se transcribe en los servidores de Nyxs y puede durar hasta 10 minutos."
+  ],
+  "fixed": [
+   "Reencuadrar a 9:16 ya no deja negro a un lado ni la imagen entera en negro. Los vídeos que ya habías reencuadrado se arreglan al abrirlos.",
+   "Deshacer, la barra espaciadora y los demás atajos del editor de vídeo funcionan justo después de tocar el vídeo.",
+   "Las imágenes de la línea de tiempo son las de cada momento, también en vídeos largos.",
+   "Los vídeos cuyo sonido no se puede leer se exportan en silencio, y Nyxs lo avisa, en vez de fallar.",
+   "Los sonidos de un solo canal se exportan tan altos como los oyes en el editor.",
+   "La ventana para elegir carpeta sale en tu idioma."
+  ]
+ },
  "0.9.19": {
   "added": [
    "Una segunda mascota: Avellana, una ardilla en 3D que se apoya en la caja de mensajes y muestra lo que hace el agente, con un gesto propio para cada cosa: planificar, navegar, revisar, orquestar agentes y más. Elige entre ella y Bandi en Ajustes › Apariencia › Mascota; Bandi sigue ahí si no lo cambias."

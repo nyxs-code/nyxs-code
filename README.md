@@ -73,9 +73,10 @@ the model you prefer, and <strong>every change it makes can be rewound.</strong>
   page to show it what you mean.
 - **Computer use:** the agent can operate desktop apps. Nyxs shrinks to a corner and a glowing
   frame marks the screen while it works.
-- **Video editor:** a timeline editor the agent drives as fully as you do: cuts, speed curves,
-  silence removal, a 9:16 reframe that follows faces, caption styles, titles, transitions,
-  camera moves, colour looks, sound effects, music, notes pinned to frames and rendering.
+- **Video editor:** a timeline editor the agent drives as fully as you do: vertical shorts out of
+  a long video, background removal without a green screen, voice cleaning, recording, cuts to the
+  beat, speed curves, a 9:16 reframe that follows faces, captions in two languages, masks, titles,
+  transitions, colour looks, sound effects, templates, versions and rendering.
 - Subagents and multi-agent workflows, and questions with options when it needs a decision.
 
 ### Working with the agent

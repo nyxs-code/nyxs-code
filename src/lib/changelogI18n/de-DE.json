@@ -1,4 +1,32 @@
 {
+ "0.9.20": {
+  "added": [
+   "Mach aus einem langen Video vertikale Shorts. Nyxs transkribiert bis zu 3 Stunden, dein Modell wählt die besten Momente, und jeder, den du nimmst, hat Untertitel und folgt dem Gesicht im Bild.",
+   "Entferne den Hintergrund von Personen in einem Video oder Foto, ganz ohne Greenscreen: leer, unscharf oder mit einer Farbe oder einem Bild. Du kannst auch einen Text zwischen Person und Hintergrund setzen.",
+   "Nimm deine Stimme zum Video, den Bildschirm (unter Windows) oder die Kamera auf, über Medien im Videoeditor. Schon während der Aufnahme wird gespeichert, und Nyxs bietet an, sie wiederherzustellen, falls sich etwas schließt.",
+   "Entferne Rauschen und Musik hinter einer Stimme und bring alle Clips auf die gleiche Lautstärke.",
+   "Schneide eine Montage im Takt ihres Songs.",
+   "Finde einen Moment in deinen Videos über das Gesagte oder das Sichtbare, und teile ein fertiges Video in seine Einstellungen auf.",
+   "Importiere, exportiere und übersetze Untertitel und zeige zwei Sprachen gleichzeitig.",
+   "Schneide Teile eines Bildes zu, maskiere, platziere oder verdecke sie, direkt über dem Video.",
+   "Speichere ein Video als Vorlage, ersetze die Datei eines Clips und behalte alles andere, und kehre zu einer früheren Version eines Videos zurück."
+  ],
+  "improved": [
+   "Der Videoeditor hat ein neues Aussehen, das zu jeder Bildschirmgröße passt.",
+   "Zieh einen Clip über andere, um die Reihenfolge zu ändern: Sie machen Platz, und seine Titel, Untertitel und sein Ton gehen mit.",
+   "Aufwendige Videos laufen über eine leichte Kopie, die Nyxs im Hintergrund erstellt, beginnend mit dem geöffneten Video. Beim Export wird weiter das Original verwendet.",
+   "Neue Untertitel wechseln, wo ein Satz endet oder die Stimme eine Pause macht, und die Wörter folgen der Stimme genauer.",
+   "Ohne Claude-Abo wird das Diktat auf den Servern von Nyxs transkribiert und kann bis zu 10 Minuten dauern."
+  ],
+  "fixed": [
+   "Auf 9:16 umrahmen lässt keine Seite und auch nicht das ganze Bild mehr schwarz. Bereits umgerahmte Videos werden beim Öffnen korrigiert.",
+   "Rückgängig, die Leertaste und die anderen Tastenkürzel des Videoeditors funktionieren direkt nach einem Klick ins Video.",
+   "Die Bilder auf der Zeitleiste zeigen den jeweiligen Moment, auch bei langen Videos.",
+   "Videos, deren Ton sich nicht lesen lässt, werden ohne Ton exportiert, und Nyxs weist darauf hin, statt abzubrechen.",
+   "Töne mit nur einem Kanal werden so laut exportiert, wie du sie im Editor hörst.",
+   "Das Fenster zur Ordnerauswahl erscheint in deiner Sprache."
+  ]
+ },
  "0.9.19": {
   "added": [
    "Ein zweites Maskottchen: Avellana, ein 3D-Eichhörnchen, das auf dem Nachrichtenfeld steht und zeigt, was der Agent tut, mit einer eigenen Geste für alles: planen, surfen, prüfen, Agenten koordinieren und mehr. Wähle unter Einstellungen › Darstellung › Maskottchen zwischen ihr und Bandi; Bandi bleibt, solange du nichts änderst."

@@ -1,4 +1,32 @@
 {
+ "0.9.20": {
+  "added": [
+   "Extrais des shorts verticaux d'une longue vidéo. Nyxs transcrit jusqu'à 3 heures, ton modèle choisit les meilleurs moments, et chacun de ceux que tu gardes a ses sous-titres et suit le visage à l'écran.",
+   "Supprime l'arrière-plan des personnes dans une vidéo ou une photo, sans fond vert : laisse-le vide, flou, ou mets une couleur ou une image. Tu peux aussi placer un texte entre la personne et l'arrière-plan.",
+   "Enregistre ta voix sur la vidéo, l'écran (sous Windows) ou la caméra, depuis Médias dans l'éditeur vidéo. Tout est sauvegardé pendant l'enregistrement, et Nyxs propose de le récupérer si quelque chose se ferme.",
+   "Nettoie le bruit et la musique derrière une voix, et mets tous les clips au même volume.",
+   "Coupe un montage au rythme de sa chanson.",
+   "Retrouve un moment de tes vidéos par ce qui est dit ou par ce qu'on voit, et sépare une vidéo déjà montée en plans.",
+   "Importe, exporte et traduis des sous-titres, et affiche deux langues à la fois.",
+   "Recadre, masque, place et cache des parties d'une image, directement sur la vidéo.",
+   "Enregistre une vidéo comme modèle, remplace le fichier d'un clip en gardant tout le reste, et reviens à une version précédente d'une vidéo."
+  ],
+  "improved": [
+   "L'éditeur vidéo a une nouvelle apparence qui s'adapte à toutes les tailles d'écran.",
+   "Fais glisser un clip sur d'autres pour changer leur ordre : ils lui font de la place, et ses titres, sous-titres et son le suivent.",
+   "Les vidéos lourdes sont lues à partir d'une copie légère que Nyxs prépare en arrière-plan, en commençant par la vidéo ouverte. L'export utilise toujours l'original.",
+   "Les nouveaux sous-titres changent d'écran à la fin d'une phrase ou quand la voix fait une pause, et les mots suivent la voix de plus près.",
+   "Sans abonnement Claude, la dictée est transcrite sur les serveurs de Nyxs et peut durer jusqu'à 10 minutes."
+  ],
+  "fixed": [
+   "Recadrer en 9:16 ne laisse plus de noir sur un côté, ni l'image entière en noir. Les vidéos déjà recadrées sont corrigées à leur ouverture.",
+   "Annuler, la barre d'espace et les autres raccourcis de l'éditeur vidéo fonctionnent juste après avoir touché la vidéo.",
+   "Les images de la timeline sont celles de chaque moment, aussi dans les longues vidéos.",
+   "Les vidéos dont le son est illisible sont exportées en silence, et Nyxs le signale, au lieu d'échouer.",
+   "Les sons à un seul canal sont exportés aussi forts que tu les entends dans l'éditeur.",
+   "La fenêtre de choix du dossier est dans ta langue."
+  ]
+ },
  "0.9.19": {
   "added": [
    "Une deuxième mascotte : Avellana, un écureuil en 3D qui se tient sur la zone de message et montre ce que fait l'agent, avec un geste pour chaque chose : planifier, naviguer, relire, orchestrer des agents et plus encore. Choisis entre elle et Bandi dans Paramètres › Apparence › Mascotte ; Bandi reste tant que tu ne changes rien."

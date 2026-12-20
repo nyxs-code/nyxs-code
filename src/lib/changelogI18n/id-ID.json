@@ -1,4 +1,32 @@
 {
+ "0.9.20": {
+  "added": [
+   "Buat short vertikal dari video panjang. Nyxs mentranskripsi hingga 3 jam, model Anda memilih momen terbaik, dan setiap momen yang Anda pilih punya subtitle serta mengikuti wajah di layar.",
+   "Hapus latar belakang orang di video atau foto tanpa layar hijau: biarkan kosong, buram, atau isi dengan warna atau gambar. Anda juga bisa menaruh teks di antara orang dan latar belakangnya.",
+   "Rekam suara Anda di atas video, layar (di Windows), atau kamera, dari Media di editor video. Rekaman disimpan selagi berjalan, dan Nyxs menawarkan untuk memulihkannya jika ada yang tertutup.",
+   "Bersihkan derau dan musik di balik suara, dan samakan volume semua klip.",
+   "Potong montase sesuai irama lagunya.",
+   "Temukan momen di video Anda dari yang diucapkan atau yang terlihat, dan pisahkan video yang sudah jadi per adegan.",
+   "Impor, ekspor, dan terjemahkan subtitle, serta tampilkan dua bahasa sekaligus.",
+   "Pangkas, beri masker, tempatkan, dan tutupi bagian gambar, langsung di atas video.",
+   "Simpan video sebagai templat, ganti berkas klip dan pertahankan semua lainnya, serta kembali ke versi video sebelumnya."
+  ],
+  "improved": [
+   "Editor video punya tampilan baru yang pas di semua ukuran layar.",
+   "Seret klip ke atas klip lain untuk mengubah urutannya: klip lain memberi ruang, dan judul, subtitle, serta suaranya ikut berpindah.",
+   "Video berat diputar dari salinan ringan yang disiapkan Nyxs di latar belakang, dimulai dari video yang sedang dibuka. Ekspor tetap memakai berkas asli.",
+   "Subtitle baru berganti layar saat kalimat selesai atau suara berhenti sejenak, dan kata-katanya lebih pas dengan suara.",
+   "Tanpa paket Claude, dikte ditranskripsi di server Nyxs dan bisa berlangsung hingga 10 menit."
+  ],
+  "fixed": [
+   "Bingkai ulang ke 9:16 tidak lagi menyisakan hitam di satu sisi atau seluruh gambar. Video yang pernah dibingkai ulang diperbaiki saat dibuka.",
+   "Urungkan, tombol Spasi, dan pintasan lain di editor video berfungsi tepat setelah Anda menyentuh video.",
+   "Gambar di linimasa sesuai dengan momennya, juga pada video panjang.",
+   "Video yang suaranya tidak bisa dibaca diekspor tanpa suara, dan Nyxs memberi tahu, bukannya gagal.",
+   "Suara satu kanal diekspor sekeras yang Anda dengar di editor.",
+   "Jendela untuk memilih folder tampil dalam bahasa Anda."
+  ]
+ },
  "0.9.19": {
   "added": [
    "Maskot kedua: Avellana, tupai 3D yang berdiri di atas kotak pesan dan menunjukkan apa yang dikerjakan agen, dengan gerakan sendiri untuk tiap hal: merencanakan, menjelajah, meninjau, mengatur agen, dan lainnya. Pilih antara dia dan Bandi di Pengaturan › Tampilan › Maskot; Bandi tetap ada jika Anda tidak mengubahnya."

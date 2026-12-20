@@ -1,4 +1,32 @@
 {
+ "0.9.20": {
+  "added": [
+   "Ricava short verticali da un video lungo. Nyxs trascrive fino a 3 ore, il tuo modello sceglie i momenti migliori, e ognuno che tieni ha i suoi sottotitoli e segue il volto sullo schermo.",
+   "Rimuovi lo sfondo delle persone in un video o una foto senza green screen: lascialo vuoto, sfocato, o con un colore o un'immagine. Puoi anche mettere un testo tra la persona e lo sfondo.",
+   "Registra la tua voce sul video, lo schermo (su Windows) o la fotocamera, da Media nell'editor video. Viene salvato mentre registri, e Nyxs ti propone di recuperarlo se qualcosa si chiude.",
+   "Pulisci il rumore e la musica dietro una voce, e porta tutte le clip allo stesso volume.",
+   "Taglia un montaggio a ritmo della sua canzone.",
+   "Trova un momento nei tuoi video da ciò che si dice o da ciò che si vede, e dividi un video già montato nelle sue inquadrature.",
+   "Importa, esporta e traduci sottotitoli, e mostra due lingue insieme.",
+   "Ritaglia, maschera, posiziona e copri parti di un'immagine, direttamente sul video.",
+   "Salva un video come modello, sostituisci il file di una clip mantenendo tutto il resto, e torna a una versione precedente di un video."
+  ],
+  "improved": [
+   "L'editor video ha un nuovo aspetto che si adatta a qualsiasi dimensione dello schermo.",
+   "Trascina una clip sopra altre per cambiarne l'ordine: le fanno spazio, e i suoi titoli, sottotitoli e audio la seguono.",
+   "I video pesanti si riproducono da una copia leggera che Nyxs prepara in background, a partire dal video aperto. L'esportazione usa sempre l'originale.",
+   "I nuovi sottotitoli cambiano schermata dove finisce una frase o la voce fa una pausa, e le parole seguono la voce più da vicino.",
+   "Senza un piano Claude, la dettatura viene trascritta sui server di Nyxs e può durare fino a 10 minuti."
+  ],
+  "fixed": [
+   "Ricomponi in 9:16 non lascia più nero su un lato, né l'intera immagine nera. I video già ricomposti si correggono quando li apri.",
+   "Annulla, la barra spaziatrice e le altre scorciatoie dell'editor video funzionano subito dopo aver toccato il video.",
+   "Le immagini sulla timeline sono quelle di ogni momento, anche nei video lunghi.",
+   "I video il cui audio non si può leggere vengono esportati in silenzio, e Nyxs lo segnala, invece di fallire.",
+   "I suoni a un solo canale vengono esportati al volume che senti nell'editor.",
+   "La finestra per scegliere la cartella è nella tua lingua."
+  ]
+ },
  "0.9.19": {
   "added": [
    "Una seconda mascotte: Avellana, uno scoiattolo in 3D che sta sopra la casella dei messaggi e mostra cosa fa l'agente, con un gesto per ogni cosa: pianificare, navigare, revisionare, orchestrare agenti e altro. Scegli tra lei e Bandi in Impostazioni › Aspetto › Mascotte; Bandi resta se non cambi nulla."

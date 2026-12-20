@@ -1,4 +1,32 @@
 {
+ "0.9.20": {
+  "added": [
+   "Crie shorts verticais a partir de um vídeo longo. O Nyxs transcreve até 3 horas, seu modelo escolhe os melhores momentos, e cada um que você escolher vem com legendas e segue o rosto na tela.",
+   "Remova o fundo de pessoas em um vídeo ou uma foto sem tela verde: deixe vazio, desfocado, ou com uma cor ou imagem. Você também pode pôr um texto entre a pessoa e o fundo.",
+   "Grave sua voz sobre o vídeo, a tela (no Windows) ou a câmera, em Mídia no editor de vídeo. Tudo é salvo enquanto você grava, e o Nyxs oferece recuperar se algo fechar.",
+   "Limpe o ruído e a música por trás de uma voz, e deixe todos os clipes no mesmo volume.",
+   "Corte uma montagem no ritmo da música.",
+   "Encontre um momento dos seus vídeos pelo que é dito ou pelo que se vê, e separe um vídeo já montado em tomadas.",
+   "Importe, exporte e traduza legendas, e mostre dois idiomas ao mesmo tempo.",
+   "Recorte, mascare, posicione e cubra partes de uma imagem, direto sobre o vídeo.",
+   "Salve um vídeo como modelo, substitua o arquivo de um clipe mantendo todo o resto, e volte a uma versão anterior de um vídeo."
+  ],
+  "improved": [
+   "O editor de vídeo tem um visual novo que se adapta a qualquer tamanho de tela.",
+   "Arraste um clipe sobre outros para mudar a ordem: eles abrem espaço, e os títulos, legendas e som dele vão junto.",
+   "Vídeos pesados são reproduzidos a partir de uma cópia leve que o Nyxs prepara em segundo plano, começando pelo vídeo aberto. A exportação continua usando o original.",
+   "As novas legendas mudam de tela onde uma frase termina ou a voz faz uma pausa, e as palavras seguem a voz mais de perto.",
+   "Sem um plano do Claude, o ditado é transcrito nos servidores do Nyxs e pode durar até 10 minutos."
+  ],
+  "fixed": [
+   "Reenquadrar em 9:16 não deixa mais preto em um lado nem a imagem inteira preta. Vídeos que você já reenquadrou são corrigidos ao abrir.",
+   "Desfazer, a barra de espaço e os outros atalhos do editor de vídeo funcionam logo depois de tocar no vídeo.",
+   "As imagens na linha do tempo são as de cada momento, também em vídeos longos.",
+   "Vídeos cujo som não pode ser lido são exportados em silêncio, e o Nyxs avisa, em vez de falhar.",
+   "Sons de um único canal são exportados com o mesmo volume que você ouve no editor.",
+   "A janela para escolher a pasta aparece no seu idioma."
+  ]
+ },
  "0.9.19": {
   "added": [
    "Uma segunda mascote: Avellana, um esquilo em 3D que fica sobre a caixa de mensagem e mostra o que o agente está fazendo, com um gesto para cada coisa: planejar, navegar, revisar, orquestrar agentes e mais. Escolha entre ela e o Bandi em Configurações › Aparência › Mascote; o Bandi continua se você não mudar nada."
