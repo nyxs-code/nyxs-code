@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { linkLibrary } from "./lib/assetLibrary.mjs";
+import { keepMonoLevel } from "./lib/monoLevel.mjs";
 
 const runtimeDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeModules = path.join(runtimeDir, "node_modules");
@@ -19,6 +20,7 @@ const KEEP_MS = 24 * 60 * 60 * 1000;
 /** A package from an adopted project's own install (same version as its `remotion`), else from
  *  the runtime. */
 export async function loadPackage(name, projectDir, light) {
+  if (name === "@remotion/renderer") keepMonoLevel();
   if (!light) {
     try {
       const req = createRequire(path.join(projectDir, "package.json"));

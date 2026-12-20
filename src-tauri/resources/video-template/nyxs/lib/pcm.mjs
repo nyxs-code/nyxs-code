@@ -1,6 +1,7 @@
 // Sound read and written as it goes, so a two-hour file never sits whole in memory.
 import fs from "node:fs";
 import zlib from "node:zlib";
+import { TO_STEREO } from "./monoLevel.mjs";
 
 export const SR = 48000;
 /** Before a seek's target: a compressed sound needs a moment to decode right. */
@@ -19,8 +20,8 @@ export function readArgs(file, kind, from, to) {
     "-v", "error", "-nostdin",
     ...(jump ? ["-ss", String(jump)] : []),
     "-i", file, "-vn",
-    "-af", `aresample=${SR}:async=1:first_pts=0,atrim=start_sample=${start}:end_sample=${start + to - from}`,
-    "-ac", "2", "-c:a", "pcm_s16le", "-f", "wav", "pipe:1",
+    "-af", `aresample=${SR}:async=1:first_pts=0,atrim=start_sample=${start}:end_sample=${start + to - from},${TO_STEREO}`,
+    "-c:a", "pcm_s16le", "-f", "wav", "pipe:1",
   ];
 }
 

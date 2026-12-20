@@ -250,8 +250,9 @@ fn covers(spans: &[Span], blocks: &BTreeSet<u32>) -> bool {
 
 /// Where what is made of a file goes: another file, or the same one changed, has another folder.
 fn folder(cache: &Path, asset_id: &str, file: &Path) -> PathBuf {
+    // `-2`: sounds with one channel used to be read 3 dB lower.
     cache.join(DIR).join(format!(
-        "{}-{}",
+        "{}-{}-2",
         media::safe_id(asset_id),
         media::file_key(file)
     ))

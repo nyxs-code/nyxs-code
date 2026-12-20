@@ -154,6 +154,10 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   Judge it on the voice alone: cleaned at 85 %, the noise left in the pauses lowers the whole file's reading, not the voice.
 - **A render waits for the sounds** (`soundsForRender` with progress, and `sound::for_render` again in Rust, also for proxies and
   standalone copies) and fails if one can't be made. Panned clips used to go out unpanned without a word.
+- **One channel** (`lib/monoLevel.mjs`): ffmpeg's `-ac 2` takes 3 dB off a mono sound and the player doesn't, so an export was
+  lower. Use `TO_STEREO` in a new ffmpeg call, never `-ac 2`; Remotion's own get it by `keepMonoLevel` (`loadPackage`), which
+  adds it to the filter file it writes. Stereo and 5.1 come out sample for sample as before. A copy of the project that runs on
+  its own (`export_standalone`) uses the user's Remotion and still lowers them.
 - **Beats** (`video/beats.rs`, `nyxs/beats.mjs`, `beats.ts`, `beatCut.ts`): found once per file, in seconds of it, by Beat This!
   (small0; 10 to 20 s for a song) or by the app's own ear (`beatsByEar`, 1 s, worse without drums). The clip only keeps how to
   count them (`beats: { tempo, strong }`); their frames come from `clipTime`, so a move, a trim or a speed need nothing.

@@ -25,7 +25,7 @@ const EVENT: &str = "video-light-copy";
 /// Under the project's cache, and the player server's address for it.
 pub const DIR: &str = "light";
 /// Grows when what a copy is changes, so the old ones aren't used.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 /// The copy's short side, and the one for a computer with few cores.
 const SIDE: u32 = 720;
@@ -604,8 +604,9 @@ fn encode_args(
         "aac",
         "-b:a",
         "160k",
-        "-ac",
-        "2",
+        // Two channels at most, and one stays alone: made into two here, it would lose 3 dB.
+        "-af",
+        "aformat=channel_layouts=stereo|mono",
         "-movflags",
         "+faststart",
     ]));
