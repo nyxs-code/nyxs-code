@@ -110,6 +110,18 @@
       "digestAlgorithm": "sha256",
       "timestampUrl": "http://timestamp.digicert.com"
     },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/applications/nyxs-video.desktop": "linux/nyxs-video.desktop",
+          "/usr/share/icons/hicolor/32x32/apps/nyxs-video.png": "icons/video/32x32.png",
+          "/usr/share/icons/hicolor/64x64/apps/nyxs-video.png": "icons/video/64x64.png",
+          "/usr/share/icons/hicolor/128x128/apps/nyxs-video.png": "icons/video/128x128.png",
+          "/usr/share/icons/hicolor/256x256/apps/nyxs-video.png": "icons/video/256x256.png",
+          "/usr/share/icons/hicolor/512x512/apps/nyxs-video.png": "icons/video/512x512.png"
+        }
+      }
+    },
     "macOS": {
       "entitlements": "./Entitlements.plist",
       "dmg": {
