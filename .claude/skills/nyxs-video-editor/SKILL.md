@@ -355,6 +355,8 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 
 - **The play button shows what was asked, not what the page last said** (`wantPlaying` in `usePlayer.ts`): the page takes up to 2 s to
   confirm with a heavy video, and its `frame` with `playing: false` meanwhile isn't a pause. A press before `<Player>` mounts is kept.
+- **A notice over the player goes in `PictureNotices`**, which is as big as the picture in every zoom: placed on the stage, it
+  stuck out of a vertical video.
 - A message sent right after the first `load` arrives before `<Player>` mounts: `player.tsx` keeps a pending
   seek/play and applies it when the handle comes (the compare curtain opened on frame 0 without it).
 - A `<Sequence>` that leaves the frame unmounts; coming back mounts a new `<video>`, black until it decodes.

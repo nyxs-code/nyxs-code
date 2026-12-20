@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { useLightCopy, videoAt } from "@/lib/video/lightCopies";
 import type { Composition } from "@/lib/video/timelineSchema";
 import { usePlayhead, useTimelineStore } from "@/lib/video/timelineStore";
+import { PictureNotice } from "./PictureNotices";
 
 /** Shorter than this, a wait isn't seen: every jump has one. */
 const SEEN_MS = 400;
@@ -26,10 +26,5 @@ export function LoadingNotice({ comp, loading }: { comp: Composition | null; loa
   const making = copy?.state === "making" ? t.playerCopyMaking.replace("{percent}", String(Math.round(copy.progress * 100))) : null;
   const then = making ?? (waits && copy?.state === "waiting" ? t.playerCopyQueued : null);
   if (!waits && !then) return null;
-  return (
-    <div role="status" className="pointer-events-none absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-[6px] bg-black/55 px-2 py-1 text-[11px] text-white/85">
-      {waits && <Loader2 className="h-3 w-3 shrink-0 animate-spin" />}
-      <span className="min-w-0 truncate tabular-nums">{[waits ? t.playerLoading : null, then].filter(Boolean).join(" ")}</span>
-    </div>
-  );
+  return <PictureNotice busy={waits}>{[waits ? t.playerLoading : null, then].filter(Boolean).join(" ")}</PictureNotice>;
 }

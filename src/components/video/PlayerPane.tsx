@@ -8,7 +8,6 @@ import {
   Columns2,
   Gauge,
   Grid3x3,
-  Loader2,
   Maximize,
   Minimize,
   MoreHorizontal,
@@ -43,6 +42,7 @@ import { CutoutTrialView } from "./CutoutTrialView";
 import { FrameEditBar } from "./FrameEditBar";
 import { LoadingNotice } from "./LoadingNotice";
 import { usePlayerKeys } from "./playerKeys";
+import { PictureNotice, PictureNotices } from "./PictureNotices";
 import { SceneIssues } from "./SceneIssues";
 import { useComparePlayer } from "./useComparePlayer";
 import { PLAYBACK_RATES, type PlayerActions, type PlayerState, type PlayerZoom } from "./usePlayer";
@@ -170,17 +170,14 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
           </div>
           <FrameEditBar />
           <CutoutTrialView />
+          <PictureNotices comp={comp} zoom={waiting ? "fit" : state.zoom}>
+            {waiting && <PictureNotice end>{t.playerStarting}</PictureNotice>}
+            {state.ready && state.playing && <LoadingNotice comp={comp} loading={state.loading} />}
+            {state.ready && state.playing && <PreviewNotice comp={comp} />}
+          </PictureNotices>
         </div>
         {/* The video's page keeps the mouse to itself: without this, leaving the volume over it isn't seen. */}
         {volumeOpen && <div className="absolute inset-0 z-30" onPointerMove={() => setVolumeOpen(false)} onPointerDown={() => setVolumeOpen(false)} />}
-        {waiting && (
-          <div role="status" className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-[6px] bg-black/55 px-2 py-1 text-[11px] text-white/85">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            <span>{t.playerStarting}</span>
-          </div>
-        )}
-        {state.ready && state.playing && <LoadingNotice comp={comp} loading={state.loading} />}
-        {state.ready && state.playing && <PreviewNotice comp={comp} />}
         {!state.ready && !state.startError && state.timedOut && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
             <AlertTriangle className="h-5 w-5 text-amber-500" />
@@ -405,12 +402,7 @@ function PreviewNotice({ comp }: { comp: Composition | null }) {
   const t = useTranslations().videoPanel;
   const percent = useMissingPreview(comp);
   if (percent === null) return null;
-  return (
-    <div role="status" className="pointer-events-none absolute bottom-2 right-2 flex items-center gap-1.5 rounded-[6px] bg-black/55 px-2 py-1 text-[11px] text-white/85">
-      <Loader2 className="h-3 w-3 animate-spin" />
-      <span className="tabular-nums">{t.previewPreparing.replace("{percent}", String(percent))}</span>
-    </div>
-  );
+  return <PictureNotice end>{t.previewPreparing.replace("{percent}", String(percent))}</PictureNotice>;
 }
 
 /** The playhead in the transport, on its own: playback moves it every frame and must re-render
