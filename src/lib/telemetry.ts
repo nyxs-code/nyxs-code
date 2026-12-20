@@ -18,14 +18,25 @@ export async function appVersion(): Promise<string | undefined> {
 
 const http = tauriFetch as unknown as typeof fetch;
 
-export async function reportUsage(model: string, inputTokens: number, outputTokens: number): Promise<void> {
+export interface ReportedUsage {
+  /** All of the input, the cache's part too. */
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** At API prices, as the Usage page counts it; left out when the model's price isn't known. The
+   *  service can only guess it: most of a turn's input is cache, at a fraction of the price. */
+  costUsd?: number;
+}
+
+export async function reportUsage(model: string, usage: ReportedUsage): Promise<void> {
   const token = await getToken();
   if (!token) return;
   try {
     await http(`${AUTH_BASE}/api/usage`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ model, inputTokens, outputTokens, appVersion: await appVersion() }),
+      body: JSON.stringify({ model, ...usage, appVersion: await appVersion() }),
     });
   } catch {
     /* ignore */

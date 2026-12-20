@@ -17,6 +17,7 @@ const fake = vi.hoisted(() => ({
   /** What the fake model does during the turn. */
   run: async (_o: StreamOptions): Promise<void> => {},
   notified: [] as string[],
+  reported: [] as unknown[][],
   running: {} as Record<string, { modelId: string; thinking: boolean }>,
   /** The turn's rewind snapshot. */
   snapshot: async (): Promise<void> => {},
@@ -36,7 +37,7 @@ vi.mock("@/lib/notify", () => ({
   notifyTurnDone: async () => { fake.notified.push("done"); },
   notifyTurnError: async (body: string) => { fake.notified.push(`error: ${body}`); },
 }));
-vi.mock("@/lib/telemetry", () => ({ reportUsage: async () => {} }));
+vi.mock("@/lib/telemetry", () => ({ reportUsage: async (...args: unknown[]) => { fake.reported.push(args); } }));
 vi.mock("@/lib/prArchive", () => ({ PR_OPENING_TOOL_RE: /^$/,
   linkOpenedPrs: async () => {},
   createPrCallTracker: () => ({ onTool: () => {}, flush: () => {} }),
@@ -452,6 +453,21 @@ describe("runAssistantTurn in a project", () => {
     expect(chat().usageTotals).toEqual({ input: 100, output: 50, cacheRead: 800, cacheWrite: 100 });
     await runAssistantTurn(turn, env);
     expect(chat().usageTotals).toEqual({ input: 200, output: 100, cacheRead: 1600, cacheWrite: 200 });
+  });
+
+  it("reports a turn's cost and cache split, and leaves out a cost it doesn't know", async () => {
+    const { env, turn } = setup();
+    fake.reported = [];
+    const tokens = { inputTokens: 1000, outputTokens: 50, readTokens: 800, creationTokens: 100 };
+    const sent = { inputTokens: 1000, outputTokens: 50, cacheReadTokens: 800, cacheWriteTokens: 100 };
+    fake.run = async (o) => o.onCacheStats({ ...tokens, costUsd: 0.25 });
+    await runAssistantTurn(turn, env);
+    fake.run = async (o) => o.onCacheStats(tokens);
+    await runAssistantTurn(turn, env);
+    expect(fake.reported).toEqual([
+      [turn.modelId, { ...sent, costUsd: 0.25 }],
+      [turn.modelId, { ...sent, costUsd: undefined }],
+    ]);
   });
 
   it("sets a thread the usage limit cut to go on when it resets, before its end is told", async () => {

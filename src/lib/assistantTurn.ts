@@ -596,27 +596,32 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
       if (live?.projectId) void patchSessionMeta(turn.sessionWorkspace ?? live.workspace ?? null, chatId, { usageTotals }).catch(() => undefined);
       // The Usage page's daily log. A stopped turn still spent its tokens, so it counts too.
       // Counting is a side note: it never gets in the way of ending the turn.
+      let costUsd = usage.costUsd;
       try {
         const model = getModel(turn.modelId, env.settings);
         const price = model ? priceForModel(model.provider, model.apiModel) : null;
-        const costUsd =
-          usage.costUsd ??
-          (price ? costFromPrice(price, { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cacheReadTokens: usage.readTokens, cacheWriteTokens: usage.creationTokens }) : 0);
+        costUsd ??= price ? costFromPrice(price, { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cacheReadTokens: usage.readTokens, cacheWriteTokens: usage.creationTokens }) : 0;
         const startedAt = live?.messages.find((m) => m.id === assistantId)?.startedAt;
         recordTurnUsage({
           provider: model?.provider ?? "",
           model: model?.apiModel ?? turn.modelId,
           label: model?.name,
           totals: totalsOfTurn(usage),
-          costUsd,
+          costUsd: costUsd ?? 0,
           durationMs: startedAt ? Date.now() - startedAt : 0,
         });
       } catch {
         /* the page misses this turn */
       }
-    }
-    if (!controller.signal.aborted && usage) {
-      void reportUsage(turn.modelId, usage.inputTokens ?? 0, usage.outputTokens ?? 0);
+      if (!controller.signal.aborted) {
+        void reportUsage(turn.modelId, {
+          inputTokens: usage.inputTokens ?? 0,
+          outputTokens: usage.outputTokens ?? 0,
+          cacheReadTokens: usage.readTokens,
+          cacheWriteTokens: usage.creationTokens,
+          costUsd: costUsd || undefined,
+        });
+      }
     }
     // Sub-agents still at work in the background each wake the chat with a turn when they end:
     // only the turn after the last one says the work is done. A goal still going is one piece of
