@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { VoiceRecorder, TranscribeError, transcribeBlob, MAX_SECONDS, type TranscribeErrorReason } from "@/lib/transcribe";
-import { StreamingDictation, StreamUnavailable } from "@/lib/transcribeStream";
 import { ClaudeDictation, ClaudeDictationUnavailable } from "@/lib/claudeVoice/dictation";
 import { currentWorkspace } from "@/lib/filePaths";
 import { loadMergedMcpServers } from "@/lib/mcp";
@@ -11,10 +10,6 @@ import { dictationLanguage } from "@/lib/capabilitySettings";
 import { getLanguage } from "@/lib/i18n";
 
 const HOLD_TO_RECORD_MS = 350;
-/** After live dictation turned out unavailable, the recorded clip is used this long without
- *  trying again, so each dictation doesn't wait for a stream that isn't there. */
-const STREAM_RETRY_MS = 10 * 60_000;
-let streamUnavailableUntil = 0;
 /** Live dictation goes on through pauses; this only stops one left on by mistake. */
 const MAX_LIVE_SECONDS = 10 * 60;
 
@@ -54,7 +49,7 @@ function recordedClip(recorder: VoiceRecorder): Dictation {
     };
 }
 
-function liveDictation(live: ClaudeDictation | StreamingDictation): Dictation {
+function liveDictation(live: ClaudeDictation): Dictation {
     return { maxSeconds: MAX_LIVE_SECONDS, level: () => live.level(), stop: () => live.stop(), cancel: () => live.cancel() };
 }
 
@@ -77,9 +72,9 @@ function dictationKeyterms(): string[] {
     }
     return [...names].filter((n) => n.length <= 50).slice(0, 50);
 }
-/** Opens Claude's dictation (on a Claude plan's model), else Nyxs' live dictation, else the
- *  recorder when the backend has none, on the microphone of Settings › Capabilities › Voice.
- *  `onLost` is called if a live one breaks for good. Throws without a mic. */
+/** Opens Claude's dictation on a Claude plan's model; with any other, or when it can't open, records a
+ *  clip for Nyxs' own transcription. On the microphone of Settings › Capabilities › Voice. `onLost` is
+ *  called if the live one breaks for good. Throws without a mic. */
 async function openDictation(onLiveText: (text: string) => void, onLost: () => void, claude = false): Promise<Dictation> {
     const micId = (await chosenDeviceId("audioinput")) ?? "";
     if (claude) {
@@ -89,16 +84,6 @@ async function openDictation(onLiveText: (text: string) => void, onLost: () => v
             return liveDictation(dictation);
         } catch (e) {
             if (!(e instanceof ClaudeDictationUnavailable)) throw e;
-        }
-    }
-    if (Date.now() >= streamUnavailableUntil) {
-        const live = new StreamingDictation(onLiveText, onLost);
-        try {
-            await live.start(micId || undefined, dictationKeyterms());
-            return liveDictation(live);
-        } catch (e) {
-            if (e instanceof TranscribeError) throw e;
-            if (e instanceof StreamUnavailable) streamUnavailableUntil = Date.now() + STREAM_RETRY_MS;
         }
     }
     const recorder = new VoiceRecorder();

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ AUTH_BASE: "http://auth.test", getToken: vi.fn() }));
 
-const { speechSeconds, isSilenceHallucination } = await import("@/lib/transcribe");
+const { dictationPieces, speechSeconds, isSilenceHallucination } = await import("@/lib/transcribe");
 
 const RATE = 16000;
 
@@ -50,5 +50,26 @@ describe("isSilenceHallucination", () => {
     for (const t of ["you should refactor this", "gracias por revisar el PR", "abre el archivo App.tsx"]) {
       expect(isSilenceHallucination(t), t).toBe(false);
     }
+  });
+});
+
+describe("dictationPieces", () => {
+  it("leaves a short dictation whole", () => {
+    const clip = noise(59, 0.1);
+    expect(dictationPieces(clip)).toEqual([clip]);
+  });
+
+  it("cuts a long one in its pauses and loses nothing", () => {
+    const clip = noise(150, 0.2);
+    clip.fill(0, 54 * RATE, 55 * RATE);
+    clip.fill(0, 109 * RATE, 110 * RATE);
+    const pieces = dictationPieces(clip);
+    const ends = pieces.map((p) => (p.byteOffset / 4 + p.length) / RATE);
+    expect(pieces).toHaveLength(3);
+    expect(ends[0]).toBeGreaterThan(54);
+    expect(ends[0]).toBeLessThan(55);
+    expect(ends[1]).toBeGreaterThan(109);
+    expect(ends[1]).toBeLessThan(110);
+    expect(pieces.reduce((n, p) => n + p.length, 0)).toBe(clip.length);
   });
 });

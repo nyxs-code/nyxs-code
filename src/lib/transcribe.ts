@@ -8,7 +8,11 @@ const httpFetch = isTauri ? (tauriFetch as unknown as typeof fetch) : fetch;
 
 const TARGET_SAMPLE_RATE = 16000;
 /** Audio past this point is dropped before transcription, so dictation stops itself here. */
-export const MAX_SECONDS = 60;
+export const MAX_SECONDS = 10 * 60;
+/** The service takes about a minute and a half at a time: a longer dictation goes in pieces. */
+const PIECE_SECONDS = 60;
+/** How far back from the end of a piece its quietest moment is looked for, to cut there. */
+const CUT_WITHIN_SECONDS = 10;
 
 export type TranscribeErrorReason = MicProblem | "not-signed-in" | "empty" | "failed";
 
@@ -253,23 +257,39 @@ export function isSilenceHallucination(text: string): boolean {
   return key === "" || SILENCE_HALLUCINATIONS.has(key);
 }
 
-export async function transcribeBlob(blob: Blob, language: string = "multi"): Promise<string> {
-  if (!blob || blob.size === 0) throw new TranscribeError("empty", "no audio captured");
-  const token = await getToken();
-  if (!token) throw new TranscribeError("not-signed-in", "no session token");
+/** A clip in pieces the service takes, cut where it is quietest so no word is split. */
+export function dictationPieces(samples: Float32Array, sampleRate = TARGET_SAMPLE_RATE): Float32Array[] {
+  const longest = PIECE_SECONDS * sampleRate;
+  const frame = Math.round(sampleRate / 10);
+  const out: Float32Array[] = [];
+  let from = 0;
+  while (samples.length - from > longest) {
+    let cut = from + longest;
+    let quietest = Infinity;
+    for (let at = cut - CUT_WITHIN_SECONDS * sampleRate; at + frame <= from + longest; at += frame) {
+      let sum = 0;
+      for (let i = at; i < at + frame; i++) sum += samples[i] * samples[i];
+      if (sum < quietest) {
+        quietest = sum;
+        cut = at + (frame >> 1);
+      }
+    }
+    out.push(samples.subarray(from, cut));
+    from = cut;
+  }
+  out.push(samples.subarray(from));
+  return out;
+}
 
-  const samples = await decodeToMono16k(blob);
-  if (samples.length < TARGET_SAMPLE_RATE * 0.2) throw new TranscribeError("empty", "clip too short");
+async function transcribePiece(samples: Float32Array, language: string, token: string): Promise<string> {
   const voiced = speechSeconds(samples, TARGET_SAMPLE_RATE);
-  if (voiced < MIN_SPEECH_SECONDS) throw new TranscribeError("empty", "no speech detected");
-  const audio = encodeWavBase64(samples, TARGET_SAMPLE_RATE);
-
+  if (voiced < MIN_SPEECH_SECONDS) return "";
   let res: Response;
   try {
     res = await httpFetch(`${AUTH_BASE}/api/transcribe`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ audio, language }),
+      body: JSON.stringify({ audio: encodeWavBase64(samples, TARGET_SAMPLE_RATE), language }),
     });
   } catch (e) {
     throw new TranscribeError("failed", String(e));
@@ -279,8 +299,27 @@ export async function transcribeBlob(blob: Blob, language: string = "multi"): Pr
     throw new TranscribeError("not-signed-in", "unauthorized");
   }
   if (!res.ok) throw new TranscribeError("failed", `http ${res.status}`);
-  const data = (await res.json()) as { text?: string };
-  const text = (data.text ?? "").trim();
-  if (voiced < CONFIDENT_SPEECH_SECONDS && isSilenceHallucination(text)) return "";
-  return text;
+  const text = (((await res.json()) as { text?: string }).text ?? "").trim();
+  return voiced < CONFIDENT_SPEECH_SECONDS && isSilenceHallucination(text) ? "" : text;
+}
+
+export async function transcribeBlob(blob: Blob, language: string = "multi"): Promise<string> {
+  if (!blob || blob.size === 0) throw new TranscribeError("empty", "no audio captured");
+  const token = await getToken();
+  if (!token) throw new TranscribeError("not-signed-in", "no session token");
+
+  const samples = await decodeToMono16k(blob);
+  if (samples.length < TARGET_SAMPLE_RATE * 0.2) throw new TranscribeError("empty", "clip too short");
+  if (speechSeconds(samples, TARGET_SAMPLE_RATE) < MIN_SPEECH_SECONDS) throw new TranscribeError("empty", "no speech detected");
+  const said: string[] = [];
+  for (const piece of dictationPieces(samples)) {
+    const again = () => transcribePiece(piece, language, token);
+    const text = await again().catch((e: unknown) => {
+      // What was already heard of a long dictation is kept, with the gap in sight.
+      if (said.length === 0) throw e;
+      return again().catch(() => "[…]");
+    });
+    if (text) said.push(text);
+  }
+  return said.join(" ");
 }

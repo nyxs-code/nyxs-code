@@ -23,15 +23,15 @@ vi.mock("@/lib/transcribe", () => ({
   ensureMicPermission: async () => {},
 }));
 
-// Live dictation: off unless a test turns it on, as with a backend that doesn't have it.
+// The Claude plan's live dictation: off unless a test turns it on.
 const live = vi.hoisted(() => ({ available: false, onText: (_t: string) => {}, final: "" }));
-vi.mock("@/lib/transcribeStream", () => {
-  class StreamUnavailable extends Error {}
+vi.mock("@/lib/claudeVoice/dictation", () => {
+  class ClaudeDictationUnavailable extends Error {}
   return {
-    StreamUnavailable,
-    StreamingDictation: class {
+    ClaudeDictationUnavailable,
+    ClaudeDictation: class {
       constructor(onText: (t: string) => void) { live.onText = onText; }
-      async start() { if (!live.available) throw new StreamUnavailable("no stream"); }
+      async start() { if (!live.available) throw new ClaudeDictationUnavailable("no stream"); }
       async stop() { return live.final; }
       level() { return 0; }
       cancel() {}
@@ -96,7 +96,7 @@ describe("dictation", () => {
     const { useVoiceInput: fresh } = await import("@/components/ui/chat-input/useVoiceInput");
     const onTranscript = vi.fn();
     const onLiveText = vi.fn();
-    const { result } = renderHook(() => fresh({ textareaRef: { current: null }, onTranscript, onLiveText }));
+    const { result } = renderHook(() => fresh({ textareaRef: { current: null }, onTranscript, onLiveText, claude: true }));
     await act(async () => { result.current.onMicClick({ detail: 0 } as never); });
     expect(result.current.voiceState).toBe("recording");
     act(() => live.onText("abre los"));
