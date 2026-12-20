@@ -116,7 +116,7 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
   // message of its own to show, it takes the whole area.
   const framed = !!comp && !fullscreen && state.zoom === "fit" && !state.sceneError && !state.startError && !state.timedOut;
   const waiting = !state.ready && !state.startError && !state.timedOut && !state.sceneError;
-  const VolumeIcon = state.muted || state.volume === 0 ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2;
+  const [volumeOpen, setVolumeOpen] = useState(false);
 
   // A press on the stage around the video gives the editor the keys. One on the video lands in its page, which
   // keeps the focus and sends the shortcuts pressed there (`playerKeys.ts`).
@@ -170,6 +170,8 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
           <FrameEditBar />
           <CutoutTrialView />
         </div>
+        {/* The video's page keeps the mouse to itself: without this, leaving the volume over it isn't seen. */}
+        {volumeOpen && <div className="absolute inset-0 z-30" onPointerMove={() => setVolumeOpen(false)} onPointerDown={() => setVolumeOpen(false)} />}
         {waiting && (
           <div role="status" className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-[6px] bg-black/55 px-2 py-1 text-[11px] text-white/85">
             <Loader2 className="h-3 w-3 animate-spin" />
@@ -237,22 +239,7 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
           )}
 
           <span className="mx-1 h-4 w-px shrink-0 bg-bg-300" />
-          <div className="group/vol flex items-center">
-            <IconBtn label={state.muted ? t.unmute : t.mute} onClick={() => actions.setMuted(!state.muted)}>
-              <VolumeIcon className="h-[15px] w-[15px]" />
-            </IconBtn>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={state.muted ? 0 : state.volume}
-              aria-label={t.volume}
-              onChange={(e) => actions.setVolume(Number(e.target.value))}
-              onKeyDown={(e) => e.stopPropagation()}
-              className="h-1 w-0 cursor-pointer accent-[var(--color-accent,currentColor)] opacity-0 transition-all group-hover/vol:mx-1 group-hover/vol:w-16 group-hover/vol:opacity-100 focus:mx-1 focus:w-16 focus:opacity-100"
-            />
-          </div>
+          <VolumeControl state={state} actions={actions} open={volumeOpen} onOpen={setVolumeOpen} />
           <div className="hidden @[480px]:flex">
             <MiniSelect
               label={t.zoom}
@@ -274,6 +261,48 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
           <IconBtn label={fullscreen ? t.exitFullscreen : t.fullscreen} kbd="F" onClick={toggleFullscreen}>
             {fullscreen ? <Minimize className="h-[15px] w-[15px]" /> : <Maximize className="h-[15px] w-[15px]" />}
           </IconBtn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The sound's button, and its slider over the bar rather than in it: opening must not move the buttons from
+ *  under the mouse. The slider's padding joins it to the button, so the mouse gets there without leaving. */
+function VolumeControl({ state, actions, open, onOpen }: { state: PlayerState; actions: PlayerActions; open: boolean; onOpen: (open: boolean) => void }) {
+  const t = useTranslations().videoPanel;
+  const Icon = state.muted || state.volume === 0 ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2;
+  return (
+    <div
+      className="group/vol relative flex items-center"
+      onPointerEnter={() => onOpen(true)}
+      // A drag that goes out of it is still on it.
+      onPointerLeave={(e) => e.buttons === 0 && onOpen(false)}
+    >
+      <IconBtn label={state.muted ? t.unmute : t.mute} quiet onClick={() => actions.setMuted(!state.muted)}>
+        <Icon className="h-[15px] w-[15px]" />
+      </IconBtn>
+      <div
+        className={cn(
+          "absolute bottom-full left-1/2 z-40 -translate-x-1/2 pb-2 transition-opacity group-has-[:focus-visible]/vol:pointer-events-auto group-has-[:focus-visible]/vol:opacity-100",
+          open ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      >
+        <div className="flex h-8 items-center rounded-[8px] border border-bg-300 bg-bg-100 px-2.5 shadow-xl">
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={state.muted ? 0 : state.volume}
+            aria-label={t.volume}
+            onChange={(e) => actions.setVolume(Number(e.target.value))}
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+            // Moved with the mouse, it gives the keys back: Space plays and Ctrl+Z undoes.
+            onPointerUp={(e) => e.currentTarget.closest<HTMLElement>("[data-video-keys]")?.focus({ preventScroll: true })}
+            onKeyDown={(e) => e.stopPropagation()}
+            className="h-1 w-24 cursor-pointer accent-[var(--color-accent,currentColor)]"
+          />
         </div>
       </div>
     </div>
@@ -473,7 +502,7 @@ function CompareLayer({ url, compare, comp, playing, rate, zoom, t }: {
   );
 }
 
-export function IconBtn({ label, kbd, active, pressed, onClick, children, disabled, className }: { label: string; kbd?: string; active?: boolean; /** On without standing out: a panel that is open. */ pressed?: boolean; onClick: () => void; children: ReactNode; disabled?: boolean; className?: string }) {
+export function IconBtn({ label, quiet, kbd, active, pressed, onClick, children, disabled, className }: { label: string; /** Without a tooltip, which would cover what opens over it. */ quiet?: boolean; kbd?: string; active?: boolean; /** On without standing out: a panel that is open. */ pressed?: boolean; onClick: () => void; children: ReactNode; disabled?: boolean; className?: string }) {
   return (
     <button
       type="button"
@@ -482,7 +511,7 @@ export function IconBtn({ label, kbd, active, pressed, onClick, children, disabl
       aria-label={label}
       aria-pressed={active ?? pressed}
       aria-keyshortcuts={kbd}
-      data-tooltip={label}
+      data-tooltip={quiet ? undefined : label}
       data-tooltip-kbd={kbd}
       className={cn(
         "flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors disabled:pointer-events-none disabled:opacity-40",

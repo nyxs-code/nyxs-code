@@ -146,3 +146,14 @@ describe("what the player's page can't do with them", () => {
     expect(clips()).toEqual(["c1", "c2"]);
   });
 });
+
+describe("the volume", () => {
+  it("opens over the bar, so nothing in it moves, and gives the keys back", () => {
+    const slider = document.querySelector<HTMLInputElement>('input[type="range"][max="1"]')!;
+    const over = slider.closest(".absolute")!;
+    expect(over.className).toContain("bottom-full");
+    slider.focus();
+    act(() => void slider.dispatchEvent(new MouseEvent("pointerup", { bubbles: true })));
+    expect(document.activeElement?.hasAttribute("data-video-keys")).toBe(true);
+  });
+});
