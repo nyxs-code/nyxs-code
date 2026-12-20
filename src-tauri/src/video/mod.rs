@@ -46,6 +46,7 @@ mod tools;
 #[cfg(test)]
 mod tools_e2e_tests;
 mod transcripts;
+mod turns;
 mod voice;
 mod voice_choices;
 #[cfg(test)]
@@ -430,9 +431,12 @@ pub async fn video_cutout_prepare(
     spans: Vec<cutout::Span>,
     job_id: Option<String>,
     download: bool,
+    waited: bool,
 ) -> Result<cutout::Source, String> {
     blocking(move || {
-        cutout::prepare(&app, &workspace, &slug, &asset_id, &spans, job_id, download)
+        cutout::prepare(
+            &app, &workspace, &slug, &asset_id, &spans, job_id, download, waited,
+        )
     })
     .await
 }

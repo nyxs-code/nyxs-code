@@ -68,7 +68,7 @@ export function LookingCard({ t, workspace, slug, jobs }: CardProps) {
   const now = jobs.looking;
   if (!now) return null;
   const title = now.stage === "download" ? t.searchDownloading.replace("{n}", String(jobs.looked?.downloadMb ?? "")) : t.searchLooking;
-  const note = now.stage === "playing" ? t.searchLookWaits : now.stage === "memory" ? t.searchMemoryWaits : undefined;
+  const note = now.stage === "line" ? t.cutoutQueued : now.stage === "playing" ? t.searchLookWaits : now.stage === "memory" ? t.searchMemoryWaits : undefined;
   return <Working t={t} title={title} count={now.stage === "start" ? undefined : `${Math.round(now.progress * 100)} %`} share={now.progress} note={note} onStop={() => stopLooking(workspace, slug)} />;
 }
 

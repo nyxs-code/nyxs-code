@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { beatsOfClip, beatsThatFit, isSongClip, type SongBeats } from "./beats";
 import type { Composition } from "./timelineSchema";
 import { getTimelineState } from "./timelineStore";
-import { JobCancelled, toolJob } from "./toolJob";
+import { IN_LINE, JobCancelled, toolJob } from "./toolJob";
 import { findBeats } from "./videoApi";
 
 /** The beat finder isn't on this computer yet. It's only downloaded once the user knows what it weighs. */
@@ -62,7 +62,7 @@ export function searchSong(workspace: string, slug: string, assetId: string, opt
   const tell = (stage: string, progress: number | null) => {
     const mine = searches.get(key);
     if (!mine || mine.abort !== abort) return;
-    mine.search = { stage: stage === "download" ? "download" : "beats", progress };
+    mine.search = { stage: stage === "download" ? "download" : stage === IN_LINE ? "waiting" : "beats", progress };
     opts.onProgress?.(mine.search);
     changed();
   };

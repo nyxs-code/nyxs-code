@@ -7,7 +7,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { hasPeople, type PersonClip } from "./cutoutEdits";
 import { cutoutNeeds, sourceSecs, type Clip, type Composition, type CutoutNeed, type Timeline } from "./timelineSchema";
 import { useTimeline } from "./timelineStore";
-import { JobCancelled, toolJob } from "./toolJob";
+import { IN_LINE, JobCancelled, toolJob } from "./toolJob";
 import { cutoutPrepare, cutouts as askReady, cutoutTry, readTimeline, type CutoutSource } from "./videoApi";
 
 export type CutoutUrls = Record<string, { url: string; spans: [number, number][]; width: number; height: number }>;
@@ -109,8 +109,8 @@ export const mostSecs = (frames: number, trial: { msPerLook: number; msPerFrame:
 
 export type CutoutState =
   | { state: "ready" }
-  /** `progress` is null while it waits for its turn; `waiting` says the player has it stopped. */
-  | { state: "making"; progress: number | null; secsLeft: number | null; waiting: boolean; downloading: boolean }
+  /** `progress` is null before it starts; `waiting` says the player has it stopped, and `inLine` another job. */
+  | { state: "making"; progress: number | null; secsLeft: number | null; waiting: boolean; inLine: boolean; downloading: boolean }
   | { state: "failed"; error: string }
   | { state: "download"; mb: number };
 
@@ -151,11 +151,12 @@ export async function refreshCutouts(workspace: string, slug: string): Promise<P
 
 const wantKey = (w: CutoutWant) => `${w.assetId}\n${w.blocks.join(",")}`;
 
-/** Cuts what one file lacks, telling how it goes. What is finished stays if it's stopped. */
-async function make(workspace: string, slug: string, want: CutoutWant, download: boolean, signal?: AbortSignal): Promise<void> {
+/** Cuts what one file lacks, telling how it goes. What is finished stays if it's stopped. `waited`: somebody does
+ *  nothing else until it's there, so it goes before the work in the background. */
+async function make(workspace: string, slug: string, want: CutoutWant, download: boolean, waited: boolean, signal?: AbortSignal): Promise<void> {
   const left = new TimeLeft();
   const say = (s: Partial<Extract<CutoutState, { state: "making" }>>) => {
-    const next = { state: "making" as const, progress: null, secsLeft: null, waiting: false, downloading: false, ...s };
+    const next = { state: "making" as const, progress: null, secsLeft: null, waiting: false, inLine: false, downloading: false, ...s };
     put(workspace, slug, { making: { ...projectOf(workspace, slug).making, [want.assetId]: next } });
   };
   // One that waits for its turn doesn't hide how far the one ahead of it is.
@@ -165,12 +166,16 @@ async function make(workspace: string, slug: string, want: CutoutWant, download:
       signal,
       (stage, progress) => {
         if (stage === "download") return say({ progress, downloading: true });
+        if (stage === IN_LINE) {
+          if (progress !== null) left.tell(progress, false);
+          return say({ progress, inLine: true });
+        }
         const waiting = stage.startsWith("waiting");
         if (stage !== "cutout" && !waiting) return;
         const p = progress ?? 0;
         say({ progress: p, secsLeft: left.tell(p, !waiting), waiting });
       },
-      (jobId) => cutoutPrepare(workspace, slug, want.assetId, want.blocks.map((n) => [n * BLOCK_SECS, (n + 1) * BLOCK_SECS]), jobId, download),
+      (jobId) => cutoutPrepare(workspace, slug, want.assetId, want.blocks.map((n) => [n * BLOCK_SECS, (n + 1) * BLOCK_SECS]), jobId, download, waited),
     );
     put(workspace, slug, { sources: { ...projectOf(workspace, slug).sources, [want.assetId]: source }, downloadMb: 0 });
   } catch (e) {
@@ -201,7 +206,7 @@ export function useCutouts(workspace: string, slug: string, server: string | nul
           if (stop.signal.aborted) return;
           if (projectOf(workspace, slug).failed[wantKey(want)]) continue;
           try {
-            await make(workspace, slug, want, accepted, stop.signal);
+            await make(workspace, slug, want, accepted, false, stop.signal);
           } catch (e) {
             if (e instanceof JobCancelled || stop.signal.aborted) return;
             const state: CutoutState = e instanceof CutoutNeedsDownload ? { state: "download", mb: e.mb } : { state: "failed", error: textOf(e) };
@@ -225,7 +230,7 @@ export function useCutouts(workspace: string, slug: string, server: string | nul
 const NONE: Readonly<CutoutUrls> = {};
 
 const READY: CutoutState = { state: "ready" };
-const QUEUED: CutoutState = { state: "making", progress: null, secsLeft: null, waiting: false, downloading: false };
+const QUEUED: CutoutState = { state: "making", progress: null, secsLeft: null, waiting: false, inLine: false, downloading: false };
 
 /** How the cutout of some clips is; null when none of them needs one. */
 export function stateOf(project: Project, timeline: Timeline, comp: Composition, clips: readonly Clip[]): CutoutState | null {
@@ -325,7 +330,7 @@ export async function cutoutsForRender(workspace: string, slug: string, composit
     };
     const off = subscribe(tell);
     try {
-      await make(workspace, slug, want, accepted, signal);
+      await make(workspace, slug, want, accepted, true, signal);
     } finally {
       off();
     }

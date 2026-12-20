@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{media, models, project, runtime, sound_format, tools};
+use super::{media, models, project, runtime, sound_format, tools, turns};
 
 /// Under the project's cache.
 pub const DIR: &str = "sound";
@@ -332,32 +332,40 @@ pub fn shutdown_all() {
     }
 }
 
-/// One sound, or song listened to (`beats.rs`), at a time in the whole app, so a small computer stays
-/// usable: the others wait, and can be cancelled meanwhile.
-pub(super) fn one_at_a_time<T>(
-    job: &str,
-    run: impl FnOnce(&AtomicBool) -> Result<T, String>,
+/// What a sound, or a song listened to (`beats.rs`), asks for to get its turn (`turns.rs`).
+pub(super) struct Turn<'a> {
+    pub job: &'a str,
+    pub rank: turns::Rank,
+    /// The folder it writes to.
+    pub place: &'a Path,
+    /// What it finishes is kept, so it goes on from there.
+    pub resumes: bool,
+    pub steps: &'a Arc<turns::Steps>,
+}
+
+/// Runs a job when its turn comes: the others wait, and can be cancelled meanwhile.
+pub(super) fn in_turn<T>(
+    turn: Turn,
+    mut run: impl FnMut(&AtomicBool) -> Result<T, String>,
 ) -> Result<T, String> {
-    static ONE: OnceLock<Mutex<()>> = OnceLock::new();
+    let job = turn.job;
     let flag = Arc::new(AtomicBool::new(false));
     let list = || waiting().lock().unwrap_or_else(|e| e.into_inner());
     list().insert(job.to_string(), flag.clone());
-    let turn = loop {
-        if flag.load(Ordering::SeqCst) {
-            break None;
-        }
-        match ONE.get_or_init(Default::default).try_lock() {
-            Ok(turn) => break Some(turn),
-            Err(std::sync::TryLockError::Poisoned(e)) => break Some(e.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => {
-                std::thread::sleep(Duration::from_millis(100))
-            }
-        }
-    };
-    let result = match turn {
-        Some(_turn) => run(&flag),
-        None => Err("Cancelled.".to_string()),
-    };
+    let result = turns::run(
+        turns::Ask {
+            job,
+            rank: turn.rank,
+            place: turn.place.to_string_lossy().into_owned(),
+            resumes: turn.resumes,
+            stop: &flag,
+            waits: turn.steps.waits(),
+        },
+        || {
+            turn.steps.start();
+            run(&flag)
+        },
+    );
     list().remove(job);
     result
 }
@@ -370,9 +378,13 @@ struct Work<'a> {
     dir: PathBuf,
     cache: PathBuf,
     job: String,
+    steps: Arc<turns::Steps>,
     /// The user was told what the cleaner weighs and said yes.
     download: bool,
 }
+
+/// What cleaning a block of 30 s takes on a middling computer.
+const BLOCK_WORK_SECS: f64 = 5.0;
 
 impl<'a> Work<'a> {
     fn new(
@@ -382,19 +394,20 @@ impl<'a> Work<'a> {
         job: Option<String>,
         download: bool,
     ) -> Result<Self, String> {
+        let job = job.unwrap_or_else(tools::new_job_id);
+        let to = app.clone();
         Ok(Self {
             app,
             workspace,
             slug,
             dir: project::project_dir(workspace, slug)?,
             cache: project::cache_dir(workspace, slug)?,
-            job: job.unwrap_or_else(tools::new_job_id),
+            steps: turns::Steps::new(&job, "clean", move |p| {
+                let _ = to.emit("video-tool-progress", p);
+            }),
+            job,
             download,
         })
-    }
-
-    fn tell(&self, progress: tools::ToolProgress) {
-        let _ = self.app.emit("video-tool-progress", progress);
     }
 
     /// What the script needs to read an asset's sound, and the folder for what is made of it.
@@ -426,7 +439,7 @@ impl<'a> Work<'a> {
                 ));
             }
             let ready = models::ensure(&CLEANER, stop, &|p| {
-                self.tell(tools::ToolProgress {
+                self.steps.tell(tools::ToolProgress {
                     job_id: self.job.clone(),
                     stage: "download".into(),
                     progress: Some(p),
@@ -451,18 +464,40 @@ impl<'a> Work<'a> {
                 request,
                 timeout: TIMEOUT,
             },
-            &|p| self.tell(p),
+            &|p| self.steps.tell(p),
         )
     }
 
-    /// The sound a need asks for, made now when it isn't there.
-    fn make(&self, need: &Need) -> Result<Source, String> {
-        let (mut request, folder) = self.source(&need.asset_id)?;
+    /// `blocks` of a voice to clean, at most; only mixing one is nothing.
+    fn turn<'b>(&'b self, waited: bool, clean: bool, blocks: usize, folder: &'b Path) -> Turn<'b> {
+        let work = if clean {
+            blocks as f64 * BLOCK_WORK_SECS
+        } else {
+            0.0
+        };
+        Turn {
+            job: &self.job,
+            rank: if waited {
+                turns::Rank::Export
+            } else {
+                turns::Rank::for_work(work)
+            },
+            place: folder,
+            resumes: true,
+            steps: &self.steps,
+        }
+    }
+
+    /// The sound a need asks for, made now when it isn't there. `waited`: an export is waiting for it.
+    fn make(&self, need: &Need, waited: bool) -> Result<Source, String> {
+        let (request, folder) = self.source(&need.asset_id)?;
         if let Some(source) = ready(&folder, need) {
             mark_used(&folder);
             return Ok(source);
         }
-        one_at_a_time(&self.job, |stop| {
+        let turn = self.turn(waited, need.treatment.clean > 0, need.blocks.len(), &folder);
+        in_turn(turn, |stop| {
+            let mut request = request.clone();
             // Another clip of the same file may have asked for it meanwhile.
             if let Some(source) = ready(&folder, need) {
                 return Ok(source);
@@ -519,7 +554,7 @@ pub fn prepare(
         if silent.contains_key(&need.asset_id) {
             continue;
         }
-        let source = work.make(&need)?;
+        let source = work.make(&need, composition.is_some())?;
         out.entry(need.asset_id.clone())
             .or_default()
             .insert(need.treatment.key(), source);
@@ -633,7 +668,9 @@ pub fn measure(
     request["fromSecs"] = json!(from);
     request["toSecs"] = json!(to);
     request["clean"] = json!(if clean { 1.0 } else { 0.0 });
-    let mut done = one_at_a_time(&work.job, |stop| work.run(request, clean, stop))?;
+    let blocks = ((to - from) / BLOCK_SECS).ceil() as usize;
+    let turn = work.turn(false, clean, blocks, &folder);
+    let mut done = in_turn(turn, |stop| work.run(request.clone(), clean, stop))?;
     mark_used(&folder);
     if let Some(map) = done.as_object_mut() {
         map.remove("type");
@@ -812,15 +849,26 @@ mod tests {
 
     #[test]
     fn a_waiting_job_can_be_cancelled() {
-        let inside = one_at_a_time("first", |_| {
-            let second = std::thread::spawn(|| one_at_a_time("second", |_| Ok(())));
-            while !waiting().lock().unwrap().contains_key("second") {
-                std::thread::yield_now();
-            }
-            cancel("second");
-            Ok(second.join().unwrap())
+        let steps = turns::Steps::new("", "clean", |_| ());
+        let place = Path::new("");
+        let turn = |job: &'static str| Turn {
+            job,
+            rank: turns::Rank::Short,
+            place,
+            resumes: true,
+            steps: &steps,
+        };
+        let inside = in_turn(turn("first"), |_| {
+            std::thread::scope(|s| {
+                let second = s.spawn(|| in_turn(turn("second"), |_| Ok(())));
+                while !waiting().lock().unwrap().contains_key("second") {
+                    std::thread::yield_now();
+                }
+                cancel("second");
+                Ok(second.join().unwrap())
+            })
         });
         assert_eq!(inside.unwrap(), Err("Cancelled.".to_string()));
-        assert_eq!(one_at_a_time("third", |_| Ok(3)), Ok(3));
+        assert_eq!(in_turn(turn("third"), |_| Ok(3)), Ok(3));
     }
 }

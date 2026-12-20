@@ -5,7 +5,7 @@
 import { isMusic } from "@/components/video/timeline/geometry";
 import { soundSpan, type Clip, type ClipSound, type Composition, type Timeline } from "./timelineSchema";
 import { locateClip, updateClip } from "./timelineOps";
-import { JobCancelled, toolJob } from "./toolJob";
+import { IN_LINE, JobCancelled, toolJob } from "./toolJob";
 import { measureSound, prepareSounds, type SoundFiles } from "./videoApi";
 
 export type SoundClip = Extract<Clip, { type: "video" | "audio" }>;
@@ -98,7 +98,7 @@ function measuredSpan(clip: SoundClip, fps: number): [number, number] {
 
 /** Runs sound work under one job id: its progress arrives at `tell`, and the signal stops it. */
 export function soundJob<T>(signal: AbortSignal | undefined, tell: ((stage: SoundStage, progress: number | null) => void) | undefined, run: (jobId: string, check: () => void) => Promise<T>): Promise<T> {
-  return toolJob(signal, tell && ((stage, progress) => STAGES.includes(stage) && tell(stage as SoundStage, progress)), run).catch((e: unknown) => {
+  return toolJob(signal, tell && ((stage, progress) => (stage === IN_LINE ? tell("waiting", progress) : STAGES.includes(stage) && tell(stage as SoundStage, progress))), run).catch((e: unknown) => {
     throw told(e);
   });
 }

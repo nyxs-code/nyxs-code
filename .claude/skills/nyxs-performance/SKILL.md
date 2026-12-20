@@ -51,6 +51,11 @@ back to a "Done" area only with a new measurement that says it is slow again.
 
 - **The video editor with heavy footage** (2026-12-19): light copies for the player, ffmpeg without Remotion's CLI (1.6 s
   to 0.07 each call), dropped files in pieces, posters without Chrome. Numbers in `nyxs-video-editor`, "Light footage".
+- **One turn for the editor's work in the background** (2026-12-20, `video/turns.rs`): with a background, a voice and the
+  footage search at once on 4 threads, from 3 networks working at once to 1, 1,580 MB at most to 1,137, and 721 on average
+  to 563. All of it takes longer (227 s to 298), what was asked for first is there sooner (the voice: 38 s to 26). The
+  player hardly changed, even with 2 threads (four runs each way, 0 to 3 frames lost): those jobs already run below normal
+  priority, so the gain is memory and processor.
 
 ## Tried: don't try again as it was
 

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{light_copy, media, models, project, runtime, tools};
+use super::{light_copy, media, models, project, runtime, tools, turns};
 
 /// Under the project's cache.
 pub const DIR: &str = "footage";
@@ -28,6 +28,10 @@ const SHOTS_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
 /// Hours of footage on a slow computer.
 const LOOK_TIMEOUT: Duration = Duration::from_secs(12 * 60 * 60);
 const FIND_TIMEOUT: Duration = Duration::from_secs(3 * 60);
+/// Seconds of work for each second of a file, on a middling computer.
+const SHOTS_WORK: f64 = 0.05;
+const LOOK_WORK: f64 = 0.12;
+const SHOTS_SOON: f64 = 15.0;
 
 const VISION: &str = "vision.onnx";
 const TEXT: &str = "text.onnx";
@@ -123,6 +127,7 @@ struct Job<'a> {
     cache: PathBuf,
     id: String,
     stop: Arc<AtomicBool>,
+    steps: Arc<turns::Steps>,
 }
 
 impl Drop for Job<'_> {
@@ -138,13 +143,18 @@ impl<'a> Job<'a> {
         slug: &'a str,
         id: Option<String>,
     ) -> Result<Self, String> {
+        let id = id.unwrap_or_else(tools::new_job_id);
+        let to = app.clone();
         let job = Self {
+            steps: turns::Steps::new(&id, "look", move |p| {
+                let _ = to.emit("video-tool-progress", p);
+            }),
             app,
             workspace,
             slug,
             dir: project::project_dir(workspace, slug)?,
             cache: project::cache_dir(workspace, slug)?.join(DIR),
-            id: id.unwrap_or_else(tools::new_job_id),
+            id,
             stop: Arc::new(AtomicBool::new(false)),
         };
         running().insert(
@@ -165,8 +175,24 @@ impl<'a> Job<'a> {
         Ok(())
     }
 
-    fn tell(&self, progress: tools::ToolProgress) {
-        let _ = self.app.emit("video-tool-progress", progress);
+    /// Runs when its turn comes (`turns.rs`). Stopped for another, it stays where it is: a file is read from its
+    /// start, so one that began again would lose what it had read.
+    fn in_turn<T>(
+        &self,
+        rank: turns::Rank,
+        work: impl FnMut() -> Result<T, String>,
+    ) -> Result<T, String> {
+        turns::run(
+            turns::Ask {
+                job: &self.id,
+                rank,
+                place: String::new(),
+                resumes: false,
+                stop: &self.stop,
+                waits: self.steps.waits(),
+            },
+            work,
+        )
     }
 
     fn run(&self, request: Value, timeout: Duration) -> Result<Value, String> {
@@ -183,7 +209,7 @@ impl<'a> Job<'a> {
                 request,
                 timeout,
             },
-            &|p| self.tell(p),
+            &|p| self.steps.tell(p),
         )
     }
 
@@ -301,7 +327,14 @@ pub fn shots(
     request["fps"] = json!(fps.min(120.0));
     request["fromSecs"] = json!(from);
     request["toSecs"] = json!(to);
-    let done = job.run(request, SHOTS_TIMEOUT)?;
+    let work = (to - from) * SHOTS_WORK;
+    // The clip's menu waits for it: what takes seconds goes before anything in the background.
+    let rank = if work <= SHOTS_SOON {
+        turns::Rank::Now
+    } else {
+        turns::Rank::for_work(work)
+    };
+    let done = job.in_turn(rank, || job.run(request.clone(), SHOTS_TIMEOUT))?;
     let times = |k: &str| -> Vec<f64> {
         done.get(k)
             .and_then(Value::as_array)
@@ -424,7 +457,7 @@ fn eyes(job: &Job, download: bool) -> Result<Value, String> {
         ));
     }
     let ready = models::ensure(&EYES, &job.stop, &|p| {
-        job.tell(tools::ToolProgress {
+        job.steps.tell(tools::ToolProgress {
             job_id: job.id.clone(),
             stage: "download".into(),
             progress: Some(p),
@@ -441,7 +474,7 @@ fn eyes(job: &Job, download: bool) -> Result<Value, String> {
     }))
 }
 
-/// Looks at the files nobody has looked at yet (`only`, at those), one job at a time in the whole app.
+/// Looks at the files nobody has looked at yet (`only`, at those), when its turn comes.
 /// Answers the ones that couldn't be read: `{failed: [{id, error}]}`.
 pub fn look(
     app: &AppHandle,
@@ -451,26 +484,24 @@ pub fn look(
     job: Option<String>,
     download: bool,
 ) -> Result<Value, String> {
-    static ONE: OnceLock<Mutex<()>> = OnceLock::new();
     let job = Job::start(app, workspace, slug, job)?;
-    let _turn = loop {
-        job.check()?;
-        match ONE.get_or_init(Default::default).try_lock() {
-            Ok(turn) => break turn,
-            Err(std::sync::TryLockError::Poisoned(e)) => break e.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => {
-                std::thread::sleep(Duration::from_millis(100))
-            }
-        }
+    let wanted = || -> Result<Vec<Seen>, String> {
+        Ok(seen(&job.dir, &job.cache)?
+            .into_iter()
+            .filter(|s| only.as_ref().is_none_or(|ids| ids.contains(&s.id)) && !s.is_ready())
+            .collect())
     };
-    let wanted: Vec<Seen> = seen(&job.dir, &job.cache)?
-        .into_iter()
-        .filter(|s| only.as_ref().is_none_or(|ids| ids.contains(&s.id)) && !s.is_ready())
-        .collect();
+    let secs: f64 = wanted()?.iter().map(|s| s.secs).sum();
+    job.in_turn(turns::Rank::for_work(secs * LOOK_WORK), || {
+        look_now(&job, wanted()?, download)
+    })
+}
+
+fn look_now(job: &Job, wanted: Vec<Seen>, download: bool) -> Result<Value, String> {
     if wanted.is_empty() {
         return Ok(json!({ "failed": [] }));
     }
-    let mut request = eyes(&job, download)?;
+    let mut request = eyes(job, download)?;
     let mut items = Vec::new();
     for s in &wanted {
         let mut item = job.source(&s.id, &s.file, s.photo)?;
@@ -511,7 +542,7 @@ pub fn find(
     request["task"] = json!("find");
     request["words"] = json!(words);
     request["items"] = json!(items);
-    let done = job.run(request, FIND_TIMEOUT)?;
+    let done = job.in_turn(turns::Rank::Now, || job.run(request.clone(), FIND_TIMEOUT))?;
     Ok(done.get("moments").cloned().unwrap_or_else(|| json!([])))
 }
 

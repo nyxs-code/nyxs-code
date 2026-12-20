@@ -150,9 +150,9 @@ export function CutoutProgress({ state, onCancel, t }: { state: CutoutState; onC
     <div role="status" className="space-y-1.5 pb-1">
       <div className="flex items-center gap-2 text-[12px] text-text-200">
         <span className="min-w-0 flex-1 truncate">
-          {state.downloading ? t.cutoutDownloading.replace("{percent}", String(pct)) : state.progress === null ? t.cutoutQueued : state.waiting ? t.cutoutWaiting : t.cutoutWorking.replace("{percent}", String(pct))}
+          {state.downloading ? t.cutoutDownloading.replace("{percent}", String(pct)) : state.progress === null || state.inLine ? t.cutoutQueued : state.waiting ? t.cutoutWaiting : t.cutoutWorking.replace("{percent}", String(pct))}
         </span>
-        {state.secsLeft !== null && !state.waiting && <span className="shrink-0 text-text-400">{t.cutoutLeft.replace("{time}", lasting(state.secsLeft, t))}</span>}
+        {state.secsLeft !== null && !state.waiting && !state.inLine && <span className="shrink-0 text-text-400">{t.cutoutLeft.replace("{time}", lasting(state.secsLeft, t))}</span>}
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-[var(--studio-well,var(--bg-200))]">
         <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${Math.max(2, pct)}%` }} />

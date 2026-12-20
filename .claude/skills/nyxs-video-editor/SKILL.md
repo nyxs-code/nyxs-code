@@ -290,6 +290,17 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   every runtime version (`~/.nyxs/video-runtime/heavy.lock`), then memory for one tab. While waiting they emit
   `progress` with a stage starting "waiting"; `tools.rs` restarts its timeout on those, `render.rs` shows
   "queued". A new script that opens Remotion tabs on a composition takes its turn the same way.
+- **What moves a network or encodes behind the editor shares one turn in the app** (`video/turns.rs`): taking out a
+  background, cleaning a voice, beats, looking at footage, light copies. Something new of that kind asks for it with
+  `turns::run` and reports through `turns::Steps`; its process goes through `tools::run_task` (or `turns::started`).
+  `Rank` says who waits less: a trial or a search (`Now`), an export, then short work, light copies and long work. The one
+  that is working is suspended, never left running beside; held over 45 s it is ended if it `resumes`, which needs what it
+  finishes kept in blocks. `place` is the folder two of them could write to. While it waits its stage is `waiting in
+  line` (`IN_LINE`), and every screen says "In the queue…".
+- **That turn and `heavy.lock` never block each other**: nobody asks for a turn holding the lock, and nobody with a turn waits
+  for the lock. A render only says it's there (`turns::rendering`), and all but light copies, exports and trials stop.
+  Prepare what a render needs before it takes the lock.
+- **Trying it for real**: `several_real_jobs_at_once` in `turns_tests.rs` (`--ignored`) runs the scripts with a list of jobs.
 - **The player goes first**: while it plays, the window says so every 4 s (`usePlayingSignal` → `video/playing.rs`,
   a `playing-*.json` beside `heavy.lock`), and what draws behind awaits `turn.between()` before its next frame
   (`nyxs/lib/playerPriority.mjs`). The brake is `renderFrames`' `onFrameBuffer`, which Remotion awaits before the tab

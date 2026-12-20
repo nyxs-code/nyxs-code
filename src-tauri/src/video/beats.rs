@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{media, models, project, runtime, sound, sound_format, tools};
+use super::{media, models, project, runtime, sound, sound_format, tools, turns};
 
 /// Under the project's cache.
 pub const DIR: &str = "beats";
@@ -122,10 +122,18 @@ pub fn find(
     }
     sound_format::check(&runtime::tools_for(app, &project)?, &asset, &file)?;
     let job = job.unwrap_or_else(tools::new_job_id);
-    let tell = |p: tools::ToolProgress| {
-        let _ = app.emit("video-tool-progress", p);
+    let to = app.clone();
+    let steps = turns::Steps::new(&job, "beats", move |p| {
+        let _ = to.emit("video-tool-progress", p);
+    });
+    let turn = sound::Turn {
+        job: &job,
+        rank: turns::Rank::Short,
+        place: &dir,
+        resumes: false,
+        steps: &steps,
     };
-    sound::one_at_a_time(&job, |stop| {
+    sound::in_turn(turn, |stop| {
         // Another clip of the same song may have asked for it meanwhile.
         if let Some(song) = kept(&dir, by) {
             return Ok(Some(song));
@@ -133,7 +141,7 @@ pub fn find(
         let mut request = json!({ "file": file.to_string_lossy() });
         if by == By::Network {
             let ready = models::ensure(&FINDER, stop, &|p| {
-                tell(tools::ToolProgress {
+                steps.tell(tools::ToolProgress {
                     job_id: job.clone(),
                     stage: "download".into(),
                     progress: Some(p),
@@ -158,7 +166,7 @@ pub fn find(
                 request,
                 timeout: TIMEOUT,
             },
-            &|p| tell(p),
+            &|p| steps.tell(p),
         )?;
         if let Some(map) = song.as_object_mut() {
             map.remove("type");

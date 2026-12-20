@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{light_copy, media, models, project, runtime, tools};
+use super::{light_copy, media, models, project, runtime, tools, turns};
 
 /// Under the project's cache, and the player server's address for it.
 pub const DIR: &str = "cutout";
@@ -218,14 +218,15 @@ pub fn stop(workspace: &str, slug: &str) {
     }
 }
 
-/// One at a time in the whole app; the others wait and can be stopped meanwhile.
-fn one_at_a_time<T>(
+/// When its turn comes (`turns.rs`): the others wait and can be stopped meanwhile.
+fn in_turn<T>(
     workspace: &str,
     slug: &str,
-    job: &str,
-    run: impl FnOnce(&AtomicBool) -> Result<T, String>,
+    steps: &Arc<turns::Steps>,
+    ask: (&str, turns::Rank, String),
+    mut run: impl FnMut(&AtomicBool) -> Result<T, String>,
 ) -> Result<T, String> {
-    static ONE: OnceLock<Mutex<()>> = OnceLock::new();
+    let (job, rank, place) = ask;
     struct Gone<'a>(&'a str);
     impl Drop for Gone<'_> {
         fn drop(&mut self) {
@@ -242,23 +243,24 @@ fn one_at_a_time<T>(
         },
     );
     let _gone = Gone(job);
-    loop {
-        if stop.load(Ordering::SeqCst) {
-            return Err("Cancelled.".into());
-        }
-        let turn = match ONE.get_or_init(Default::default).try_lock() {
-            Ok(turn) => turn,
-            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => {
-                std::thread::sleep(Duration::from_millis(100));
-                continue;
-            }
-        };
-        let result = run(&stop);
-        drop(turn);
-        return result;
-    }
+    turns::run(
+        turns::Ask {
+            job,
+            rank,
+            place,
+            resumes: true,
+            stop: &stop,
+            waits: steps.waits(),
+        },
+        || {
+            steps.start();
+            run(&stop)
+        },
+    )
 }
+
+/// What cutting a block takes on a middling computer.
+const BLOCK_WORK_SECS: f64 = 10.0;
 
 struct Work<'a> {
     app: &'a AppHandle,
@@ -271,6 +273,7 @@ struct Work<'a> {
     file: PathBuf,
     photo: bool,
     job: String,
+    steps: Arc<turns::Steps>,
     /// The user was told what the model weighs and said yes.
     download: bool,
 }
@@ -291,7 +294,12 @@ impl<'a> Work<'a> {
             return Err(format!("Asset {asset_id:?} has no picture."));
         }
         let name = folder_name(asset_id, &file);
+        let job = job.unwrap_or_else(tools::new_job_id);
+        let to = app.clone();
         Ok(Self {
+            steps: turns::Steps::new(&job, "cutout", move |p| {
+                let _ = to.emit("video-tool-progress", p);
+            }),
             app,
             workspace,
             slug,
@@ -301,13 +309,9 @@ impl<'a> Work<'a> {
             asset_id,
             file,
             photo: kind == "image",
-            job: job.unwrap_or_else(tools::new_job_id),
+            job,
             download,
         })
-    }
-
-    fn tell(&self, progress: tools::ToolProgress) {
-        let _ = self.app.emit("video-tool-progress", progress);
     }
 
     fn run(&self, mut request: Value, stop: &AtomicBool) -> Result<Value, String> {
@@ -319,7 +323,7 @@ impl<'a> Work<'a> {
             ));
         }
         let ready = models::ensure(&MATTE, stop, &|p| {
-            self.tell(tools::ToolProgress {
+            self.steps.tell(tools::ToolProgress {
                 job_id: self.job.clone(),
                 stage: "download".into(),
                 progress: Some(p),
@@ -356,7 +360,7 @@ impl<'a> Work<'a> {
                 request,
                 timeout: TIMEOUT,
             },
-            &|p| self.tell(p),
+            &|p| self.steps.tell(p),
         )
     }
 
@@ -368,7 +372,8 @@ impl<'a> Work<'a> {
 }
 
 /// The people of some stretches of an asset, looking for them now where nobody has. A photo has one
-/// stretch, whatever is asked.
+/// stretch, whatever is asked. `waited`: somebody does nothing else until it's there, as an export.
+#[allow(clippy::too_many_arguments)]
 pub fn prepare(
     app: &AppHandle,
     workspace: &str,
@@ -377,6 +382,7 @@ pub fn prepare(
     spans: &[Span],
     job: Option<String>,
     download: bool,
+    waited: bool,
 ) -> Result<Source, String> {
     let work = Work::new(app, workspace, slug, asset_id, job, download)?;
     let blocks = if work.photo {
@@ -390,45 +396,58 @@ pub fn prepare(
     if let Some(source) = work.there(&blocks) {
         return Ok(source);
     }
-    one_at_a_time(workspace, slug, &work.job, |stop| {
-        // Another clip of the same file may have asked for it meanwhile.
-        if let Some(source) = work.there(&blocks) {
-            return Ok(source);
-        }
-        fs::create_dir_all(work.folder.join("blocks"))
-            .map_err(|e| format!("Couldn't create {}: {e}", work.folder.display()))?;
-        tidy(&work.folder);
-        // Everything already looked at goes along: it costs nothing, and an undo finds it there.
-        let mut all = kept_blocks(&work.folder);
-        all.extend(&blocks);
-        let name = media::new_id("people");
-        let ext = if work.photo { "png" } else { "mp4" };
-        let out = work.folder.join(format!("{name}.{ext}"));
-        let done = work.run(
-            json!({
-                "task": "prepare",
-                "blocks": all,
-                "blocksDir": work.folder.join("blocks").to_string_lossy(),
-                "output": out.to_string_lossy(),
-            }),
-            stop,
-        )?;
-        let size = |k: &str| done.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
-        let source = Source {
-            path: out.to_string_lossy().into_owned(),
-            url: format!("/{DIR}/{}/{name}.{ext}", work.name),
-            spans: if work.photo {
-                vec![[0.0, BLOCK_SECS]]
-            } else {
-                spans_of(&all)
-            },
-            width: size("width"),
-            height: size("height"),
-        };
-        project::write_json(&work.folder.join(format!("{name}.json")), &json!(source))?;
-        mark_used(&work.folder);
-        Ok(source)
-    })
+    let missing = blocks.difference(&kept_blocks(&work.folder)).count();
+    let rank = if waited {
+        turns::Rank::Export
+    } else {
+        turns::Rank::for_work(missing as f64 * BLOCK_WORK_SECS)
+    };
+    let place = work.folder.to_string_lossy().into_owned();
+    in_turn(
+        workspace,
+        slug,
+        &work.steps,
+        (&work.job, rank, place),
+        |stop| {
+            // Another clip of the same file may have asked for it meanwhile.
+            if let Some(source) = work.there(&blocks) {
+                return Ok(source);
+            }
+            fs::create_dir_all(work.folder.join("blocks"))
+                .map_err(|e| format!("Couldn't create {}: {e}", work.folder.display()))?;
+            tidy(&work.folder);
+            // Everything already looked at goes along: it costs nothing, and an undo finds it there.
+            let mut all = kept_blocks(&work.folder);
+            all.extend(&blocks);
+            let name = media::new_id("people");
+            let ext = if work.photo { "png" } else { "mp4" };
+            let out = work.folder.join(format!("{name}.{ext}"));
+            let done = work.run(
+                json!({
+                    "task": "prepare",
+                    "blocks": all,
+                    "blocksDir": work.folder.join("blocks").to_string_lossy(),
+                    "output": out.to_string_lossy(),
+                }),
+                stop,
+            )?;
+            let size = |k: &str| done.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
+            let source = Source {
+                path: out.to_string_lossy().into_owned(),
+                url: format!("/{DIR}/{}/{name}.{ext}", work.name),
+                spans: if work.photo {
+                    vec![[0.0, BLOCK_SECS]]
+                } else {
+                    spans_of(&all)
+                },
+                width: size("width"),
+                height: size("height"),
+            };
+            project::write_json(&work.folder.join(format!("{name}.json")), &json!(source))?;
+            mark_used(&work.folder);
+            Ok(source)
+        },
+    )
 }
 
 /// One frame with only its people, how much of it they take, and what a frame costs on this computer.
@@ -442,7 +461,8 @@ pub fn attempt(
     download: bool,
 ) -> Result<Value, String> {
     let work = Work::new(app, workspace, slug, asset_id, job, download)?;
-    one_at_a_time(workspace, slug, &work.job, |stop| {
+    let ask = (work.job.as_str(), turns::Rank::Now, String::new());
+    in_turn(workspace, slug, &work.steps, ask, |stop| {
         fs::create_dir_all(&work.folder)
             .map_err(|e| format!("Couldn't create {}: {e}", work.folder.display()))?;
         // A new name each time: the window keeps pictures by theirs.
@@ -619,9 +639,14 @@ mod tests {
 
     #[test]
     fn a_project_that_goes_away_stops_its_jobs_waiting_or_not() {
-        let inside = one_at_a_time("w", "other", "cut-1", |_| {
-            let second =
-                std::thread::spawn(|| one_at_a_time("w", "gone", "cut-2", |_| Ok::<_, String>(())));
+        let quiet = |job: &str| turns::Steps::new(job, "cutout", |_| ());
+        let ask = |job| (job, turns::Rank::Short, String::new());
+        let inside = in_turn("w", "other", &quiet("cut-1"), ask("cut-1"), |_| {
+            let steps = quiet("cut-2");
+            let second = std::thread::spawn(move || {
+                let ask = ("cut-2", turns::Rank::Short, String::new());
+                in_turn("w", "gone", &steps, ask, |_| Ok::<_, String>(()))
+            });
             while !running().contains_key("cut-2") {
                 std::thread::yield_now();
             }

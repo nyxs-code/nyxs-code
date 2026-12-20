@@ -48,6 +48,8 @@ it("waits for the background to be out, saying so, and only then draws", async (
   const going = start();
   await waitFor(() => expect(api.prepare).toHaveBeenCalled());
   const jobId = api.prepare.mock.lastCall![4] as string;
+  // Somebody waits for it: it goes before the work in the background.
+  expect(api.prepare.mock.lastCall![6]).toBe(true);
   act(() => api.tell!({ jobId, stage: "cutout", progress: 0.42 }));
   expect(document.body.textContent).toContain(`${t.cutoutStage} · 42%`);
   expect(api.render).not.toHaveBeenCalled();

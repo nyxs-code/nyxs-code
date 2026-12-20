@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{env, media, project, runtime, sound};
+use super::{env, media, project, runtime, sound, turns};
 
 const SHEET_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const PROXY_TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -140,6 +140,7 @@ fn run_in(task: &Task, work: &Path, report: Report) -> Result<Value, String> {
             cancelled: cancelled.clone(),
         },
     );
+    turns::started(task.job, &child);
 
     let finished = Arc::new(AtomicBool::new(false));
     let timed_out = Arc::new(AtomicBool::new(false));
@@ -154,8 +155,12 @@ fn run_in(task: &Task, work: &Path, report: Report) -> Result<Value, String> {
             clock.clone(),
         );
         let timeout = task.timeout;
+        let job = task.job.to_string();
         std::thread::spawn(move || {
             while !finished.load(Ordering::SeqCst) {
+                if turns::held(&job) {
+                    *clock.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+                }
                 let started = *clock.lock().unwrap_or_else(|e| e.into_inner());
                 if started.elapsed() > timeout {
                     timed_out.store(true, Ordering::SeqCst);
@@ -208,6 +213,7 @@ fn run_in(task: &Task, work: &Path, report: Report) -> Result<Value, String> {
             }
         }
     }
+    turns::ended(task.job);
     let code = child
         .lock()
         .unwrap_or_else(|e| e.into_inner())

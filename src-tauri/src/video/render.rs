@@ -426,6 +426,8 @@ pub fn start(
 
     let app = app.clone();
     let (workspace, slug) = (workspace.to_string(), slug.to_string());
+    // What nobody waits for stops meanwhile.
+    let making = super::turns::rendering();
     let render_id = id.clone();
     let output_str = output.to_string_lossy().into_owned();
     std::thread::spawn(move || {
@@ -516,6 +518,7 @@ pub fn start(
             .wait()
             .ok()
             .and_then(|s| s.code());
+        drop(making);
         jobs()
             .lock()
             .unwrap_or_else(|e| e.into_inner())

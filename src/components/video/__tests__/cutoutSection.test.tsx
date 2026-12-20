@@ -86,6 +86,8 @@ describe("taking out the background of a clip", () => {
     expect(screen.getByText(t.cutoutWorking.replace("{percent}", "42"))).toBeTruthy();
     act(() => api.tell!({ jobId, stage: "waiting for the player", progress: 0.42 }));
     expect(screen.getByText(t.cutoutWaiting)).toBeTruthy();
+    act(() => api.tell!({ jobId, stage: "waiting in line", progress: 0.42 }));
+    expect(screen.getByText(t.cutoutQueued)).toBeTruthy();
     // Stopping it leaves the clip as it was, and the work stops.
     fireEvent.click(button(t.cancel));
     expect(clip("a").cutout).toBeUndefined();

@@ -4,14 +4,15 @@
 //! original. Measured on 24 s of 4K at 60 fps (December 2026): a jump to another point took 284 ms
 //! with the original and 13 with its copy, and without hardware decoding 645 and 51.
 //!
-//! One at a time on the whole app, below normal priority and with few threads, so a small computer
-//! stays usable meanwhile. They live in `<cache>/light/` and are made again when needed.
+//! One at a time, in the turn all this work shares (`turns.rs`), below normal priority and with few
+//! threads, so a small computer stays usable meanwhile. They live in `<cache>/light/` and are made again when needed.
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime};
 
@@ -19,7 +20,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
-use super::{env, media, project, runtime};
+use super::{env, media, project, runtime, turns};
 
 const EVENT: &str = "video-light-copy";
 /// Under the project's cache, and the player server's address for it.
@@ -99,6 +100,8 @@ struct Queue {
     waiting: VecDeque<Job>,
     running: Option<(Job, f64)>,
     child: Option<Arc<Mutex<Child>>>,
+    /// Takes the running one out of the line, if it waits there.
+    stop: Arc<AtomicBool>,
     working: bool,
     /// Not tried again until the app restarts or the file changes (its copy has another name then).
     failed: HashSet<PathBuf>,
@@ -221,6 +224,7 @@ fn work(app: &AppHandle) {
             let mut q = queue();
             q.running = None;
             q.child = None;
+            q.stop = Arc::default();
             match q.waiting.pop_front().filter(|_| !q.closing) {
                 Some(job) => {
                     q.running = Some((job.clone(), 0.0));
@@ -476,7 +480,29 @@ fn make(app: &AppHandle, job: &Job) -> Result<LightState, String> {
             let _ = app.emit(EVENT, job.tell(LightState::Making, progress));
             true
         };
-        match encode(&tools, &job.file, &f, how, &partial, &tell) {
+        let tell_waiting = {
+            let (app, job) = (app.clone(), job.clone());
+            move || {
+                let at = queue().running.as_ref().map(|(_, at)| *at);
+                if let Some(at) = at {
+                    let _ = app.emit(EVENT, job.tell(LightState::Waiting, at));
+                }
+            }
+        };
+        let name = job.out.to_string_lossy();
+        let stop = queue().stop.clone();
+        let made = turns::run(
+            turns::Ask {
+                job: &name,
+                rank: turns::Rank::Copy,
+                place: String::new(),
+                resumes: false,
+                stop: &stop,
+                waits: Arc::new(tell_waiting),
+            },
+            || encode(&tools, (&name, &job.file), &f, how, &partial, &tell),
+        );
+        match made {
             Ok(()) => {
                 fs::rename(&partial, &job.out)
                     .map_err(|e| format!("couldn't write {}: {e}", job.out.display()))?;
@@ -679,7 +705,7 @@ fn picture_args(f: &Footage, how: Way, side: u32, threads: &str) -> Vec<String> 
 /// `tell` gets how far it is, and answers whether to go on.
 fn encode(
     tools: &Path,
-    file: &Path,
+    (job, file): (&str, &Path),
     f: &Footage,
     how: Way,
     out: &Path,
@@ -699,6 +725,7 @@ fn encode(
     });
     let child = Arc::new(Mutex::new(child));
     queue().child = Some(child.clone());
+    turns::started(job, &child);
     let mut told = 0.0;
     for line in stdout
         .into_iter()
@@ -716,6 +743,7 @@ fn encode(
             }
         }
     }
+    turns::ended(job);
     let ended = child
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -749,6 +777,7 @@ pub fn stop(workspace: &str, slug: &str) {
             return;
         }
         q.running = None;
+        q.stop.store(true, Ordering::SeqCst);
         q.child.take()
     };
     kill(child);
@@ -760,6 +789,7 @@ pub fn shutdown_all() {
         q.closing = true;
         q.waiting.clear();
         q.running = None;
+        q.stop.store(true, Ordering::SeqCst);
         q.child.take()
     };
     kill(child);
@@ -1010,7 +1040,7 @@ mod tests {
                 let out = std::env::temp_dir()
                     .join(format!("nyxs-light-{how:?}-{}.mp4", std::process::id()));
                 let start = std::time::Instant::now();
-                if let Err(e) = encode(&tools, &file, &f, how, &out, &|_| true) {
+                if let Err(e) = encode(&tools, ("", &file), &f, how, &out, &|_| true) {
                     println!("  {how:?}: {e}");
                     assert_eq!(how, Way::Card, "only the card may be missing");
                     continue;

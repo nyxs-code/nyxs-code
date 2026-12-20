@@ -4,7 +4,7 @@ import { getLanguage, getTranslations } from "@/lib/i18n";
 import { stopTranscription, transcribeAsset, TranscriptError } from "@/lib/video/assetTranscript";
 import { alike, EyesNeedDownload, look } from "@/lib/video/pictureSearch";
 import type { Asset } from "@/lib/video/timelineSchema";
-import { JobCancelled } from "@/lib/video/toolJob";
+import { IN_LINE, JobCancelled } from "@/lib/video/toolJob";
 import { lookedAt, type PictureMoment } from "@/lib/video/videoApi";
 
 /** The slow work behind the Media tab's search: listening to the files nobody transcribed and looking at
@@ -18,8 +18,8 @@ export interface Hearing {
 }
 
 export interface Looking {
-  /** "playing" and "memory": it waits for the player to stop, or for memory. */
-  stage: "start" | "download" | "look" | "playing" | "memory";
+  /** "line", "playing" and "memory": it waits for another job, for the player to stop, or for memory. */
+  stage: "start" | "download" | "look" | "line" | "playing" | "memory";
   progress: number;
 }
 
@@ -134,7 +134,7 @@ export async function refreshLooked(workspace: string, slug: string): Promise<vo
   if (looked) patch(projectOf(workspace, slug), { looked });
 }
 
-const stageOf = (stage: string): Looking["stage"] => (stage === "download" ? "download" : stage.includes("memory") ? "memory" : stage.startsWith("waiting") ? "playing" : "look");
+const stageOf = (stage: string): Looking["stage"] => (stage === "download" ? "download" : stage === IN_LINE ? "line" : stage.includes("memory") ? "memory" : stage.startsWith("waiting") ? "playing" : "look");
 
 const lookFailed = (e: unknown) => texts().videoPanel.searchLookFailed.replace("{error}", describeError(e, texts()));
 

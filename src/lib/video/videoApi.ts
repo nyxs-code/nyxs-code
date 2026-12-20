@@ -282,9 +282,10 @@ export interface CutoutSource {
 export const cutouts = (workspace: string, slug: string) => invoke<{ sources: Record<string, CutoutSource>; downloadMb: number }>("video_cutouts", { workspace, slug });
 
 /** Cuts some stretches of an asset (seconds of its file), keeping what it finishes. Without `download`, a
- *  computer that doesn't have the model fails saying what it weighs. */
-export const cutoutPrepare = (workspace: string, slug: string, assetId: string, spans: [number, number][], jobId: string, download: boolean) =>
-  invoke<CutoutSource>("video_cutout_prepare", { workspace, slug, assetId, spans, jobId, download });
+ *  computer that doesn't have the model fails saying what it weighs. `waited`: an export, or somebody, waits
+ *  for it. */
+export const cutoutPrepare = (workspace: string, slug: string, assetId: string, spans: [number, number][], jobId: string, download: boolean, waited: boolean) =>
+  invoke<CutoutSource>("video_cutout_prepare", { workspace, slug, assetId, spans, jobId, download, waited });
 
 /** One frame with only its people: the picture's path, how much of it they take (0..1), and the time a look
  *  and a frame take on this computer. */

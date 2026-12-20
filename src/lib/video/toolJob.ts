@@ -10,6 +10,9 @@ export class JobCancelled extends Error {
   }
 }
 
+/** The stage of a job that waits for another one's turn to end (`STAGE` in src-tauri/src/video/turns.rs). */
+export const IN_LINE = "waiting in line";
+
 let seq = 0;
 
 /** Runs `run` under one job id. `check` throws once the signal stopped it, to call between two steps. */
