@@ -320,6 +320,32 @@ export const unreadableSounds = (workspace: string, slug: string, assetIds: stri
 export const extractAudio = (workspace: string, slug: string, assetId: string, startMs?: number, endMs?: number) =>
   invoke<string>("video_extract_audio", { workspace, slug, assetId, startMs: startMs ?? null, endMs: endMs ?? null });
 
+/** Where the shots of a stretch of a file start, in seconds of the file. */
+export interface ShotTimes {
+  cuts: number[];
+  /** The middle of each fade from one shot to the next. */
+  fades: number[];
+}
+
+export const findShots = (workspace: string, slug: string, assetId: string, fromSecs: number, toSecs: number, jobId: string) =>
+  invoke<ShotTimes>("video_shots", { workspace, slug, assetId, fromSecs, toSecs, jobId });
+
+/** The megabytes the first search by picture downloads (0 once they are here), and the files already looked at. */
+export const lookedAt = (workspace: string, slug: string) => invoke<{ downloadMb: number; ready: string[] }>("video_looked", { workspace, slug });
+
+/** Looks at the videos and photos nobody has looked at yet. */
+export const lookAtFootage = (workspace: string, slug: string, jobId: string, download: boolean) =>
+  invoke<{ failed: { id: string; error: string }[] | null }>("video_look", { workspace, slug, assetIds: null, jobId, download });
+
+/** A moment of a file that looks like what was searched. */
+export interface PictureMoment {
+  id: string;
+  secs: number;
+  score: number;
+}
+
+export const findPictures = (workspace: string, slug: string, words: string, jobId: string) => invoke<PictureMoment[]>("video_find_pictures", { workspace, slug, words, jobId });
+
 /** A subtitle file's bytes, from any folder. */
 export const readSubtitleBytes = async (path: string) => new Uint8Array(await invoke<ArrayBuffer>("video_read_subtitles", { path }));
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** The top of every tab of the library: its name, and its main action if it has one. */
@@ -12,18 +12,29 @@ export function PanelHeader({ title, children }: { title: string; children?: Rea
   );
 }
 
-export function PanelSearch({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+/** `clearLabel`: with it, a button empties the field, and so does Escape. */
+export function PanelSearch({ value, onChange, placeholder, clearLabel }: { value: string; onChange: (v: string) => void; placeholder: string; clearLabel?: string }) {
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-400" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key !== "Escape" || !clearLabel || !value) return;
+          e.preventDefault();
+          onChange("");
+        }}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-8 w-full rounded-[6px] border border-transparent bg-[var(--studio-well,var(--bg-0))] pl-8 pr-2 text-[12px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent/70"
+        className={cn("h-8 w-full rounded-[6px] border border-transparent bg-[var(--studio-well,var(--bg-0))] pl-8 text-[12px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent/70", clearLabel && value ? "pr-8" : "pr-2")}
       />
+      {clearLabel && value && (
+        <button type="button" onClick={() => onChange("")} aria-label={clearLabel} className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-[5px] text-text-400 hover:bg-bg-200 hover:text-text-100">
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

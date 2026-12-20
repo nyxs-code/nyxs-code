@@ -353,6 +353,7 @@ pub fn stop_for_move(workspace: &str, slug: &str) -> Result<MoveGuard, String> {
     let _start = lock.lock().unwrap_or_else(|e| e.into_inner());
     super::scene_preview::stop(workspace, slug);
     super::light_copy::stop(workspace, slug);
+    super::footage::stop(workspace, slug);
     super::cutout::stop(workspace, slug);
     // Marked under the start lock: a start waiting on it sees the mark once it gets in.
     moving()

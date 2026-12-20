@@ -21,6 +21,7 @@ import {
   Crop,
   Eye,
   EyeOff,
+  Film,
   Gauge,
   Flag,
   Keyboard,
@@ -107,6 +108,10 @@ import { DropStatus } from "../replace/DropStatus";
 import { addFiles, openReplace, replaceableSelection, replaceWith, replaceWithFile } from "../replace/replaceActions";
 import { openLibrary } from "../library/openLibrary";
 import { longEnough, openShorts } from "../shorts/shortsActions";
+import { placeStretch } from "../search/stretch";
+import { openShots } from "../search/shotsPanel";
+import { ShotsPopover } from "../search/ShotsPopover";
+import type { Stretch } from "@/lib/video/footageSearch";
 import { droppedSubtitles, importSubtitles } from "../library/captionLanguageActions";
 import { dropSound, type SoundDrag } from "../library/soundActions";
 import { applyMotion } from "../library/motionActions";
@@ -513,8 +518,12 @@ export function Timeline({ className }: TimelineProps) {
     try {
       const assetData = e.dataTransfer.getData(VIDEO_ASSET_MIME);
       if (assetData) {
-        const { assetId } = JSON.parse(assetData) as { assetId: string };
+        const { assetId, stretch } = JSON.parse(assetData) as { assetId: string; stretch?: Stretch };
         const asset = timeline.assets.find((a) => a.id === assetId);
+        if (stretch) {
+          placeStretch(assetId, stretch, trackId, frame);
+          return;
+        }
         const plan = dropPlan(row?.track ?? null, Math.max(0, p.x / zoom), zoom, draggedMedia(assetId));
         if (plan.kind === "replace") {
           replaceWith([plan.clipId], assetId);
@@ -629,6 +638,7 @@ export function Timeline({ className }: TimelineProps) {
                     onSelect: () => timelineActions.setClipSpeed(m.clipId, rate),
                   })),
                 },
+                { label: tp.shotsMenu, icon: Film, disabled: locked, onSelect: () => openShots(m.clipId, m.x, m.y) },
                 ...(longEnough(assets.get(clip.assetId)) ? [{ label: tp.shortsMenu, icon: RectangleVertical, onSelect: () => void openShorts(clip.assetId) }] : []),
                 null,
               ]
@@ -1030,6 +1040,7 @@ export function Timeline({ className }: TimelineProps) {
         </div>
       </div>
 
+      <ShotsPopover />
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu)} onClose={() => setMenu(null)} />}
       {ask && (
         <AskNyxsBox

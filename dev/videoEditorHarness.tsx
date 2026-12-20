@@ -12,6 +12,7 @@ import type { LangCode } from "@/locales/types";
  * only: `npm run dev`, then /dev/video-editor.html). Query: `theme` (`dark`, `light` or
  * `cherry`), `lang`, `doc` (`trip`, `sounds`, `subtitles`, `talk` or `empty`), `select` (a clip's id), `tab`
  * (a tool of the library) and `frame`.
+ * `said=1`: the sample's files are transcribed, `looked` (`0`: nothing yet) looked at, to see the Media tab's search.
  * `slowsound` leaves the sound work halfway, `download` is a
  * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. `cutouts` is
  * the address of what is ready without its background (`{ sources, trial }`); `slowcut` leaves that work halfway. The pictures come from Unsplash.
@@ -131,6 +132,17 @@ const talk = {
   tracks: [{ id: "video", name: "Vídeo", kind: "video", clips: [{ ...video("charla", 0, 4360), name: "Charla" } as Clip] }],
   seconds: 4360,
 };
+/** What is said in the trip's files. */
+const TRIP_SAID: Record<string, string> = {
+  valle: "Salimos de casa cuando todavía era de noche y el valle se iba iluminando poco a poco.",
+  barca: "Cruzamos el lago en una barca de madera. Nadie decía nada.",
+  voz: "Aquel verano compramos una casa vieja junto al agua, y entonces compramos la barca sin saber remar, que esa es otra historia. La barca la pintamos nosotros.",
+  lago: "Aquí no se puede entrar con motor, solo con barca o nadando.",
+};
+function saidIn(id: string): string | null {
+  const text = TRIP_SAID[id];
+  return text ? JSON.stringify({ version: 1, durationMs: 60_000, doneMs: 60_000, words: text.split(" ").map((w, i) => [w, 1000 + i * 400, 1350 + i * 400]) }) : null;
+}
 const DOCS = { trip, sounds, subtitles, talk, empty: { assets: [], tracks: [], seconds: 10 } };
 const sample = DOCS[(q.get("doc") as keyof typeof DOCS) ?? "trip"] ?? trip;
 
@@ -181,7 +193,18 @@ mockIPC(
       case "video_waveform":
         return Array.from({ length: Number(args.buckets) }, (_, i) => Math.min(1, Math.abs(Math.sin(i * 0.037) * Math.sin(i * 0.0083 + String(args.assetId).length)) * 0.8 + Math.abs(Math.sin(i * 1.9)) * 0.2));
       case "video_detect_silences": return [[120, 160], [300, 345]];
+      case "video_shots": return { cuts: [3.1, 5.4, 8.2, 12.9, 17], fades: [7] };
+      case "video_looked": return { downloadMb: q.get("looked") === "0" ? 228 : 0, ready: q.get("looked") === "0" ? [] : sample.assets.map((a) => a.id) };
+      case "video_look":
+        void emit("video-tool-progress", { jobId: args.jobId, stage: "look", progress: 0.46 });
+        return new Promise(() => {});
+      case "video_find_pictures": return [["barca", 4], ["lago", 11], ["lago", 23], ["playa", 6]].map(([id, secs], i) => ({ id, secs, score: 0.3 - i * 0.005 }));
+      case "video_asset_frame": {
+        const f = FOOTAGE.find(([id]) => id === args.assetId);
+        return f ? photo(f[2], 320) : Promise.reject("none");
+      }
       case "video_read_transcript":
+        if (q.has("said") && args.kind === "words") return saidIn(String(args.assetId));
         if (q.get("doc") !== "talk" || q.get("shorts") === "new") return null;
         if (args.kind === "moments") return JSON.stringify({ length: "30-60", about: "", moments: MOMENTS.map(([name, why, a, b], i) => ({ id: `m${i}`, title: name, why, startMs: talkStarts[a][0], endMs: talkStarts[b][1] })) });
         return JSON.stringify({ version: 1, durationMs: 4_360_000, doneMs: 4_360_000, words: talkWords });

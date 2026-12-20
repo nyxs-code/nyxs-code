@@ -1,6 +1,8 @@
+import type { Stretch } from "@/lib/video/footageSearch";
 import type { Clip } from "@/lib/video/timelineSchema";
 
-/** Drag data type for a media-bin asset. Payload: JSON `{ "assetId": string }`. */
+/** Drag data type for a media-bin asset. Payload: JSON `{ "assetId": string, "stretch"?: Stretch }`: with a
+ *  stretch, only that piece of the file. */
 export const VIDEO_ASSET_MIME = "application/x-nyxs-video-asset";
 
 /** Drag data type for a ready-made clip (text preset, shape…). Payload: JSON of a `Clip`; its
@@ -12,11 +14,12 @@ let draggedAsset: string | null = null;
 /** The media-bin asset being dragged right now: a drag's own data can't be read until it's dropped. */
 export const assetBeingDragged = (): string | null => draggedAsset;
 
-/** Call from a media-bin item's `onDragStart`. */
-export function setAssetDragData(dt: DataTransfer, assetId: string): void {
-  draggedAsset = assetId;
+/** Call from a media-bin item's `onDragStart`. A piece of a file isn't said to be dragged: it's always added,
+ *  and never offered to take the place of a clip, which would bring the whole file. */
+export function setAssetDragData(dt: DataTransfer, assetId: string, stretch?: Stretch): void {
+  draggedAsset = stretch ? null : assetId;
   window.addEventListener("dragend", () => (draggedAsset = null), { once: true });
-  dt.setData(VIDEO_ASSET_MIME, JSON.stringify({ assetId }));
+  dt.setData(VIDEO_ASSET_MIME, JSON.stringify({ assetId, stretch }));
   dt.effectAllowed = "copy";
 }
 

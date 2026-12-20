@@ -444,6 +444,15 @@ role", `headline`, `tag`), social (`word-by-word` for a hook, `call-to-action`, 
 - The picture follows one face and cuts to another when someone else takes over. With two people side by side it may stay with the one who isn't talking: look at it with `contact_sheet`, and correct it with `reframe` or the clip's `transform`.
 - A moment that lasts a little more or less than asked is left as it is: don't cut a sentence to make it fit.
 
+## Finding a moment in the footage
+
+`search_footage` finds it in any file of the project, on the timeline or not, as the Media tab's search does. Each result has its time in the file, its frame in the composition if it's there, and the `trimStart` and `durationInFrames` to add just that piece with `add_clip`.
+
+- `by: "said"` (default) looks in what was transcribed and in the captions, ignoring accents and capitals; words typed together come first. It's instant and transcribes nothing: its answer names the files it couldn't search. `shorts {action: "transcribe"}` does one, when the user wants it.
+- `by: "picture"` finds what is seen ("a red car at night", in any language). It's all done on this computer. The first time it looks at the whole footage, about a tenth of its length, and it downloads what does it once: the tool says how big it is, and only goes on with `download: true` after the user agreed. Results are a likeness and the list always has the closest thing there is: look at the frame before using one.
+
+`split_shots {clip_id}` cuts a clip that is already an edit (a finished video, a trailer) where its shots change, to move or drop them one by one. `preview: true` says the frames first. A fade has no exact cut: it's counted apart, and `fades: true` cuts in its middle.
+
 ## Cutting by the transcript
 
 `transcript` reads the composition's speech from its captions as numbered words (`[12] the`), one paragraph per line with its m:ss: the same text the editor's Transcript tab shows. `cut_by_transcript` takes `words: [[first, last], …]` (indexes from `transcript`) and cuts them out of every unlocked track. The editor selects words and presses Delete with the same functions, so the same words give the same cut, padding included (40 ms by default, `padding_ms` to change it).
@@ -654,7 +663,7 @@ A video can't be changed here once it's on YouTube: the user does it in YouTube 
 - Bulk: `apply`.
 - Clips: `add_clip`, `update_clip`, `move_clips`, `trim_clip`, `split_clips`, `duplicate_clips`, `delete_clips`, `replace_media`, `select`.
 - The rest of the timeline: `track`, `marker`, `comment`, `keyframe`, `set_transition`, `effect`, `frame`, `cutout`, `update_composition`, `undo`, `redo`, `versions`.
-- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `improve_sound`, `beats`, `captions`, `subtitles` (files and a second language), `shorts` (out of a long video), `reframe`.
+- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `improve_sound`, `beats`, `captions`, `subtitles` (files and a second language), `shorts` (out of a long video), `search_footage` (a moment by what is said or seen), `split_shots`, `reframe`.
 - Export (the final file only after the user's yes): `proxy`, `render` (`normalize_lufs: true` levels the finished file to -14 LUFS and says what it measured before and after), `render_status`, `loudness` (a render's final level: -14 LUFS for YouTube), `still`, `export_standalone`. The first call that needs it installs the shared runtime once (a few minutes).
 - Asset library (models, textures, skies): `asset_library`, `asset_web_search`, `asset_import`.
 - The channel's memory: `channel_read`, `channel_save`, `channel_results`, `channel_review`, `channel_weekly`, `channel_delete`.

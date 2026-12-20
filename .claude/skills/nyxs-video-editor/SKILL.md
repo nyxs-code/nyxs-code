@@ -179,6 +179,24 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Compositions**: `compositions.ts` renames (what had the old name follows) and removes; `CompositionMenu.tsx` in the header.
   A short is told by its id (`Short-…`). Undoing a removal shows it again through a listener, not through the store.
 
+## Searching the footage and its shots (December 2026)
+
+- **Layers**: `footageSearch.ts` (folding, matching, excerpts, where a moment is in the composition; pure), `shots.ts`,
+  `pictureSearch.ts`, then `components/video/search/` (`searchJobs.ts` keeps the slow work by project, so another tab of the
+  library doesn't stop it) and the `search_footage` and `split_shots` tools. `video/footage.rs` runs `nyxs/footage.mjs`.
+- **Nothing is transcribed, downloaded or looked at by itself** (the user's decision): each card says what it takes first. When
+  the transcription service doesn't answer, its button goes away for 5 minutes (`QUIET_MS`).
+- **Kept by the source file** in `<cache>/footage/`: the shots by stretches, and 512 bytes for each moment looked at. A stopped
+  look goes on from where it was. Results keep each asset's `src`, so a deleted or replaced file has none.
+- **Cuts** (`lib/shotCuts.mjs`): a change 2.2 times any other within 6 frames. Nine joins of nine real clips, on the exact
+  frame. A fade is a mix of its ends that don't look alike: without that last test every zoom was a fade (7 false in 80 s).
+- **A cut goes on the first frame that shows the new shot** (`Math.ceil`): one before leaves a flash of the last one.
+- **Pictures**: CLIP ViT-B/32 with its multilingual text network (228 MB, in `models.rs`). 22 minutes of footage in 2, 605 MB at
+  its peak, 1 s for a search; a process for each job, none left behind. What is there scores 0.27 to 0.31, noise up to 0.26.
+- **Times of what ffmpeg gives**: the bundled one has no `select`, `fps` or `framestep`. A file with a whole picture every 3 s is
+  read by them alone with their own times (`-skip_frame nokey`); for the rest, `-r 2` gives each picture two turns early.
+- `wordpiece.mjs` is our own reading of the words: it was checked against Hugging Face's on 14 sentences in nine languages.
+
 ## Replacing a clip's file (December 2026)
 
 - `src/lib/video/replaceClip.ts` (pure) is the one way in: the clip's menu, R, the inspector's row, a drop on the middle of

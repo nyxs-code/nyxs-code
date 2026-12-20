@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Check, Loader2, Plus, RectangleVertical, Upload } from "lucide-react";
 import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
@@ -6,12 +6,13 @@ import { describeError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import type { Asset } from "@/lib/video/timelineSchema";
 import { useLightCopy } from "@/lib/video/lightCopies";
-import { getPlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
+import { getPlayhead, timelineActions, useComposition, useTimelineStore } from "@/lib/video/timelineStore";
 import { importMedia } from "@/lib/video/videoApi";
 import { Button } from "@/components/ui/button";
 import { droppedSubtitles, importSubtitles } from "./library/captionLanguageActions";
 import { FilterChip, PanelHeader, PanelSearch } from "./library/PanelChrome";
 import { setAssetDragData } from "./timeline/dnd";
+import { FootageResults } from "./search/FootageResults";
 import { longEnough, openShorts } from "./shorts/shortsActions";
 import { ClipIcon } from "./ClipIcon";
 import { hasOsFiles, pathsOfDroppedFiles, withAssets } from "./media";
@@ -27,10 +28,17 @@ const MEDIA_EXTENSIONS = ["mp4", "mov", "webm", "mkv", "avi", "m4v", "png", "jpg
 export function MediaBin({ workspace, slug }: { workspace: string; slug: string }) {
   const t = useTranslations().videoPanel;
   const assets = useTimelineStore((s) => s.timeline?.assets ?? EMPTY);
-  const tracks = useTimelineStore((s) => s.timeline?.compositions.find((c) => c.id === s.compositionId)?.tracks);
+  const comp = useComposition();
+  const tracks = comp?.tracks;
   const used = useMemo(() => new Set(tracks?.flatMap((tr) => tr.clips.flatMap((c) => ("assetId" in c ? [c.assetId] : [])))), [tracks]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [words, setWords] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setWords(query.trim()), query.trim() ? PAUSE_MS : 0);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const searching = assets.length > 0 && !!words && !!query.trim();
   const [importing, setImporting] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -59,8 +67,7 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
 
   const counts = { all: assets.length, video: 0, image: 0, audio: 0, font: 0 } as Record<Filter, number>;
   for (const a of assets) counts[a.kind]++;
-  const q = query.trim().toLowerCase();
-  const shown = assets.filter((a) => (filter === "all" || a.kind === filter) && (!q || a.name.toLowerCase().includes(q)));
+  const shown = assets.filter((a) => filter === "all" || a.kind === filter);
   // What can be seen as a picture is a tile; a sound or a font says more as a line with its name.
   const pictures = shown.filter((a) => a.kind === "video" || a.kind === "image");
   const others = shown.filter((a) => a.kind === "audio" || a.kind === "font");
@@ -99,26 +106,33 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
       }}
     >
       <PanelHeader title={t.media}>
-        <Button variant="ghost" className="bg-bg-200 px-2.5 text-[12.5px] text-text-100" onClick={() => void pick()} disabled={importing > 0}>
+        <Button variant="ghost" className="shrink-0 bg-bg-200 px-2.5 text-[12.5px] text-text-100" onClick={() => void pick()} disabled={importing > 0}>
           {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5 text-text-300" />}
           {t.import}
         </Button>
       </PanelHeader>
       {assets.length > 0 && (
         <div className="shrink-0 space-y-2 px-3 pb-2.5">
-          {(assets.length > SEARCH_FROM || query) && <PanelSearch value={query} onChange={setQuery} placeholder={t.filterPlaceholder} />}
-          <div className="flex flex-wrap gap-1">
-            {filters
-              .filter((f) => f.id === "all" || counts[f.id] > 0 || filter === f.id)
-              .map((f) => (
-                <FilterChip key={f.id} on={filter === f.id} label={f.label} count={f.id === "all" ? undefined : counts[f.id]} onClick={() => setFilter(f.id)} />
-              ))}
-          </div>
+          <PanelSearch value={query} onChange={setQuery} placeholder={t.filterPlaceholder} clearLabel={t.searchClear} />
+          {!searching && (
+            <div className="flex flex-wrap gap-1">
+              {filters
+                .filter((f) => f.id === "all" || counts[f.id] > 0 || filter === f.id)
+                .map((f) => (
+                  <FilterChip key={f.id} on={filter === f.id} label={f.label} count={f.id === "all" ? undefined : counts[f.id]} onClick={() => setFilter(f.id)} />
+                ))}
+            </div>
+          )}
         </div>
       )}
       {error && <p className="mx-3 mb-2 rounded-[6px] bg-red-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
       {importing > 0 && <p className="mx-3 mb-2 text-[11.5px] text-text-400">{t.importing.replace("{n}", String(importing))}</p>}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 custom-scrollbar">
+      {searching && (
+        <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
+          <FootageResults workspace={workspace} slug={slug} assets={assets} comp={comp} words={words} />
+        </div>
+      )}
+      <div className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-3 custom-scrollbar", searching && "hidden")}>
         {assets.length === 0 ? (
           <button
             type="button"
@@ -161,8 +175,8 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
 
 const EMPTY: Asset[] = [];
 
-/** A bin with more than this many files gets a search field. */
-const SEARCH_FROM = 12;
+/** A pause this long while typing is the end of a word or of the search: typing never waits for results. */
+const PAUSE_MS = 180;
 
 const addAtPlayhead = (asset: Asset) => void timelineActions.placeAsset(asset.id, null, getPlayhead());
 

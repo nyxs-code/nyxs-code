@@ -12,6 +12,7 @@ mod cutout;
 mod e2e_tests;
 mod env;
 mod export;
+mod footage;
 mod history;
 mod light_copy;
 mod manage;
@@ -40,9 +41,9 @@ mod subtitles;
 mod sweep;
 mod templates;
 mod tools;
-mod transcripts;
 #[cfg(test)]
 mod tools_e2e_tests;
+mod transcripts;
 mod voice;
 mod voice_choices;
 #[cfg(test)]
@@ -1247,12 +1248,63 @@ pub async fn video_reframe_detect(
     blocking(move || reframe::detect(&app, &workspace, &slug, &request, job_id)).await
 }
 
+/// Where the shots of a stretch of a video start, in seconds of the file. Progress and errors as any tool.
+#[tauri::command(async)]
+pub async fn video_shots(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    from_secs: f64,
+    to_secs: f64,
+    job_id: Option<String>,
+) -> Result<footage::Shots, String> {
+    blocking(move || {
+        footage::shots(
+            &app, &workspace, &slug, &asset_id, from_secs, to_secs, job_id,
+        )
+    })
+    .await
+}
+
+/// What there is to search the project's footage by picture.
+#[tauri::command(async)]
+pub async fn video_looked(workspace: String, slug: String) -> Result<footage::Looked, String> {
+    blocking(move || footage::status(&workspace, &slug)).await
+}
+
+/// Looks at the videos and photos nobody has looked at yet, on this computer.
+#[tauri::command(async)]
+pub async fn video_look(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_ids: Option<Vec<String>>,
+    job_id: Option<String>,
+    download: bool,
+) -> Result<serde_json::Value, String> {
+    blocking(move || footage::look(&app, &workspace, &slug, asset_ids, job_id, download)).await
+}
+
+/// The moments that look most like some words: `[{id, secs, score}]`.
+#[tauri::command(async)]
+pub async fn video_find_pictures(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    words: String,
+    job_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    blocking(move || footage::find(&app, &workspace, &slug, &words, job_id)).await
+}
+
 #[tauri::command]
 pub fn video_tool_cancel(job_id: String) {
     // Killing a process tree can block for a moment: never on the main thread.
     std::thread::spawn(move || {
         voice::cancel(&job_id);
         sound::cancel(&job_id);
+        footage::cancel(&job_id);
         cutout::cancel(&job_id);
         tools::cancel(&job_id);
     });
@@ -1266,6 +1318,7 @@ pub fn shutdown_all() {
     render::shutdown_all();
     voice::shutdown_all();
     sound::shutdown_all();
+    footage::shutdown_all();
     cutout::shutdown_all();
     tools::shutdown_all();
 }

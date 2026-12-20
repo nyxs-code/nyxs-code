@@ -27,6 +27,7 @@ import { BEAT_TOOLS } from "@/lib/video/tools/beats";
 import { SOUND_TOOLS } from "@/lib/video/tools/sound";
 import { SUBTITLE_TOOLS } from "@/lib/video/tools/subtitles";
 import { SHORTS_TOOLS } from "@/lib/video/tools/shorts";
+import { SEARCH_TOOLS } from "@/lib/video/tools/search";
 import { OUTPUT_TOOLS } from "@/lib/video/tools/output";
 import { builtinVideoToolName, VIDEO_MCP_SERVER } from "@/lib/videoToolCatalog";
 
@@ -61,6 +62,7 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
   ...BEAT_TOOLS,
   ...SUBTITLE_TOOLS,
   ...SHORTS_TOOLS,
+  ...SEARCH_TOOLS,
   ...OUTPUT_TOOLS,
   {
     name: "editor",

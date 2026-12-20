@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use super::{beats, cutout, light_copy, manage, project, sound, transcripts};
+use super::{beats, cutout, footage, light_copy, manage, project, sound, transcripts};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -21,10 +21,11 @@ pub const DRAFTS_DIR: &str = "drafts";
 
 /// How old each part of a project's cache may get before a sweep removes it. Everything there is
 /// made again when it's needed.
-const KEEP: [(&str, Duration); 10] = [
+const KEEP: [(&str, Duration); 11] = [
     (beats::DIR, Duration::from_secs(90 * 24 * 60 * 60)),
     (cutout::DIR, Duration::from_secs(30 * 24 * 60 * 60)),
     ("bundles", Duration::from_secs(2 * 24 * 60 * 60)),
+    (footage::DIR, Duration::from_secs(90 * 24 * 60 * 60)),
     ("frames", Duration::from_secs(2 * 24 * 60 * 60)),
     (light_copy::DIR, Duration::from_secs(30 * 24 * 60 * 60)),
     ("review", DAY),
