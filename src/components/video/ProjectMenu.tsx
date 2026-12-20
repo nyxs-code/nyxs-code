@@ -3,6 +3,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { History, Loader2, MoreHorizontal, PackageOpen } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { cutoutsForRender } from "@/lib/video/cutoutJobs";
 import { exportStandalone, openOutput, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { ProjectActionsMenu } from "./ProjectActionsMenu";
 import type { ProjectActions } from "./useProjectActions";
@@ -24,6 +25,7 @@ export function ProjectMenu({ workspace, project, actions, onError, versions }: 
     setExporting(true);
     onError(null);
     try {
+      await cutoutsForRender(workspace, project.slug, null, undefined, () => {});
       const written = await exportStandalone(workspace, project.slug, dest);
       // Shows the exported folder in the system's file manager.
       void openOutput(written).catch(() => {});

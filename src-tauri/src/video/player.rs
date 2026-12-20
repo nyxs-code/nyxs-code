@@ -149,6 +149,7 @@ pub fn serve_args(
     outdir: &Path,
     previews: &Path,
     copies: &Path,
+    cutouts: &Path,
     runtime: &Path,
     light: bool,
 ) -> Vec<String> {
@@ -161,6 +162,8 @@ pub fn serve_args(
         previews.to_string_lossy().into_owned(),
         "--light-copies".into(),
         copies.to_string_lossy().into_owned(),
+        "--cutouts".into(),
+        cutouts.to_string_lossy().into_owned(),
         "--port".into(),
         "0".into(),
         "--watch-stdin".into(),
@@ -242,7 +245,8 @@ pub(super) fn start_server(
     let outdir = cache.join("player");
     std::fs::create_dir_all(&outdir)
         .map_err(|e| format!("Couldn't create {}: {e}", outdir.display()))?;
-    let args = serve_args(&dir, &outdir, &previews, &copies, &runtime, light);
+    let cutouts = cache.join(super::cutout::DIR);
+    let args = serve_args(&dir, &outdir, &previews, &copies, &cutouts, &runtime, light);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut cmd = env::toolchain().node_script(&runtime, &serve, &args)?;
     cmd.stdin(Stdio::piped())
@@ -349,6 +353,7 @@ pub fn stop_for_move(workspace: &str, slug: &str) -> Result<MoveGuard, String> {
     let _start = lock.lock().unwrap_or_else(|e| e.into_inner());
     super::scene_preview::stop(workspace, slug);
     super::light_copy::stop(workspace, slug);
+    super::cutout::stop(workspace, slug);
     // Marked under the start lock: a start waiting on it sees the mark once it gets in.
     moving()
         .lock()
@@ -473,6 +478,7 @@ mod tests {
             Path::new("/c/player"),
             Path::new("/c/scene-preview"),
             Path::new("/c/light"),
+            Path::new("/cache/cutout"),
             Path::new("/rt"),
             true,
         );
@@ -489,6 +495,7 @@ mod tests {
             Path::new("/c/player"),
             Path::new("/c/scene-preview"),
             Path::new("/c/light"),
+            Path::new("/cache/cutout"),
             Path::new("/rt"),
             false,
         );

@@ -22,6 +22,7 @@ import { launchChrome, navigate, openPlainPage } from "./lib/cdp.mjs";
 import { frameFolder, framePath, frameWidth, keepFrame, missingFrames, runsOf } from "./lib/frameCache.mjs";
 import { repaintWhole } from "./lib/fullRepaint.mjs";
 import { placeSounds } from "./lib/soundFiles.mjs";
+import { cutoutMark, placeCutouts } from "./lib/cutoutFiles.mjs";
 import { heavyTurn } from "./lib/heavyLock.mjs";
 
 const MAX_SHEET_WIDTH = 1920;
@@ -81,7 +82,7 @@ function clipsAt(timeline, compositionId, frame) {
 
 async function openComposition(renderer, bundler, projectDir, opts) {
   const light = opts.light ?? !fs.existsSync(path.join(projectDir, "package.json"));
-  const inputProps = readTimeline(projectDir, light);
+  let inputProps = readTimeline(projectDir, light);
   emit({ type: "progress", stage: "bundling", progress: 0 });
   const entryPoint = light
     ? path.join(runtimeDir, "entry", "index.ts")
@@ -94,6 +95,8 @@ async function openComposition(renderer, bundler, projectDir, opts) {
     cacheRoot: opts.cacheRoot,
     onProgress: (p) => emit({ type: "progress", stage: "bundling", progress: p / 100 }),
   });
+  // Pictures to look at: a background still to be taken out shows as it is.
+  if (light) inputProps = { ...inputProps, cutouts: placeCutouts(serveUrl, opts.cutouts) ?? {}, cutoutsLacking: true };
   const composition = await renderer.selectComposition({ serveUrl, id: opts.compositionId, inputProps });
   // Drawing waits for every other heavy video job on the computer; the process gives the turn back as it ends.
   const turn = await heavyTurn({ runtimeDir, task: opts.task, projectDir, perTab: tabMemory(inputProps.timeline), emit });
@@ -130,7 +133,7 @@ const reportDrawing = (n, total) => emit({ type: "progress", stage: "rendering",
  */
 async function drawFrames(renderer, opened, frames, { opts, projectDir, graphics, width, onNote, step = 1 }) {
   const { serveUrl, composition, inputProps, turn } = opened;
-  const dir = frameFolder({ ...opts, projectDir, bundleKey: opened.key, timeline: inputProps.timeline, width, drawnWith: `${graphics.hardware}|${graphics.effort}` });
+  const dir = frameFolder({ ...opts, projectDir, bundleKey: opened.key, timeline: inputProps.timeline, width, drawnWith: `${graphics.hardware}|${graphics.effort}|${cutoutMark(opts.cutouts)}` });
   const missing = onNote ? frames : missingFrames(dir, frames);
   if (!missing.length) return dir;
   const { runs, alone } = runsOf(missing, onNote ? 1 : 4, step);

@@ -2,6 +2,7 @@
 // video project). The player keeps its own copy of these types; keep both in sync with
 // docs/video-editor-spec.md.
 
+import type { CutoutUrls } from "./cutoutJobs";
 import type { FrameEdit } from "./frameTarget";
 import type { ScenePreviewStatus } from "./scenePreview";
 import type { SoundUrls } from "./soundSources";
@@ -20,6 +21,8 @@ export type ToPlayerMessage =
   | { type: "setSounds"; map: SoundUrls; original: string | null }
   /** The light copies of heavy footage that are ready, by asset id, as URLs the page can play: whole each time. */
   | { type: "setLightCopies"; map: Readonly<Record<string, string>> }
+  /** The people cut out of the footage that are ready, by asset id: whole each time. */
+  | { type: "setCutouts"; map: CutoutUrls }
   | { type: "play" }
   | { type: "pause" }
   | { type: "toggle" }

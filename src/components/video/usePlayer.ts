@@ -6,6 +6,7 @@ import { logFrontendWarning } from "@/lib/logs";
 import { noteShaderBuild } from "@/lib/perfWatch";
 import { isPlayerMessage, postToPlayer, type FromPlayerMessage, type ToPlayerMessage } from "@/lib/video/playerProtocol";
 import { setPlayerFullscreen } from "@/lib/video/playerView";
+import { useCutouts } from "@/lib/video/cutoutJobs";
 import { useLightCopies } from "@/lib/video/lightCopies";
 import { originalClip, subscribeOriginal } from "@/lib/video/soundJobs";
 import { soundUrls, subscribeSounds, useClipSounds } from "@/lib/video/soundSources";
@@ -134,6 +135,14 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     if (state.ready && !state.playing) send({ type: "setLightCopies", map: copies });
   }, [state.ready, state.playing, copies, send]);
 
+  // The people cut out of the footage, the same way: a clip changes what it plays.
+  const cutouts = useCutouts(workspace, slug, state.url);
+  const cutoutsRef = useRef(cutouts);
+  useEffect(() => { cutoutsRef.current = cutouts; }, [cutouts]);
+  useEffect(() => {
+    if (state.ready && !state.playing) send({ type: "setCutouts", map: cutouts });
+  }, [state.ready, state.playing, cutouts, send]);
+
   // The view stays mounted while hidden: it must not keep playing out of sight.
   const visibleRef = useRef(visible);
   useEffect(() => {
@@ -211,6 +220,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     previews.resend();
     sendSounds();
     send({ type: "setLightCopies", map: copiesRef.current });
+    send({ type: "setCutouts", map: cutoutsRef.current });
     if (s.timeline && s.compositionId) sendLoad(s.timeline, s.compositionId, { now: true });
     send({ type: "setLoop", loop: st.loop });
     send({ type: "setLoopRange", in: s.inPoint, out: s.outPoint });

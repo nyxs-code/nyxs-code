@@ -6,6 +6,7 @@ import { cancelRender, getRenderJobs, isRenderActive, startRender, type RenderJo
 import { buildRenderOptions, CRF, FORMATS, type Quality, type RenderFormat } from "@/components/video/render/renderOptions";
 import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
+import { cutoutsForRender } from "@/lib/video/cutoutJobs";
 import { exportStandalone, still } from "@/lib/video/videoApi";
 import { logVideoEvent, targetFor, type VideoCallContext } from "@/lib/video/videoControl";
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
@@ -85,7 +86,13 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
   const crfNote = crfIgnored ? ` crf was ignored: only ${Object.keys(CRF).join(", ")} use it.` : "";
   await t.flush();
   const silent = input.include_audio !== false && format !== "gif" ? await silentInLine(t, comp) : "";
-  const id = await startRender(t.workspace, t.slug, `${comp.name || comp.id} · ${format}`, opts);
+  const label = `${comp.name || comp.id} · ${format}`;
+  // Its clips' backgrounds and sound come first, and can take longer than the render.
+  const getting = setInterval(() => {
+    const j = getRenderJobs().find((x) => x.slug === t.slug && x.workspace === t.workspace && x.label === label && x.id.startsWith("local-") && isRenderActive(x));
+    if (j) reportToolProgress(ctx.toolCallId, `${j.stage === "cutout" ? "Taking out the background" : j.stage} ${Math.round(j.progress * 100)}%${j.etaSecs ? ` · ${j.etaSecs} s left` : ""}`);
+  }, 500);
+  const id = await startRender(t.workspace, t.slug, label, opts, ctx.signal).finally(() => clearInterval(getting));
   if (id.startsWith("local-")) return { text: "The render was cancelled before it started." };
   const started = `Render ${id} started (${comp.id}, ${format}${frameRange ? `, frames ${frameRange[0]}–${frameRange[1]}` : ""}), in the editor's queue.${crfNote}${silent}`;
   const leveled = input.normalize_lufs === true ? ", leveled to -14 LUFS when it ends" : "";
@@ -162,6 +169,7 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
       const frame = inComposition(frameArg(input, comp, t.playhead()), comp);
       await ensureRuntime(ctx.toolCallId);
       await t.flush();
+      await cutoutsForRender(t.workspace, t.slug, comp.id, ctx.signal, (p) => reportToolProgress(ctx.toolCallId, `Taking out the background ${Math.round(p * 100)}%`));
       const path = await still(t.workspace, t.slug, comp.id, frame, String(input.output_name));
       const img = await invoke<{ base64: string; mediaType: string }>("agent_read_image", { path, scope: null }).catch(() => null);
       return { text: `Saved frame ${frame} of "${comp.id}": ${path}`, thumbnail: path, ...(img ? { image: { data: img.base64, mediaType: img.mediaType } } : {}) };
@@ -175,6 +183,7 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
     run: async ({ dest }, ctx) => {
       const t = await targetFor(ctx);
       await t.flush();
+      await cutoutsForRender(t.workspace, t.slug, null, ctx.signal, (p) => reportToolProgress(ctx.toolCallId, `Taking out the background ${Math.round(p * 100)}%`));
       const out = await exportStandalone(t.workspace, t.slug, absolute(ctx, t.workspace, String(dest ?? "")));
       return { text: `Exported to ${out}.` };
     },

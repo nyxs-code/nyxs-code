@@ -10,7 +10,7 @@
 //
 //   node <runtime>/nyxs/serve.mjs --project <dir> [--port 0] [--outdir <dir>] [--host 127.0.0.1]
 //        [--watch-stdin] [--entry <file>] [--public-dir <dir>] [--node-path <dir>]...
-//        [--scene-previews <dir>] [--light-copies <dir>]
+//        [--scene-previews <dir>] [--light-copies <dir>] [--cutouts <dir>]
 //   node <runtime>/nyxs/serve.mjs --prebuild
 //
 // --project is the video project. A light project (no package.json: timeline.json, scenes/,
@@ -44,7 +44,7 @@ phase("node");
 const runtimeDir = path.resolve(nyxsDir, "..");
 
 function parseArgs(argv) {
-  const args = { port: 0, host: "127.0.0.1", outdir: null, watchStdin: false, project: null, entry: null, publicDir: null, nodePaths: [], checkScene: null, scenePreviews: null, lightCopies: null };
+  const args = { port: 0, host: "127.0.0.1", outdir: null, watchStdin: false, project: null, entry: null, publicDir: null, nodePaths: [], checkScene: null, scenePreviews: null, lightCopies: null, cutouts: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const [flag, inline] = a.startsWith("--") && a.includes("=") ? [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] : [a, undefined];
@@ -63,6 +63,7 @@ function parseArgs(argv) {
     else if (flag === "--node-path") args.nodePaths.push(path.resolve(value()));
     else if (flag === "--scene-previews") args.scenePreviews = path.resolve(value());
     else if (flag === "--light-copies") args.lightCopies = path.resolve(value());
+    else if (flag === "--cutouts") args.cutouts = path.resolve(value());
     else if (flag === "--watch-stdin") args.watchStdin = true;
     else if (flag === "--prebuild") args.prebuild = true;
     else if (flag === "--check-scene") args.checkScene = value();
@@ -976,6 +977,14 @@ const server = createServer(async (req, res) => {
       // Not the one being written, nor the marks beside them.
       const rest = p.slice("/light".length);
       const file = args.lightCopies && /^\/[\w-]+\.mp4$/.test(rest) ? safeFile(args.lightCopies, rest) : null;
+      if (!file) return send(res, 404, "Not found");
+      return serveFile(req, res, file, "no-cache");
+    }
+
+    if (p.startsWith("/cutout/")) {
+      // Only what is finished: not the blocks it is made of, nor the one being written.
+      const rest = p.slice("/cutout".length);
+      const file = args.cutouts && /^\/[\w.-]+\/people[\w-]*\.(?:mp4|png)$/.test(rest) ? safeFile(args.cutouts, rest) : null;
       if (!file) return send(res, 404, "Not found");
       return serveFile(req, res, file, "no-cache");
     }

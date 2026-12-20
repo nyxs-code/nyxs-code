@@ -379,7 +379,9 @@ fn project_fields(workspace: &str, slug: &str, dir: &Path, task: &str) -> Result
         "light": light,
         "cacheRoot": project::cache_dir(workspace, slug)?.to_string_lossy(),
     });
-    if !light {
+    if light {
+        fields["cutouts"] = json!(super::cutout::for_script(workspace, slug));
+    } else {
         fields["entryPoint"] = json!(project::entry_point(dir));
     }
     Ok(fields)

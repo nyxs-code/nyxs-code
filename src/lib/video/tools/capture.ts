@@ -10,6 +10,7 @@ import { boundsOf, logVideoEvent, playerOf, shellOnScreen, type VideoCallContext
 import type { VideoToolResult } from "./toolDef";
 import { errText, wait } from "./shared";
 import { ensureRuntime } from "./jobs";
+import { cutoutLine } from "./cutout";
 
 export function frames(n: number): Promise<void> {
   return new Promise((resolve) => {
@@ -79,7 +80,7 @@ export async function capturePlayer(t: VideoTarget, comp: Composition, frame: nu
     if (!area || area.width < MIN_CAPTURE_WIDTH) return null;
     const shot = await player.cleanOverlay(() => captureArea(area));
     return {
-      text: `Frame ${frame} of "${comp.id}" (${formatTimecode(frame, comp.fps)}), ${shot.width}x${shot.height}, as the live player draws it (captured from the app's webview, without the selection box).`,
+      text: `Frame ${frame} of "${comp.id}" (${formatTimecode(frame, comp.fps)}), ${shot.width}x${shot.height}, as the live player draws it (captured from the app's webview, without the selection box).${await cutoutLine(t)}`,
       image: { data: shot.data, mediaType: "image/jpeg" },
     };
   });
@@ -95,7 +96,7 @@ export async function renderFrame(t: VideoTarget, comp: Composition, frame: numb
   });
   const img = await invoke<{ base64: string; mediaType: string }>("agent_read_image", { path, scope: null });
   return {
-    text: `Frame ${frame} of "${comp.id}" (${formatTimecode(frame, comp.fps)}), rendered by Remotion from the saved timeline (exactly as an export has it)${why}: ${path}`,
+    text: `Frame ${frame} of "${comp.id}" (${formatTimecode(frame, comp.fps)}), rendered by Remotion from the saved timeline (exactly as an export has it)${why}: ${path}.${await cutoutLine(t)}`,
     image: { data: img.base64, mediaType: img.mediaType },
     thumbnail: path,
   };

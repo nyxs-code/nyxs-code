@@ -173,7 +173,7 @@ function mergeClip(base: Json, patch: Json): Json {
   const out: Json = { ...base };
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) delete out[key];
-    else if (["style", "transform", "animation", "transitionIn", "kenBurns", "crop", "mask"].includes(key) && value && typeof value === "object" && !Array.isArray(value) && out[key] && typeof out[key] === "object") {
+    else if (["style", "transform", "animation", "transitionIn", "kenBurns", "crop", "mask", "cutout"].includes(key) && value && typeof value === "object" && !Array.isArray(value) && out[key] && typeof out[key] === "object") {
       const merged: Json = { ...(out[key] as Json), ...(value as Json) };
       for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
       out[key] = merged;

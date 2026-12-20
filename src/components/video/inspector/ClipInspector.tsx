@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlignCenter, AlignLeft, AlignRight, Captions, Crop, Loader2, Move } from "lucide-react";
 import { useTranslations, type Translations } from "@/lib/i18n";
 import { framesPicture } from "@/lib/video/frameFields";
@@ -26,6 +26,7 @@ import { AnimRow } from "./AnimRow";
 import { EffectsEditor } from "./EffectsEditor";
 import { FontPicker } from "./FontPicker";
 import { DetachAudioButton, FootageSection } from "./FootageSection";
+import { BehindPeopleRow } from "./CutoutSection";
 import { FrameSections } from "./FrameSections";
 import { useFramePart } from "./framePart";
 import { PropsForm } from "./PropsForm";
@@ -110,7 +111,7 @@ export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip:
   return (
     <>
       {picture && <ReplaceRow clip={clip} asset={asset} workspace={workspace} slug={slug} />}
-      {clip.type === "text" && <TextSection ed={ed} t={t} projectFonts={projectFonts} />}
+      {clip.type === "text" && <TextSection ed={ed} t={t} projectFonts={projectFonts} behind={<BehindPeopleRow clip={clip} comp={comp} timeline={timeline} workspace={workspace} slug={slug} t={t} />} />}
       {clip.type === "captions" && <CaptionsSection ed={ed} t={t} projectFonts={projectFonts} />}
       {clip.type === "shape" && <ShapeSection ed={ed} t={t} />}
       {clip.type === "scene" && (
@@ -122,7 +123,7 @@ export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip:
         </Section>
       )}
       <TransformSection ed={ed} t={t} {...(framesPicture(clip) ? { open: framePart === "framing", onOpenChange: (open: boolean) => setFramePart("framing", open) } : {})} />
-      {framesPicture(clip) && <FrameSections ed={ed} asset={asset} workspace={workspace} slug={slug} part={framePart} setPart={setFramePart} t={t} />}
+      {framesPicture(clip) && <FrameSections ed={ed} asset={asset} timeline={timeline} workspace={workspace} slug={slug} part={framePart} setPart={setFramePart} t={t} />}
       {picture && <LooksSection clip={clip} asset={asset} workspace={workspace} slug={slug} t={t} />}
       {picture && <AdjustSection ed={ed} t={t} />}
       {picture && <FitSection ed={ed} t={t} onReframe={clip.type === "video" ? () => setReframe(true) : undefined} />}
@@ -339,12 +340,13 @@ const ANIM_LABEL_KEYS: Record<TextAnimationKind, keyof T["animations"]> = {
   spoiler: "spoiler",
 };
 
-function TextSection({ ed, t, projectFonts }: { ed: ClipEditor; t: T; projectFonts: string[] }) {
+function TextSection({ ed, t, projectFonts, behind }: { ed: ClipEditor; t: T; projectFonts: string[]; behind: ReactNode }) {
   const { clip } = ed;
   if (clip.type !== "text") return null;
   return (
     <Section title={t.text}>
       <TextInput multiline aria-label={t.text} value={clip.text} placeholder={t.textPlaceholder} onCommit={(text) => ed.edit({ text } as Partial<Clip>, "text")} />
+      {behind}
       <TextStyleRows style={clip.style} onChange={(style, phase) => ed.edit({ style } as Partial<Clip>, "style", phase)} t={t} projectFonts={projectFonts} withLook />
     </Section>
   );

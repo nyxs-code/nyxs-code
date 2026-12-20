@@ -29,11 +29,13 @@ function mapped<T extends object>(target: T, names: readonly string[], fn: Map):
 
 /** Every animatable number of the clip's crop, mask and covered areas through `fn`. */
 export function mapFrameNumbers(clip: Clip, fn: Map): Clip {
-  if (!clip.crop && !clip.mask && !clip.effects?.some(isCover)) return clip;
+  const cutout = clip.type === "video" || clip.type === "image" ? clip.cutout : undefined;
+  if (!clip.crop && !clip.mask && cutout?.blur === undefined && !clip.effects?.some(isCover)) return clip;
   return {
     ...clip,
     ...(clip.crop ? { crop: mapped(clip.crop, CROP_SIDES, fn) } : {}),
     ...(clip.mask ? { mask: mapped(clip.mask, MASK_NUMBERS, fn) } : {}),
+    ...(cutout ? { cutout: mapped(cutout, ["blur"], fn) } : {}),
     ...(clip.effects ? { effects: clip.effects.map((e) => (isCover(e) ? mapped(e, COVER_NUMBERS, fn) : e)) } : {}),
   } as Clip;
 }
@@ -46,6 +48,7 @@ export function frameNumber(clip: Clip, path: string): Animatable<number> | unde
   const [field, name] = path.split(".");
   if (field === "crop") return clip.crop?.[name as CropSide];
   if (field === "mask") return clip.mask?.[name as MaskNumber];
+  if (path === "cutout.blur" && (clip.type === "video" || clip.type === "image")) return clip.cutout?.blur;
   return undefined;
 }
 
@@ -54,13 +57,14 @@ export function withFrameNumber(clip: Clip, path: string, value: Animatable<numb
   const [field, name] = path.split(".");
   if (field === "crop" && (CROP_SIDES as readonly string[]).includes(name)) return { ...clip, crop: { ...clip.crop, [name]: value } } as Clip;
   if (field === "mask" && clip.mask && (MASK_NUMBERS as readonly string[]).includes(name)) return { ...clip, mask: { ...clip.mask, [name]: value } } as Clip;
+  if (path === "cutout.blur" && (clip.type === "video" || clip.type === "image") && clip.cutout) return { ...clip, cutout: { ...clip.cutout, blur: value } };
   return null;
 }
 
 /** The paths this clip can have keyframes on, besides the transform's and the opacity. */
 export function framePaths(clip: Clip): string[] {
   if (!framesPicture(clip)) return [];
-  return [...CROP_SIDES.map((s) => `crop.${s}`), ...(clip.mask ? MASK_NUMBERS.filter((m) => maskHas(clip.mask as ClipMask, m)).map((m) => `mask.${m}`) : [])];
+  return [...CROP_SIDES.map((s) => `crop.${s}`), ...(clip.mask ? MASK_NUMBERS.filter((m) => maskHas(clip.mask as ClipMask, m)).map((m) => `mask.${m}`) : []), ...((clip.type === "video" || clip.type === "image") && clip.cutout?.behind === "blur" ? ["cutout.blur"] : [])];
 }
 
 export function maskHas(mask: Pick<ClipMask, "shape">, name: MaskNumber): boolean {

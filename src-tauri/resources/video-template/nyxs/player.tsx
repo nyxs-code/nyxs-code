@@ -18,7 +18,7 @@ import {
   startScenePreviews,
   validateTimeline,
 } from "./engine";
-import type { Clip, Composition, PreviewSource, ResolvedTransform, SoundSources, Timeline, Track, Transform } from "./engine";
+import type { Clip, Composition, PreviewSource, ResolvedTransform, CutoutSources, SoundSources, Timeline, Track, Transform } from "./engine";
 import { CroppingClip } from "./engine/pictureFrame";
 import { clipSpace, FrameOverlay, pressOnClip, shownOutline, turnHandle, withFrameValues, type FrameEdit, type FrameValues } from "./frameOverlay";
 import type { CollectedComposition } from "./remotionShim";
@@ -46,6 +46,8 @@ type ToPlayerMessage =
   | { type: "setSounds"; map: SoundSources; original: string | null }
   /** The small versions of heavy footage, by asset id, as addresses of this server. */
   | { type: "setLightCopies"; map: Record<string, string> }
+  /** The people cut out of the footage, by asset id, as addresses of this server. */
+  | { type: "setCutouts"; map: CutoutSources }
   | { type: "play" }
   | { type: "pause" }
   | { type: "toggle" }
@@ -729,6 +731,7 @@ const App: React.FC = () => {
   const [sounds, setSounds] = useState<SoundSources>(saved.sounds ?? {});
   const [originalSound, setOriginalSound] = useState<string | null>(null);
   const [lightCopies, setLightCopies] = useState<Record<string, string>>({});
+  const [cutouts, setCutouts] = useState<CutoutSources>({});
   const [override, setOverride] = useState<{ clipId: string; t: ResolvedTransform } | null>(null);
   const [frameEdit, setFrameEdit] = useState<FrameEdit | null>(null);
   const [frameOverride, setFrameOverride] = useState<{ edit: FrameEdit; values: FrameValues } | null>(null);
@@ -851,6 +854,9 @@ const App: React.FC = () => {
           break;
         case "setLightCopies":
           setLightCopies(msg.map ?? {});
+          break;
+        case "setCutouts":
+          setCutouts(msg.map ?? {});
           break;
         case "load":
           loadedFromParent.current = true;
@@ -1181,9 +1187,9 @@ const App: React.FC = () => {
   const inputProps = useMemo(
     () =>
       effective && compositionId
-        ? { compositionId, timeline: effective, sounds, originalSound, lightCopies, keepMounted: loop && loopRange ? loopRange : null }
+        ? { compositionId, timeline: effective, sounds, originalSound, lightCopies, cutouts, keepMounted: loop && loopRange ? loopRange : null }
         : null,
-    [effective, compositionId, sounds, originalSound, lightCopies, loop, loopRange],
+    [effective, compositionId, sounds, originalSound, lightCopies, cutouts, loop, loopRange],
   );
 
   // What the smooth previews need to have the next pictures ready.

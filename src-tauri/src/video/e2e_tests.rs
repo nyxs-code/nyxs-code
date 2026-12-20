@@ -234,6 +234,7 @@ fn installs_the_runtime_once_and_renders_two_light_projects() {
         &outdir,
         &outdir.join("previews"),
         &outdir.join("light"),
+        &outdir.join("cutout"),
         &rt,
         true,
     );

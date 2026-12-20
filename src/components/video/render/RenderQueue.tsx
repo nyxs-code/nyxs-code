@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, CircleSlash, ExternalLink, FolderOpen, Loader2, Upload, X, XCircle } from "lucide-react";
+import { CheckCircle2, CircleSlash, Download, ExternalLink, FolderOpen, Loader2, Upload, X, XCircle } from "lucide-react";
 import { invoke } from "@/lib/ipc";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { openPublishReview } from "@/lib/video/publishReview";
 import { openOutput } from "@/lib/video/videoApi";
 import { formatEta } from "../timecode";
-import { cancelRender, clearFinished, isRenderActive, useRenderJobs, type RenderJob } from "./renderJobs";
+import { cancelRender, clearFinished, downloadAndRender, isRenderActive, useRenderJobs, type RenderJob } from "./renderJobs";
 
 /** The renders popover under the top bar's Renders button. */
 export function RenderQueue({ workspace, slug, projectName, onClose, anchorRef }: { workspace: string; slug: string; projectName?: string; onClose: () => void; anchorRef: React.RefObject<HTMLElement | null> }) {
@@ -138,7 +138,7 @@ function JobRow({ job, onPublish }: { job: RenderJob; onPublish: (videoPath: str
           </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] tabular-nums text-text-400">
             <span>
-              {job.stage === "sound" ? t.soundStage : t.stages[job.stage]} · {pct}%
+              {job.stage === "sound" ? t.soundStage : job.stage === "cutout" ? t.cutoutStage : t.stages[job.stage]} · {pct}%
               {job.totalFrames > 0 && ` · ${t.framesOf.replace("{a}", String(job.renderedFrames)).replace("{b}", String(job.totalFrames))}`}
             </span>
             {job.etaSecs !== undefined && <span className="shrink-0 whitespace-nowrap">{t.eta.replace("{eta}", formatEta(job.etaSecs))}</span>}
@@ -151,7 +151,16 @@ function JobRow({ job, onPublish }: { job: RenderJob; onPublish: (videoPath: str
       {job.notices?.map((code) => (
         <p key={code} className={cn("mt-1 text-[11px] leading-snug", code === "graphicsPlain" || code === "graphicsFailed" || code === "encoderFailed" ? "text-amber-700 dark:text-amber-400" : "text-text-400")}>{t.renderNotices[code]}</p>
       ))}
-      {job.stage === "error" && job.error && (
+      {job.stage === "error" && job.downloadMb !== undefined && (
+        <div className="mt-1 flex flex-col items-start gap-1">
+          <p className="text-[11.5px] leading-snug text-text-300">{t.cutoutStage}. {t.cutoutFirst.replace("{mb}", String(job.downloadMb))}</p>
+          <button type="button" className={btn} onClick={() => downloadAndRender(job.id)}>
+            <Download className="h-3.5 w-3.5" />
+            {t.cutoutDownload.replace("{mb}", String(job.downloadMb))}
+          </button>
+        </div>
+      )}
+      {job.stage === "error" && job.error && job.downloadMb === undefined && (
         <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-[11.5px] leading-snug text-red-600 dark:text-red-400">{job.error}</p>
       )}
       {job.stage === "done" && job.outputPath && (

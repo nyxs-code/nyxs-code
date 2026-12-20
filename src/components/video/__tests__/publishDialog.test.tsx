@@ -502,8 +502,9 @@ describe("the buttons of the Video view", () => {
   it("publishes a finished MP4 from the renders list, and nothing else", async () => {
     clearFinished();
     const { invoke } = await import("@/lib/ipc");
-    // Its clips are looked at first (a sound of their own would be prepared), then it starts.
-    vi.mocked(invoke).mockImplementationOnce(async () => JSON.stringify({ compositions: [] })).mockImplementationOnce(async () => "r1");
+    // Its clips are looked at first (a background to take out, a sound of their own), then it starts.
+    const read = async () => JSON.stringify({ compositions: [] });
+    vi.mocked(invoke).mockImplementationOnce(read).mockImplementationOnce(read).mockImplementationOnce(async () => "r1");
     await startRender("/w", "octo", "Octopus · MP4", { compositionId: "Main", codec: "h264", outputName: "octo" });
     const job = getRenderJobs()[0];
     const anchor = { current: null };

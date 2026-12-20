@@ -199,6 +199,15 @@ export function soundSpan(clip: VideoClip | AudioClip, fps: number): [number, nu
   return [clip.trimStart / fps, (clip.trimStart + used) / fps];
 }
 
+/** The picture without what is behind its people. */
+export interface ClipCutout {
+  /** What goes there: nothing (the tracks under it show), the same background blurred, or a color. */
+  behind: "none" | "blur" | "color";
+  /** 0..1, how strong the blur is; 0.45 when missing. */
+  blur?: Animatable<number>;
+  color?: string;
+}
+
 export interface VideoClip extends ClipBase {
   type: "video";
   assetId: string;
@@ -214,12 +223,14 @@ export interface VideoClip extends ClipBase {
   sound?: ClipSound;
   beats?: ClipBeats;
   fit?: "cover" | "contain" | "fill";
+  cutout?: ClipCutout;
 }
 
 export interface ImageClip extends ClipBase {
   type: "image";
   assetId: string;
   fit?: "cover" | "contain" | "fill";
+  cutout?: ClipCutout;
   /** Scale and offset (px) at the clip start and end, interpolated with ease-in-out. */
   kenBurns?: { fromScale: number; toScale: number; fromX: number; toX: number; fromY: number; toY: number };
 }
@@ -245,6 +256,8 @@ export interface TextClip extends ClipBase {
   text: string;
   style: TextStyle;
   animation?: { in?: TextAnimation; out?: TextAnimation };
+  /** Goes behind the people of the video under it. */
+  behindPeople?: boolean;
 }
 
 export interface ShapeClip extends ClipBase {
@@ -668,6 +681,58 @@ export function clipEnd(clip: Pick<ClipBase, "from" | "durationInFrames">): numb
   return clip.from + clip.durationInFrames;
 }
 
+/** The second of its file a clip shows at one of its frames. */
+export function sourceSecs(clip: VideoClip, frame: number, fps: number): number {
+  const used = frame <= 0 ? 0 : clip.speedCurve ? speedCurveFrames(clip.speedCurve, frame) : frame * (clip.playbackRate ?? 1);
+  return (clip.trimStart + used) / fps;
+}
+
+/** A stretch of a clip whose people have to be drawn apart, in the clip's own frames, `to` exclusive. */
+export interface CutoutNeed {
+  clip: VideoClip | ImageClip;
+  from: number;
+  to: number;
+}
+
+/** How many frames a clip stays on screen past its end, while the next one comes in over it. */
+export function tailFrames(track: Pick<Track, "clips">, clip: Clip): number {
+  const next = track.clips[track.clips.indexOf(clip) + 1];
+  const t = next?.transitionIn;
+  return next && t && t.kind !== "none" && next.from === clipEnd(clip) ? t.durationInFrames : 0;
+}
+
+/** The clips a text goes behind the people of: those of the nearest track under it that shows a video or
+ *  a photo while the text is on. */
+export function peopleUnder(composition: Pick<Composition, "tracks">, text: TextClip): CutoutNeed[] {
+  const at = composition.tracks.findIndex((t) => t.clips.includes(text));
+  for (let i = at - 1; i >= 0; i--) {
+    const track = composition.tracks[i];
+    if (track.hidden) continue;
+    const found: CutoutNeed[] = [];
+    for (const clip of track.clips) {
+      if (clip.type !== "video" && clip.type !== "image") continue;
+      const from = Math.max(0, text.from - clip.from);
+      const to = Math.min(clip.durationInFrames + tailFrames(track, clip), clipEnd(text) - clip.from);
+      if (to > from) found.push({ clip, from, to });
+    }
+    if (found.length) return found;
+  }
+  return [];
+}
+
+/** Every stretch of a composition that needs the people apart from what is behind them. */
+export function cutoutNeeds(composition: Pick<Composition, "tracks">): CutoutNeed[] {
+  const out: CutoutNeed[] = [];
+  for (const track of composition.tracks) {
+    if (track.hidden) continue;
+    for (const clip of track.clips) {
+      if ((clip.type === "video" || clip.type === "image") && clip.cutout) out.push({ clip, from: 0, to: clip.durationInFrames + tailFrames(track, clip) });
+      if (clip.type === "text" && clip.behindPeople) out.push(...peopleUnder(composition, clip));
+    }
+  }
+  return out;
+}
+
 /** Scene file name without extension, as imported from scenes/. */
 export function sceneModuleName(file: string): string {
   return file.replace(/\.(tsx|ts|jsx|js)$/i, "");
@@ -976,6 +1041,13 @@ function checkEffect(c: Checker, e: unknown, path: string) {
   }
 }
 
+function checkCutout(c: Checker, cutout: unknown, path: string) {
+  if (cutout === undefined || !c.object(cutout, path)) return;
+  c.oneOf(cutout.behind, ["none", "blur", "color"] as const, `${path}.behind`);
+  c.animatable(cutout.blur, `${path}.blur`, { optional: true, min: 0, max: 1 });
+  c.string(cutout.color, `${path}.color`, { optional: true });
+}
+
 function checkCropAndMask(c: Checker, clip: Obj, path: string) {
   const picture = clip.type === "video" || clip.type === "image" || clip.type === "scene";
   for (const field of ["crop", "mask"] as const) {
@@ -1050,6 +1122,10 @@ function checkClip(
     clip.effects.forEach((e, i) => checkEffect(c, e, `${path}.effects[${i}]`));
   }
   checkCropAndMask(c, clip, path);
+  if (clip.cutout !== undefined && clip.type !== "video" && clip.type !== "image") c.fail(`${path}.cutout`, `only video and image clips have people to cut out, this one is "${String(clip.type)}"`);
+  else checkCutout(c, clip.cutout, `${path}.cutout`);
+  if (clip.behindPeople !== undefined && clip.type !== "text") c.fail(`${path}.behindPeople`, `only a text clip goes behind the people of the video under it, this one is "${String(clip.type)}"`);
+  else c.bool(clip.behindPeople, `${path}.behindPeople`);
 
   const kind = track.kind;
   if (clip.type === "audio" && kind !== "audio") {

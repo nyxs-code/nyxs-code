@@ -4,6 +4,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -12,7 +13,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{env, light_copy, player, project, render, runtime};
+use super::{cutout, env, light_copy, player, project, render, runtime};
 
 /// Small enough to render fast and to sit in a card: a third of the composition's size.
 const SCALE: f64 = 0.34;
@@ -53,13 +54,26 @@ pub fn timeline_key(dir: &Path) -> Option<String> {
     Some(format!("{}-{}", m.len(), t.as_millis()))
 }
 
+/// The timeline's, and that of the backgrounds taken out since: the same document looks different then.
+fn key_now(workspace: &str, slug: &str, dir: &Path) -> Option<String> {
+    let key = timeline_key(dir)?;
+    Some(match cutout::for_script(workspace, slug) {
+        Some(sources) => {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            sources.to_string().hash(&mut h);
+            format!("{key}-{:x}", h.finish())
+        }
+        None => key,
+    })
+}
+
 fn key_file(workspace: &str, slug: &str) -> Result<PathBuf, String> {
     Ok(project::cache_dir(workspace, slug)?.join("poster-auto.key"))
 }
 
 /// Whether the project needs a new poster.
 pub fn stale(workspace: &str, slug: &str, dir: &Path) -> bool {
-    let Some(key) = timeline_key(dir) else {
+    let Some(key) = key_now(workspace, slug, dir) else {
         return false;
     };
     key_file(workspace, slug)
@@ -139,7 +153,7 @@ fn make(app: &AppHandle, workspace: &str, slug: &str) -> Result<PathBuf, String>
         return Err("the project is being moved or deleted".into());
     }
     let dir = project::project_dir(workspace, slug)?;
-    let key = timeline_key(&dir).ok_or("no timeline.json")?;
+    let key = key_now(workspace, slug, &dir).ok_or("no timeline.json")?;
     let result = runtime::ready_dir(app).and_then(|rt| render_poster(&rt, workspace, slug, &dir));
     if let Ok(f) = key_file(workspace, slug) {
         if let Some(parent) = f.parent() {
@@ -184,6 +198,7 @@ fn plain_footage(comp: &Value, frame: u64) -> Option<(String, f64)> {
         "transitionIn",
         "crop",
         "mask",
+        "cutout",
     ];
     let kind = clip.get("type").and_then(Value::as_str)?;
     if !matches!(kind, "video" | "image") || changed.iter().any(|k| clip.get(k).is_some()) {
@@ -344,8 +359,12 @@ mod tests {
             json!({ "crop": { "left": 0.2 } }),
             json!({ "mask": { "shape": "circle", "x": 0.5, "y": 0.5 } }),
             json!({ "effects": [{ "kind": "cover" }] }),
+            json!({ "cutout": { "behind": "blur" } }),
         ] {
-            assert_eq!(plain_footage(&comp(json!([clip(extra)]), json!([])), 60), None);
+            assert_eq!(
+                plain_footage(&comp(json!([clip(extra)]), json!([])), 60),
+                None
+            );
         }
         assert_eq!(
             plain_footage(&comp(json!([clip(json!({}))]), json!([])), 10),

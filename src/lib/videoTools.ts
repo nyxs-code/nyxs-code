@@ -19,6 +19,7 @@ import { VERSION_TOOLS } from "@/lib/video/tools/versions";
 import { VIEW_TOOLS } from "@/lib/video/tools/view";
 import { CLIP_TOOLS } from "@/lib/video/tools/clips";
 import { FRAME_TOOLS } from "@/lib/video/tools/frame";
+import { CUTOUT_TOOLS } from "@/lib/video/tools/cutout";
 import { REPLACE_TOOLS } from "@/lib/video/tools/replace";
 import { SCENE_TOOLS } from "@/lib/video/tools/scenes";
 import { FOOTAGE_TOOLS } from "@/lib/video/tools/footage";
@@ -52,6 +53,7 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
   ...VIEW_TOOLS,
   ...CLIP_TOOLS,
   ...FRAME_TOOLS,
+  ...CUTOUT_TOOLS,
   ...REPLACE_TOOLS,
   ...SCENE_TOOLS,
   ...FOOTAGE_TOOLS,

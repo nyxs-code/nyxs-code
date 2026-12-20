@@ -1,9 +1,10 @@
 import React from "react";
 import { Sequence, useCurrentFrame } from "remotion";
-import { clipEnd, resolveAnimatable, resolveTransform } from "./schema";
+import { clipEnd, peopleUnder, resolveAnimatable, resolveTransform } from "./schema";
 import type { Asset, Clip, Composition, ShapeClip, Track, Transform, Transition } from "./schema";
 import { cssFilter, findEffect, TintDefs, Vignette } from "./effects";
 import { PictureFrame } from "./pictureFrame";
+import { CutoutContent, hasPeople, PeopleContent, type Cutout } from "./cutout";
 import { AudioContent, ImageContent, VideoContent } from "./media";
 import { TextContent } from "./text";
 import { CaptionsContent } from "./captions";
@@ -65,9 +66,13 @@ type ClipFrameProps = {
   assets: Map<string, Asset>;
   /** Transition of the NEXT clip when it starts exactly where this one ends. */
   exitTransition?: Transition;
+  /** Its people apart from what is behind them, once the app has them. */
+  cutout?: Cutout;
+  /** Only its people, over a text: in these frames of its own. */
+  peopleOnly?: { from: number; to: number };
 };
 
-const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets, exitTransition }) => {
+const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets, exitTransition, cutout, peopleOnly }) => {
   const frame = useCurrentFrame();
   const { width, height, fps } = composition;
   const trackVolume = track.volume ?? 1;
@@ -84,8 +89,16 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
   const vignette = findEffect(clip.effects, "vignette");
   const center = t.anchor === "center";
 
+  if (peopleOnly && (frame < peopleOnly.from || frame >= peopleOnly.to)) return null;
   let content: React.ReactNode = null;
-  switch (clip.type) {
+  const people = cutout && hasPeople(clip) ? assets.get(clip.assetId) : undefined;
+  if (people && cutout && hasPeople(clip)) {
+    content = peopleOnly ? (
+      <PeopleContent clip={clip} asset={people} cutout={cutout} frame={frame} box={composition} />
+    ) : (
+      <CutoutContent clip={clip} asset={people} cutout={cutout} frame={frame} trackVolume={trackVolume} muted={muted} />
+    );
+  } else switch (clip.type) {
     case "video": {
       const asset = assets.get(clip.assetId);
       content = asset ? <VideoContent clip={clip} asset={asset} trackVolume={trackVolume} muted={muted} /> : null;
@@ -124,14 +137,15 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
         transformOrigin: center ? "50% 50%" : "0 0",
         opacity,
         // A masked picture keeps its sharp edge whatever its own effects do; a shadow is the whole shape's.
-        filter: cssFilter(picture && (clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind === "drop-shadow") : clip.effects, frame),
+        // Over a text, a shadow would fall on the words twice.
+        filter: cssFilter(peopleOnly && !(clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind !== "drop-shadow") : peopleOnly ? undefined : picture && (clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind === "drop-shadow") : clip.effects, frame),
         overflow: picture ? "hidden" : undefined,
       }}
     >
       {picture ? (
         <PictureFrame clip={clip} asset={"assetId" in clip ? assets.get(clip.assetId) : undefined} composition={composition} frame={frame}>
           {content}
-          {vignette ? <Vignette amount={vignette.amount} /> : null}
+          {vignette && !peopleOnly ? <Vignette amount={vignette.amount} /> : null}
         </PictureFrame>
       ) : (
         <>
@@ -166,7 +180,8 @@ export const TrackLayer: React.FC<{
   composition: Composition;
   assets: Map<string, Asset>;
   keepMounted?: { in: number; out: number } | null;
-}> = ({ track, composition, assets, keepMounted }) => {
+  cutouts: ReadonlyMap<string, Cutout>;
+}> = ({ track, composition, assets, keepMounted, cutouts }) => {
   return (
     <>
       {track.clips.map((clip, i) => {
@@ -186,7 +201,9 @@ export const TrackLayer: React.FC<{
           premount = Math.max(premount, clip.from - keepMounted.in);
           postmount = Math.max(0, keepMounted.out - (clip.from + durationInFrames));
         }
-        return (
+        // A text behind the people: the words, and the people of what is under them again on top.
+        const over = clip.type === "text" && clip.behindPeople ? peopleUnder(composition, clip).filter((n) => cutouts.has(n.clip.id)) : [];
+        const own = (
           <Sequence
             key={clip.id}
             from={clip.from}
@@ -195,8 +212,24 @@ export const TrackLayer: React.FC<{
             premountFor={premount}
             postmountFor={postmount}
           >
-            <ClipFrame clip={clip} track={track} composition={composition} assets={assets} exitTransition={exitTransition} />
+            <ClipFrame clip={clip} track={track} composition={composition} assets={assets} exitTransition={exitTransition} cutout={cutouts.get(clip.id)} />
           </Sequence>
+        );
+        if (!over.length) return own;
+        return (
+          <React.Fragment key={clip.id}>
+            {own}
+            {over.map((need) => {
+              const under = composition.tracks.find((t) => t.clips.includes(need.clip)) as Track;
+              const after = under.clips[under.clips.indexOf(need.clip) + 1];
+              const exit = after && isActiveTransition(after.transitionIn) && after.from === clipEnd(need.clip) ? after.transitionIn : undefined;
+              return (
+                <Sequence key={need.clip.id} from={need.clip.from} durationInFrames={need.clip.durationInFrames + (exit?.durationInFrames ?? 0)} name={`people ${need.clip.id}`}>
+                  <ClipFrame clip={need.clip} track={under} composition={composition} assets={assets} exitTransition={exit} cutout={cutouts.get(need.clip.id)} peopleOnly={need} />
+                </Sequence>
+              );
+            })}
+          </React.Fragment>
         );
       })}
     </>

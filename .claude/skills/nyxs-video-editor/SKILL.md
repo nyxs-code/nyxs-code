@@ -223,6 +223,29 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   playhead. It used to replace the whole animation with one number.
 - A video without `fit` is drawn `contain` and an image `cover` (`clipFit`).
 
+## People without their background (December 2026)
+
+- **Who does what**: `cutoutEdits.ts` (every edit: the inspector and the agent's `cutout`), `cutoutJobs.ts` (what is
+  lacking, the work in the background, the trial, what an export waits for), `video/cutout.rs` (queue, files, download),
+  `nyxs/cutout.mjs` (the network, PP-MattingV2 on ONNX in WebAssembly), `engine/cutout.tsx` and `engine/cutoutPainter.ts`.
+- **One video per file, the picture above and its matte below in the same frame**: two files drift apart in the player.
+  The export takes the colors from the original and only the matte from it, by `onVideoFrame`.
+- **The file's own times, always**: the bundled ffmpeg has no raw format with times, so pictures are piped as raw Matroska
+  (`rawVideo.mjs`), with `-enc_time_base -1`, or two frames of a phone's video fall together and one is lost. Test with
+  variable rate, B-frames, a file that doesn't start at 0 and a still that lasts seconds.
+- **In blocks of 4 s kept on their own**, by file: a trim, a split or stopping halfway costs nothing already done.
+- **No halo**: the background is blurred with the people's pixels left out (their place is filled from around them), and
+  the old background's color is taken out of soft hair. Blurring the whole picture leaves a glow of the person.
+- **A text behind is drawn, then the people of the clip under it again on top**, from the frame the base just drew
+  (`drawnOf`), never from a second `<video>`. A shadow or a vignette must not be drawn twice there.
+- **A render without a cutout it needs throws** (`cutoutsOf`); stills and reviews may lack it, and their tool says so.
+  A new way out of the editor has to call `cutoutsForRender` first.
+- **The network looks at every other frame and guesses between two that are alike** (3 % of the person changed at most,
+  measured: someone talking takes 47 % of the looks, a dance all of them). 78-154 ms a frame on an i5-12400, 560 MB.
+- **What it does badly**: night and backlight, people far away, crowds, and the arm of a chair they sit on. The trial
+  says nobody under 0.4 % of the picture and warns under 2 %.
+- A photo's colors come from its own file in the player too: phones' photos have a color profile the copy loses.
+
 ## Rules
 
 - **The agent can do everything the editor does, with the same result** (the user's rule). A new button, menu

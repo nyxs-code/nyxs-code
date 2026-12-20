@@ -13,7 +13,8 @@ import type { LangCode } from "@/locales/types";
  * `cherry`), `lang`, `doc` (`trip`, `sounds`, `subtitles`, `talk` or `empty`), `select` (a clip's id), `tab`
  * (a tool of the library) and `frame`.
  * `slowsound` leaves the sound work halfway, `download` is a
- * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. The pictures come from Unsplash.
+ * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. `cutouts` is
+ * the address of what is ready without its background (`{ sources, trial }`); `slowcut` leaves that work halfway. The pictures come from Unsplash.
  */
 
 const q = new URLSearchParams(location.search);
@@ -163,7 +164,9 @@ const VERSIONS = [
 ];
 
 mockWindows("main");
+
 let json = JSON.stringify(timeline);
+const cutouts = q.has("cutouts") ? await (await fetch(q.get("cutouts")!)).json() : { sources: {}, trial: { output: photo("1589903308904-1010c2294adc"), people: 0.3, msPerLook: 103, msPerFrame: 16 } };
 mockIPC(
   (cmd, raw) => {
     const args = (raw ?? {}) as Record<string, unknown>;
@@ -173,7 +176,7 @@ mockIPC(
       case "video_player_start": return { url: "/dev/video-player-stub.html", port: 0 };
       case "video_thumbnails": {
         const f = FOOTAGE.find(([id]) => id === args.assetId);
-        return f ? Array.from({ length: Number(args.count) }, () => photo(f[2], 320)) : [];
+        return f ? Array.from({ length: Number(args.count) }, () => photo(f[2], 320)) : cutouts.frame ? Array.from({ length: Number(args.count) }, () => cutouts.frame) : [];
       }
       case "video_waveform":
         return Array.from({ length: Number(args.buckets) }, (_, i) => Math.min(1, Math.abs(Math.sin(i * 0.037) * Math.sin(i * 0.0083 + String(args.assetId).length)) * 0.8 + Math.abs(Math.sin(i * 1.9)) * 0.2));
@@ -208,6 +211,13 @@ mockIPC(
         const beats = Array.from({ length: 150 }, (_, i) => 0.3 + i * 0.5);
         return { bpm: 120, meter: 4, beats, places: beats.map((_, i) => i % 4), clear: q.get("beats") !== "none", by: args.by === "ear" ? "ear" : "network" };
       }
+      case "video_cutouts": return { sources: q.has("slowcut") ? {} : cutouts.sources, downloadMb: q.has("download") ? 36 : 0 };
+      case "video_cutout_try": return cutouts.trial;
+      case "video_cutout_prepare":
+        if (q.has("download") && !args.download) throw "What finds the people isn't on this computer (36 MB to download).";
+        if (!q.has("slowcut")) return cutouts.sources[String(args.assetId)] ?? new Promise(() => {});
+        for (const [ms, progress] of [[0, 0.02], [2600, 0.42]]) setTimeout(() => void emit("video-tool-progress", { jobId: args.jobId, stage: "cutout", progress }), ms);
+        return new Promise(() => {});
       case "video_voice_cleaner_mb": return q.has("download") ? 24 : 0;
       case "video_prepare_sounds": {
         if (q.has("download") && !args.download) throw "The voice cleaner isn't on this computer (24 MB to download).";

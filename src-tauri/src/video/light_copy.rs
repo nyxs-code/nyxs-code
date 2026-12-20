@@ -117,7 +117,8 @@ fn url_of(out: &Path) -> String {
     format!("/{DIR}/{name}")
 }
 
-fn side() -> u32 {
+/// The shorter side of what the player is given on this computer.
+pub(super) fn side() -> u32 {
     let cores = std::thread::available_parallelism().map_or(FEW_CORES, |n| n.get());
     if cores <= FEW_CORES {
         SMALL_SIDE
@@ -553,6 +554,14 @@ fn threads() -> usize {
     (cores / 3).clamp(1, 4)
 }
 
+/// HDR to the colours a screen shows, as a render does; without it they look washed out.
+const TO_SCREEN: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
+
+/// The filter an HDR file needs to be looked at; None for any other.
+pub(super) fn to_screen_colors(tools: &Path, file: &Path) -> Option<&'static str> {
+    look(tools, file).ok().filter(|f| f.hdr).map(|_| TO_SCREEN)
+}
+
 fn encode_args(
     f: &Footage,
     how: Way,
@@ -611,8 +620,8 @@ fn picture_args(f: &Footage, how: Way, side: u32, threads: &str) -> Vec<String> 
         "scale=w='if(gt(iw,ih),-2,min(iw,{side}))':h='if(gt(iw,ih),min(ih,{side}),-2)':flags=fast_bilinear"
     );
     if f.hdr && how != Way::Plain {
-        // To the colours a screen shows, as a render does; without it HDR looks washed out.
-        filter += ",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
+        filter += ",";
+        filter += TO_SCREEN;
     }
     filter += ",format=yuv420p";
     // The same frames at the same times, also when they aren't evenly spaced (phones): a cut lands

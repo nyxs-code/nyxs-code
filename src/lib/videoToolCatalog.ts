@@ -67,6 +67,7 @@ export const VIDEO_TOOL_CATALOG: readonly { name: string; readOnly: boolean }[] 
   { name: "undo", readOnly: false },
   { name: "redo", readOnly: false },
   { name: "frame", readOnly: false },
+  { name: "cutout", readOnly: false },
   { name: "replace_media", readOnly: false },
   { name: "import_media", readOnly: false },
   { name: "add_scene", readOnly: false },

@@ -12,6 +12,7 @@ import { placeMusic, voiceRangesOf } from "@/lib/video/soundPresets";
 import { type VideoToolDef, schema } from "./toolDef";
 import { compOf, edit, waitedLine, noticeLine, transcriptFor } from "./shared";
 import { ensureRuntime, withJob } from "./jobs";
+import { cutoutLine } from "./cutout";
 
 const addAsset = (tl: Timeline, asset: Asset): Timeline => ops.addAssetOnce(tl, asset);
 
@@ -67,7 +68,7 @@ export const MEDIA_TOOLS: VideoToolDef[] = [
       await ensureRuntime(ctx.toolCallId);
       await t.flush();
       const p = await withJob(ctx, (jobId) => proxy(t.workspace, t.slug, { compositionId: t.compositionId(), frameRange: input.frame_range as [number, number] | undefined, height: input.height as number | undefined, fps: input.fps as number | undefined, audio: input.audio as boolean | undefined }, jobId));
-      return { text: `Preview ready in ${Math.round(p.elapsedMs / 100) / 10} s: ${p.path} (${p.width}x${p.height}, ${p.fps} fps, ${p.frames} frames).${noticeLine(p.notices)}${waitedLine(p.waitedSecs)}` };
+      return { text: `Preview ready in ${Math.round(p.elapsedMs / 100) / 10} s: ${p.path} (${p.width}x${p.height}, ${p.fps} fps, ${p.frames} frames).${noticeLine(p.notices)}${waitedLine(p.waitedSecs)}${await cutoutLine(t)}` };
     },
   },
   {

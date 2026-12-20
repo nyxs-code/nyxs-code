@@ -329,7 +329,9 @@ pub(super) fn script_command(
         );
     }
     request["light"] = json!(light);
-    if !light {
+    if light {
+        request["cutouts"] = json!(super::cutout::for_script(workspace, slug));
+    } else {
         request["entryPoint"] = json!(project::entry_point(dir));
     }
     let script = runtime.join("nyxs").join("render.mjs");

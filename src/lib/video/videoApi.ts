@@ -268,6 +268,29 @@ export type SoundFiles = Record<string, Record<string, { path: string; spans: [n
 export const prepareSounds = (workspace: string, slug: string, timeline: unknown, compositionId: string | null, jobId: string, download: boolean) =>
   invoke<SoundFiles>("video_prepare_sounds", { workspace, slug, timeline, compositionId, jobId, download });
 
+/** The people of an asset apart from what is behind them: its file, its address on the player's server and
+ *  the seconds of the asset that were looked at. The file is the picture above and its matte below. */
+export interface CutoutSource {
+  path: string;
+  url: string;
+  spans: [number, number][];
+  width: number;
+  height: number;
+}
+
+/** The cutouts a project already has, by asset id, and the megabytes making more would download first. */
+export const cutouts = (workspace: string, slug: string) => invoke<{ sources: Record<string, CutoutSource>; downloadMb: number }>("video_cutouts", { workspace, slug });
+
+/** Cuts some stretches of an asset (seconds of its file), keeping what it finishes. Without `download`, a
+ *  computer that doesn't have the model fails saying what it weighs. */
+export const cutoutPrepare = (workspace: string, slug: string, assetId: string, spans: [number, number][], jobId: string, download: boolean) =>
+  invoke<CutoutSource>("video_cutout_prepare", { workspace, slug, assetId, spans, jobId, download });
+
+/** One frame with only its people: the picture's path, how much of it they take (0..1), and the time a look
+ *  and a frame take on this computer. */
+export const cutoutTry = (workspace: string, slug: string, assetId: string, atSecs: number, jobId: string, download: boolean) =>
+  invoke<{ output: string; people: number; msPerLook: number; msPerFrame: number }>("video_cutout_try", { workspace, slug, assetId, atSecs, jobId, download });
+
 /** The megabytes cleaning a voice downloads the first time; 0 once they are here. */
 export const voiceCleanerMb = () => invoke<number>("video_voice_cleaner_mb");
 

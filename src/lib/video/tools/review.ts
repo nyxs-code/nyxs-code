@@ -10,6 +10,7 @@ import { type VideoToolDef, schema } from "./toolDef";
 import { clip, compOf, frameArg, inComposition, rangeArg, wait, waitedLine, noticeLine } from "./shared";
 import { ensureRuntime, withJob } from "./jobs";
 import { frames, captureArea, SLOW_CAPTURE_MS, capturePlayer, renderFrame } from "./capture";
+import { cutoutLine } from "./cutout";
 
 const MAX_FINDINGS = 60;
 
@@ -116,7 +117,7 @@ export const REVIEW_TOOLS: VideoToolDef[] = [
         contactSheet(t.workspace, t.slug, { ...(assetId ? { assetId } : { compositionId: t.compositionId() }), count: input.count, frames: input.frames, frameRange: input.frame_range, perShot: input.per_shot === true, columns: input.columns, thumbWidth: input.thumb_width, crop: input.crop } as ContactSheetRequest, jobId),
       );
       const img = await invoke<{ base64: string; mediaType: string }>("agent_read_image", { path: sheet.path, scope: null });
-      return { text: `${sheet.frames.length} frames, ${sheet.width}x${sheet.height}, rendered from the saved timeline: ${sheet.frames.map((f) => `${f.frame} (${f.timecode})`).join(", ")}.${noticeLine(sheet.notices)}${waitedLine(sheet.waitedSecs)}${planText(sheet.plan)}`, image: { data: img.base64, mediaType: img.mediaType }, thumbnail: sheet.path };
+      return { text: `${sheet.frames.length} frames, ${sheet.width}x${sheet.height}, rendered from the saved timeline: ${sheet.frames.map((f) => `${f.frame} (${f.timecode})`).join(", ")}.${noticeLine(sheet.notices)}${waitedLine(sheet.waitedSecs)}${planText(sheet.plan)}${assetId ? "" : await cutoutLine(t)}`, image: { data: img.base64, mediaType: img.mediaType }, thumbnail: sheet.path };
     },
   },
   {

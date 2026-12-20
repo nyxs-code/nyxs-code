@@ -24,8 +24,13 @@ const TIMEOUT_MS = 180_000;
 const SKIP = new Set(["node_modules", "media", "out", "build", "dist", "public"]);
 const USES_3D = /from\s*["'](?:three(?:\/[^"']*)?|@react-three\/[^"']+|@remotion\/three|@nyxs\/3d)["']|getContext\(\s*["'](?:webgl2?|experimental-webgl)["']/;
 
-/** Whether any of the project's code draws with WebGL. */
+/** Whether any of the project's code draws with WebGL, or a background is taken out, which the engine does with it. */
 export function usesWebGL(projectDir) {
+  try {
+    if (/"(?:cutout|behindPeople)"\s*:/.test(fs.readFileSync(path.join(projectDir, "timeline.json"), "utf8"))) return true;
+  } catch {
+    // An adopted project has no timeline.json.
+  }
   const walk = (dir, depth) => {
     let entries;
     try {

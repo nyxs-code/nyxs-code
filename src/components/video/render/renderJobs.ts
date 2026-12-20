@@ -2,10 +2,11 @@ import { useSyncExternalStore } from "react";
 import { onRenderProgress, render, renderCancel, still, type RenderNotice, type RenderOptions, type RenderProgress } from "@/lib/video/videoApi";
 import { loudness, type LoudnessResult } from "@/lib/video/sfxTool";
 import { SoundCancelled } from "@/lib/video/clipSound";
+import { acceptCutoutDownload, CutoutNeedsDownload, cutoutsForRender } from "@/lib/video/cutoutJobs";
 import { soundsForRender } from "@/lib/video/soundSources";
 
 /** `sound`: the clips' own sound is being prepared, before the render itself. */
-export type RenderStage = RenderProgress["stage"] | "queued" | "sound";
+export type RenderStage = RenderProgress["stage"] | "queued" | "sound" | "cutout";
 
 /** One render in the queue, as the panel shows it. */
 export interface RenderJob {
@@ -33,6 +34,8 @@ export interface RenderJob {
   loudness?: LoudnessResult;
   loudnessError?: string;
   error?: string;
+  /** It stopped because what finds the people isn't here: what it weighs, for the user to say yes. */
+  downloadMb?: number;
   startedAt: number;
 }
 
@@ -96,7 +99,7 @@ export function useRenderJobs(): RenderJob[] {
 }
 
 export function isRenderActive(job: RenderJob): boolean {
-  return job.stage === "queued" || job.stage === "sound" || job.stage === "bundling" || job.stage === "rendering" || job.stage === "encoding";
+  return job.stage === "queued" || job.stage === "sound" || job.stage === "cutout" || job.stage === "bundling" || job.stage === "rendering" || job.stage === "encoding";
 }
 
 /** A finished render that asked for -14 LUFS is leveled in place by the same task the loudness
@@ -121,23 +124,48 @@ export function getRenderJobs(): RenderJob[] {
   return jobs;
 }
 
-/** What stops the sound a render waits for, by the render's local id. */
+/** What stops the sound and the cutouts a render waits for, by the render's local id. */
 const preparing = new Map<string, AbortController>();
 
-/** The render's clips with a sound of their own get it first: a render never goes out without it. */
-async function prepareSound(id: string, workspace: string, slug: string, compositionId: string): Promise<void> {
+/** The render's clips with a background to take out or a sound of their own get it first: a render never
+ *  goes out without them. */
+async function prepareClips(id: string, workspace: string, slug: string, compositionId: string, muted: boolean, signal?: AbortSignal): Promise<void> {
   const abort = new AbortController();
   preparing.set(id, abort);
+  const stop = () => abort.abort();
+  if (signal?.aborted) stop();
+  signal?.addEventListener("abort", stop, { once: true });
   try {
-    await soundsForRender(workspace, slug, compositionId, abort.signal, (_stage, progress) => patch(id, { stage: "sound", progress: progress ?? 0 }));
+    await cutoutsForRender(workspace, slug, compositionId, abort.signal, (progress, etaSecs) => patch(id, { stage: "cutout", progress, etaSecs: etaSecs ?? undefined }));
+    patch(id, { etaSecs: undefined });
+    if (!muted) await soundsForRender(workspace, slug, compositionId, abort.signal, (_stage, progress) => patch(id, { stage: "sound", progress: progress ?? 0 }));
   } finally {
+    signal?.removeEventListener("abort", stop);
     preparing.delete(id);
   }
 }
 
+/** How to start again a render that stopped to ask, by its id. */
+const asking = new Map<string, () => Promise<unknown>>();
+
+function failed(id: string, e: unknown, again: () => Promise<unknown>) {
+  if (e instanceof CutoutNeedsDownload) asking.set(id, again);
+  patch(id, { stage: "error", error: e instanceof Error ? e.message : String(e), downloadMb: e instanceof CutoutNeedsDownload ? e.mb : undefined });
+}
+
+/** The user said yes to the download a render stopped for: it starts again. */
+export function downloadAndRender(id: string): void {
+  const again = asking.get(id);
+  if (!again) return;
+  asking.delete(id);
+  acceptCutoutDownload();
+  jobs = jobs.filter((j) => j.id !== id);
+  void again().catch(() => {});
+}
+
 /** Resolves with the render's id (the backend's) once it started; with the local one, its job
- *  cancelled, when the user stopped it while its sound was being prepared. */
-export async function startRender(workspace: string, slug: string, label: string, opts: RenderOptions): Promise<string> {
+ *  cancelled, when the user (or `signal`, the agent's turn) stopped it while its clips were being prepared. */
+export async function startRender(workspace: string, slug: string, label: string, opts: RenderOptions, signal?: AbortSignal): Promise<string> {
   ensureListening();
   const localId = `local-${Date.now().toString(36)}`;
   jobs = [
@@ -146,7 +174,7 @@ export async function startRender(workspace: string, slug: string, label: string
   ];
   emit();
   try {
-    if (!opts.muted) await prepareSound(localId, workspace, slug, opts.compositionId);
+    await prepareClips(localId, workspace, slug, opts.compositionId, !!opts.muted, signal);
     const renderId = await render(workspace, slug, opts);
     // Progress may have arrived for the real id before this answer.
     patch(localId, { id: renderId, ...early.get(renderId) });
@@ -157,7 +185,7 @@ export async function startRender(workspace: string, slug: string, label: string
       patch(localId, { stage: "cancelled" });
       return localId;
     }
-    patch(localId, { stage: "error", error: e instanceof Error ? e.message : String(e) });
+    failed(localId, e, () => startRender(workspace, slug, label, opts, signal));
     throw e;
   }
 }
@@ -171,10 +199,13 @@ export async function startStill(workspace: string, slug: string, label: string,
   ];
   emit();
   try {
+    await prepareClips(localId, workspace, slug, compositionId, true);
+    patch(localId, { stage: "rendering", progress: 0 });
     const path = await still(workspace, slug, compositionId, frame, outputName);
     patch(localId, { stage: "done", progress: 1, renderedFrames: 1, outputPath: path });
   } catch (e) {
-    patch(localId, { stage: "error", error: String(e) });
+    if (e instanceof SoundCancelled) return patch(localId, { stage: "cancelled" });
+    failed(localId, e, () => startStill(workspace, slug, label, compositionId, frame, outputName));
     throw e;
   }
 }
@@ -192,5 +223,6 @@ export async function cancelRender(id: string): Promise<void> {
 
 export function clearFinished(): void {
   jobs = jobs.filter(isRenderActive);
+  asking.clear();
   emit();
 }

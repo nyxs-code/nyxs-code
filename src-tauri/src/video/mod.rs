@@ -7,6 +7,7 @@ mod asset_library;
 mod beats;
 mod channel;
 mod convert;
+mod cutout;
 #[cfg(test)]
 mod e2e_tests;
 mod env;
@@ -411,6 +412,49 @@ pub async fn video_prepare_sounds(
 #[tauri::command(async)]
 pub async fn video_voice_cleaner_mb() -> Result<u64, String> {
     blocking(|| Ok(sound::cleaner_download_mb())).await
+}
+
+/// The people of some stretches of an asset (seconds of its file) without what is behind them, made now
+/// when they aren't there. Progress arrives as `video-tool-progress`; `video_tool_cancel` stops it, and
+/// what was finished is kept. Without `download` it fails when the model isn't on this computer yet.
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub async fn video_cutout_prepare(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    spans: Vec<cutout::Span>,
+    job_id: Option<String>,
+    download: bool,
+) -> Result<cutout::Source, String> {
+    blocking(move || {
+        cutout::prepare(&app, &workspace, &slug, &asset_id, &spans, job_id, download)
+    })
+    .await
+}
+
+/// One frame of an asset with only its people, and what a frame costs on this computer.
+#[tauri::command(async)]
+pub async fn video_cutout_try(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    at_secs: f64,
+    job_id: Option<String>,
+    download: bool,
+) -> Result<serde_json::Value, String> {
+    blocking(move || {
+        cutout::attempt(&app, &workspace, &slug, &asset_id, at_secs, job_id, download)
+    })
+    .await
+}
+
+/// The cutouts a project already has, and the megabytes making more would download.
+#[tauri::command(async)]
+pub async fn video_cutouts(workspace: String, slug: String) -> Result<cutout::Ready, String> {
+    blocking(move || Ok(cutout::status(&workspace, &slug))).await
 }
 
 /// Those of these assets whose sound is in a format that can't be read, with its name.
@@ -1209,6 +1253,7 @@ pub fn video_tool_cancel(job_id: String) {
     std::thread::spawn(move || {
         voice::cancel(&job_id);
         sound::cancel(&job_id);
+        cutout::cancel(&job_id);
         tools::cancel(&job_id);
     });
 }
@@ -1221,6 +1266,7 @@ pub fn shutdown_all() {
     render::shutdown_all();
     voice::shutdown_all();
     sound::shutdown_all();
+    cutout::shutdown_all();
     tools::shutdown_all();
 }
 

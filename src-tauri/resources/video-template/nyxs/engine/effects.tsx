@@ -64,17 +64,23 @@ export const TintDefs: React.FC<{ effects: Effect[] | undefined; frame: number }
   );
 };
 
+/** Where the darkness starts, in % of the way to the corners, and how dark those are. */
+export function vignetteStops(amount: number): [number, number] {
+  const a = Math.min(1, amount);
+  return [Math.round(65 - a * 35), 0.35 + a * 0.6];
+}
+
 /** Darkened edges over the clip box. */
 export const Vignette: React.FC<{ amount: number }> = ({ amount }) => {
   if (amount <= 0) return null;
-  const a = Math.min(1, amount);
+  const [clear, dark] = vignetteStops(amount);
   return (
     <div
       style={{
         position: "absolute",
         inset: 0,
         pointerEvents: "none",
-        background: `radial-gradient(ellipse at center, rgba(0,0,0,0) ${Math.round(65 - a * 35)}%, rgba(0,0,0,${0.35 + a * 0.6}) 100%)`,
+        background: `radial-gradient(ellipse at center, rgba(0,0,0,0) ${clear}%, rgba(0,0,0,${dark}) 100%)`,
       }}
     />
   );

@@ -17,7 +17,7 @@ export function clipLine(c: Clip): string {
     : c.type === "shape" ? c.shape
     : `asset ${c.assetId}${"trimStart" in c && c.trimStart ? `, trim ${c.trimStart}` : ""}${c.type === "video" && c.playbackRate ? `, ${c.playbackRate}×` : ""}`;
   const sound = c.type === "video" || c.type === "audio" ? c.sound : undefined;
-  const extras = [c.name ? `name "${c.name}"` : "", sound?.clean ? `voice cleaned ${Math.round(sound.clean * 100)}%` : "", sound?.gainDb !== undefined ? `leveled ${sound.gainDb > 0 ? "+" : ""}${sound.gainDb} dB` : "", c.transitionIn ? `transition ${c.transitionIn.kind}` : "", c.crop ? "cropped" : "", c.mask ? `mask ${c.mask.shape}` : "", c.effects?.length ? `effects ${c.effects.map((e) => e.kind).join("+")}` : ""].filter(Boolean);
+  const extras = [c.name ? `name "${c.name}"` : "", sound?.clean ? `voice cleaned ${Math.round(sound.clean * 100)}%` : "", sound?.gainDb !== undefined ? `leveled ${sound.gainDb > 0 ? "+" : ""}${sound.gainDb} dB` : "", c.transitionIn ? `transition ${c.transitionIn.kind}` : "", c.crop ? "cropped" : "", c.mask ? `mask ${c.mask.shape}` : "", (c.type === "video" || c.type === "image") && c.cutout ? `background out, ${c.cutout.behind === "none" ? "nothing" : c.cutout.behind} behind` : "", c.type === "text" && c.behindPeople ? "behind the people" : "", c.effects?.length ? `effects ${c.effects.map((e) => e.kind).join("+")}` : ""].filter(Boolean);
   return `${c.id} ${c.type} ${c.from}–${clipEnd(c)} ${what}${extras.length ? ` (${extras.join(", ")})` : ""}`;
 }
 

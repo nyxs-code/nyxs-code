@@ -5,12 +5,14 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { coversOf, DEFAULT_BORDER, editFrame, fillFrame, layoutOf, maskOf, setCrop, type FrameLayout } from "@/lib/video/frameEdits";
 import { CROP_SIDES, type CoverEffect, type CropSide } from "@/lib/video/frameFields";
+import { hasPeople } from "@/lib/video/cutoutEdits";
 import { setFrameEdit, useFrameEdit, type FrameEdit } from "@/lib/video/frameTarget";
 import { getPlayhead, timelineActions } from "@/lib/video/timelineStore";
-import type { Animatable, Asset, Clip, ClipMask } from "@/lib/video/timelineSchema";
+import type { Animatable, Asset, Clip, ClipMask, Timeline } from "@/lib/video/timelineSchema";
 import { AnimRow } from "./AnimRow";
 import { keyLabels } from "./animatable";
 import { ColorInput, Pair, Row, Section, SectionAction, Segmented, SliderField, Toggle } from "./fields";
+import { CutoutSection } from "./CutoutSection";
 import { placeClips, useFindingFace } from "./frameActions";
 import type { FramePart } from "./framePart";
 import type { ClipEditor } from "./ClipInspector";
@@ -68,7 +70,7 @@ const SHAPES: { id: ClipMask["shape"] | "none"; label: "maskNone" | "maskCircle"
   { id: "line", label: "maskLine", icon: SquareSplitHorizontal },
 ];
 
-export function FrameSections({ ed, asset, workspace, slug, part, setPart, t }: { ed: ClipEditor; asset: Asset | undefined; workspace: string; slug: string; part: FramePart | null; setPart: (part: FramePart, open: boolean) => void; t: T }) {
+export function FrameSections({ ed, asset, timeline, workspace, slug, part, setPart, t }: { ed: ClipEditor; asset: Asset | undefined; timeline: Timeline; workspace: string; slug: string; part: FramePart | null; setPart: (part: FramePart, open: boolean) => void; t: T }) {
   const { clip, comp } = ed;
   const group = (id: FramePart) => ({ open: part === id, onOpenChange: (open: boolean) => setPart(id, open) });
   return (
@@ -79,6 +81,7 @@ export function FrameSections({ ed, asset, workspace, slug, part, setPart, t }: 
       <MaskPart ed={ed} group={group("mask")} t={t} />
       <CropPart ed={ed} group={group("crop")} t={t} />
       <CoverPart ed={ed} group={group("cover")} open={() => setPart("cover", true)} t={t} />
+      {hasPeople(clip) && <CutoutSection ed={ed} clip={clip} asset={asset} timeline={timeline} workspace={workspace} slug={slug} group={group("cutout")} t={t} />}
     </>
   );
 }

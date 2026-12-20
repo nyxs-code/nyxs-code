@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::AppHandle;
 
+use super::cutout;
 use super::env;
 use super::project;
 use super::sound;
@@ -148,15 +149,26 @@ pub fn export_standalone(
     copy_tree(&template, &dest, SKIP).map_err(io)?;
 
     // The project's data replaces the template's samples.
-    match sound::for_copy(app, workspace, slug, &dest.join("public"))? {
-        Some(sounds) => {
-            let mut timeline = project::read_timeline_value(&dir)?;
-            timeline["sounds"] = sounds;
-            project::write_json(&dest.join(project::TIMELINE), &timeline)?;
+    let made = [
+        (
+            "sounds",
+            sound::for_copy(app, workspace, slug, &dest.join("public"))?,
+        ),
+        (
+            "cutouts",
+            cutout::for_copy(workspace, slug, &dest.join("public"))?,
+        ),
+    ];
+    if made.iter().any(|(_, v)| v.is_some()) {
+        let mut timeline = project::read_timeline_value(&dir)?;
+        for (key, value) in made {
+            if let Some(value) = value {
+                timeline[key] = value;
+            }
         }
-        None => {
-            fs::copy(dir.join(project::TIMELINE), dest.join(project::TIMELINE)).map_err(io)?;
-        }
+        project::write_json(&dest.join(project::TIMELINE), &timeline)?;
+    } else {
+        fs::copy(dir.join(project::TIMELINE), dest.join(project::TIMELINE)).map_err(io)?;
     }
     for sub in ["scenes", "media"] {
         let from = dir.join(sub);

@@ -929,7 +929,7 @@ export function getAnimatable(clip: Clip, path: AnimPath): Animatable<number> | 
     return clip.transform?.[parts[1] as "x" | "y" | "scale" | "rotation"];
   }
   if (parts[0] === "opacity") return clip.opacity;
-  if (parts[0] === "crop" || parts[0] === "mask") return frameNumber(clip, path);
+  if (parts[0] === "crop" || parts[0] === "mask" || parts[0] === "cutout") return frameNumber(clip, path);
   if (parts[0] === "volume") return clip.type === "video" || clip.type === "audio" ? clip.volume : undefined;
   if (parts[0] === "effects") {
     const effect = clip.effects?.[Number(parts[1])] as Record<string, unknown> | undefined;
@@ -952,6 +952,8 @@ function defaultAnimValue(comp: Composition, path: AnimPath): number {
     case "mask.width":
     case "mask.height":
       return 0.8;
+    case "cutout.blur":
+      return 0.45;
     default:
       return 0;
   }
@@ -964,7 +966,7 @@ export function setAnimatable(clip: Clip, path: AnimPath, value: Animatable<numb
     return { ...clip, transform: { ...t, [parts[1]]: value } };
   }
   if (parts[0] === "opacity") return { ...clip, opacity: value };
-  if (parts[0] === "crop" || parts[0] === "mask") return withFrameNumber(clip, path, value) ?? clip;
+  if (parts[0] === "crop" || parts[0] === "mask" || parts[0] === "cutout") return withFrameNumber(clip, path, value) ?? clip;
   if (parts[0] === "volume") return clip.type === "video" || clip.type === "audio" ? { ...clip, volume: value } : clip;
   if (parts[0] === "effects" && clip.effects) {
     const i = Number(parts[1]);
@@ -1294,6 +1296,7 @@ export function freezeFrame(
     fit: target.fit ?? "contain",
     crop: target.crop,
     mask: target.mask,
+    cutout: target.cutout,
     opacity: resolvedNumber(target.opacity, rel),
     transform: t && {
       ...t,
