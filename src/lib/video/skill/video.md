@@ -436,7 +436,7 @@ role", `headline`, `tag`), social (`word-by-word` for a hook, `call-to-action`, 
 
 `shorts` takes the best parts of a podcast, a class or a stream (up to 3 hours) and makes each one a vertical composition of its own, as the editor's "Make shorts…" does:
 
-1. `transcribe` listens to the whole file once: about a minute for every 12 of video. A call waits under a minute and says how far it is; call it again to go on waiting, or do something else. It's kept with the project, and picked up where it was. The sound is sent to Nyxs' transcription service, as `captions` does: tell the user before the first time, a long recording may be private.
+1. `transcribe` listens to the whole file once: about a minute for every 14 of video. A call waits under a minute and says how far it is; call it again to go on waiting, or do something else. It's kept with the project, and picked up where it was. The sound is sent to Nyxs' transcription service, as `captions` does: tell the user before the first time, a long recording may be private.
 2. Choose: `propose` asks the chat's own model (it spends the user's usage: tell them before), with `length`, `about` and `more` for others; or `read` the numbered sentences and choose yourself. A good one is understood by someone who saw nothing else, opens with something that makes people stay, and ends on the conclusion. Never start on an answer without its question.
 3. Show the user the titles, lengths and reasons, and `create` the ones they want: `{n}` for a proposal, `{first, last, title}` for sentences. The title names the composition and the exported file.
 

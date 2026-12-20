@@ -43,6 +43,15 @@ describe("sentencesOf", () => {
     expect(cut.some((s) => s.words[1] === 89)).toBe(true);
     expect(cut.reduce((n, s) => n + s.words[1] - s.words[0] + 1, 0)).toBe(200);
   });
+
+  it("cuts unpunctuated talk where the service ended its phrases, and leaves written sentences whole", () => {
+    const flat = speech(Array.from({ length: 60 }, (_, i) => `w${i}`).join(" ")).map((w, i) => (i % 10 === 9 ? { ...w, ends: true } : w));
+    const cut = sentencesOf(flat);
+    expect(cut.length).toBeGreaterThan(2);
+    expect(cut.every((s) => (s.words[1] + 1) % 10 === 0)).toBe(true);
+    const written = speech(`${"dice una cosa, y sigue ".repeat(6)}hasta aquí.`).map((w, i) => (i % 5 === 4 ? { ...w, ends: true } : w));
+    expect(sentencesOf(written)).toHaveLength(1);
+  });
 });
 
 describe("a moment's ends", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignWords, isUnspaced, pausesOf, pausesWithin, splitWords, spreadWords, wordWeight, type Range } from "@/lib/video/wordAlign";
+import { alignWords, isUnspaced, pausesOf, pausesWithin, splitWords, spreadPhrases, spreadWords, wordWeight, type Range } from "@/lib/video/wordAlign";
 
 const RATE = 16000;
 
@@ -87,6 +87,57 @@ describe("alignWords", () => {
     expect(alignWords(words, 90, [])).toBeNull();
     expect(alignWords([], 5000, [])).toBeNull();
     expect(alignWords(words, 5000, [[0, 5000]])).toBeNull();
+  });
+});
+
+describe("alignWords by the phrases heard", () => {
+  // Eight sentences said at very different paces: by the sound alone, some go to the pause of another.
+  const said = ["Ayer fuimos todos juntos al mercado.", "Compramos pan.", "Luego volvimos andando despacio por la orilla.", "Nadie dijo nada.", "Era tarde.", "Cenamos en casa de mi abuelo con las ventanas abiertas.", "Hacía calor.", "Al final nos quedamos dormidos."];
+  const pauses: Range[] = [[1307, 1678], [2558, 2936], [7007, 7286], [8168, 8276], [9236, 9581], [11407, 11645], [12423, 12557]];
+  const length = 13_666;
+  const words = said.flatMap((x) => x.split(" "));
+  const starts = [0, ...pauses.map((x) => x[1])];
+  const ends = [...pauses.map((x) => x[0]), length];
+  let first = 0;
+  const heard = said.map((x, i) => {
+    const phrase = { first, startMs: starts[i], endMs: ends[i] };
+    first += x.split(" ").length;
+    return phrase;
+  });
+  const startsOf = (phrases: typeof heard) => {
+    const placed = alignWords(words, length, pauses, phrases)!;
+    return heard.map((x) => placed[x.first].startMs);
+  };
+
+  it("puts each sentence where it was heard", () => {
+    expect(startsOf(heard)).toEqual(starts);
+    // A little early or late, as they come.
+    expect(startsOf(heard.map((x, i) => ({ ...x, startMs: x.startMs + (i % 2 ? 180 : -180), endMs: x.endMs + 150 })))).toEqual(starts);
+    expect(startsOf([])).not.toEqual(starts);
+  });
+
+  it("isn't fooled by a phrase stretched over what follows", () => {
+    expect(startsOf(heard.map((x, i) => (i === 1 ? { ...x, endMs: x.endMs + 3000 } : x)))).toEqual(starts);
+  });
+
+  it("goes by the sound alone when their times don't agree with it", () => {
+    const alone = startsOf([]);
+    expect(startsOf(heard.map((x) => ({ ...x, startMs: 0, endMs: 0 })))).toEqual(alone);
+    expect(startsOf(heard.map((x) => ({ ...x, startMs: x.startMs + 1500, endMs: x.endMs + 1500 })))).toEqual(alone);
+  });
+});
+
+describe("spreadPhrases", () => {
+  const words = ["a", "b", "c", "d"];
+
+  it("keeps each phrase in its voice, without the silence its end was stretched over", () => {
+    const out = spreadPhrases(words, [{ first: 0, startMs: 0, endMs: 5000 }, { first: 2, startMs: 5000, endMs: 6000 }], 6000, [[1000, 5000]])!;
+    expect(out.map((w) => [w.startMs, w.endMs])).toEqual([[0, 500], [500, 1000], [5000, 5500], [5500, 6000]]);
+  });
+
+  it("gives up with times that can't be, or a single phrase", () => {
+    expect(spreadPhrases(words, [{ first: 0, startMs: 0, endMs: 3000 }, { first: 2, startMs: 2000, endMs: 2010 }], 6000, [])).toBeNull();
+    expect(spreadPhrases(words, [{ first: 0, startMs: 0, endMs: 3000 }], 6000, [])).toBeNull();
   });
 });
 

@@ -203,7 +203,7 @@ async function addCaptions(input: Json, ctx: VideoCallContext): Promise<VideoToo
       select: [built.id],
       message: [
         `Added captions clip "${res.clip.id}" (${res.words} words, frames ${res.clip.from}–${clipEnd(res.clip)}).`,
-        res.timing === "estimated" ? "Word times are estimated over the speech (the transcription gave none): check the sync with a screenshot." : "",
+        res.timing === "estimated" ? "Some words didn't fit the sound (noise, music, several people talking) and their times are estimated: check the sync with a screenshot." : "",
         `Transcript: ${text.length > 600 ? `${text.slice(0, 600)}…` : text}`,
       ].filter(Boolean).join("\n"),
     };

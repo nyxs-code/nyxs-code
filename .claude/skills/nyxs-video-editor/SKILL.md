@@ -99,10 +99,13 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   never shares the screen and leaves at its own time, not when the next one comes.
 - **Captions are a track, not a clip**: a cut leaves several, so every language action goes through `updateTrackCaptions`.
   Anything that changes caption times must change both languages (`mapCaptions`, `captionsFollowSpeed`).
-- **Word times**: the transcription gives text only. `alignWords` fits it to the pauses by punctuation and length; on 18
-  minutes with known times half the words land within 65 ms (230 before), and sentence cuts fall in silence 444 times in
-  446 (61 before). It returns null when the text and the pauses disagree, and `spreadWords`, the old way, takes over. With a
-  whole sentence missing from the text 13 chunks of 66 came out worse than before: judge on the sound, not only on tests.
+- **Word times**: the service (Whisper) says when each phrase starts and ends (`segments`); `alignWords` fits the text to the
+  pauses by punctuation and length, near those times. On its answers to 18.7 minutes with known times (`medir-frases/`
+  beside the other measurements) half the words land within 68 ms and 99 in 100 within 480; by the pauses alone, 70 and
+  1,098; spread over the voice, 403 and 2,456. It leaves the phrases aside when following them fits the sound over 1.2
+  times worse (right ones, 1.13 at most; all of them wrong, 1.6 and up). When nothing fits, `spreadPhrases`, then `spreadWords`.
+- **`ends`** on a word marks where a phrase ended: `sentencesOf` cuts there when the text has no punctuation. It's kept in the
+  transcript and never goes into a captions clip.
 - **Paging is ours** (`captionPages` in `captionLook.ts`), equal to `createTikTokStyleCaptions` on the 5,883 pages of the
   channel's videos; that one can't page a language without spaces. `lib/audit.mjs` has its own copy of the rule.
 - **Nothing may add spaces to Chinese, Japanese or Thai**: join words with `captionsText` or `needsSpace`, split with
@@ -164,8 +167,8 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 ## Transcripts of whole files and shorts (December 2026)
 
 - **`assetTranscript.ts` is the only one that transcribes a whole file** (shorts, the search in videos): pieces of 5 minutes
-  of sound, chunks of 55 s at most, three at once and one every 3 s (the service allows 30 a minute per account, with the
-  dictation), kept in `<cache>/transcripts/` by the file's path, size and date. Two callers share the work; stopping it
+  of sound, chunks of 55 s at most (up to 85 s the service left out whole sentences), two at once and 24 a minute
+  (`transcribeTurn.ts`, shared with `captions`; the service allows 30 per account, and the dictation needs the rest), kept in `<cache>/transcripts/` by the file's path, size and date. Two callers share the work; stopping it
   stops it for both. Up to 3 hours: more costs the service, and it was the user's decision.
 - **Layers**: `shorts.ts` (sentences, prompt, answer, the composition; pure), `shortsJob.ts` (transcribe, ask, faces, the one
   edit), then the dialog (`shorts/shortsActions.ts` keeps its state by file, so closing it stops nothing) and the `shorts` tool.

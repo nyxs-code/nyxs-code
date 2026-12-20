@@ -4,7 +4,7 @@ import { invoke } from "@/lib/ipc";
 import { encodeWavBase64, isSilenceHallucination } from "@/lib/transcribe";
 import { needsSpace } from "./captionLook";
 import { clipTime } from "./clipTime";
-import { alignWords, pausesOf, splitWords, spreadWords } from "./wordAlign";
+import { alignWords, pausesOf, splitWords, spreadPhrases, spreadWords, type HeardPhrase } from "./wordAlign";
 import {
   newId,
   validateTimeline,
@@ -19,17 +19,17 @@ import {
 } from "./timelineSchema";
 import { extractAudio, readTimeline, writeTimeline } from "./videoApi";
 import { flushSave, getTimelineState } from "./timelineStore";
+import { pause, requestTurn } from "./transcribeTurn";
 
 /** Auto captions for a video/audio clip, shared by the panel's "Generate captions" button and
- *  the agent's VideoCaptions tool. `/api/transcribe` (Whisper over Riva) returns only text, so
- *  word times are estimated over the voiced parts of short chunks unless the backend sends
- *  `words` with times. */
+ *  the agent's VideoCaptions tool. `/api/transcribe` answers the text and when each
+ *  phrase is said (`segments`); each word's time comes from the pauses of the sound (`wordAlign.ts`). */
 
 export const SAMPLE_RATE = 16000;
-/** Chunks stay short so the estimated word times can't drift far, and well under the
- *  backend's ~95 s request limit. */
-export const MAX_CHUNK_SECONDS = 25;
-export const MIN_CHUNK_SECONDS = 8;
+/** The service takes 95 s, but with pieces of 50 to 80 it left out whole sentences (25 words in a row of 18
+ *  minutes, December 2026), and shorter ones are more requests. */
+export const MAX_CHUNK_SECONDS = 55;
+export const MIN_CHUNK_SECONDS = 25;
 const FRAME_MS = 30;
 const MIN_SPEECH_RMS = 0.012;
 const NOISE_FLOOR_FACTOR = 3;
@@ -39,6 +39,8 @@ export interface WordTiming {
   startMs: number;
   endMs: number;
   confidence?: number;
+  /** The service ended a phrase here: where a sentence can be cut when nothing else says it. */
+  ends?: boolean;
 }
 
 export type CaptionsMode = CaptionsClip["mode"];
@@ -46,7 +48,8 @@ export type CaptionsMode = CaptionsClip["mode"];
 export interface CaptionsResult {
   clip: CaptionsClip;
   words: number;
-  /** "backend": the transcription gave word times; "estimated": spread over the speech. */
+  /** "backend": from the transcription's times and the sound, which agree; "estimated": some were spread
+   *  over the speech, and the sync has to be checked. */
   timing: "backend" | "estimated";
 }
 
@@ -299,17 +302,25 @@ export function insertCaptionsClip(timeline: Timeline, compositionId: string, cl
   };
 }
 
+/** A phrase as the service heard it, in ms from the start of the chunk. */
+export interface HeardText {
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
 export interface ChunkTranscript {
   text: string;
+  /** Each word's own time, if the service ever sends them. */
   words: WordTiming[] | null;
+  phrases?: HeardText[];
 }
 
 export type ChunkTranscriber = (wavBase64: string, language: string, signal?: AbortSignal) => Promise<ChunkTranscript>;
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-/** One chunk through the app's transcription backend. Asks for word timestamps; today's
- *  backend ignores that and answers `{ text }`. */
+/** One chunk through the app's transcription service. */
 export const transcribeChunk: ChunkTranscriber = async (audio, language, signal) => {
   const token = await getToken();
   if (!token) throw new CaptionsError("not-signed-in", "Sign in to Nyxs to transcribe audio.");
@@ -329,21 +340,27 @@ export const transcribeChunk: ChunkTranscriber = async (audio, language, signal)
   }
   if (res.status >= 500) throw new CaptionsError("unavailable", `The transcription service isn't answering (HTTP ${res.status}). It isn't the video: try again later.`, res.status);
   if (!res.ok) throw new CaptionsError("failed", `Transcription failed (HTTP ${res.status}).`, res.status);
-  const data = (await res.json()) as { text?: string };
-  return { text: (data.text ?? "").trim(), words: parseBackendWords(data) };
+  const data = (await res.json()) as { text?: string; segments?: unknown };
+  return { text: (data.text ?? "").trim(), words: parseBackendWords(data), phrases: parsePhrases(data.segments) };
 };
 
 const RETRY_MS = [1500, 4000];
+/** Asked too often, with a dictation at the same time: the service counts by the minute. */
+const BUSY_MS = 20_000;
+const BUSY_TRIES = 3;
 
 /** A failure of the service that passes isn't worth losing the work already done. */
 async function withRetries(ask: () => Promise<ChunkTranscript>, signal?: AbortSignal): Promise<ChunkTranscript> {
-  for (let tries = 0; ; tries++) {
+  for (let tries = 0, busy = 0; ; ) {
+    await requestTurn(signal);
     try {
       return await ask();
     } catch (e) {
       signal?.throwIfAborted();
-      if (!(e instanceof CaptionsError) || e.reason !== "unavailable" || tries >= RETRY_MS.length) throw e;
-      await new Promise((r) => setTimeout(r, RETRY_MS[tries]));
+      if (!(e instanceof CaptionsError)) throw e;
+      if (e.status === 429 && busy++ < BUSY_TRIES) await pause(BUSY_MS, signal);
+      else if (e.reason === "unavailable" && tries < RETRY_MS.length) await pause(RETRY_MS[tries++], signal);
+      else throw e;
     }
   }
 }
@@ -369,20 +386,47 @@ export async function transcribeSamples(
     if (res.words && res.words.length > 0) {
       words.push(...res.words.map((w) => ({ ...w, startMs: w.startMs + offsetMs, endMs: w.endMs + offsetMs })));
     } else {
-      estimated = true;
-      words.push(...placeWords(res.text, part, sampleRate, voiced).map((w) => ({ ...w, startMs: w.startMs + offsetMs, endMs: w.endMs + offsetMs })));
+      const placed = placeWords(res.text, part, sampleRate, voiced, res.phrases);
+      if (!placed.sure) estimated = true;
+      words.push(...placed.words.map((w) => ({ ...w, startMs: w.startMs + offsetMs, endMs: w.endMs + offsetMs })));
     }
   }
   return { words, timing: estimated ? "estimated" : "backend" };
 }
 
-/** The words of a chunk in their place: by its pauses, or spread over its voiced parts when the text
- *  doesn't fit them. */
-export function placeWords(text: string, samples: Float32Array, sampleRate: number, voiced = voicedRanges(samples, sampleRate)): WordTiming[] {
-  const words = splitWords(text);
+/** The service's `segments`, in seconds. Empty when it sends none or they aren't what they should be. */
+export function parsePhrases(segments: unknown): HeardText[] {
+  if (!Array.isArray(segments)) return [];
+  const out: HeardText[] = [];
+  for (const raw of segments) {
+    const { text, start, end } = (raw ?? {}) as { text?: unknown; start?: unknown; end?: unknown };
+    if (typeof text !== "string" || typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start + end)) return [];
+    if (text.trim()) out.push({ text: text.trim(), startMs: start * 1000, endMs: end * 1000 });
+  }
+  return out;
+}
+
+/** The words of a chunk in their place: by the pauses of its sound and about where each phrase was heard.
+ *  When the text doesn't fit the pauses, each phrase over its own voice; without phrases, over all of it.
+ *  `sure`: both agreed, and the times can be trusted. */
+export function placeWords(text: string, samples: Float32Array, sampleRate: number, voiced = voicedRanges(samples, sampleRate), phrases: readonly HeardText[] = []): { words: WordTiming[]; sure: boolean } {
   const durationMs = (samples.length / sampleRate) * 1000;
-  const placed = alignWords(words, durationMs, pausesOf(samples, sampleRate)) ?? spreadWords(words, durationMs, voiced);
-  return placed.map((w) => ({ ...w, text: w.text.trim() }));
+  const pauses = pausesOf(samples, sampleRate);
+  // The phrases are the same text cut in pieces; if one day they aren't, the text is what was said.
+  const same = phrases.length > 0 && phrases.map((p) => p.text).join(" ").replace(/\s+/g, "") === text.replace(/\s+/g, "");
+  const words: string[] = [];
+  const heard: HeardPhrase[] = [];
+  for (const p of same ? phrases : [{ text, startMs: 0, endMs: durationMs }]) {
+    heard.push({ first: words.length, startMs: p.startMs, endMs: p.endMs });
+    for (const w of splitWords(p.text)) words.push(w);
+  }
+  const ends = new Set(heard.map((p) => p.first - 1));
+  const aligned = alignWords(words, durationMs, pauses, heard);
+  const placed = aligned ?? spreadPhrases(words, heard, durationMs, pauses) ?? spreadWords(words, durationMs, voiced);
+  return {
+    words: placed.map((w, i) => ({ ...w, text: w.text.trim(), ...(same && (ends.has(i) || i === placed.length - 1) ? { ends: true } : {}) })),
+    sure: same && aligned !== null,
+  };
 }
 
 /** Good enough for speech recognition, which only needs the 0–8 kHz band. */

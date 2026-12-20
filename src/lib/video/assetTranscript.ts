@@ -3,6 +3,7 @@ import { getToken } from "@/lib/auth";
 import { encodeWavBase64, isSilenceHallucination } from "@/lib/transcribe";
 import { CaptionsError, decodeWav, placeWords, planChunks, SAMPLE_RATE, transcribeChunk, voicedRanges, type ChunkTranscriber, type WordTiming } from "./captions";
 import type { Asset } from "./timelineSchema";
+import { AT_ONCE, pause, PER_MINUTE, requestTurn, resetTurnsForTests } from "./transcribeTurn";
 import { assetLength, readTranscriptNote, takeAudio, writeTranscriptNote } from "./videoApi";
 
 /**
@@ -21,21 +22,14 @@ export interface AssetTranscript {
 
 /** The longest file the transcription service is asked for (the user's decision: it costs the service). */
 export const MAX_TRANSCRIPT_MS = 3 * 3600_000;
-/** The service takes a minute and a half; the words are as well placed as with short ones, and they're
- *  fewer requests. */
-const CHUNK_SECONDS = 55;
-const CHUNK_MIN_SECONDS = 25;
 /** The sound is read in pieces like this: 10 MB of it in memory at a time, not 460. */
 const PIECE_MS = 5 * 60_000;
-/** The service allows 30 requests a minute per account, dictation included: 20 leave it room. */
-export const REQUEST_EVERY_MS = 3000;
-const AT_ONCE = 3;
-/** How long a piece is on average once cut at its quietest moments (measured: 38 s). */
-const TYPICAL_CHUNK_MS = 38_000;
+/** How long a piece is on average once cut at its quietest moments (measured: 31 to 39 s). */
+const TYPICAL_CHUNK_MS = 35_000;
 const SAVE_EVERY_MS = 10_000;
 
 /** Minutes the transcription will take, for what is left of a file. */
-export const estimateMinutes = (ms: number): number => Math.max(1, Math.round((ms / TYPICAL_CHUNK_MS) * (REQUEST_EVERY_MS / 60_000)));
+export const estimateMinutes = (ms: number): number => Math.max(1, Math.round(ms / TYPICAL_CHUNK_MS / PER_MINUTE));
 
 export const assetMs = (asset: Pick<Asset, "durationInFrames" | "fps">): number => ((asset.durationInFrames ?? 0) / (asset.fps || 30)) * 1000;
 
@@ -54,8 +48,8 @@ interface Note {
   version: 1;
   durationMs: number;
   doneMs: number;
-  /** [text, start, end] of each word: a third of the size of objects. */
-  words: [string, number, number][];
+  /** [text, start, end] of each word, and a 1 where the service ended a phrase: a third of the size of objects. */
+  words: ([string, number, number] | [string, number, number, 1])[];
 }
 
 function parseNote(text: string | null): AssetTranscript | null {
@@ -63,7 +57,7 @@ function parseNote(text: string | null): AssetTranscript | null {
   try {
     const note = JSON.parse(text) as Note;
     if (note.version !== 1 || !Array.isArray(note.words)) return null;
-    return { durationMs: note.durationMs, doneMs: note.doneMs, words: note.words.map(([t, startMs, endMs]) => ({ text: t, startMs, endMs })) };
+    return { durationMs: note.durationMs, doneMs: note.doneMs, words: note.words.map(([t, startMs, endMs, ends]) => ({ text: t, startMs, endMs, ...(ends ? { ends: true } : {}) })) };
   } catch {
     // A file cut short by a power cut: listening again is better than failing for good.
     return null;
@@ -127,28 +121,6 @@ export const useTranscription = (workspace: string, slug: string, assetId: strin
 /** Stops it for everyone; what was listened to stays. */
 export const stopTranscription = (workspace: string, slug: string, assetId: string): void => jobs.get(keyOf(workspace, slug, assetId))?.stop.abort();
 
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const stop = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", stop);
-      resolve();
-    }, ms);
-    if (signal.aborted) stop();
-    else signal.addEventListener("abort", stop, { once: true });
-  });
-
-/** When the next request of the app may start: one line for every file being transcribed. */
-let nextRequest = 0;
-async function requestTurn(signal: AbortSignal): Promise<void> {
-  const at = Math.max(Date.now(), nextRequest);
-  nextRequest = at + REQUEST_EVERY_MS;
-  await pause(at - Date.now(), signal);
-}
-
 const RETRY_MS = [2000, 6000, 15_000];
 /** Asked too fast (a dictation at the same time, another computer): the service counts by the minute. */
 const BUSY_MS = 20_000;
@@ -180,7 +152,7 @@ async function listen(samples: Float32Array, transcribe: ChunkTranscriber, signa
       health.failedInRow = 0;
       const voicedMs = voiced.reduce((n, [s, e]) => n + (e - s), 0);
       if (!res.text || (voicedMs < 1000 && isSilenceHallucination(res.text))) return [];
-      return res.words?.length ? res.words : placeWords(res.text, samples, SAMPLE_RATE, voiced);
+      return res.words?.length ? res.words : placeWords(res.text, samples, SAMPLE_RATE, voiced, res.phrases).words;
     } catch (e) {
       signal.throwIfAborted();
       if (e instanceof CaptionsError && e.reason === "not-signed-in") throw new TranscriptError("not-signed-in", e.message);
@@ -210,7 +182,7 @@ async function run(job: Job, workspace: string, slug: string, asset: Asset, star
   let saved = Date.now();
   const save = async () => {
     saved = Date.now();
-    const note: Note = { version: 1, durationMs, doneMs: Math.round(done.doneMs), words: done.words.map((w) => [w.text, Math.round(w.startMs), Math.round(w.endMs)]) };
+    const note: Note = { version: 1, durationMs, doneMs: Math.round(done.doneMs), words: done.words.map((w) => [w.text, Math.round(w.startMs), Math.round(w.endMs), ...(w.ends ? [1 as const] : [])] as Note["words"][number]) };
     await writeTranscriptNote(workspace, slug, asset.id, "words", JSON.stringify(note));
   };
   // Chunks are asked for a few at a time and kept in order: what is saved has no holes.
@@ -239,7 +211,7 @@ async function run(job: Job, workspace: string, slug: string, asset: Asset, star
       const heardMs = (samples.length / SAMPLE_RATE) * 1000;
       // The sound can end a little before the picture.
       const last = until >= durationMs || heardMs < until - at - 1000;
-      const chunks = planChunks(samples, SAMPLE_RATE, { maxSeconds: CHUNK_SECONDS, minSeconds: CHUNK_MIN_SECONDS });
+      const chunks = planChunks(samples, SAMPLE_RATE);
       // A piece may end inside a word: its last chunk is left for the next one, which starts there.
       const whole = last || chunks.length < 2 ? chunks : chunks.slice(0, -1);
       for (const c of whole) {
@@ -261,6 +233,8 @@ async function run(job: Job, workspace: string, slug: string, asset: Asset, star
   } catch (e) {
     // The other chunks on their way have nobody left to wait for them.
     job.stop.abort();
+    // A file without sound is known as one where nobody speaks: it isn't asked for again.
+    if (e instanceof TranscriptError && e.reason === "no-audio") Object.assign(done, { doneMs: durationMs, words: [] });
     if (done.doneMs > (start?.doneMs ?? 0)) await save().catch(() => undefined);
     throw e;
   }
@@ -306,6 +280,6 @@ export async function transcribeAsset(o: { workspace: string; slug: string; asse
 export function resetTranscriptionsForTests(): void {
   for (const j of jobs.values()) j.stop.abort();
   jobs.clear();
-  nextRequest = 0;
+  resetTurnsForTests();
   changed();
 }

@@ -16,6 +16,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { encodeWavBase64 } from "@/lib/transcribe";
 import {
   CaptionsError,
+  parsePhrases,
   SAMPLE_RATE,
   decodeWav,
   estimateWordTimings,
@@ -90,7 +91,7 @@ describe("planChunks", () => {
   it("cuts long audio at a quiet moment, within the limits", () => {
     // Speech everywhere except a pause at 15–16 s.
     const audio = speechLike(40, [[0, 15], [16, 40]]);
-    const chunks = planChunks(audio, SAMPLE_RATE);
+    const chunks = planChunks(audio, SAMPLE_RATE, { maxSeconds: 25, minSeconds: 8 });
     expect(chunks[0].start).toBe(0);
     const cut = chunks[0].end / SAMPLE_RATE;
     expect(cut).toBeGreaterThanOrEqual(15);
@@ -185,7 +186,7 @@ describe("insertCaptionsClip", () => {
 
 describe("transcribeSamples", () => {
   it("estimates word times per chunk and offsets them", async () => {
-    const audio = speechLike(40, [[1, 15], [16, 39]]);
+    const audio = speechLike(70, [[1, 30], [31, 69]]);
     const calls: number[] = [];
     const transcribe: ChunkTranscriber = async (wav) => {
       calls.push(wav.length);
@@ -196,8 +197,30 @@ describe("transcribeSamples", () => {
     expect(calls.length).toBe(2);
     expect(words.map((w) => w.text)).toEqual(["first", "chunk", "words", "second", "chunk"]);
     expect(words[0].startMs).toBeGreaterThanOrEqual(900);
-    expect(words[3].startMs).toBeGreaterThanOrEqual(15000);
+    expect(words[3].startMs).toBeGreaterThanOrEqual(30_000);
     for (let i = 1; i < words.length; i++) expect(words[i].startMs).toBeGreaterThanOrEqual(words[i - 1].startMs);
+  });
+
+  it("places the words by the phrases the service heard, and then their times are sure", async () => {
+    const audio = speechLike(10, [[0.5, 3], [5, 9]]);
+    const phrases = parsePhrases([{ text: "Hola a todos.", start: 0.4, end: 4.9 }, { text: " ¿Qué tal estáis hoy?", start: 5, end: 9 }]);
+    const { words, timing } = await transcribeSamples(audio, SAMPLE_RATE, { transcribe: async () => ({ text: "Hola a todos. ¿Qué tal estáis hoy?", words: null, phrases }) });
+    expect(timing).toBe("backend");
+    expect(words.filter((w) => w.ends).map((w) => w.text)).toEqual(["todos.", "hoy?"]);
+    expect(words[2].endMs).toBeLessThanOrEqual(3040);
+    expect(Math.abs(words[3].startMs - 5000)).toBeLessThanOrEqual(40);
+    expect(buildCaptionsClip({ from: 0, durationInFrames: 300 }, timelineWithVideo().compositions[0], toCaptions(words)).captions.some((c) => "ends" in c)).toBe(false);
+  });
+
+  it("goes by the text when the phrases say something else", async () => {
+    const { words, timing } = await transcribeSamples(speechLike(5, [[1, 4]]), SAMPLE_RATE, { transcribe: async () => ({ text: "uno dos", words: null, phrases: [{ text: "otra cosa", startMs: 0, endMs: 4000 }] }) });
+    expect(words.map((w) => w.text)).toEqual(["uno", "dos"]);
+    expect(timing).toBe("estimated");
+  });
+
+  it("reads the phrases of the answer, or none if they aren't what they should be", () => {
+    expect(parsePhrases([{ text: " Hola. ", start: 0.2, end: 1.5 }, { text: " ", start: 2, end: 3 }])).toEqual([{ text: "Hola.", startMs: 200, endMs: 1500 }]);
+    for (const bad of [undefined, null, "x", [{ text: "a", start: "0", end: 1 }], [{ text: "a", start: 0 }], [null]]) expect(parsePhrases(bad)).toEqual([]);
   });
 
   it("skips silent chunks without calling the backend", async () => {

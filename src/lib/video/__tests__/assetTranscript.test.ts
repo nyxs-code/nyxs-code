@@ -69,8 +69,6 @@ describe("transcribeAsset", () => {
     expect(disk.pieces.every(([a, b]) => b - a <= 300_000)).toBe(true);
     expect(disk.pieces.length).toBe(2);
     expect(disk.pieces[1][0]).toBeLessThan(300_000);
-    // 20 a minute at most.
-    asked.forEach((at, i) => i && expect(at - asked[i - 1]).toBeGreaterThanOrEqual(3000));
     expect((await readAssetTranscript("/w", "p", "a"))?.words).toEqual(t.words.map((w) => ({ text: w.text, startMs: w.startMs, endMs: w.endMs })).map((w) => ({ ...w, startMs: Math.round(w.startMs), endMs: Math.round(w.endMs) })));
   });
 
@@ -180,5 +178,5 @@ describe("transcribeAsset", () => {
 });
 
 it("says about how long it will take", () => {
-  expect([1, 30, 72, 180].map((m) => estimateMinutes(m * 60_000))).toEqual([1, 2, 6, 14]);
+  expect([1, 30, 72, 180].map((m) => estimateMinutes(m * 60_000))).toEqual([1, 2, 5, 13]);
 });

@@ -4,7 +4,7 @@ import { toCaptions, type WordTiming } from "./captions";
 import { applyReframe, planReframe, REFRAME_DEFAULTS, REFRAME_HEIGHT, REFRAME_WIDTH, type ReframeAnalysis } from "./reframe";
 import { detectSubtitleLanguage } from "./subtitleLanguages";
 import { newId, type Asset, type CaptionsClip, type Composition, type Timeline, type VideoClip } from "./timelineSchema";
-import { endsSentence } from "./wordAlign";
+import { endsClause, endsSentence } from "./wordAlign";
 
 /** The good moments of a long video: which sentences, asked of the user's model, and the vertical
  *  composition each one becomes. Pure; who transcribes, asks and looks for faces is in `shortsJob.ts`. */
@@ -19,17 +19,23 @@ export interface Sentence {
 
 /** A silence this long ends a sentence nobody wrote a full stop for. */
 const PAUSE_MS = 1100;
-/** With no punctuation at all, a sentence is never longer than this: its longest pause cuts it. */
+/** A sentence is never longer than this: its longest pause cuts it. */
 const LONGEST_MS = 30_000;
+/** And when nothing in it is written, where the service ended its phrases says more than this much talk. */
+const LONGEST_UNWRITTEN_MS = 8000;
 
 /** What is said, sentence by sentence: where a moment can start and end. */
 export function sentencesOf(words: readonly WordTiming[]): Sentence[] {
   const out: Sentence[] = [];
   const add = (a: number, b: number) => {
-    if (words[b].endMs - words[a].startMs > LONGEST_MS && b > a) {
+    const long = words[b].endMs - words[a].startMs;
+    const said = words.slice(a, b);
+    const heard = said.some((w) => w.ends);
+    if (b > a && (long > LONGEST_MS || (heard && long > LONGEST_UNWRITTEN_MS && !said.some((w) => endsClause(w.text.trim()))))) {
       let cut = a;
       let widest = -1;
       for (let i = a; i < b; i++) {
+        if (heard && !words[i].ends) continue;
         const gap = words[i + 1].startMs - words[i].endMs;
         // Between equal pauses, the one nearest the middle.
         const centered = gap - Math.abs(i - (a + b) / 2) / (b - a);

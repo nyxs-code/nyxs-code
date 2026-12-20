@@ -1,9 +1,9 @@
-/** Where each word of a transcript is said when only its text is known: the text is laid over the
- *  stretches between the audio's pauses, choosing the split whose lengths and punctuation fit them
- *  best. Against narrations with known word times (18 min of speech, December 2026) half the words
- *  land within 65 ms and nine in ten within 190, and a cut between two sentences falls in the pause
- *  between them 444 times in 446; spreading the words over the voiced parts gave 230 ms, 740 ms and
- *  61 in 446. Pure: no audio or model loads here. */
+/** Where each word of a transcript is said: the text is laid over the stretches between the audio's
+ *  pauses, choosing the split whose lengths and punctuation fit them best, near the times the
+ *  transcription gives each phrase. Against 18 min of narration with known word times, transcribed by the
+ *  service (December 2026), half the words land within 68 ms and 99 in 100 within 480; without the
+ *  phrases' times the last ones were 1.1 s off, and spreading the words over the voiced parts gave 400 ms
+ *  and 2.5 s. Pure: no audio or model loads here. */
 
 export type Range = [number, number];
 
@@ -170,9 +170,26 @@ const MAX_SKIPPED = 5;
 const MAX_UNMARKED = 0.22;
 const MAX_COST = 1.5;
 
+/** A phrase as the transcription heard it: its words, from the position `first`, and about when. */
+export interface HeardPhrase {
+  first: number;
+  startMs: number;
+  endMs: number;
+}
+
+/** How far a pause may be from where a phrase is said to end before it costs, how much each ms costs, and
+ *  the most it can: a phrase with absurd times must not decide on its own. */
+const HEARD_SLACK_MS = 200;
+const HEARD_COST = 0.01;
+const HEARD_MOST = 6;
+/** Going by the phrases makes the fit with the pauses at most this much worse when their times are right
+ *  (1.13 at the worst); with every time wrong it was from 1.6 to 4 times worse. */
+const HEARD_WORSE = 1.2;
+
 /** The words' times, or null when the text doesn't fit the pauses: the caller then places the words its
- *  own way. `pauses` are in ms from the start of the audio the words are said in. */
-export function alignWords(words: readonly string[], durationMs: number, pauses: readonly Range[]): TimedWord[] | null {
+ *  own way. `pauses` are in ms from the start of the audio the words are said in. With `phrases`, each
+ *  stays about where it was heard, unless their times don't agree with the sound. */
+export function alignWords(words: readonly string[], durationMs: number, pauses: readonly Range[], phrases: readonly HeardPhrase[] = []): TimedWord[] | null {
   const n = words.length;
   if (n === 0 || !(durationMs > 0)) return null;
   const inner = pausesWithin(pauses, 0, durationMs);
@@ -185,45 +202,63 @@ export function alignWords(words: readonly string[], durationMs: number, pauses:
   for (const w of words) weights.push(weights[weights.length - 1] + wordWeight(w));
   const perWeight = (tail - lead - length.reduce((a, b) => a + b, 0)) / weights[n];
   if (!(perWeight > 0)) return null;
-  // 2 after a sentence, 1 after a comma, 0 inside a clause.
-  const mark = words.map((w) => (endsSentence(w) ? 2 : endsClause(w) ? 1 : 0));
-  // What it costs that the marks before word i are read without a pause.
-  const unpaused = [0, 0];
-  for (let i = 1; i <= n; i++) unpaused[i + 1] = unpaused[i] + [0, 0.35, 1.6][mark[i - 1]];
   const startOf = (j: number) => (j === 0 ? lead : inner[j - 1][1]);
   const endOf = (j: number) => (j > m ? tail : inner[j - 1][0]);
 
-  // cost[j][i]: the best way to have said i words by pause j (0 is the start, m + 1 the end).
-  const cost = Array.from({ length: m + 2 }, () => new Float64Array(n + 1).fill(Infinity));
-  const back = Array.from({ length: m + 2 }, () => new Int32Array(n + 1));
-  cost[0][0] = 0;
-  for (let j = 1; j <= m + 1; j++) {
-    let skipped = 0;
-    let silence = 0;
-    for (let p = j - 1; p >= 0 && j - p <= MAX_SKIPPED; p--) {
-      if (p < j - 1) {
-        skipped += 0.6 + length[p] / 90;
-        silence += length[p];
-      }
-      const room = endOf(j) - startOf(p) - silence;
-      if (room <= 0) continue;
-      for (let i0 = 0; i0 < n; i0++) {
-        if (cost[p][i0] === Infinity) continue;
-        for (let i = j > m ? n : i0 + 1; i <= n; i++) {
-          const expected = (weights[i] - weights[i0]) * perWeight;
-          if (j <= m && expected > room * 2.6 + 400) break;
-          const off = (room - expected) / (Math.sqrt(expected * 90) + 40);
-          let c = cost[p][i0] + 0.5 * off * off + skipped + unpaused[i] - unpaused[i0 + 1];
-          if (j <= m) c += mark[i - 1] === 2 ? 0 : mark[i - 1] === 1 ? 0.5 + Math.max(0, length[j - 1] - 350) / 300 : 1.2 + Math.min(4, length[j - 1] / 130);
-          if (c < cost[j][i]) {
-            cost[j][i] = c;
-            back[j][i] = p * (n + 1) + i0;
+  const fit = (heard: readonly HeardPhrase[] | null): Fit => {
+    const astray = heard && astrayBy(heard, inner, n);
+    // 2 after a sentence, 1 after a comma, 0 inside a clause.
+    const mark: number[] = words.map((w) => (endsSentence(w) ? 2 : endsClause(w) ? 1 : 0));
+    // Without punctuation, the end of a phrase is as good as a comma.
+    for (const { first } of heard ?? []) if (first > 0 && first < n) mark[first - 1] = Math.max(mark[first - 1], 1);
+    // What it costs that the marks before word i are read without a pause.
+    const unpaused = [0, 0];
+    for (let i = 1; i <= n; i++) unpaused[i + 1] = unpaused[i] + [0, 0.35, 1.6][mark[i - 1]];
+    // cost[j][i]: the best way to have said i words by pause j (0 is the start, m + 1 the end).
+    const cost = Array.from({ length: m + 2 }, () => new Float64Array(n + 1).fill(Infinity));
+    const back = Array.from({ length: m + 2 }, () => new Int32Array(n + 1));
+    cost[0][0] = 0;
+    for (let j = 1; j <= m + 1; j++) {
+      let skipped = 0;
+      let silence = 0;
+      for (let p = j - 1; p >= 0 && j - p <= MAX_SKIPPED; p--) {
+        if (p < j - 1) {
+          skipped += 0.6 + length[p] / 90;
+          silence += length[p];
+        }
+        const room = endOf(j) - startOf(p) - silence;
+        if (room <= 0) continue;
+        for (let i0 = 0; i0 < n; i0++) {
+          if (cost[p][i0] === Infinity) continue;
+          for (let i = j > m ? n : i0 + 1; i <= n; i++) {
+            const expected = (weights[i] - weights[i0]) * perWeight;
+            if (j <= m && expected > room * 2.6 + 400) break;
+            const off = (room - expected) / (Math.sqrt(expected * 90) + 40);
+            let c = cost[p][i0] + 0.5 * off * off + skipped + unpaused[i] - unpaused[i0 + 1];
+            if (j <= m) c += mark[i - 1] === 2 ? 0 : mark[i - 1] === 1 ? 0.5 + Math.max(0, length[j - 1] - 350) / 300 : 1.2 + Math.min(4, length[j - 1] / 130);
+            if (astray && j <= m) c += astray[j][i];
+            if (c < cost[j][i]) {
+              cost[j][i] = c;
+              back[j][i] = p * (n + 1) + i0;
+            }
           }
         }
       }
     }
-  }
-  if (cost[m + 1][n] > MAX_COST * (m + 1)) return null;
+    let strayed = 0;
+    for (let j = m + 1, i = n; astray && j > 0; ) {
+      if (j <= m) strayed += astray[j][i];
+      const from = back[j][i];
+      i = from % (n + 1);
+      j = Math.floor(from / (n + 1));
+    }
+    return { back, mark, cost: cost[m + 1][n] - strayed };
+  };
+
+  const alone = fit(null);
+  const guided = phrases.length > 1 && m > 0 ? fit(phrases) : alone;
+  const { back, mark, cost } = guided.cost <= alone.cost * HEARD_WORSE ? guided : alone;
+  if (cost > MAX_COST * (m + 1)) return null;
 
   const out: TimedWord[] = new Array(n);
   let used = 0;
@@ -249,4 +284,59 @@ export function alignWords(words: readonly string[], durationMs: number, pauses:
     i = i0;
   }
   return unmarked > used * MAX_UNMARKED ? null : out;
+}
+
+interface Fit {
+  /** For each pause and number of words, where the best way came from. */
+  back: Int32Array[];
+  /** What each word ends: 2 a sentence, 1 a clause or a phrase, 0 nothing. */
+  mark: number[];
+  /** How badly the words fit the pauses. */
+  cost: number;
+}
+
+/** What it costs that each pause comes after each number of words, by how far it is from where the phrases
+ *  were heard: between two of them, or inside the one those words are in. */
+function astrayBy(phrases: readonly HeardPhrase[], pauses: readonly Range[], words: number): Float64Array[] {
+  const phraseOf = new Int32Array(words);
+  for (let i = 0, k = 0; i < words; i++) {
+    while (k + 1 < phrases.length && phrases[k + 1].first <= i) k++;
+    phraseOf[i] = k;
+  }
+  const out = Array.from({ length: pauses.length + 2 }, () => new Float64Array(words + 1));
+  pauses.forEach(([from, to], p) => {
+    for (let i = 1; i < words; i++) {
+      const before = phrases[phraseOf[i - 1]];
+      const after = phrases[phraseOf[i]];
+      // The end of one and the start of the next can be told in either order.
+      const off = before === after ? Math.max(after.startMs - from, to - after.endMs) : Math.max(from - Math.max(before.endMs, after.startMs), Math.min(before.endMs, after.startMs) - to);
+      out[p + 1][i] = Math.min(HEARD_MOST, Math.max(0, off - HEARD_SLACK_MS) * HEARD_COST);
+    }
+  });
+  return out;
+}
+
+/** No one says a word this fast: a phrase with less time has a wrong one. */
+const FASTEST_WORD_MS = 60;
+
+/** Each phrase's words over its own voice, for a text that doesn't fit the pauses. The silence at its ends is
+ *  left out: the service tends to stretch a phrase's end over it. Null when the phrases' times can't be. */
+export function spreadPhrases(words: readonly string[], phrases: readonly HeardPhrase[], durationMs: number, pauses: readonly Range[]): TimedWord[] | null {
+  if (phrases.length < 2) return null;
+  const out: TimedWord[] = [];
+  for (const [k, p] of phrases.entries()) {
+    const said = words.slice(p.first, phrases[k + 1]?.first ?? words.length);
+    const from = Math.max(0, p.startMs, out[out.length - 1]?.endMs ?? 0);
+    const to = Math.min(durationMs, p.endMs, phrases[k + 1]?.startMs ?? durationMs);
+    if (to - from < said.length * FASTEST_WORD_MS) return null;
+    const voiced: Range[] = [];
+    let at = 0;
+    for (const [a, b] of pausesWithin(pauses, from, to)) {
+      if (a > at) voiced.push([at, a]);
+      at = b;
+    }
+    if (at < to - from) voiced.push([at, to - from]);
+    out.push(...spreadWords(said, to - from, voiced).map((w) => ({ ...w, startMs: w.startMs + from, endMs: w.endMs + from })));
+  }
+  return out;
 }
