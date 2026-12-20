@@ -155,6 +155,7 @@ export function Timeline({ className }: TimelineProps) {
   const externalError = useTimelineStore((s) => s.externalError);
   const saveError = useTimelineStore((s) => s.saveError);
   const zoom = useTimelineStore((s) => s.zoom);
+  const looking = useTimelineStore((s) => s.viewing !== null);
   const snapping = useTimelineStore((s) => s.snapping);
   const inPoint = useTimelineStore((s) => s.inPoint);
   const outPoint = useTimelineStore((s) => s.outPoint);
@@ -318,6 +319,8 @@ export function Timeline({ className }: TimelineProps) {
   );
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
+    // The editor has the keys that work with an old version on screen.
+    if (looking) return;
     if (isTypingTarget(e.target) || !comp) return;
     const action = shortcutAction(e);
     const step = action === "frame-back-ten" || action === "frame-forward-ten" ? 10 : 1;
@@ -778,7 +781,7 @@ export function Timeline({ className }: TimelineProps) {
       aria-label={t.label}
       className={cn("flex h-full min-h-0 flex-col bg-bg-100 outline-none", className)}
     >
-      <div className="@container/bar flex h-[42px] shrink-0 items-center gap-0.5 px-2">
+      <div inert={looking} className={cn("@container/bar flex h-[42px] shrink-0 items-center gap-0.5 px-2", looking && "opacity-50")}>
         <ToolbarButton text={t.split} label={t.splitAtPlayhead} kbd="S" icon={Scissors} onClick={() => void runVideoCommandHere("clip.splitAtPlayhead")} />
         <ToolbarButton text={t.delete} label={t.delete} kbd="Del" icon={Trash2} disabled={noClip} onClick={() => void runVideoCommandHere("clip.deleteSelection")} />
         <ToolbarButton text={t.duplicate} label={t.duplicate} kbd="Ctrl+D" icon={Copy} disabled={noClip} onClick={() => void runVideoCommandHere("clip.duplicateSelection")} />
@@ -845,6 +848,8 @@ export function Timeline({ className }: TimelineProps) {
 
       <div ref={scrollerRef} className="relative min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
         <div className="relative" style={{ width: HEADER_WIDTH + laneWidth, minHeight: RULER_HEIGHT + lanesHeight }}>
+          {/* An old version is only looked at: anywhere on it moves the playhead. */}
+          {looking && <div className="absolute inset-0 z-40 cursor-default" onPointerDown={act.rulerPointerDown} onContextMenu={(e) => e.preventDefault()} />}
           <div className="sticky top-0 z-30 flex" style={{ height: RULER_HEIGHT }}>
             <div className="sticky left-0 z-30 flex shrink-0 items-center justify-center bg-bg-100" style={{ width: HEADER_WIDTH }}>
               <button

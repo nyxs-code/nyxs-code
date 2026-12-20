@@ -99,6 +99,31 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   `splitWords`, never `split(/\s+/)`.
 - **Work that ends later** (a translation) goes in with `editProject`, which finds its project even when another one is open.
 
+## Undo that survives closing, and versions (December 2026)
+
+- **Where**: `~/.nyxs/projects/<project>/video-history/<slug>/` (`src-tauri/src/video/history/`): `steps.jsonl` (the undo journal,
+  a line a save), `versions.json` and `objects/<hash>.gz` (each document, scene file and list kept once). It goes with a renamed
+  project, waits 30 days aside when it's deleted (back with it if its document matches), and never stops a video from opening.
+- **Steps** (`historySteps.ts`, `timelinePatch.ts`): in memory a step is a whole document; on disk, what changed from its
+  neighbour. Each save compares the stacks with what the journal has (`delta`) and sends the difference in `video_write_timeline`,
+  so nothing records steps one by one. The journal is named by the document it leads to: another document on disk is a step
+  "changed outside", and another writer answers `stale` and the next delta tells everything.
+- The store (`timelineStore.ts`) and the agent's out-of-sight document (`HeadlessDoc`) use the same class and the same journal; a
+  `HeadlessDoc` that finds the file changed reads its steps again instead of adding its own.
+- **Opening doesn't wait for it**: the document shows first; the steps and the `open` version (what closing had no time to keep)
+  are read behind, and the first save waits for them up to 3 s. Closing never waits for its version.
+- **Versions**: reasons `auto` (10 minutes of work, checked after a save; and an agent's turn starting), `agent` (before its first
+  edit of a turn, `keepBeforeAgent`), `close`, `restore`, `named`. One is only made when something changed. All for a day, one an
+  hour for a week, one a day to 60 days, 100 MB; a named one is never deleted by itself.
+- **Looking at an old one** (`viewVersion`): the interface's hooks read `getShownState()`; `getTimelineState()` and every edit go on
+  with the project's document, so no path can write to a version. New code that draws or limits by what is on screen (the player,
+  the playhead) reads the shown one; anything that edits, the other.
+- **Restoring** (`restoreVersion`, inside `inProjectTurn`, which waits for the agent's step) is a step with `files`: its undo puts the
+  scenes' files back too, except those that changed since, which are told (`filesLeft`).
+- Measured on crop-circles (146 clips, 339 KB) with 370 versions and 200 steps, debug build: listing 40 ms, opening 16 ms, a save's
+  steps 8 ms in Rust and 0.03 in the page, a version 98 ms (1.4 s the first one), restoring 57 ms, 13.7 MB. Again with
+  `a_big_history_is_quick` (`--ignored`, `NYXS_HISTORY_PROJECT=<a video's folder>`).
+
 ## A clip's own sound (December 2026)
 
 - `sound: { clean, gainDb }` and `pan` never touch the file: `video/sound.rs` + `nyxs/sound.mjs` make an `.m4a` with the

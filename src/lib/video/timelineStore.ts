@@ -9,6 +9,13 @@
  * Every edit goes through an op from `timelineOps.ts`. Saves are debounced (300 ms). When
  * timeline.json changes on disk and differs from what we wrote (the agent edited it), the new
  * document is loaded as an undoable step and the selection is kept where its ids still exist.
+ *
+ * Undo survives closing the app: each save takes its steps along (`historySteps.ts`). Opening a project
+ * shows it at once and reads them behind; saves wait for that, or the journal would start over.
+ *
+ * While an old version is looked at (`viewVersion`), the interface's hooks read that one, and
+ * `getTimelineState` and every edit go on with the project's own document: nothing can be written to
+ * a version, nor lost because one was on screen.
  */
 import { useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
@@ -16,7 +23,9 @@ import { changeMayTouch, subscribeFsChange, type FsChange } from "@/lib/fsWatch"
 import type { Asset, Clip, Composition, Timeline, TrackKind, Transition } from "./timelineSchema";
 import { validateTimeline } from "./timelineSchema";
 import * as ops from "./timelineOps";
+import { StepHistory, type StepFiles, type StepsDelta, type StepsNow, type StepsWritten, type StoredHistory } from "./historySteps";
 import { DEFAULT_TRACK_VIEW, clampTrackHeight, sanitizeTrackView, type TrackSize } from "./trackHeights";
+import { appendSteps, openSteps, saveVersion, versionFiles, writeWithSteps } from "./videoHistory";
 
 export interface TimelineSelection {
   clipIds: string[];
@@ -53,6 +62,16 @@ export interface TimelineEditorState {
   trackSize: TrackSize;
   /** Heights set by hand, by track id. View state, saved per project. */
   trackHeights: Record<string, number>;
+  /** The old version on screen instead of the document, which goes on behind. */
+  viewing: { id: string; timeline: Timeline } | null;
+  /** An undone or redone restoration that didn't put every scene back. */
+  filesLeft: FilesLeft | null;
+}
+
+/** `skipped`: files of the scenes left as they are, since they changed after the restoration; empty when
+ *  the version with them is gone. */
+export interface FilesLeft {
+  skipped: string[];
 }
 
 /** timeline.json's text and the backend's hash of it (`null`: an answer without one). */
@@ -70,6 +89,14 @@ export interface TimelineIo {
   /** Answers the hash of what it wrote, when the backend gives one. */
   write(workspace: string, slug: string, json: string): Promise<string | void>;
   watch(workspace: string, onChange: (change?: FsChange) => void): () => void;
+  /** The project's history on disk; without it (tests), undo lasts as long as the project is open. */
+  history?: {
+    open(workspace: string, slug: string): Promise<StoredHistory | null | undefined>;
+    write(workspace: string, slug: string, json: string, steps: StepsDelta | null): Promise<{ hash: string | null; steps: StepsWritten | null }>;
+    append(workspace: string, slug: string, json: string, steps: StepsDelta): Promise<StepsWritten | null>;
+    keepVersion(workspace: string, slug: string, reason: "auto" | "close" | "open"): Promise<unknown>;
+    files(workspace: string, slug: string, to: string, expect: string): Promise<{ skipped: string[] }>;
+  };
 }
 
 const defaultIo: TimelineIo = {
@@ -80,6 +107,7 @@ const defaultIo: TimelineIo = {
   },
   write: (workspace, slug, json) => invoke<string | void>("video_write_timeline", { workspace, slug, json }),
   watch: (workspace, onChange) => subscribeFsChange(workspace, onChange),
+  history: { open: openSteps, write: writeWithSteps, append: appendSteps, keepVersion: saveVersion, files: versionFiles },
 };
 
 let io: TimelineIo = defaultIo;
@@ -92,7 +120,10 @@ export function setTimelineIo(next?: TimelineIo): void {
 export const SAVE_DEBOUNCE_MS = 300;
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 40;
-const HISTORY_LIMIT = 200;
+/** A version is kept by itself this often, when something was saved since the last. */
+export const VERSION_EVERY_MS = 10 * 60_000;
+/** What a save waits for the history on disk, at most: the document matters more. */
+const HISTORY_WAIT_MS = 3000;
 /** Edits with the same coalesce key this close together are one undo step (typing a value). */
 const COALESCE_MS = 1000;
 
@@ -118,19 +149,33 @@ const INITIAL: TimelineEditorState = {
   hasClipboard: false,
   repaired: false,
   ...DEFAULT_TRACK_VIEW,
+  viewing: null,
+  filesLeft: null,
 };
 
 let state: TimelineEditorState = INITIAL;
+/** What the interface draws: `state`, or the old version being looked at. */
+let shown: TimelineEditorState = INITIAL;
 const listeners = new Set<() => void>();
 
-let past: Timeline[] = [];
-let future: Timeline[] = [];
+let history = new StepHistory();
+/** Settles once the steps on disk are in `history`. */
+let historyReady: Promise<void> = Promise.resolve();
+/** And then once what there was on opening is a version. The first save waits, as it would change it. */
+let openKept: Promise<void> = Promise.resolve();
+/** They were read: what a save writes goes with its steps. */
+let historyOnDisk = false;
+let versionKeptAt = 0;
+/** The scenes a restoration's undo or redo is putting back. */
+let filesBack: Promise<void> = Promise.resolve();
 let lastCoalesce: { key: string; at: number } | null = null;
 let gesture: { base: Timeline } | null = null;
 let pendingExternal: Timeline | null = null;
 let clipboard: ops.TimelineClipboard | null = null;
 /** A saved zoom was just restored: the timeline must not fit the composition over it. */
 let zoomRestored = false;
+
+type Project = NonNullable<TimelineEditorState["project"]>;
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** Our recent writes: an fs-change that reads back one of these is our own echo. */
@@ -153,11 +198,25 @@ function emit(): void {
 
 function setState(patch: Partial<TimelineEditorState>): void {
   state = { ...state, ...patch };
+  shown = shownOf(state);
   emit();
 }
 
+function shownOf(s: TimelineEditorState): TimelineEditorState {
+  if (!s.viewing) return s;
+  const { timeline } = s.viewing;
+  const compositionId = timeline.compositions.some((c) => c.id === s.compositionId) ? s.compositionId : timeline.compositions[0]?.id ?? null;
+  return { ...s, timeline, compositionId, selection: EMPTY_SELECTION, inPoint: null, outPoint: null, canUndo: false, canRedo: false };
+}
+
+/** The project's document and the state around it, whatever is on screen. */
 export function getTimelineState(): TimelineEditorState {
   return state;
+}
+
+/** What is on screen: `getTimelineState()`, or the old version being looked at. */
+export function getShownState(): TimelineEditorState {
+  return shown;
 }
 
 export function subscribeTimeline(listener: () => void): () => void {
@@ -168,7 +227,7 @@ export function subscribeTimeline(listener: () => void): () => void {
 /** Reads a slice of the editor state. The selector must return a stored value or a primitive
  *  (not a new object each call), or the component re-renders forever. */
 export function useTimelineStore<T>(selector: (s: TimelineEditorState) => T): T {
-  return useSyncExternalStore(subscribeTimeline, () => selector(state), () => selector(INITIAL));
+  return useSyncExternalStore(subscribeTimeline, () => selector(shown), () => selector(INITIAL));
 }
 
 export function useTimeline(): Timeline | null {
@@ -200,7 +259,7 @@ export function getPlayhead(): number {
 }
 
 export function setPlayhead(frame: number, source: PlayheadSource = "user"): void {
-  const comp = currentComposition();
+  const comp = currentComposition(shown);
   const max = comp ? Math.max(0, comp.durationInFrames - 1) : Number.MAX_SAFE_INTEGER;
   const next = Math.max(0, Math.min(max, Math.round(frame)));
   if (next === playhead) return;
@@ -222,8 +281,8 @@ export function usePlayhead(): number {
 
 // Document changes.
 
-function currentComposition(): Composition | null {
-  const { timeline, compositionId } = state;
+function currentComposition(of = state): Composition | null {
+  const { timeline, compositionId } = of;
   return timeline && compositionId ? ops.getComposition(timeline, compositionId) ?? null : null;
 }
 
@@ -238,7 +297,7 @@ function pruneSelection(timeline: Timeline, compositionId: string | null, sel: T
 }
 
 function historyFlags(): Pick<TimelineEditorState, "canUndo" | "canRedo"> {
-  return { canUndo: past.length > 0, canRedo: future.length > 0 };
+  return { canUndo: history.canUndo, canRedo: history.canRedo };
 }
 
 function setDocument(timeline: Timeline, extra: Partial<TimelineEditorState> = {}): void {
@@ -250,18 +309,13 @@ function setDocument(timeline: Timeline, extra: Partial<TimelineEditorState> = {
   setState({ ...extra, timeline, compositionId, selection, ...historyFlags() });
 }
 
-function pushPast(tl: Timeline): void {
-  past.push(tl);
-  if (past.length > HISTORY_LIMIT) past = past.slice(past.length - HISTORY_LIMIT);
-  future = [];
-}
-
 /**
  * Makes `next` the document as one undo step. Edits passing the same `coalesce` key within a
  * second merge into one step (typing in a field). During a gesture the document follows `next`
- * without history; `endGesture` records the whole gesture as one step.
+ * without history; `endGesture` records the whole gesture as one step. `files`: the versions a
+ * restoration went between, so its undo takes the scenes back too.
  */
-export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: boolean; selection?: TimelineSelection } = {}): boolean {
+export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: boolean; selection?: TimelineSelection; files?: StepFiles } = {}): boolean {
   // Edits from outside timelineOps (panel, captions) can't leave a broken track behind.
   const next = ops.repairTimeline(proposed);
   const cur = state.timeline;
@@ -274,8 +328,8 @@ export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: b
     // `sticky` (the agent's batch) merges at any distance; anything in between ends the step, so
     // an undo in the middle of a batch never takes the user's own edit with it.
     const merge = !!opts.coalesce && lastCoalesce?.key === opts.coalesce && (!!opts.sticky || now - lastCoalesce.at < COALESCE_MS);
-    if (!merge) pushPast(cur);
-    else future = [];
+    if (!merge) history.push(cur, opts.files);
+    else history.extend();
     lastCoalesce = opts.coalesce ? { key: opts.coalesce, at: now } : null;
   }
   setDocument(next, opts.selection ? { selection: opts.selection } : {});
@@ -311,7 +365,7 @@ export function endGesture(): void {
   const { base } = gesture;
   gesture = null;
   if (state.timeline && state.timeline !== base) {
-    pushPast(base);
+    history.push(base);
     lastCoalesce = null;
     setState(historyFlags());
   }
@@ -336,13 +390,15 @@ export function isGestureActive(): boolean {
   return gesture !== null;
 }
 
-/** Puts undo steps made before the document reached this store (the agent's edits while the
- *  project was out of sight) under the ones it already has. */
-export function seedHistory(steps: Timeline[]): void {
-  if (steps.length === 0) return;
-  past = [...steps, ...past].slice(-HISTORY_LIMIT);
+/** Puts undo steps made before the document reached this store, and that couldn't be written to disk,
+ *  under the ones it already has. */
+export function seedHistory(steps: StepHistory): void {
+  history.addUnder(steps);
   setState(historyFlags());
 }
+
+/** Once the steps of earlier times can be undone too (they are read behind, after the document). */
+export const historyLoaded = (): Promise<void> => historyReady;
 
 /** Whether the document has edits timeline.json doesn't have yet. */
 export function hasUnsavedEdits(): boolean {
@@ -351,21 +407,57 @@ export function hasUnsavedEdits(): boolean {
 }
 
 export function undo(): void {
-  if (gesture || past.length === 0 || !state.timeline) return;
-  future.push(state.timeline);
-  const prev = past.pop()!;
-  lastCoalesce = null;
-  setDocument(prev);
-  scheduleSave();
+  step("undo");
 }
 
 export function redo(): void {
-  if (gesture || future.length === 0 || !state.timeline) return;
-  past.push(state.timeline);
-  const next = future.pop()!;
+  step("redo");
+}
+
+function step(which: "undo" | "redo"): void {
+  if (gesture || !state.timeline) return;
+  const to = which === "undo" ? history.undo(state.timeline) : history.redo(state.timeline);
   lastCoalesce = null;
-  setDocument(next);
+  if (!to) {
+    // Steps read from disk that turned out not to be this document's are dropped.
+    if (state.canUndo !== history.canUndo || state.canRedo !== history.canRedo) setState(historyFlags());
+    return;
+  }
+  setDocument(to.doc, { filesLeft: null });
   scheduleSave();
+  if (to.files) putFilesBack(which === "undo" ? to.files.before : to.files.after, which === "undo" ? to.files.after : to.files.before);
+}
+
+/** The scenes of a restoration go with its step, except the files that changed since. */
+function putFilesBack(to: string, expect: string): void {
+  const { project } = state;
+  if (!project || !io.history) return;
+  const { files } = io.history;
+  const gen = generation;
+  filesBack = filesBack.then(async () => {
+    const { skipped } = await files(project.workspace, project.slug, to, expect).catch(() => ({ skipped: null }));
+    if (gen === generation && (!skipped || skipped.length)) setState({ filesLeft: { skipped: skipped ?? [] } });
+  });
+}
+
+/** Once the scenes of the last undo or redo are back in their files. */
+export const filesPutBack = (): Promise<void> => filesBack;
+
+export function dismissFilesLeft(): void {
+  if (state.filesLeft) setState({ filesLeft: null });
+}
+
+// Looking at an old version.
+
+let playheadBefore = 0;
+
+/** Shows an old version's document instead of the project's, or the project's again with null. */
+export function viewVersion(version: { id: string; timeline: Timeline } | null): void {
+  if (!version && !state.viewing) return;
+  if (!state.viewing) playheadBefore = playhead;
+  setState({ viewing: version });
+  // Inside the version's length, or back to where the project was.
+  setPlayhead(version ? playhead : playheadBefore);
 }
 
 // Saving and reloading.
@@ -407,9 +499,14 @@ export function flushSave(): Promise<void> {
   const { project, timeline } = state;
   if (!project || !timeline) return saving;
   const json = serializeTimeline(timeline);
-  if (recentWrites[recentWrites.length - 1] === json) return saving.then(() => {
-    if (!state.saveError) markSaved();
-  });
+  const steps = history;
+  const now = steps.now(timeline, gesture?.base);
+  if (recentWrites[recentWrites.length - 1] === json) {
+    saving = saving.then(() => keepSteps(project, json, steps, now));
+    return saving.then(() => {
+      if (!state.saveError) markSaved();
+    });
+  }
   rememberWrite(json);
   const gen = generation;
   const mine = { target: `${project.workspace}\n${project.slug}`, seq: ++saveSeq };
@@ -417,8 +514,9 @@ export function flushSave(): Promise<void> {
   saving = saving.then(async () => {
     if (latestSave && latestSave.target === mine.target && latestSave.seq !== mine.seq) return;
     try {
-      const hash = await io.write(project.workspace, project.slug, json);
+      const hash = await writeDocument(project, json, steps, now);
       if (gen !== generation) return;
+      if (Date.now() - versionKeptAt >= VERSION_EVERY_MS) keepVersion(project, "auto");
       rememberHash(hash);
       if (state.saveError) setState({ saveError: null });
       // An edit made while this one was being written has its own save on the way.
@@ -430,6 +528,59 @@ export function flushSave(): Promise<void> {
   return saving;
 }
 
+/** Writes the document, with its undo steps when the ones before it are known. */
+async function writeDocument(project: Project, json: string, steps: StepHistory, now: StepsNow): Promise<string | null | void> {
+  const { history: disk } = io;
+  if (!disk) return io.write(project.workspace, project.slug, json);
+  await Promise.race([openKept, new Promise((r) => setTimeout(r, HISTORY_WAIT_MS))]);
+  const delta = historyOnDisk ? steps.delta(now) : null;
+  const r = await disk.write(project.workspace, project.slug, json, delta);
+  if (delta && r.steps) steps.wrote(now, r.steps);
+  return r.hash;
+}
+
+/** Writes down steps that led to a document already on disk: one changed outside, or an undo and a redo. */
+async function keepSteps(project: Project, json: string, steps: StepHistory, now: StepsNow): Promise<void> {
+  if (!io.history || !historyOnDisk) return;
+  const delta = steps.delta(now);
+  if (!delta) return;
+  const r = await io.history.append(project.workspace, project.slug, json, delta).catch(() => null);
+  if (r) steps.wrote(now, r);
+}
+
+/** Nobody waits for it: a version there is no time for is kept when the project opens again. */
+function keepVersion(project: Project, reason: "auto" | "close"): void {
+  versionKeptAt = Date.now();
+  void io.history?.keepVersion(project.workspace, project.slug, reason).catch(() => undefined);
+}
+
+/** Reads the undo steps of earlier times, and keeps as a version what closing had no time to. */
+function loadHistory(project: Project, timeline: Timeline, repaired: boolean): void {
+  versionKeptAt = Date.now();
+  const { history: disk } = io;
+  if (!disk) return;
+  const gen = generation;
+  const mine = history;
+  const reading = disk.open(project.workspace, project.slug).then(
+    (stored) => {
+      if (gen !== generation) return;
+      // The steps lead to the file as it was, not to the repaired one.
+      if (repaired) mine.startOver();
+      else if (stored) mine.load(stored, timeline, parseDocument);
+      historyOnDisk = true;
+      setState(historyFlags());
+      // A change made outside meanwhile is a step the journal doesn't have yet.
+      if (stored?.outside) void flushSave();
+    },
+    () => undefined,
+  );
+  historyReady = reading;
+  openKept = reading.then(() => disk.keepVersion(project.workspace, project.slug, "open")).then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
 function applyExternal(next: Timeline): void {
   if (!state.timeline) return;
   if (saveTimer) {
@@ -437,10 +588,11 @@ function applyExternal(next: Timeline): void {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
-  pushPast(state.timeline);
+  history.push(state.timeline);
   lastCoalesce = null;
   rememberWrite(serializeTimeline(next));
   setDocument(next, { externalError: null });
+  if (io.history) void flushSave();
 }
 
 /** Reads timeline.json with what we know of it: only a hash crosses when it's a version we
@@ -511,6 +663,16 @@ function validateOrRepair(parsed: unknown): { ok: true; timeline: Timeline; repa
   }
 }
 
+/** A document of the history, valid or made so; null when it can't be. */
+export function parseDocument(text: string): Timeline | null {
+  try {
+    const r = validateOrRepair(JSON.parse(text));
+    return r.ok ? r.timeline : null;
+  } catch {
+    return null;
+  }
+}
+
 /** True once after a saved zoom was restored (the first fit of a project skips itself). */
 export function takeZoomRestored(): boolean {
   const restored = zoomRestored;
@@ -520,8 +682,9 @@ export function takeZoomRestored(): boolean {
 
 function resetHistory(): void {
   zoomRestored = false;
-  past = [];
-  future = [];
+  history = new StepHistory();
+  historyReady = openKept = Promise.resolve();
+  historyOnDisk = false;
   lastCoalesce = null;
   gesture = null;
   pendingExternal = null;
@@ -577,6 +740,7 @@ export async function openTimeline(workspace: string, slug: string, opts: { comp
   // A file formatted differently (an agent's script) is not an edit: closing must leave it as is.
   if (result.repaired) scheduleSave();
   else rememberWrite(serializeTimeline(timeline));
+  loadHistory({ workspace, slug }, timeline, result.repaired);
   for (const l of [...playheadListeners]) l(0, "user");
   // A render writing its output, a build: changes that can't be timeline.json don't read it.
   unwatch = io.watch(workspace, (change) => {
@@ -590,7 +754,11 @@ export async function closeTimeline(): Promise<void> {
     unwatch();
     unwatch = null;
   }
-  if (state.project) await flushSave();
+  const { project } = state;
+  if (project) {
+    await flushSave();
+    if (state.status === "ready") keepVersion(project, "close");
+  }
   generation++;
   resetHistory();
   setState({ ...INITIAL, zoom: state.zoom, snapping: state.snapping, hasClipboard: state.hasClipboard });
@@ -913,7 +1081,8 @@ export function resetTimelineStoreForTests(): void {
   saving = Promise.resolve();
   latestSave = null;
   clipboard = null;
+  filesBack = Promise.resolve();
   playhead = 0;
-  state = INITIAL;
+  state = shown = INITIAL;
   emit();
 }

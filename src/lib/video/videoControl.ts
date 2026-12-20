@@ -7,8 +7,8 @@
  * - the live store when that project is open in it, whichever chat's panel shows it: the user
  *   watches each change, every edit is one undo step, and the store saves it;
  * - otherwise a headless document (a chat in the background, the panel closed): the same edits
- *   and undo, written through to timeline.json at once, so opening the project later just reads
- *   it. Its undo steps go to the store when the project opens there.
+ *   and undo, written through to timeline.json at once with its undo steps, so opening the
+ *   project later just reads them.
  *
  * Two agents on one project share the same document (live or headless), and their calls run one
  * at a time per project, each against the latest document: nothing is overwritten. A call that
@@ -18,24 +18,30 @@ import { useSyncExternalStore } from "react";
 import type { Bounds } from "@/lib/previewWebview";
 import { loadWorkspace } from "@/lib/workspace";
 import { timelineError, VideoToolError, type EditResult } from "./agentEdits";
+import { StepHistory, type StepFiles } from "./historySteps";
 import { requestVideoOpen } from "./videoOpen";
 import * as ops from "./timelineOps";
 import { validateTimeline, type Timeline } from "./timelineSchema";
 import {
   flushSave,
+  filesPutBack,
   getPlayhead,
   getTimelineState,
   hasUnsavedEdits,
+  historyLoaded,
   isGestureActive,
+  parseDocument,
   redo as storeRedo,
   seedHistory,
   serializeTimeline,
   setPlayhead,
   timelineActions,
   undo as storeUndo,
+  type FilesLeft,
 } from "./timelineStore";
 import { listProjects, readTimeline, writeTimeline, type VideoProjectInfo } from "./videoApi";
-import { isVideoChatOnScreen, resetVideoChatsForTests, stopVideoChat, videoChatStopped, workspaceOfVideoChat } from "./videoChats";
+import { isVideoChatOnScreen, onVideoChatTurn, resetVideoChatsForTests, stopVideoChat, videoChatStopped, videoChatTurn, workspaceOfVideoChat } from "./videoChats";
+import { appendSteps, openSteps, putVersionBack, saveVersion, versionDocument, versionFiles, writeWithSteps } from "./videoHistory";
 
 export { chatInPlanMode, isVideoChatOnScreen, noteVideoChatTurn, setVideoAgentStopper, setVideoChatContext } from "./videoChats";
 
@@ -182,8 +188,10 @@ class HeadlessDoc {
   compositionId: string;
   /** What timeline.json held when last read or written. */
   disk: string;
-  past: Timeline[] = [];
-  future: Timeline[] = [];
+  history = new StepHistory();
+  /** The steps of earlier times were read: what is saved goes with its own. */
+  historyOnDisk = false;
+  filesLeft: FilesLeft | null = null;
   playhead = 0;
   selection: string[] = [];
   inPoint: number | null = null;
@@ -197,25 +205,62 @@ class HeadlessDoc {
     this.disk = disk;
   }
 
-  /** Someone else changed the file (the agent's own Edit tool, another Nyxs): that is the
-   *  document now, as the live store does it, and an undo step. */
+  /** Someone else changed the file (the editor while the project was open in it, the agent's own Edit
+   *  tool, another Nyxs): that is the document now, with the steps on disk that led to it. What was
+   *  changed without steps is one more. */
   async sync(): Promise<void> {
     const text = await readTimeline(this.workspace, this.slug);
     if (text === this.disk) return;
     const parsed = parseTimeline(text);
-    this.past.push(this.timeline);
-    this.future = [];
+    const before = this.timeline;
     this.coalesce = null;
     this.timeline = parsed;
     this.disk = text;
+    if (!(await this.loadHistory())) this.history.push(before);
+    await this.write();
     if (!parsed.compositions.some((c) => c.id === this.compositionId)) this.compositionId = parsed.compositions[0].id;
+  }
+
+  /** The steps on disk that led to the document; false when they can't be read. */
+  async loadHistory(): Promise<boolean> {
+    try {
+      const stored = await openSteps(this.workspace, this.slug);
+      this.history = new StepHistory();
+      if (stored) this.history.load(stored, this.timeline, parseDocument);
+      this.historyOnDisk = true;
+    } catch {
+      this.historyOnDisk = false;
+    }
+    return this.historyOnDisk;
   }
 
   async write(): Promise<void> {
     const json = serializeTimeline(this.timeline);
-    if (json === this.disk) return;
-    await writeTimeline(this.workspace, this.slug, json);
-    this.disk = json;
+    const now = this.history.now(this.timeline);
+    const delta = this.historyOnDisk ? this.history.delta(now) : null;
+    if (json !== this.disk) {
+      const written = delta ? (await writeWithSteps(this.workspace, this.slug, json, delta)).steps : await writeTimeline(this.workspace, this.slug, json);
+      this.disk = json;
+      if (written) this.history.wrote(now, written);
+    } else if (delta) {
+      const r = await appendSteps(this.workspace, this.slug, json, delta).catch(() => null);
+      if (r) this.history.wrote(now, r);
+    }
+  }
+
+  async step(which: "undo" | "redo"): Promise<boolean> {
+    const to = which === "undo" ? this.history.undo(this.timeline) : this.history.redo(this.timeline);
+    if (!to) return false;
+    this.timeline = to.doc;
+    this.coalesce = null;
+    this.filesLeft = null;
+    await this.write();
+    if (to.files) {
+      const [target, expect] = which === "undo" ? [to.files.before, to.files.after] : [to.files.after, to.files.before];
+      const r = await versionFiles(this.workspace, this.slug, target, expect).catch(() => null);
+      this.filesLeft = !r ? { skipped: [] } : r.skipped.length ? r : null;
+    }
+    return true;
   }
 }
 
@@ -235,13 +280,14 @@ function parseTimeline(text: string): Timeline {
 
 const headless = new Map<string, HeadlessDoc>();
 
-/** The project opened in the live store: its undo steps go along, and the document is its. */
+/** The project opened in the live store: the document is its, and it read its undo steps from disk
+ *  unless they couldn't be written there. */
 function handOver(workspace: string, slug: string): void {
   const key = keyOf(workspace, slug);
   const doc = headless.get(key);
   if (!doc) return;
   headless.delete(key);
-  seedHistory(doc.past);
+  if (!doc.historyOnDisk) seedHistory(doc.history);
 }
 
 /** The live document of the project the editor has open, for the interface's own calls: the
@@ -260,11 +306,14 @@ export interface VideoTarget {
   timeline(): Timeline;
   compositionId(): string;
   setComposition(id: string): void;
-  commit(next: Timeline, opts: { txn?: string; select?: string[] }): Promise<boolean>;
+  /** `files`: the versions a restoration went between. */
+  commit(next: Timeline, opts: { txn?: string; select?: string[]; files?: StepFiles }): Promise<boolean>;
   undo(): Promise<boolean>;
   redo(): Promise<boolean>;
   canUndo(): boolean;
   canRedo(): boolean;
+  /** Scenes that the last undo or redo of a restoration left as they were, as they changed since. */
+  filesLeft(): FilesLeft | null;
   playhead(): number;
   setPlayhead(frame: number): void;
   selection(): string[];
@@ -286,25 +335,32 @@ function liveTarget(workspace: string, slug: string): VideoTarget {
     timeline: () => state().timeline as Timeline,
     compositionId: () => state().compositionId as string,
     setComposition: (id) => timelineActions.setComposition(id),
-    commit: async (next, { txn, select }) =>
+    commit: async (next, { txn, select, files }) =>
       timelineActions.commit(next, {
+        ...(files ? { files } : {}),
         ...(txn ? { coalesce: txn, sticky: true } : {}),
         ...(select ? { selection: { clipIds: select, trackId: null, markerId: null } } : {}),
       }),
     undo: async () => {
       if (!state().canUndo) return false;
       storeUndo();
+      await filesPutBack();
       return true;
     },
     redo: async () => {
       if (!state().canRedo) return false;
       storeRedo();
+      await filesPutBack();
       return true;
     },
     canUndo: () => state().canUndo,
     canRedo: () => state().canRedo,
+    filesLeft: () => state().filesLeft,
     playhead: getPlayhead,
-    setPlayhead: (frame) => setPlayhead(frame),
+    // While the user looks at an old version the playhead is that one's.
+    setPlayhead: (frame) => {
+      if (!state().viewing) setPlayhead(frame);
+    },
     selection: () => state().selection.clipIds,
     select: (ids) => timelineActions.select(ids),
     inOut: () => ({ inPoint: state().inPoint, outPoint: state().outPoint }),
@@ -331,37 +387,22 @@ function headlessTarget(doc: HeadlessDoc): VideoTarget {
       doc.inPoint = doc.outPoint = null;
       doc.playhead = 0;
     },
-    commit: async (proposed, { txn, select }) => {
+    commit: async (proposed, { txn, select, files }) => {
       const next = ops.repairTimeline(proposed);
       if (select) doc.selection = select;
       if (next === doc.timeline) return false;
-      if (!txn || doc.coalesce !== txn) doc.past.push(doc.timeline);
+      if (!txn || doc.coalesce !== txn) doc.history.push(doc.timeline, files);
+      else doc.history.extend();
       doc.coalesce = txn ?? null;
-      doc.future = [];
       doc.timeline = next;
       await doc.write();
       return true;
     },
-    undo: async () => {
-      const prev = doc.past.pop();
-      if (!prev) return false;
-      doc.future.push(doc.timeline);
-      doc.timeline = prev;
-      doc.coalesce = null;
-      await doc.write();
-      return true;
-    },
-    redo: async () => {
-      const next = doc.future.pop();
-      if (!next) return false;
-      doc.past.push(doc.timeline);
-      doc.timeline = next;
-      doc.coalesce = null;
-      await doc.write();
-      return true;
-    },
-    canUndo: () => doc.past.length > 0,
-    canRedo: () => doc.future.length > 0,
+    undo: () => doc.step("undo"),
+    redo: () => doc.step("redo"),
+    canUndo: () => doc.history.canUndo,
+    canRedo: () => doc.history.canRedo,
+    filesLeft: () => doc.filesLeft,
     playhead: () => doc.playhead,
     setPlayhead: (frame) => {
       doc.playhead = Math.max(0, Math.min((compOf()?.durationInFrames ?? 1) - 1, Math.round(frame)));
@@ -415,6 +456,7 @@ async function targetOf(b: Binding): Promise<VideoTarget> {
     const s = getTimelineState();
     if (s.status === "error") throw new VideoToolError(`The project "${slug}" can't be opened: ${s.error ?? "invalid timeline.json"}`);
     if (s.status === "ready" || (await waitForLive(workspace, slug, undefined, 5000))) {
+      await historyLoaded();
       handOver(workspace, slug);
       return liveTarget(workspace, slug);
     }
@@ -426,6 +468,7 @@ async function targetOf(b: Binding): Promise<VideoTarget> {
     const text = await readTimeline(workspace, slug);
     const timeline = parseTimeline(text);
     doc = new HeadlessDoc(workspace, slug, timeline, timeline.compositions[0].id, text);
+    await doc.loadHistory();
     headless.set(key, doc);
   }
   return headlessTarget(doc);
@@ -536,6 +579,8 @@ export async function runEdit(ctx: VideoCallContext, fn: (timeline: Timeline, co
   const first = await targetFor(ctx);
   return inTurn(keyOf(first.workspace, first.slug), async () => {
     throwIfStopped(ctx.chat);
+    // Before reading the document: what the user does meanwhile must not be lost.
+    await keepBeforeAgent(ctx, await targetOf({ workspace: first.workspace, slug: first.slug }));
     await waitForUser(ctx.signal);
     // Again: the project may have opened or closed in the live editor while this waited.
     const target = await targetOf({ workspace: first.workspace, slug: first.slug });
@@ -556,12 +601,60 @@ export async function runEdit(ctx: VideoCallContext, fn: (timeline: Timeline, co
   });
 }
 
+// Versions of the video from before an agent's work.
+
+/** What an edit waits for the version before it, at most. */
+const KEEP_WAIT_MS = 3000;
+/** The turn each chat last had a version kept for, by project. */
+const keptForTurn = new Map<string, number>();
+
+/** Before the first edit of each turn of an agent: what there was is kept as a version. */
+async function keepBeforeAgent(ctx: VideoCallContext, target: VideoTarget): Promise<void> {
+  const key = `${chatKey(ctx)}\n${keyOf(target.workspace, target.slug)}`;
+  const turn = videoChatTurn(ctx.chat);
+  if (keptForTurn.get(key) === turn) return;
+  keptForTurn.set(key, turn);
+  // Out of sight, every edit is on disk already.
+  if (target.kind === "live") await target.flush();
+  const kept = saveVersion(target.workspace, target.slug, "agent").catch(() => undefined);
+  await Promise.race([kept, sleep(KEEP_WAIT_MS)]);
+}
+
+/** An agent may go for the scenes' files before it edits the timeline, so what there is when its turn
+ *  starts is kept too, if it changed. */
+function keepAtTurnStart(chat: string): void {
+  const b = bindings.get(chat);
+  if (!b) return;
+  const live = liveProject(b.workspace, b.slug);
+  void (live ? flushSave() : Promise.resolve()).then(() => saveVersion(b.workspace, b.slug, "auto")).catch(() => undefined);
+}
+
+onVideoChatTurn(keepAtTurnStart);
+
+/** Runs `fn` on a project in its turn: after the call of an agent's that is on it, and the user's drag. */
+export function inProjectTurn<T>(workspace: string, slug: string, fn: (target: VideoTarget) => Promise<T>): Promise<T> {
+  return inTurn(keyOf(workspace, slug), async () => {
+    await waitForUser(undefined);
+    return fn(await targetOf({ workspace, slug }));
+  });
+}
+
+/** Makes an old version the video's again, scenes included, as one step to undo. What there was is
+ *  kept as a version too. */
+export async function restoreVersion(target: VideoTarget, id: string): Promise<void> {
+  const { workspace, slug } = target;
+  const next = parseTimeline(await versionDocument(workspace, slug, id));
+  await target.flush();
+  if (target.unsaved()) throw new VideoToolError(`The video couldn't be saved first: ${target.saveError() ?? "timeline.json is being written"}`);
+  const { before, after, files } = await putVersionBack(workspace, slug, id);
+  await target.commit(next, files ? { files: { before, after } } : {});
+  await target.flush();
+}
+
 /** An edit of the editor's own that took a while to prepare (a translation): it goes to its project, also
  *  when another one, or none, is open by then. One undo step. */
 export async function editProject(workspace: string, slug: string, fn: (timeline: Timeline) => Timeline): Promise<void> {
-  await inTurn(keyOf(workspace, slug), async () => {
-    await waitForUser(undefined);
-    const target = await targetOf({ workspace, slug });
+  await inProjectTurn(workspace, slug, async (target) => {
     const base = target.timeline();
     const next = fn(base);
     if (next === base) return;
@@ -670,6 +763,9 @@ export function readVideoLog(workspace: string, slug: string, clear = false): Vi
 
 /** The live player of this project, or why there is none. */
 export function playerOf(t: VideoTarget): LivePlayer {
+  if (t.kind === "live" && getTimelineState().viewing) {
+    throw new VideoToolError("The user is looking at an old version of this video, so the player doesn't show it as it is now. Edits go on the current one, and stills and rendering work; the player comes back when they leave the old version.");
+  }
   if (t.kind === "live" && livePlayer && livePlayer.slug === t.slug && norm(livePlayer.workspace) === norm(t.workspace)) return livePlayer;
   throw new VideoToolError(
     `Project "${t.slug}" isn't in the live player right now (${isShownReason()}), so it can't play. Edits, seeking, stills and rendering still work; use open_project to show it.`,
@@ -709,6 +805,7 @@ export function resetVideoControlForTests(): void {
   headless.clear();
   queues.clear();
   lastSeen.clear();
+  keptForTurn.clear();
   resetVideoChatsForTests();
   logs.clear();
   livePlayer = null;

@@ -23,6 +23,8 @@ const working = new Map<string, WorkingChat>();
 
 const planChats = new Set<string>();
 const stoppedChats = new Set<string>();
+const turns = new Map<string, number>();
+const turnListeners = new Set<(chat: string) => void>();
 
 /** useChatViews says which chat is on screen and what folder each one has. */
 export function setVideoChatContext(ctx: { active: () => string | undefined; workspaceOf: (chat: string) => string | null | undefined }): void {
@@ -63,6 +65,16 @@ export function noteVideoChatTurn(chat: string | undefined, permissionMode: stri
   stoppedChats.delete(chat);
   if (permissionMode === "plan") planChats.add(chat);
   else planChats.delete(chat);
+  turns.set(chat, videoChatTurn(chat) + 1);
+  for (const l of [...turnListeners]) l(chat);
+}
+
+/** Which of its turns `chat` is in, counted since the app opened. */
+export const videoChatTurn = (chat: string | undefined): number => turns.get(chat ?? "") ?? 0;
+
+/** The editor, once loaded, wants to know when a turn starts. */
+export function onVideoChatTurn(listener: (chat: string) => void): void {
+  turnListeners.add(listener);
 }
 
 export function chatInPlanMode(chat: string | undefined): boolean {
@@ -93,6 +105,7 @@ export function videoChatStopped(chat: string | undefined): boolean {
 export function resetVideoChatsForTests(): void {
   planChats.clear();
   stoppedChats.clear();
+  turns.clear();
   working.clear();
   activeChat = () => undefined;
   workspaceOfChat = () => undefined;

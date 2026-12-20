@@ -24,6 +24,8 @@ import { ReplaceHost } from "./replace/ReplaceHost";
 import { MadeNotice } from "./templates/MadeNotice";
 import { ShortsHost } from "./shorts/ShortsHost";
 import { CompositionMenu } from "./CompositionMenu";
+import { VersionsButton, VersionsHost } from "./versions/VersionsHost";
+import { stopLooking } from "./versions/versionsStore";
 import { RenderDialog } from "./render/RenderDialog";
 import { RenderQueue } from "./render/RenderQueue";
 import { isRenderActive, useRenderJobs } from "./render/renderJobs";
@@ -41,6 +43,9 @@ const DRAWER_WIDTH = 300;
 
 /** Below this width the header's main button is only its icon. */
 const NARROW_HEADER = 540;
+
+/** What the keyboard does while an old version is on screen. */
+const LOOKING_KEYS = new Set(["play", "frame-back", "frame-forward", "frame-back-ten", "frame-forward-ten", "start", "end", "shuttle-back", "shuttle-stop", "shuttle-forward"]);
 
 /** From this width the header has room for "Saved" and the format's name. */
 const ROOM_FOR_SAVED = 820;
@@ -108,6 +113,8 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
   const compositionId = useTimelineStore((s) => s.compositionId);
   const canUndo = useTimelineStore((s) => s.canUndo);
   const canRedo = useTimelineStore((s) => s.canRedo);
+  /** An old version is on screen: it plays, and nothing in the editor changes it. */
+  const looking = useTimelineStore((s) => s.viewing !== null);
   const inPoint = useTimelineStore((s) => s.inPoint);
   const outPoint = useTimelineStore((s) => s.outPoint);
   const comp = timeline?.compositions.find((c) => c.id === compositionId) ?? null;
@@ -235,8 +242,17 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
     }
     const el = e.target as HTMLElement;
     if (el.closest("input, textarea, select, [contenteditable='true']")) return;
+    const action = shortcutAction(e);
+    if (looking) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        return stopLooking();
+      }
+      if (!action || !LOOKING_KEYS.has(action)) return;
+    }
     let handled = true;
-    switch (shortcutAction(e)) {
+    switch (action) {
       case "undo": void runVideoCommandHere("history.undo"); break;
       case "redo": void runVideoCommandHere("history.redo"); break;
       case "play": actions.toggle(); break;
@@ -309,8 +325,8 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         ) : (
           <span onDoubleClick={project.kind === "remotion" ? undefined : () => projectActions.startRename(slug)} className="min-w-0 max-w-[220px] truncate text-[13.5px] font-semibold text-text-100">{project.name}</span>
         )}
-        <ProjectMenu workspace={workspace} project={project} actions={projectActions} onError={setMenuError} />
-        {timeline && comp && <CompositionMenu timeline={timeline} comp={comp} compact={width < ROOM_FOR_SAVED} />}
+        <ProjectMenu workspace={workspace} project={project} actions={projectActions} onError={setMenuError} versions={width < NARROW_HEADER && !!comp} />
+        {timeline && comp && !looking && <CompositionMenu timeline={timeline} comp={comp} compact={width < ROOM_FOR_SAVED} />}
         {saveError ? (
           <span data-tooltip={saveError} className="ml-1 flex shrink-0 items-center text-amber-500">
             <AlertTriangle className="h-3.5 w-3.5" aria-label={saveError} />
@@ -325,6 +341,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         <IconBtn label={t.redo} kbd="Ctrl+Shift+Z" onClick={() => void runVideoCommandHere("history.redo")} disabled={!canRedo}>
           <Redo2 className="h-[15px] w-[15px]" />
         </IconBtn>
+        {width >= NARROW_HEADER && <VersionsButton disabled={!comp} />}
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {agent && (
@@ -336,7 +353,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
               </button>
             </span>
           )}
-          {comp && <FormatMenu comp={comp} workspace={workspace} slug={slug} compact={width < ROOM_FOR_SAVED} />}
+          {comp && <span inert={looking} className={looking ? "opacity-50" : undefined}><FormatMenu comp={comp} workspace={workspace} slug={slug} compact={width < ROOM_FOR_SAVED} /></span>}
           <span className="mx-1 h-4 w-px bg-bg-300" />
           <IconBtn label={t.toggleMedia} pressed={showBin} onClick={() => void runVideoCommandHere("view.panel", { panel: "bin" })}>
             <PanelLeft className="h-[15px] w-[15px]" />
@@ -366,7 +383,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
             </button>
             {queueOpen && <RenderQueue workspace={workspace} slug={slug} projectName={project.name} onClose={() => setQueueOpen(false)} anchorRef={queueBtnRef} />}
           </div>
-          <Button variant="primary" className={cn("ml-1.5 h-[30px] font-semibold", width < NARROW_HEADER ? "px-2" : "px-3.5")} aria-label={t.render} onClick={() => setRenderOpen(true)} disabled={!comp}>
+          <Button variant="primary" className={cn("ml-1.5 h-[30px] font-semibold", width < NARROW_HEADER ? "px-2" : "px-3.5")} aria-label={t.render} onClick={() => setRenderOpen(true)} disabled={!comp || looking}>
             <Upload className="h-[15px] w-[15px]" />
             {width >= NARROW_HEADER && t.render}
           </Button>
@@ -396,6 +413,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         </div>
       ) : (
         <>
+          <VersionsHost workspace={workspace} slug={slug} visible={visible} />
           <MadeNotice workspace={workspace} slug={slug} />
           {menuError && (
             <div className="flex shrink-0 items-start gap-2 border-b border-red-500/30 bg-red-500/10 px-3 py-1.5">
@@ -426,7 +444,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
             </nav>
             {showBin && !over.bin && (
               <>
-                <aside className={cn(CARD, "min-w-0 shrink-0")} style={{ width: sizes.bin }}>
+                <aside inert={looking} className={cn(CARD, "min-w-0 shrink-0", looking && "opacity-50")} style={{ width: sizes.bin }}>
                   <LibraryPanel workspace={workspace} slug={slug} />
                 </aside>
                 {splitter("bin")}
@@ -438,7 +456,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
             {showInspector && !over.inspector && (
               <>
                 {splitter("inspector")}
-                <aside className={cn(CARD, "min-w-0 shrink-0")} style={{ width: sizes.inspector }}>
+                <aside inert={looking} className={cn(CARD, "min-w-0 shrink-0", looking && "opacity-50")} style={{ width: sizes.inspector }}>
                   <InspectorColumn workspace={workspace} slug={slug} />
                 </aside>
               </>
@@ -447,6 +465,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
               <>
                 <div aria-hidden className="absolute inset-y-0 z-30" style={{ left: railWidth(box) + GAP * 2, right: showInspector && !over.inspector ? sizes.inspector + GAP * 2 : 0 }} onPointerDown={() => setDrawer(null)} />
                 <aside
+                  inert={looking}
                   className={cn(CARD, "absolute inset-y-0 z-30 border border-bg-300 shadow-2xl", showInspector && over.inspector && "right-2")}
                   style={{
                     ...(showBin && over.bin ? { left: railWidth(box) + GAP * 2 } : {}),

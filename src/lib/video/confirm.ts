@@ -1,7 +1,11 @@
 import type { TemplateInfo, VideoProjectInfo } from "./videoApi";
+import type { VideoVersion } from "./videoHistory";
 
 /** What the editor asks the user to accept. The dialog and its words belong to the Video view. */
-export type VideoConfirmRequest = { kind: "delete-project"; project: VideoProjectInfo } | { kind: "delete-template"; template: TemplateInfo };
+export type VideoConfirmRequest =
+  | { kind: "delete-project"; project: VideoProjectInfo }
+  | { kind: "delete-template"; template: TemplateInfo }
+  | { kind: "delete-version"; version: VideoVersion };
 
 type Host = (request: VideoConfirmRequest, done: (accepted: boolean) => void) => void;
 

@@ -9,7 +9,7 @@ import { setPlayerFullscreen } from "@/lib/video/playerView";
 import { useLightCopies } from "@/lib/video/lightCopies";
 import { originalClip, subscribeOriginal } from "@/lib/video/soundJobs";
 import { soundUrls, subscribeSounds, useClipSounds } from "@/lib/video/soundSources";
-import { getPlayhead, getTimelineState, isGestureActive, setPlayhead, subscribePlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
+import { getPlayhead, getShownState, getTimelineState, isGestureActive, setPlayhead, subscribePlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { logSlowShaders, logVideoEvent, registerLivePlayer, type SceneIssue } from "@/lib/video/videoControl";
 import { acquirePlayer, releasePlayer, resetPlayer } from "./playerClient";
 import { createLoadSender, type LoadSender } from "./playerSync";
@@ -205,7 +205,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
 
   /** Everything the player needs after it (re)loads. */
   const pushAll = useCallback(() => {
-    const s = getTimelineState();
+    const s = getShownState();
     const st = stateRef.current;
     send({ type: "setUi", sceneUnavailable });
     previews.resend();
@@ -240,6 +240,8 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
       handle(event.data);
     };
     const handle = (msg: FromPlayerMessage) => {
+      // An old version is only looked at.
+      if (getTimelineState().viewing && (msg.type === "clipClicked" || msg.type === "transformDrag" || msg.type === "frameDrag")) return;
       if (msg.type !== "frame" && stateRef.current.lastMessage !== msg.type) patch({ lastMessage: msg.type });
       switch (msg.type) {
         case "ready":
@@ -335,7 +337,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
   }, [state.ready, state.safeAreas, state.grid, selectedClipId, send]);
 
   const durationOf = () => {
-    const s = getTimelineState();
+    const s = getShownState();
     return s.timeline?.compositions.find((c) => c.id === s.compositionId)?.durationInFrames ?? 1;
   };
 
@@ -444,7 +446,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
             return await run();
           } finally {
             const st = stateRef.current;
-            const { clipIds } = getTimelineState().selection;
+            const { clipIds } = getShownState().selection;
             send({ type: "setOverlay", safeAreas: st.safeAreas, grid: st.grid, selectedClipId: clipIds.length === 1 ? clipIds[0] : null });
           }
         },

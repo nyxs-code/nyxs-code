@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useTranslations } from "@/lib/i18n";
 import { sizeText } from "./templates/words";
+import { timeText, titleOf } from "./versions/words";
 import { registerVideoConfirmHost, type VideoConfirmRequest } from "@/lib/video/confirm";
 
 interface Pending {
@@ -26,7 +27,9 @@ export function VideoConfirmHost() {
   const words =
     request.kind === "delete-template"
       ? { title: t.tplDeleteTitle.replace("{name}", request.template.name), message: t.tplDeleteMessage.replace("{size}", sizeText(request.template.bytes)) }
-      : { title: t.deleteTitle.replace("{name}", request.project.name), message: (request.project.kind === "remotion" ? t.deleteMessageRemotion : t.deleteMessage).replace("{folder}", request.project.path) };
+      : request.kind === "delete-version"
+        ? { title: t.verDeleteTitle, message: t.verDeleteMessage.replace("{name}", `${titleOf(request.version, t)}, ${timeText(request.version.at)}`) }
+        : { title: t.deleteTitle.replace("{name}", request.project.name), message: (request.project.kind === "remotion" ? t.deleteMessageRemotion : t.deleteMessage).replace("{folder}", request.project.path) };
   const finish = (accepted: boolean) => {
     const p = pending;
     setPending(null);

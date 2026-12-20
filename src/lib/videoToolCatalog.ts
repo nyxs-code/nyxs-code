@@ -41,6 +41,7 @@ export const VIDEO_TOOL_CATALOG: readonly { name: string; readOnly: boolean }[] 
   { name: "create_project", readOnly: false },
   { name: "open_file", readOnly: false },
   { name: "template", readOnly: false },
+  { name: "versions", readOnly: false },
   { name: "library", readOnly: true },
   { name: "set_view", readOnly: true },
   { name: "transport", readOnly: true },
@@ -150,6 +151,9 @@ export function loadedVideoTools(): VideoTools | null {
   return loaded;
 }
 
+/** Actions that only read, of tools that also write. */
+const LOOKS: Record<string, string[]> = { versions: ["list", "compare"], template: ["list"] };
+
 /** A call that only reads: a tool marked so, a batch of only such tools, or an editor call whose
  *  commands all only read. Which editor commands read is known once the tools have loaded (every
  *  turn that offers them loads them first); before, only listing them counts. */
@@ -161,6 +165,8 @@ export function videoCallReadOnly(name: string, input: unknown): boolean {
     const readOnly = loaded?.editorCommandReadOnly;
     return !!readOnly && steps.length > 0 && steps.every((step) => readOnly(String((step as { command?: unknown } | null)?.command ?? "")));
   }
+  const looks = LOOKS[name];
+  if (looks) return looks.includes(String((input as { action?: unknown } | null)?.action ?? ""));
   if (name !== "batch") return READ_ONLY.get(name) ?? false;
   const actions = (input as { actions?: unknown } | null)?.actions;
   return Array.isArray(actions) && actions.length > 0 && actions.every((a) => {

@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Loader2, MoreHorizontal, PackageOpen } from "lucide-react";
+import { History, Loader2, MoreHorizontal, PackageOpen } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { exportStandalone, openOutput, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { ProjectActionsMenu } from "./ProjectActionsMenu";
 import type { ProjectActions } from "./useProjectActions";
+import { openVersions } from "./versions/versionsStore";
 
 /** The ⋯ menu next to the project's name in the editor: the card's actions (rename,
- *  duplicate, show in folder, convert, delete) plus export as a standalone Remotion project. */
-export function ProjectMenu({ workspace, project, actions, onError }: { workspace: string; project: VideoProjectInfo; actions: ProjectActions; onError: (message: string | null) => void }) {
+ *  duplicate, show in folder, convert, delete) plus export as a standalone Remotion project, and the
+ *  versions where the header has no room for their button. */
+export function ProjectMenu({ workspace, project, actions, onError, versions }: { workspace: string; project: VideoProjectInfo; actions: ProjectActions; onError: (message: string | null) => void; versions: boolean }) {
   const t = useTranslations().videoPanel;
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -52,6 +54,21 @@ export function ProjectMenu({ workspace, project, actions, onError }: { workspac
       </>
     );
 
+  const versionsItem = versions && menuAt && (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        setMenuAt(null);
+        openVersions(menuAt);
+      }}
+      className="flex w-full items-center gap-2.5 rounded-[5px] px-2 py-1 text-left text-[13px] text-text-100 hover:bg-bg-200"
+    >
+      <History className="h-4 w-4 shrink-0 text-text-300" />
+      {t.verTitle}
+    </button>
+  );
+
   const busy = exporting || actions.busy === project.slug;
   return (
     <>
@@ -70,7 +87,7 @@ export function ProjectMenu({ workspace, project, actions, onError }: { workspac
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
       </button>
-      {menuAt && <ProjectActionsMenu project={project} actions={actions} at={menuAt} onClose={() => setMenuAt(null)} extra={exportItem} />}
+      {menuAt && <ProjectActionsMenu project={project} actions={actions} at={menuAt} onClose={() => setMenuAt(null)} extra={<>{versionsItem}{exportItem}</>} />}
     </>
   );
 }

@@ -23,8 +23,14 @@ async function historyStep(which: "undo" | "redo", input: Json, ctx: VideoCallCo
       if (!(which === "undo" ? await t.undo() : await t.redo())) break;
     }
     const comp = ops.getComposition(t.timeline(), t.compositionId());
+    const left = t.filesLeft();
+    const kept = !left
+      ? ""
+      : left.skipped.length
+        ? ` These files changed after that version was restored, so they were left as they are: ${left.skipped.join(", ")}.`
+        : " The version with the scenes' code is gone, so the scenes' files stay as they are.";
     const count = comp ? comp.tracks.reduce((n, tr) => n + tr.clips.length, 0) : 0;
-    return { timeline: tl, message: done ? `${which === "undo" ? "Undid" : "Redid"} ${done} step${done === 1 ? "" : "s"}; the composition has ${count} clips now.` : `There is nothing to ${which}.` };
+    return { timeline: tl, message: done ? `${which === "undo" ? "Undid" : "Redid"} ${done} step${done === 1 ? "" : "s"}; the composition has ${count} clips now.${kept}` : `There is nothing to ${which}.` };
   });
   return { text };
 }

@@ -10,6 +10,7 @@ mod convert;
 mod e2e_tests;
 mod env;
 mod export;
+mod history;
 mod light_copy;
 mod manage;
 mod media;
@@ -290,22 +291,45 @@ pub async fn video_read_timeline(
     .await
 }
 
+/// What `video_write_timeline` answers: the hash alone, or with the undo steps it was given, what
+/// became of them too.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum TimelineWritten {
+    Hash(String),
+    WithSteps {
+        hash: String,
+        steps: Option<history::Appended>,
+    },
+}
+
 /// Off the main thread: a document of a few MB is parsed and fsynced here, every save while
 /// the user edits. Writes to the file go one at a time (`edit_lock`), and the editor sends its
 /// next save only once this one has answered (`flushSave` in `timelineStore.ts`), so an older
-/// document never lands after a newer one. Answers the hash of what it wrote.
+/// document never lands after a newer one. Answers the hash of what it wrote. `steps`: what changed
+/// in the undo history, written down just before (see `history/steps.rs`); it never stops a save.
 #[tauri::command(async)]
 pub async fn video_write_timeline(
     workspace: String,
     slug: String,
     json: String,
-) -> Result<String, String> {
+    steps: Option<history::Delta>,
+) -> Result<TimelineWritten, String> {
     blocking(move || {
         let dir = project::project_dir(&workspace, &slug)?;
         let lock = crate::agent::text_io::edit_lock(&dir.join(project::TIMELINE).to_string_lossy());
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let kept = steps.map(|delta| {
+            serde_json::from_str(&json)
+                .ok()
+                .and_then(|doc| history::append(&workspace, &slug, &doc, &delta))
+        });
         project::write_timeline(&dir, &json)?;
-        Ok(timeline_hash(&json))
+        let hash = timeline_hash(&json);
+        Ok(match kept {
+            Some(steps) => TimelineWritten::WithSteps { hash, steps },
+            None => TimelineWritten::Hash(hash),
+        })
     })
     .await
 }
@@ -494,6 +518,103 @@ pub async fn video_create_from_media(
     name: Option<String>,
 ) -> Result<VideoProjectInfo, CmdError> {
     blocking(move || sources::create_from_media(&app, &workspace, &paths, name.as_deref())).await
+}
+
+/// The undo steps of a video as it is on disk.
+#[tauri::command(async)]
+pub async fn video_history_open(
+    workspace: String,
+    slug: String,
+) -> Result<history::Stored, String> {
+    blocking(move || history::open(&workspace, &slug)).await
+}
+
+/// Steps that led to a document somebody else wrote: there is nothing to save with them.
+#[tauri::command(async)]
+pub async fn video_history_append(
+    workspace: String,
+    slug: String,
+    json: String,
+    steps: history::Delta,
+) -> Result<Option<history::Appended>, String> {
+    blocking(move || {
+        let doc = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        Ok(history::append(&workspace, &slug, &doc, &steps))
+    })
+    .await
+}
+
+/// Keeps the video as it is on disk as a version; nothing when it's the last one again.
+#[tauri::command(async)]
+pub async fn video_version_save(
+    workspace: String,
+    slug: String,
+    reason: String,
+    name: Option<String>,
+) -> Result<Option<history::Version>, String> {
+    blocking(move || history::save(&workspace, &slug, &reason, name.as_deref())).await
+}
+
+#[tauri::command(async)]
+pub async fn video_versions(workspace: String, slug: String) -> Result<history::Listing, String> {
+    blocking(move || history::list(&workspace, &slug)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_version_document(
+    workspace: String,
+    slug: String,
+    id: String,
+) -> Result<String, String> {
+    blocking(move || history::document(&workspace, &slug, &id)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_version_compare(
+    workspace: String,
+    slug: String,
+    id: String,
+) -> Result<history::Difference, String> {
+    blocking(move || history::compare(&workspace, &slug, &id)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_version_restore(
+    workspace: String,
+    slug: String,
+    id: String,
+) -> Result<history::Restored, String> {
+    blocking(move || history::restore(&workspace, &slug, &id)).await
+}
+
+/// The code of the scenes as in version `to`, after a restoration that left it as in `expect`.
+#[tauri::command(async)]
+pub async fn video_version_files(
+    workspace: String,
+    slug: String,
+    to: String,
+    expect: String,
+) -> Result<history::FilesBack, String> {
+    blocking(move || history::files_back(&workspace, &slug, &to, &expect)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_version_name(
+    workspace: String,
+    slug: String,
+    id: String,
+    name: String,
+) -> Result<(), String> {
+    blocking(move || history::name(&workspace, &slug, &id, &name)).await
+}
+
+#[tauri::command(async)]
+pub async fn video_version_delete(
+    workspace: String,
+    slug: String,
+    id: String,
+) -> Result<(), String> {
+    blocking(move || history::delete(&workspace, &slug, &id)).await
 }
 
 /// The user's video templates (`~/.nyxs/video-templates/`), newest first.

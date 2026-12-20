@@ -151,6 +151,17 @@ const theme = q.get("theme") ?? "dark";
 document.documentElement.classList.toggle("dark", theme !== "light");
 if (theme === "cherry") for (const [k, v] of Object.entries(CHERRY)) document.documentElement.style.setProperty(k, v);
 
+const NO_CHANGE = { added: 0, removed: 0, changed: 0, texts: 0, scenes: 0, format: false, first: false };
+const ago = (days: number, hour: number, minute: number) => new Date(new Date().setHours(hour, minute, 0, 0) - days * 86_400_000).getTime();
+const VERSIONS = [
+  { id: "v6", at: ago(0, 0, 4), reason: "agent", changes: { ...NO_CHANGE, added: 3, texts: 1 }, missing: [], scenes: true },
+  { id: "v5", at: ago(0, 0, 2), reason: "named", name: "Primer montaje", changes: NO_CHANGE, missing: [], scenes: true },
+  { id: "v4", at: ago(0, 0, 1), reason: "auto", changes: { ...NO_CHANGE, added: 2, scenes: 1 }, missing: [], scenes: true },
+  { id: "v3", at: ago(1, 19, 5), reason: "close", changes: { ...NO_CHANGE, changed: 4 }, missing: ["playa.mp4"], scenes: false },
+  { id: "v2", at: ago(1, 18, 20), reason: "auto", changes: { ...NO_CHANGE, removed: 1, changed: 4, format: true }, missing: [], scenes: false },
+  { id: "v1", at: ago(12, 11, 48), reason: "auto", changes: { ...NO_CHANGE, first: true }, missing: [], scenes: false },
+];
+
 mockWindows("main");
 let json = JSON.stringify(timeline);
 mockIPC(
@@ -171,6 +182,15 @@ mockIPC(
         if (q.get("doc") !== "talk" || q.get("shorts") === "new") return null;
         if (args.kind === "moments") return JSON.stringify({ length: "30-60", about: "", moments: MOMENTS.map(([name, why, a, b], i) => ({ id: `m${i}`, title: name, why, startMs: talkStarts[a][0], endMs: talkStarts[b][1] })) });
         return JSON.stringify({ version: 1, durationMs: 4_360_000, doneMs: 4_360_000, words: talkWords });
+      case "video_versions": return { versions: VERSIONS, bytes: 2_400_000 };
+      case "video_version_document": {
+        const old = JSON.parse(json) as Timeline;
+        // What it was: without its last clips.
+        for (const c of old.compositions) for (const t of c.tracks) if (t.clips.length > 2) t.clips = t.clips.slice(0, -1);
+        return JSON.stringify(old);
+      }
+      case "video_version_restore": return { document: json, before: "v9", after: String(args.id), files: false };
+      case "video_version_files": return { skipped: ["scenes/Mapa.tsx"] };
       case "agent_prepare_video": return { localPath: "/none.mp4" };
       case "video_measure_sound":
         if (!q.has("slowsound")) return { lufs: -22, peakDb: -9, gainDb: 6 };
