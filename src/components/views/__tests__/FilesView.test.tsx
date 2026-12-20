@@ -68,7 +68,7 @@ vi.mock("@/lib/fsWatch", () => ({
 }));
 vi.mock("@/lib/filePaths", () => ({ OPEN_FILE_EVENT: "nyxs:open-file", takePendingFile: () => null }));
 vi.mock("../../video/EditInVideoMenu", () => ({ EditInVideoMenu: () => null }));
-vi.mock("../../video/editVideoFile", () => ({ requestEditVideoFile: () => {}, VIDEO_FILE_RE: /\.mp4$/ }));
+vi.mock("../../video/editVideoFile", () => ({ editInNyxsVideo: () => {}, VIDEO_FILE_RE: /\.mp4$/ }));
 
 import { FilesView } from "../FilesView";
 import { closeViewGuarded, leaveViewGuarded } from "@/lib/viewCloseGuard";

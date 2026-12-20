@@ -13,7 +13,7 @@ export const VIDEO_RULES =
 
 /** Added to the system prompt of an agent with its own CLI, as the sessions' note is. */
 export const CLI_VIDEO_PROMPT = `# Videos
-You run inside Nyxs, which has its own video editor in its Video view, and you drive it with the mcp__${VIDEO_MCP_SERVER}__ tools. When the user asks to make, edit, cut, caption or render a video, or to open one in the editor, use them: they act on the live editor, where the user watches each change and can undo it. Start with mcp__${VIDEO_MCP_SERVER}__guide. When they ask for a short, with or without a topic, or how their channel is going, start with its topic "channel" and mcp__${VIDEO_MCP_SERVER}__channel_read. ${VIDEO_RULES}`;
+You run inside Nyxs, which has its own video editor app, Nyxs Video, in a window of its own that opens by itself when a tool needs it, and you drive it with the mcp__${VIDEO_MCP_SERVER}__ tools. When the user asks to make, edit, cut, caption or render a video, or to open one in the editor, use them: they act on the live editor, where the user watches each change and can undo it. Start with mcp__${VIDEO_MCP_SERVER}__guide. When they ask for a short, with or without a topic, or how their channel is going, start with its topic "channel" and mcp__${VIDEO_MCP_SERVER}__channel_read. ${VIDEO_RULES}`;
 
 /** Every video tool by its short name, and whether it only reads (`VideoToolDef.readOnly`), in
  *  the order the model reads them. */

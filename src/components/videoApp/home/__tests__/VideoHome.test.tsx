@@ -88,13 +88,27 @@ describe("Nyxs Video's start", () => {
     await screen.findByText("Neon light");
   });
 
-  it("offers the six ideas and says which one was picked", async () => {
+  it("writes a picked idea in the composer and sets the chips to its format and length", async () => {
     const calls = renderHome();
     const ideas = screen.getByRole("region", { name: tv.ideasTitle });
     expect(within(ideas).getAllByRole("button")).toHaveLength(6);
     fireEvent.click(within(ideas).getByRole("button", { name: new RegExp(tv.ideaPodcast) }));
     expect(calls.onIdea).toHaveBeenCalledWith("podcast");
+    const box = screen.getByRole("textbox", { name: tv.placeholder }) as HTMLTextAreaElement;
+    expect(box.value).toBe(tv.ideaPodcastPrompt);
+    expect(screen.getByRole("button", { name: `${tv.format}: ${t.videoPanel.presetLandscape} 16:9` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `${tv.duration}: ${tv.minutes.replace("{n}", "10")}` })).toBeTruthy();
     await screen.findByText("Neon light");
+  });
+
+  it("shows the projects it is given without listing them again, and a project being made", () => {
+    renderHome({
+      library: { projects: [project("Given", 1080, 1080, 15)], loading: false, error: null, thumbs: {}, refresh: async () => {} },
+      pending: { name: "Launch", line: null, error: null },
+    });
+    expect(screen.getByText("Given")).toBeTruthy();
+    expect(screen.getByText(t.videoPanel.creating.replace("{name}", "Launch"))).toBeTruthy();
+    expect(h.listed).toEqual([]);
   });
 
   it("says how to see videos when no folder is open, without listing any", () => {

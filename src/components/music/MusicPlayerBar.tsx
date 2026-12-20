@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Music, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { formatTime, next, nowPlaying, previous, setVolume, toggle, toggleMuted, useMusic, useMusicPolling } from "@/lib/music/player";
@@ -9,8 +9,9 @@ const control = "inline-flex shrink-0 items-center justify-center w-6 h-6 rounde
 /** The player in the title bar: the buttons and a small display, like a music app's. Fits in the
  *  bar's height, so showing or hiding it moves nothing else. With no music it isn't there, and in
  *  a window under 640 px wide (Nyxs beside the agent using the computer) it hides: its buttons
- *  would crowd the bar's own. The empty slot still drags the window. */
-export function MusicPlayerBar() {
+ *  would crowd the bar's own. The empty slot still drags the window. `before` goes right at the
+ *  left of what it shows (Nyxs Video's button), so the player stays where it is. */
+export function MusicPlayerBar({ before }: { before?: ReactNode } = {}) {
   const t = useTranslations().music;
   const music = useMusic();
   // A cover that doesn't load leaves the note in its place, never a broken picture.
@@ -23,7 +24,10 @@ export function MusicPlayerBar() {
   if (!now) {
     return (
       <div data-tauri-drag-region className="flex flex-1 min-w-0 items-center justify-end self-stretch pr-0.5">
-        <span className="contents max-[639px]:hidden">{search}</span>
+        <span className="contents max-[639px]:hidden">
+          {before}
+          {search}
+        </span>
       </div>
     );
   }
@@ -33,6 +37,12 @@ export function MusicPlayerBar() {
 
   return (
     <div data-tauri-drag-region className="flex flex-1 min-w-0 items-center justify-end gap-1 self-stretch pl-1.5 pr-0.5 max-[639px]:[&>*]:hidden">
+      {before && (
+        <>
+          {before}
+          <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-bg-300" />
+        </>
+      )}
       <button type="button" onClick={previous} disabled={!now.canPrevious} aria-label={t.previous} className={control}>
         <SkipBack className="w-3.5 h-3.5" />
       </button>

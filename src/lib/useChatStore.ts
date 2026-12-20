@@ -53,6 +53,15 @@ const PULL_AGAIN_MS = 30_000;
 /** How soon a chat's file is saved after its session was, to note the version it comes from. */
 const SYNCED_SAVE_MS = 3000;
 
+/** Chats another window shows (Nyxs Video's chat): their messages stay in memory like an open one's. */
+const pinnedChats = new Set<string>();
+
+/** Keeps `chatId`'s messages in memory while another window shows it, or lets them go. */
+export function pinChatInMemory(chatId: string, on: boolean): void {
+  if (on) pinnedChats.add(chatId);
+  else pinnedChats.delete(chatId);
+}
+
 /** A chat as last sent to its file. */
 interface SavedChat {
   chat: Chat;
@@ -478,7 +487,7 @@ export function useChatStore() {
     if (!activeId) return;
     recentRef.current = [activeId, ...recentRef.current.filter((id) => id !== activeId)].slice(0, KEEP_LOADED);
     const t = setTimeout(() => {
-      const keep = new Set([...recentRef.current, ...shownRef.current]);
+      const keep = new Set([...recentRef.current, ...shownRef.current, ...pinnedChats]);
       const now = Date.now();
       const drop = new Set<string>();
       for (const c of liveChatsRef.current) {

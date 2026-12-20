@@ -64,7 +64,7 @@ You run inside Nyxs, which keeps the user's conversations as sessions listed in 
 
 function videoNote(cli: GuidedCli): string {
   return `# Videos
-You run inside Nyxs, which has a video editor in its Video view. When the user asks to make, edit, cut, caption or render a video, use the MCP server \`${VIDEO_MCP_SERVER}\` (start with ${toolRef(cli, VIDEO_MCP_SERVER, "guide")}): it acts on the live editor, where the user watches each change and can undo it. ${VIDEO_RULES}`;
+You run inside Nyxs, which has its own video editor app, Nyxs Video, in a window of its own that opens by itself when a tool needs it. When the user asks to make, edit, cut, caption or render a video, use the MCP server \`${VIDEO_MCP_SERVER}\` (start with ${toolRef(cli, VIDEO_MCP_SERVER, "guide")}): it acts on the live editor, where the user watches each change and can undo it. ${VIDEO_RULES}`;
 }
 
 function chatNote(cli: GuidedCli): string {

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Clapperboard } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
-import { requestEditVideoFile } from "./editVideoFile";
+import { editInNyxsVideo } from "./editVideoFile";
 
-/** The right-click menu of a video file in the Files panel. */
-export function EditInVideoMenu({ x, y, path, onClose }: { x: number; y: number; path: string; onClose: () => void }) {
+/** The right-click menu of a video file in the Files panel: it opens the file in Nyxs Video. */
+export function EditInVideoMenu({ x, y, workspace, path, onClose }: { x: number; y: number; workspace: string | null; path: string; onClose: () => void }) {
   const t = useTranslations().videoPanel;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function EditInVideoMenu({ x, y, path, onClose }: { x: number; y: number;
         autoFocus
         onClick={() => {
           onClose();
-          requestEditVideoFile(path);
+          editInNyxsVideo(workspace, path);
         }}
         className="flex w-full items-center gap-2.5 rounded-[5px] px-2 py-1 text-left text-[13px] text-text-100 hover:bg-bg-200"
       >

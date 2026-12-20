@@ -5,8 +5,6 @@ import { OPEN_PREVIEW_EVENT, previewTabsOf, setPreviewSlots } from "@/lib/previe
 import { OPEN_FILE_EVENT, openInFilesPanel } from "@/lib/filePaths";
 import { openDiff } from "@/lib/diffComments";
 import { SHOW_PANE_EVENT, type ShowPaneRequest } from "@/lib/showPane";
-import { OPEN_VIDEO_EVENT, type VideoOpenRequest } from "@/lib/video/videoOpen";
-import { EDIT_VIDEO_FILE_EVENT } from "@/components/video/editVideoFile";
 import { setVideoChatContext } from "@/lib/video/videoChats";
 import { loadReloadState, reloadStateEntries, saveReloadState } from "@/lib/reloadState";
 import { claimDraftPanelVisual, dropPanelVisual, setPanelVisualChat } from "@/lib/visualPanel";
@@ -169,8 +167,9 @@ const freshChatViews = (taken: Record<string, ChatViews>): ChatViews => ({
   workspace: null,
 });
 
-/** Views a saved panel may still name that the app no longer has. */
-const GONE_VIEWS: ReadonlySet<string> = new Set(["music", "fleet"]);
+/** Views a saved panel may still name that the app no longer has. The video editor moved to a
+ *  window of its own (Nyxs Video). */
+const GONE_VIEWS: ReadonlySet<string> = new Set(["music", "fleet", "video"]);
 
 /** The panels each chat had open before the app's page reloaded, so the browser, terminal and
  *  other views come back as they were (their native pages and shells kept running). */
@@ -182,7 +181,7 @@ export function restoreChatViews(): Record<string, ChatViews> {
     if (!Array.isArray(v.views)) v.views = [(v as { view?: ViewId }).view ?? "preview"];
     // Saved while a chat that never opened its panel had the browser in it.
     if (!v.open && v.front === undefined && !v.previewStarted) v.views = v.views.filter((id) => id !== "preview");
-    // A view that no longer exists (music, the Agents view) would come back as an empty pane, and
+    // A view that no longer exists (music, the Agents view, Video) would come back as an empty pane, and
     // the side chat's conversation lives in memory: after a reload it would come back empty.
     v.views = v.views.filter((id) => !GONE_VIEWS.has(id as string) && id !== "sidechat");
     if (!v.views.length) v.open = false;
@@ -215,7 +214,8 @@ export function useChatViews(
   }, [viewKey, activeId]);
   const workspaceOfRef = useRef(workspaceOf);
   useLayoutEffect(() => { workspaceOfRef.current = workspaceOf; });
-  // The agent's video tools route by the chat on screen and each chat's folder.
+  // The agent's video tools run in Nyxs Video's window, which doesn't know the chats: the relay
+  // tells it each chat's folder from here.
   useLayoutEffect(() => {
     setVideoChatContext({ active: () => (viewKeyRef.current === DRAFT_VIEWS ? undefined : viewKeyRef.current), workspaceOf: (chat) => workspaceOfRef.current(chat) });
   }, []);
@@ -320,19 +320,6 @@ export function useChatViews(
     };
     // A file path clicked in the chat opens in the Files panel.
     const onFile = () => patchViews((cur) => withView(cur, "files"));
-    // The agent's VideoOpen shows the Video view in its own chat's panel; the view picks the
-    // project up with takePendingVideoOpen when it mounts.
-    const onVideo = (e: Event) => {
-      const chat = (e as CustomEvent<VideoOpenRequest | undefined>).detail?.chat;
-      if (!chat || chat === viewKeyRef.current) {
-        patchViews((cur) => withView(cur, "video"));
-        return;
-      }
-      setViewsByChat((prev) => {
-        const cur = prev[chat] ?? freshChatViews(prev);
-        return { ...prev, [chat]: { ...cur, ...withView(cur, "video") } };
-      });
-    };
     // The agent's ShowPane. A chat in the background gets the pane in its own panel, there when
     // the user goes back to it; the panel on screen stays as it is. Changes goes through its own
     // way in (openDiff), which opens it at once and at the file.
@@ -353,17 +340,11 @@ export function useChatViews(
     };
     window.addEventListener(SHOW_PANE_EVENT, onPane);
     window.addEventListener(OPEN_IN_BROWSER_EVENT, onOpen);
-    window.addEventListener(OPEN_VIDEO_EVENT, onVideo);
-    // "Edit in Video" on a file: the Video view takes the file from editVideoFile.ts.
-    const onEditVideo = () => patchViews((cur) => withView(cur, "video"));
-    window.addEventListener(EDIT_VIDEO_FILE_EVENT, onEditVideo);
     window.addEventListener(OPEN_PREVIEW_EVENT, onShow);
     window.addEventListener(OPEN_FILE_EVENT, onFile);
     return () => {
       window.removeEventListener(SHOW_PANE_EVENT, onPane);
       window.removeEventListener(OPEN_IN_BROWSER_EVENT, onOpen);
-      window.removeEventListener(OPEN_VIDEO_EVENT, onVideo);
-      window.removeEventListener(EDIT_VIDEO_FILE_EVENT, onEditVideo);
       window.removeEventListener(OPEN_PREVIEW_EVENT, onShow);
       window.removeEventListener(OPEN_FILE_EVENT, onFile);
     };

@@ -12,6 +12,12 @@ import type { ProjectSessionFields } from "@/lib/projects/types";
 import type { TokenTotals } from "@/lib/projects/projectUsage";
 import type { SyncedTranscript } from "@/lib/sessionSync";
 
+/** A Nyxs Video project: the folder its projects live in and its slug there. */
+export interface VideoProjectRef {
+  workspace: string;
+  slug: string;
+}
+
 /** `ProjectSessionFields`: a project's coordinator or one of its threads (src/lib/projects). */
 export interface Chat extends ProjectSessionFields {
   id: string;
@@ -20,6 +26,8 @@ export interface Chat extends ProjectSessionFields {
   model?: string;
   permissionMode?: PermissionMode;
   messages: ChatMessage[];
+  /** The Nyxs Video project this chat edits: reopening the project finds its chat by it. */
+  videoProject?: VideoProjectRef;
   contextTokens?: number;
   plan?: string;
   summary?: string;

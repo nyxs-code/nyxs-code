@@ -1,5 +1,6 @@
 import { jsonSchema, tool, type JSONSchema7, type ToolSet } from "ai";
 import type { VideoToolResult } from "@/lib/videoTools";
+import { runVideoTool } from "@/lib/video/toolRelay";
 import { builtinVideoToolName, loadedVideoTools } from "@/lib/videoToolCatalog";
 import type { ToolContext } from "@/tools/context";
 import { checkGate } from "@/tools/gate";
@@ -23,7 +24,9 @@ export function addVideoTools(tools: ToolSet, ctx: ToolContext): void {
           if (denied) return { text: denied };
         }
         try {
-          return await def.run(input ?? {}, { chat: browserChat ?? sessionKey, workspace, signal: abortSignal, toolCallId, trackEdit, resolve });
+          // Gated here, run where the editor is (Nyxs Video's window). A relayed call resolves
+          // the model's paths against the folder: `resolve` can't cross windows.
+          return await runVideoTool(def, input ?? {}, { chat: browserChat ?? sessionKey, workspace, signal: abortSignal, toolCallId, trackEdit, resolve });
         } catch (e) {
           return { text: `Error: ${e instanceof Error ? e.message : String(e)}` };
         }

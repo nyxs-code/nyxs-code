@@ -69,19 +69,19 @@ export const REVIEW_TOOLS: VideoToolDef[] = [
   },
   {
     name: "screenshot_editor",
-    description: "Shows you the whole Video view as the user sees it (timeline, inspector, player), to check the interface. It needs the editor on screen; for the video's own picture use screenshot.",
+    description: "Shows you the whole Nyxs Video window as the user sees it (timeline, inspector, player), to check the interface. It needs the editor on screen; for the video's own picture use screenshot.",
     inputSchema: schema({}),
     readOnly: true,
     image: true,
     run: async (_input, ctx) => {
       const t = await targetFor(ctx);
       const shell = shellOnScreen(t);
-      if (!shell) throw new VideoToolError("The Video view isn't on screen (the panel is closed, or the user is on another chat). Call open_project to show it; screenshot still works.");
+      if (!shell) throw new VideoToolError("Nyxs Video doesn't show this project (it is closed, or on another chat). Call open_project to show it; screenshot still works.");
       await frames(2);
       const area = boundsOf(shell.root());
-      if (!area) throw new VideoToolError("The Video view takes no room on screen.");
+      if (!area) throw new VideoToolError("Nyxs Video's editor takes no room on screen.");
       const shot = await captureArea(area, 1600);
-      return { text: `The Video view of "${t.slug}", ${shot.width}x${shot.height}, captured from the app's webview.`, image: { data: shot.data, mediaType: "image/jpeg" } };
+      return { text: `Nyxs Video on "${t.slug}", ${shot.width}x${shot.height}, captured from the app's webview.`, image: { data: shot.data, mediaType: "image/jpeg" } };
     },
   },
   {

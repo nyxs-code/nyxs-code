@@ -170,7 +170,7 @@ export async function playLibrarySound(id: string): Promise<string> {
   }
   if (type === "music" && isMusicMood(name)) {
     const url = musicPreviewUrl(name);
-    if (!url) throw new VideoToolError("Open the project in the Video view first.");
+    if (!url) throw new VideoToolError("Open the project in Nyxs Video first (open_project).");
     playPreview(`music:${name}`, await url, MUSIC_PREVIEW_SECS);
     return `Playing ${MUSIC_PREVIEW_SECS} s of "${name}" music for the user.`;
   }

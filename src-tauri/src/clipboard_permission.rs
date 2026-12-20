@@ -12,17 +12,21 @@ fn is_app_origin(uri: &str) -> bool {
 }
 
 /// Lets the main window's page read the clipboard without a prompt.
-#[cfg(windows)]
 pub fn allow_clipboard_read(app: &tauri::AppHandle) {
     use tauri::Manager;
+    if let Some(window) = app.get_webview_window("main") {
+        allow_clipboard_read_in(&window);
+    }
+}
+
+/// Lets this window's page read the clipboard without a prompt (Nyxs Video's, built later).
+#[cfg(windows)]
+pub fn allow_clipboard_read_in<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ,
         COREWEBVIEW2_PERMISSION_STATE_ALLOW,
     };
     use webview2_com::PermissionRequestedEventHandler;
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
     let _ = window.with_webview(|pw| unsafe {
         let Ok(core) = pw.controller().CoreWebView2() else {
             return;
@@ -51,7 +55,7 @@ pub fn allow_clipboard_read(app: &tauri::AppHandle) {
 }
 
 #[cfg(not(windows))]
-pub fn allow_clipboard_read(_app: &tauri::AppHandle) {}
+pub fn allow_clipboard_read_in<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) {}
 
 #[cfg(test)]
 mod tests {

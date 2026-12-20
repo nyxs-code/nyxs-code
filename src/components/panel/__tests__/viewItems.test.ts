@@ -11,6 +11,10 @@ describe("viewGroups", () => {
   });
 
   it("offers nothing about the chat before its first message, a plan included", () => {
-    expect(ids(false, true)).toEqual(["preview", "files", "terminal", "room", "video"]);
+    expect(ids(false, true)).toEqual(["preview", "files", "terminal", "room"]);
+  });
+
+  it("leaves out a group with nothing in it", () => {
+    expect(viewGroups(false).every((group) => group.length > 0)).toBe(true);
   });
 });

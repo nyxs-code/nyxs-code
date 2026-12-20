@@ -1957,6 +1957,7 @@ const LISTED_FIELDS: &[&str] = &[
     "wrapUp",
     "usageTotals",
     "cloudLink",
+    "videoProject",
     "projectId",
     "projectRole",
     "threadStatus",

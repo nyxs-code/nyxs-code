@@ -3526,7 +3526,6 @@ const t: Translations = {
     },
   },
   videoPanel: {
-    title: "Vidéo",
     close: "Fermer",
     maximize: "Agrandir le panneau",
     restore: "Afficher le chat",
@@ -6983,7 +6982,19 @@ const t: Translations = {
     ideaClass: "Cours ou présentation",
     ideaClassAbout: "Titres, listes et données",
     yourVideos: "Vos vidéos",
-    noFolder: "Ouvrez un dossier dans Nyxs pour voir ses vidéos ici.",
+    noFolder: "Choisissez le dossier où ranger vos vidéos. Nyxs ouvrira le même.",
+    ideaSocialPrompt: "Une vidéo pour les réseaux sociaux : verticale, avec de gros sous-titres et une accroche dès les premières secondes, sur ",
+    ideaTutorialPrompt: "Un tutoriel : l'enregistrement de mon écran avec ma voix, des zooms sur l'essentiel et un titre par étape, qui montre comment ",
+    ideaPodcastPrompt: "Monte mon podcast ou mon interview : transcris-le, enlève les silences et les ratés et garde les meilleurs moments. Il parle de ",
+    ideaProductPrompt: "Une pub pour mon produit : une ouverture forte, ce qu'il fait en trois titres, le prix et une fin avec où l'acheter. Le produit : ",
+    ideaMemoriesPrompt: "Une vidéo souvenir avec mes photos et vidéos, en musique, avec des transitions douces et les coupes sur le rythme. Elle parle de ",
+    ideaClassPrompt: "Un cours ou une présentation : un titre par partie, des listes qui apparaissent point par point et les données en graphiques simples, sur ",
+    chatPlaceholder: "Demandez une modification à Nyxs…",
+    chatEmpty: "Demandez ici ce que vous voulez changer dans la vidéo : Nyxs le fait dans l'éditeur.",
+    chatModelUnusable: "Ce modèle ne peut pas être utilisé dans le chat de Nyxs Video. Choisissez-en un autre.",
+    chatSendFailed: "Le message n'a pas pu être envoyé : Nyxs ne répond pas. Réessayez.",
+    pickFolder: "Choisir un dossier",
+    resizeChat: "Redimensionner le chat",
   },
 };
 

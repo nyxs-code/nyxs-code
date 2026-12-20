@@ -3526,7 +3526,6 @@ const t: Translations = {
     },
   },
   videoPanel: {
-    title: "비디오",
     close: "닫기",
     maximize: "패널 확대",
     restore: "채팅 보기",
@@ -6983,7 +6982,19 @@ const t: Translations = {
     ideaClass: "강의 또는 발표",
     ideaClassAbout: "자막, 목록, 데이터",
     yourVideos: "내 영상",
-    noFolder: "Nyxs에서 폴더를 열면 그 영상이 여기에 표시됩니다.",
+    noFolder: "영상을 보관할 폴더를 고르세요. Nyxs도 같은 폴더를 엽니다.",
+    ideaSocialPrompt: "소셜 미디어용 영상: 세로형, 큰 자막, 첫 몇 초에 시선을 끄는 도입. 주제는 ",
+    ideaTutorialPrompt: "튜토리얼: 내 화면 녹화와 내 목소리, 중요한 부분 확대, 단계마다 제목. 보여줄 내용은 ",
+    ideaPodcastPrompt: "내 팟캐스트나 인터뷰 편집: 받아쓰고, 침묵과 실수를 빼고, 좋은 순간만 남기기. 주제는 ",
+    ideaProductPrompt: "내 제품 광고: 강렬한 시작, 기능을 세 개의 자막으로, 가격, 구매처로 마무리. 제품은 ",
+    ideaMemoriesPrompt: "내 사진과 영상으로 만드는 추억 영상: 음악, 부드러운 전환, 박자에 맞춘 컷. 주제는 ",
+    ideaClassPrompt: "강의 또는 발표: 파트마다 제목, 하나씩 나타나는 목록, 간단한 차트로 보여주는 데이터. 주제는 ",
+    chatPlaceholder: "Nyxs에 변경을 요청하세요…",
+    chatEmpty: "영상에서 바꾸고 싶은 것을 여기에 요청하세요. Nyxs가 편집기에서 처리합니다.",
+    chatModelUnusable: "그 모델은 Nyxs Video 채팅에서 쓸 수 없습니다. 다른 모델을 고르세요.",
+    chatSendFailed: "메시지를 보내지 못했습니다. Nyxs가 응답하지 않습니다. 다시 시도하세요.",
+    pickFolder: "폴더 선택",
+    resizeChat: "채팅 너비 조절",
   },
 };
 

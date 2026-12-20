@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Clock } from "lucide-react";
 import { ClaudeIcon } from "@/components/ui/ClaudeIcon";
 import { ComposerAttachments } from "@/components/ui/chat-input/Attachments";
@@ -30,12 +30,14 @@ const MAX_TEXT_HEIGHT = 19 * 18;
  * dictation, the model menu) with what a video asks for under it, its format and its length,
  * instead of the folder and permission chips a coding session has.
  */
-export function HomeComposer({ format, onFormat, duration, onDuration, onAsk }: {
+export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, fillRef }: {
   format: FormatId;
   onFormat: (f: FormatId) => void;
   duration: number;
   onDuration: (seconds: number) => void;
   onAsk: (text: string, options: AskOptions) => void;
+  /** Writes a text in the box, for the user to finish (an idea's request), with the caret at its end. */
+  fillRef?: RefObject<((text: string) => void) | null>;
 }) {
   const t = useTranslations().videoApp;
   const tInput = useTranslations().chatInput;
@@ -50,6 +52,26 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk }: 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useAutoHeight(textareaRef, message, MAX_TEXT_HEIGHT);
   const { dropZone, fileInputRef, focusComposer, pickFiles, handleFiles, handlePaste } = useComposerAttachments({ textareaRef, setFiles, setPastedContent, acceptDrops: true });
+
+  // The caret goes to the end of a filled text once it is in the box.
+  const caretAtEnd = useRef(false);
+  useEffect(() => {
+    if (!fillRef) return;
+    fillRef.current = (text) => {
+      caretAtEnd.current = true;
+      setMessage(text);
+    };
+    return () => {
+      fillRef.current = null;
+    };
+  }, [fillRef]);
+  useEffect(() => {
+    const box = textareaRef.current;
+    if (!caretAtEnd.current || !box) return;
+    caretAtEnd.current = false;
+    box.focus();
+    box.setSelectionRange(message.length, message.length);
+  }, [message]);
 
   const hasContent = Boolean(message.trim() || files.length || pastedContent.length);
   const send = (text: string) => {

@@ -98,6 +98,17 @@ describe("a session's meta", () => {
     expect(onDisk().fileHistory).toEqual(serialized(history));
   });
 
+  it("keeps the Nyxs Video project the session edits, read back and listed", async () => {
+    const storage = await openWindow();
+    const videoProject = { workspace: "E:/videos", slug: "clip" };
+    await storage.saveSession(WS, { id: ID, title: "T", workspace: WS, messages: [said("m1", "a")], videoProject }, 1);
+    expect((await storage.readSession(WS, ID))?.videoProject).toEqual(videoProject);
+    expect((await storage.listSessions(WS)).find((s) => s.id === ID)?.videoProject).toEqual(videoProject);
+    // One written by another version, with something else under that name, has none.
+    disk.metas.set(ID, JSON.stringify({ ...onDisk(), videoProject: "clip" }));
+    expect((await storage.listSessions(WS)).find((s) => s.id === ID)?.videoProject).toBeUndefined();
+  });
+
   it("is never written again once the session is deleted", async () => {
     const storage = await openWindow();
     const chat: Chat = { id: ID, title: "T", workspace: WS, messages: [said("m1", "a")], fileHistory: serialized([snapshot(1)]) };

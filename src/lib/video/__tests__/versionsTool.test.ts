@@ -62,7 +62,7 @@ it("saves with a name, finds by it, and names and deletes", async () => {
   expect(await run({ action: "list" })).toContain('"The good one"');
   await expect(run({ action: "restore", version: "nope" })).rejects.toThrow(/No version "nope"/);
 
-  await expect(run({ action: "delete", version: "The good one" })).rejects.toThrow(/Video view isn't on screen/);
+  await expect(run({ action: "delete", version: "The good one" })).rejects.toThrow(/Nyxs Video isn't showing this project/);
   let answer = false;
   const unregister = registerVideoConfirmHost((request, done) => {
     expect(request).toMatchObject({ kind: "delete-version", version: { name: "The good one" } });

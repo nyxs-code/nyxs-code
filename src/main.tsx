@@ -33,6 +33,7 @@ import { preloadSettings } from "./lib/settingsLoader";
 import { installWhatsAppAutoStart } from "./lib/whatsapp";
 import { installDesktopIntegration } from "./lib/desktopIntegration";
 import { getLanguage, loadLanguage } from "./lib/i18n";
+import { installVideoToolRelay } from "./lib/video/toolRelay";
 
 installFrontendLogging();
 installErrorReports();
@@ -115,6 +116,9 @@ function mount(): void {
     await runHeadless(headless);
     return;
   }
+  // The window's agents edit videos in Nyxs Video's window, which owns the editor (a headless
+  // run has no such window, and runs them itself).
+  installVideoToolRelay();
   mount();
   playSplash();
   preloadAgent();

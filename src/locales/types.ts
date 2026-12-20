@@ -3501,7 +3501,6 @@ export interface Translations {
     };
   };
   videoPanel: {
-    title: string;
     close: string;
     maximize: string;
     restore: string;
@@ -6741,5 +6740,17 @@ export interface Translations {
     ideaClassAbout: string;
     yourVideos: string;
     noFolder: string;
+    ideaSocialPrompt: string;
+    ideaTutorialPrompt: string;
+    ideaPodcastPrompt: string;
+    ideaProductPrompt: string;
+    ideaMemoriesPrompt: string;
+    ideaClassPrompt: string;
+    chatPlaceholder: string;
+    chatEmpty: string;
+    chatModelUnusable: string;
+    chatSendFailed: string;
+    pickFolder: string;
+    resizeChat: string;
   };
 }

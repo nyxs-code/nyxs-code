@@ -3526,7 +3526,6 @@ const t: Translations = {
     },
   },
   videoPanel: {
-    title: "Video",
     close: "Close",
     maximize: "Expand panel",
     restore: "Show chat",
@@ -6983,7 +6982,19 @@ const t: Translations = {
     ideaClass: "Class or presentation",
     ideaClassAbout: "Titles, lists and data",
     yourVideos: "Your videos",
-    noFolder: "Open a folder in Nyxs to see its videos here.",
+    noFolder: "Choose the folder to keep your videos in. Nyxs opens the same one.",
+    ideaSocialPrompt: "A video for social media: vertical, with big captions and a hook in the first seconds, about ",
+    ideaTutorialPrompt: "A tutorial: my screen recording with my voice, zooms on what matters and a title for each step, showing how to ",
+    ideaPodcastPrompt: "Edit my podcast or interview: transcribe it, take out the silences and the slips, and leave the best moments. It's about ",
+    ideaProductPrompt: "An ad for my product: a strong opening, what it does in three titles, the price and an ending with where to buy it. The product is ",
+    ideaMemoriesPrompt: "A video of memories with my photos and videos, set to music, with soft transitions and the cuts on the beat. It's about ",
+    ideaClassPrompt: "A class or presentation: titles for each part, lists that appear point by point and the data in simple charts, about ",
+    chatPlaceholder: "Ask Nyxs for a change…",
+    chatEmpty: "Ask here for anything you want changed in the video: Nyxs does it in the editor.",
+    chatModelUnusable: "That model can't be used in Nyxs Video's chat. Pick another one.",
+    chatSendFailed: "The message couldn't be sent: Nyxs isn't answering. Try again.",
+    pickFolder: "Choose folder",
+    resizeChat: "Resize the chat",
   },
 };
 

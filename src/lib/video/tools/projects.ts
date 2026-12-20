@@ -23,7 +23,7 @@ function describeProject(p: VideoProjectInfo): string {
 }
 
 function afterOpen(t: VideoTarget, verb: string): string {
-  const where = t.kind === "live" ? "It is open in the Video view." : "The chat isn't on screen (or the view couldn't open), so the agent edits it out of sight and it shows when the user opens it.";
+  const where = t.kind === "live" ? "It is open in Nyxs Video." : "Nyxs Video shows another chat (or couldn't open), so the agent edits it out of sight and it shows when the user opens it.";
   return `${verb} videos/${t.slug}. ${where}\n\n${snapshotText(t)}`;
 }
 
@@ -53,7 +53,7 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
   {
     name: "open_project",
     description:
-      "Opens a project in this chat's Video view (the panel opens if it was closed) and makes it this chat's project for the other tools. In a chat that isn't on screen the view waits for the user, and edits go to the project out of sight. Returns its snapshot.",
+      "Opens a project in Nyxs Video, Nyxs' video editor app (its window opens if it was closed), and makes it this chat's project for the other tools. While Nyxs Video shows another chat the editor waits for the user, and edits go to the project out of sight. Returns its snapshot.",
     inputSchema: schema(
       {
         project: { type: "string", description: "The project's slug, from list_projects." },

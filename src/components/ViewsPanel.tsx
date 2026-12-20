@@ -19,20 +19,18 @@ import { PanelLauncher } from "./panel/ViewList";
 import { VIEW_ICONS, viewLabel } from "./panel/viewItems";
 
 // Loaded the first time they open, not at start-up (the terminal brings xterm, Files the 3D
-// viewer, the video editor its player). Changes stays in the main bundle: it must open at once.
-// The views that stay mounted while hidden (a project's terminal, each page, the video editor)
+// viewer). Changes stays in the main bundle: it must open at once.
+// The views that stay mounted while hidden (a project's terminal, each page)
 // are memoized too, so the panel re-rendering for another view, or for the chat, doesn't
 // re-render them.
 const TerminalView = lazyDialog(() => import("./views/TerminalView").then((m) => ({ default: memo(m.TerminalView) })));
 const PreviewView = lazyDialog(() => import("./views/PreviewView").then((m) => ({ default: memo(m.PreviewView) })));
-const VideoView = lazyDialog(() => import("./video/VideoView").then((m) => ({ default: memo(m.VideoView) })));
 const FilesView = lazyDialog(() => import("./views/FilesView").then((m) => ({ default: m.FilesView })));
 const BackgroundTasksView = lazyDialog(() => import("./views/BackgroundTasksView").then((m) => ({ default: m.BackgroundTasksView })));
 const RoomView = lazyDialog(() => import("@/components/room/RoomView").then((m) => ({ default: m.RoomView })));
 const VisualCanvas = lazyDialog(() => import("./views/VisualCanvas").then((m) => ({ default: m.VisualCanvas })));
 
-/** The views whose code loads once the pointer is on their item, before the click. Not the video
- *  editor: it's large, and the pointer often only passes over it. */
+/** The views whose code loads once the pointer is on their item, before the click. */
 const PRELOADED: Partial<Record<ViewId, { preload: () => Promise<void> }>> = {
   terminal: TerminalView,
   preview: PreviewView,
@@ -41,17 +39,16 @@ const PRELOADED: Partial<Record<ViewId, { preload: () => Promise<void> }>> = {
   room: RoomView,
 };
 
-export type ViewId = "preview" | "terminal" | "files" | "background" | "diff" | "plan" | "visual" | "video" | "sidechat" | "room";
+export type ViewId = "preview" | "terminal" | "files" | "background" | "diff" | "plan" | "visual" | "sidechat" | "room";
 
 // Narrow enough to give the panel most of the window, wide enough to keep the composer usable.
 const MIN_CHAT = 380;
 
 const MIN_PANEL = 600;
-const VIDEO_KEEP_MS = 10 * 60_000;
 
 /** Views with something to lose when they go (an unsaved file, what was done in a visual): behind
- *  another tab, or in a hidden panel, they stay mounted. The browser, the terminals and the video
- *  editor do too, each for longer (below). */
+ *  another tab, or in a hidden panel, they stay mounted. The browser and the terminals do too, each
+ *  for longer (below). */
 const KEPT: readonly ViewId[] = ["files", "visual"];
 
 export interface PreviewSlot {
@@ -144,20 +141,6 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
   if (showTerminal && !terminalWorkspaces.includes(wsKey)) setTerminalWorkspaces([...terminalWorkspaces, wsKey]);
   useEffect(() => saveReloadState("terminalWorkspaces", terminalWorkspaces.length ? terminalWorkspaces : null), [terminalWorkspaces]);
   const terminalStarted = terminalWorkspaces.length > 0;
-
-  // Once opened, the Video view stays mounted (just hidden) so coming back doesn't restart its
-  // player, on the folder it was last shown for: it has one document open at a time, and
-  // another project's chat without the view shouldn't replace it. After a while out of sight
-  // it goes, and its server with it.
-  const showVideo = shown === "video";
-  const [videoKept, setVideoKept] = useState<{ workspace: string | null } | null>(null);
-  if (showVideo && videoKept?.workspace !== workspace) setVideoKept({ workspace });
-  const hasKeptVideo = videoKept !== null;
-  useEffect(() => {
-    if (showVideo || !hasKeptVideo) return;
-    const id = setTimeout(() => setVideoKept(null), VIDEO_KEEP_MS);
-    return () => clearTimeout(id);
-  }, [showVideo, hasKeptVideo]);
 
   const [seen, setSeen] = useState<ViewId[]>([]);
   const kept = KEPT.filter((v) => views.includes(v) && (v === shown || seen.includes(v)));
@@ -331,7 +314,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
 
   const toggleMaximize = () => setMaxOn(!maximized);
 
-  if (!open && !terminalStarted && previews.length === 0 && !videoKept && !kept.length) return null;
+  if (!open && !terminalStarted && previews.length === 0 && !kept.length) return null;
 
   // Every view fills the panel; the ones out of sight stay in it, hidden.
   const place = (on: boolean) => (on ? "absolute inset-0 flex flex-col overflow-hidden" : "hidden");
@@ -371,7 +354,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
     }
   };
 
-  const mounted: ViewId[] = shown && shown !== "terminal" && shown !== "preview" && shown !== "video" && !kept.includes(shown) ? [...kept, shown] : kept;
+  const mounted: ViewId[] = shown && shown !== "terminal" && shown !== "preview" && !kept.includes(shown) ? [...kept, shown] : kept;
   const minimizable = shown === "preview" || shown === "terminal" || shown === "sidechat" ? shown : null;
 
   return (
@@ -437,13 +420,6 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
               </div>
             );
           })}
-          {videoKept && (
-            <div key="video" className={place(showVideo)}>
-              {guarded("video", `${showVideo}`,
-                <VideoView workspace={videoKept.workspace} chatId={chatId} visible={showVideo} />,
-              )}
-            </div>
-          )}
           {mounted.map((v) => (
             <div key={v} className={place(v === shown)}>
               {guarded(v, v === "visual" ? panelVisual?.src ?? "" : "", content(v))}
@@ -455,7 +431,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
   );
 }
 
-/** Memoized: its views (video, terminals, pages) stay mounted while hidden, and App passes the
+/** Memoized: its views (terminals, pages) stay mounted while hidden, and App passes the
  *  same props on each streaming tick. */
 export const ViewsPanel = memo(ViewsPanelView);
 

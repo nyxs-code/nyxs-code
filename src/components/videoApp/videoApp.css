@@ -1,0 +1,31 @@
+/* An open project's chat column (ChatColumn.tsx) over a theme's picture. The window's panorama
+   would show only its edge in 400px, with the text right on it: here the picture covers the
+   column and the theme's veil (76 %, as night.css's) keeps the messages readable. Themes that
+   don't name their picture (--night-art) leave the page's own color. */
+.video-chat-ground {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mod-backdrop .video-chat-ground {
+  background: var(--bg-0);
+}
+.mod-backdrop .video-chat-ground::before,
+.mod-backdrop .video-chat-ground::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.mod-backdrop .video-chat-ground::before {
+  background: var(--night-art, none) 42% 42% / cover no-repeat;
+}
+.mod-backdrop .video-chat-ground::after {
+  background: color-mix(in srgb, var(--bg-0) 76%, transparent);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .mod-backdrop .video-chat-ground::before {
+    content: none;
+  }
+}

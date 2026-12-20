@@ -3526,7 +3526,6 @@ const t: Translations = {
     },
   },
   videoPanel: {
-    title: "ビデオ",
     close: "閉じる",
     maximize: "パネルを拡大",
     restore: "チャットを表示",
@@ -6983,7 +6982,19 @@ const t: Translations = {
     ideaClass: "授業・プレゼン",
     ideaClassAbout: "テロップ、リスト、データ",
     yourVideos: "あなたの動画",
-    noFolder: "Nyxs でフォルダーを開くと、その動画がここに表示されます。",
+    noFolder: "動画を保存するフォルダーを選んでください。Nyxs も同じフォルダーを開きます。",
+    ideaSocialPrompt: "SNS向けの動画：縦型で大きな字幕、最初の数秒で引きつける構成。テーマは",
+    ideaTutorialPrompt: "チュートリアル：画面録画と私のナレーション、大事な所でズーム、各ステップに見出し。内容は",
+    ideaPodcastPrompt: "ポッドキャスト・インタビューを編集：文字起こしして、無音と言い間違いを削り、いい場面を残す。テーマは",
+    ideaProductPrompt: "自社商品の広告：インパクトのある始まり、特長を3つのテロップで、価格、最後に購入先。商品は",
+    ideaMemoriesPrompt: "写真と動画で作る思い出のムービー：音楽付きで、やさしいトランジション、カットはリズムに合わせて。テーマは",
+    ideaClassPrompt: "授業・プレゼン：各パートに見出し、1項目ずつ出てくるリスト、データはシンプルなグラフで。テーマは",
+    chatPlaceholder: "Nyxs に変更を頼む…",
+    chatEmpty: "動画で変えたいことをここで頼んでください。Nyxs がエディターで行います。",
+    chatModelUnusable: "そのモデルは Nyxs Video のチャットでは使えません。別のモデルを選んでください。",
+    chatSendFailed: "メッセージを送れませんでした。Nyxs が応答しません。もう一度お試しください。",
+    pickFolder: "フォルダーを選ぶ",
+    resizeChat: "チャットの幅を変更",
   },
 };
 

@@ -73,6 +73,8 @@ export interface SessionMeta extends ProjectSessionFields {
   /** Its tokens so far (Chat.usageTotals), for a project's Usage without reading the transcript. */
   usageTotals?: TokenTotals;
   cloudLink?: Chat["cloudLink"];
+  /** The Nyxs Video project the session edits (Chat.videoProject). */
+  videoProject?: Chat["videoProject"];
 }
 
 export interface SessionSummary extends ProjectSessionFields {
@@ -97,6 +99,7 @@ export interface SessionSummary extends ProjectSessionFields {
    *  when no folder of this PC has it. `gone`: it goes on in a device. */
   cloud?: { project?: { key: string; name: string; url: string }; gone?: boolean };
   cloudLink?: Chat["cloudLink"];
+  videoProject?: Chat["videoProject"];
 }
 
 /** Sessions deleted while the app runs. A save already on its way when the delete ran (the
@@ -255,6 +258,7 @@ function metaFromChat(chat: Chat, createdAt: number, now: number): SessionMeta {
     goal: chat.goal,
     usageTotals: chat.usageTotals,
     cloudLink: chat.cloudLink,
+    videoProject: chat.videoProject,
     ...projectFieldsOf(chat),
     createdAt,
     updatedAt: now,
@@ -688,6 +692,7 @@ async function loadSession(
     goal: m?.goal,
     usageTotals: readTotals(m?.usageTotals),
     ...(m?.cloudLink ? { cloudLink: m.cloudLink } : {}),
+    ...(m?.videoProject && { videoProject: videoProjectOf(m.videoProject) }),
     ...projectFieldsOf(m),
   });
 
@@ -803,6 +808,7 @@ function summaryOf(s: RawSummary): SessionSummary {
   let wrapUp: WrapUpStatus | undefined;
   let usageTotals: TokenTotals | undefined;
   let cloudLink: Chat["cloudLink"];
+  let videoProject: Chat["videoProject"];
   let project: ProjectSessionFields = {};
   if (s.meta) {
     try {
@@ -819,6 +825,7 @@ function summaryOf(s: RawSummary): SessionSummary {
       wrapUp = wrapUpStatusOf(m.wrapUp);
       usageTotals = readTotals(m.usageTotals);
       cloudLink = m.cloudLink;
+      videoProject = videoProjectOf(m.videoProject);
       project = projectFieldsOf(m);
     } catch {
       /* keep fallbacks */
@@ -841,8 +848,15 @@ function summaryOf(s: RawSummary): SessionSummary {
     wrapUp,
     ...(usageTotals ? { usageTotals } : {}),
     ...(cloudLink ? { cloudLink } : {}),
+    ...(videoProject ? { videoProject } : {}),
     ...project,
   };
+}
+
+/** A meta file's `videoProject`, when it is one: the file can come from another version. */
+function videoProjectOf(v: unknown): Chat["videoProject"] {
+  const p = v as { workspace?: unknown; slug?: unknown } | null | undefined;
+  return p && typeof p.workspace === "string" && typeof p.slug === "string" ? { workspace: p.workspace, slug: p.slug } : undefined;
 }
 
 /** The sessions of these folders and those that started without one, the active and the archived

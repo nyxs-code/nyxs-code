@@ -159,19 +159,24 @@ export function TitleBar({
 
       {title}
 
-      {/* Before the music's slot, which keeps its content at the right: the player doesn't move. */}
-      {!minimal && appWindow && (
-        <button
-          type="button"
-          data-tooltip={t.openVideoApp}
-          aria-label={t.openVideoApp}
-          onClick={() => void invoke("video_app_open").catch((e) => console.warn("couldn't open Nyxs Video", e))}
-          className="inline-flex shrink-0 items-center justify-center w-8 h-7 rounded-md text-text-300 hover:text-text-100 hover:bg-bg-200 transition-colors max-[639px]:hidden"
-        >
-          <Clapperboard className="w-4 h-4" />
-        </button>
+      {/* Nyxs Video's button sits right at the music's left, inside its slot: the player doesn't move. */}
+      {!minimal && (
+        <MusicPlayerBar
+          before={
+            appWindow && (
+              <button
+                type="button"
+                data-tooltip={t.openVideoApp}
+                aria-label={t.openVideoApp}
+                onClick={() => void invoke("video_app_open").catch((e) => console.warn("couldn't open Nyxs Video", e))}
+                className="inline-flex shrink-0 items-center justify-center w-8 h-7 rounded-md text-text-300 hover:text-text-100 hover:bg-bg-200 transition-colors"
+              >
+                <Clapperboard className="w-4 h-4" />
+              </button>
+            )
+          }
+        />
       )}
-      {!minimal && <MusicPlayerBar />}
 
       <div className="flex items-center gap-0.5">
         {/* Only on a session with no messages yet: once it has started, the bar stays quiet. */}

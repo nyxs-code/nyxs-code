@@ -85,7 +85,7 @@ export const TEMPLATE_TOOLS: VideoToolDef[] = [
         }
         case "delete": {
           const t = await templateOf(input.template);
-          if (!videoConfirmAvailable()) throw new VideoToolError("Deleting a template asks the user in the Video view's own dialog, and the Video view isn't on screen. Ask the user to open the Video view, then run this again.");
+          if (!videoConfirmAvailable()) throw new VideoToolError("Deleting a template asks the user in Nyxs Video's own dialog, and Nyxs Video isn't showing this project. Call open_project, then run this again.");
           if (!(await askVideoConfirm({ kind: "delete-template", template: t }))) throw new VideoToolError(`The user didn't confirm: "${t.name}" was not deleted.`);
           await deleteTemplate(t.id);
           return { text: `Deleted the template "${t.name}" (${mb(t.bytes)}); it's in the trash. The videos made with it don't change.` };

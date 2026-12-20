@@ -43,6 +43,7 @@ import {
 import { listProjects, readTimeline, writeTimeline, type VideoProjectInfo } from "./videoApi";
 import { isVideoChatOnScreen, onVideoChatTurn, resetVideoChatsForTests, stopVideoChat, videoChatStopped, videoChatTurn, workspaceOfVideoChat } from "./videoChats";
 import { appendSteps, openSteps, putVersionBack, saveVersion, versionDocument, versionFiles, writeWithSteps } from "./videoHistory";
+import { videoToolsRelayed } from "./toolRelay";
 
 export { chatInPlanMode, isVideoChatOnScreen, noteVideoChatTurn, setVideoAgentStopper, setVideoChatContext } from "./videoChats";
 
@@ -495,6 +496,7 @@ function missingProject(projects: VideoProjectInfo[], asked?: string): VideoTool
  *  background gets the view for when the user goes there, and edits headless until then, since
  *  the one live editor may be showing the user something else. */
 export async function openProjectFor(ctx: VideoCallContext, slug: string, at: { compositionId?: string; frame?: number } = {}): Promise<VideoTarget> {
+  refuseOutsideEditor();
   const workspace = workspaceFor(ctx);
   const projects = await listProjects(workspace);
   if (!projects.some((p) => p.slug === slug)) throw missingProject(projects, slug);
@@ -507,11 +509,18 @@ export async function openProjectFor(ctx: VideoCallContext, slug: string, at: { 
   return target;
 }
 
+/** The window that relays the tools (Nyxs' main one) never runs one against a document: Nyxs
+ *  Video's window owns it, and a second copy here would be a second writer of timeline.json. */
+function refuseOutsideEditor(): void {
+  if (videoToolsRelayed()) throw new VideoToolError("Video tools run in Nyxs Video's window, not here. Call the tool again.");
+}
+
 /** The chat's project, the way a tool call needs it. A chat that never opened one takes what the
  *  editor shows, else the project this folder left open or its only one (opening the view).
  *  Once bound, the panel isn't brought back: if the user closed it, that stands, and the agent
  *  keeps working out of sight until it calls open_project. */
 export async function targetFor(ctx: VideoCallContext): Promise<VideoTarget> {
+  refuseOutsideEditor();
   const workspace = workspaceFor(ctx);
   const bound = bindings.get(chatKey(ctx));
   if (bound && norm(bound.workspace) === norm(workspace)) return targetOf(bound);
@@ -782,7 +791,7 @@ export function playerOf(t: VideoTarget): LivePlayer {
 
 function isShownReason(): string {
   const open = getTimelineState().project;
-  return open ? `the editor is on "${open.slug}"` : "the Video view is closed";
+  return open ? `the editor is on "${open.slug}"` : "Nyxs Video has no project open";
 }
 
 /** The editor when it shows this project on screen, else null. */

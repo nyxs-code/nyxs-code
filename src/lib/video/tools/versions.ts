@@ -99,7 +99,7 @@ async function run(input: Json, ctx: VideoCallContext): Promise<VideoToolResult>
       await renameVersion(workspace, slug, v.id, name);
       return { text: `The version ${v.id} is now "${name}", and is never deleted by itself.` };
     case "delete":
-      if (!videoConfirmAvailable()) throw new VideoToolError("Deleting a version asks the user in the Video view's own dialog, and the Video view isn't on screen. Ask the user to open the Video view, then run this again.");
+      if (!videoConfirmAvailable()) throw new VideoToolError("Deleting a version asks the user in Nyxs Video's own dialog, and Nyxs Video isn't showing this project. Call open_project, then run this again.");
       if (!(await askVideoConfirm({ kind: "delete-version", version: v }))) throw new VideoToolError("The user didn't confirm: the version was not deleted.");
       await deleteVersion(workspace, slug, v.id);
       return { text: `Deleted the version ${v.id}. The video doesn't change.` };

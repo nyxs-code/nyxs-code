@@ -199,6 +199,23 @@ export function usePermissionPrompts(
   }, [pending, pendingQuestion]);
   useEffect(() => {
     setPromptAnswers({
+      decide(id, decision) {
+        const asked = pendingRef.current.find((p) => p.id === id);
+        if (!asked) return false;
+        // Gone from the ref now: a second answer from another window finds nothing to answer.
+        pendingRef.current = pendingRef.current.filter((p) => p.id !== id);
+        asked.resolve(decision);
+        setPending((prev) => prev.filter((p) => p.id !== id));
+        return true;
+      },
+      reply(id, answers) {
+        const open = questionRef.current;
+        if (open?.id !== id) return false;
+        questionRef.current = null;
+        open.resolve(answers);
+        setPendingQuestion((prev) => (prev?.id === id ? null : prev));
+        return true;
+      },
       permission(chatId, allow) {
         const asked = pendingRef.current.find((p) => p.chatId === chatId);
         if (!asked) return false;

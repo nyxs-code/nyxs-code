@@ -3526,7 +3526,6 @@ const t: Translations = {
     },
   },
   videoPanel: {
-    title: "Video",
     close: "Schließen",
     maximize: "Bereich vergrößern",
     restore: "Chat anzeigen",
@@ -6983,7 +6982,19 @@ const t: Translations = {
     ideaClass: "Kurs oder Präsentation",
     ideaClassAbout: "Einblendungen, Listen, Daten",
     yourVideos: "Deine Videos",
-    noFolder: "Öffne in Nyxs einen Ordner, um seine Videos hier zu sehen.",
+    noFolder: "Wähle den Ordner für deine Videos. Nyxs öffnet denselben.",
+    ideaSocialPrompt: "Ein Video für Social Media: hochkant, mit großen Untertiteln und einem Aufhänger in den ersten Sekunden, über ",
+    ideaTutorialPrompt: "Ein Tutorial: meine Bildschirmaufnahme mit meiner Stimme, Zooms auf das Wichtige und ein Titel pro Schritt, das zeigt, wie man ",
+    ideaPodcastPrompt: "Schneide meinen Podcast oder mein Interview: transkribieren, Pausen und Versprecher entfernen, die besten Momente behalten. Es geht um ",
+    ideaProductPrompt: "Eine Werbung für mein Produkt: starker Einstieg, was es kann in drei Einblendungen, der Preis und ein Schluss mit Kaufort. Das Produkt ist ",
+    ideaMemoriesPrompt: "Ein Erinnerungsvideo aus meinen Fotos und Videos, mit Musik, sanften Übergängen und Schnitten im Takt. Es geht um ",
+    ideaClassPrompt: "Ein Kurs oder eine Präsentation: Titel für jeden Teil, Listen, die Punkt für Punkt erscheinen, und die Daten in einfachen Diagrammen, über ",
+    chatPlaceholder: "Bitte Nyxs um eine Änderung…",
+    chatEmpty: "Sag hier, was sich am Video ändern soll: Nyxs macht es im Editor.",
+    chatModelUnusable: "Dieses Modell kann im Chat von Nyxs Video nicht verwendet werden. Wähle ein anderes.",
+    chatSendFailed: "Die Nachricht konnte nicht gesendet werden: Nyxs antwortet nicht. Versuch es noch einmal.",
+    pickFolder: "Ordner wählen",
+    resizeChat: "Chatbreite ändern",
   },
 };
 

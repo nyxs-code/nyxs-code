@@ -24,7 +24,7 @@ import { FilePreview } from "./FilePreview";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { CloudPanel } from "../cloud/CloudPanel";
 import { EditInVideoMenu } from "../video/EditInVideoMenu";
-import { requestEditVideoFile, VIDEO_FILE_RE } from "../video/editVideoFile";
+import { editInNyxsVideo, VIDEO_FILE_RE } from "../video/editVideoFile";
 
 interface FsEntry { name: string; isDir: boolean; }
 
@@ -63,6 +63,8 @@ function baseName(p: string): string {
 }
 
 interface TreeProps {
+  /** The folder the tree is of: Nyxs Video opens a video file there. */
+  workspace: string;
   fullPath: string;
   rel: string;
   name: string;
@@ -73,7 +75,7 @@ interface TreeProps {
   onOpen: (f: OpenFile) => void;
 }
 
-function FileTreeNode({ fullPath, rel, name, isDir, depth, refresh, selected, onOpen }: TreeProps) {
+function FileTreeNode({ workspace, fullPath, rel, name, isDir, depth, refresh, selected, onOpen }: TreeProps) {
   const [open, setOpen] = useState(false);
   const [children, setChildren] = useState<FsEntry[] | null>(null);
   const [videoMenu, setVideoMenu] = useState<{ x: number; y: number } | null>(null);
@@ -131,10 +133,11 @@ function FileTreeNode({ fullPath, rel, name, isDir, depth, refresh, selected, on
         )}
         <span className="truncate">{name}</span>
       </button>
-      {videoMenu && <EditInVideoMenu x={videoMenu.x} y={videoMenu.y} path={fullPath} onClose={() => setVideoMenu(null)} />}
+      {videoMenu && <EditInVideoMenu x={videoMenu.x} y={videoMenu.y} workspace={workspace} path={fullPath} onClose={() => setVideoMenu(null)} />}
       {isDir && open && children?.map((c) => (
         <FileTreeNode
           key={c.name}
+          workspace={workspace}
           fullPath={joinPath(fullPath, c.name)}
           rel={`${rel}/${c.name}`}
           name={c.name}
@@ -369,6 +372,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
             {roots.map((c) => (
               <FileTreeNode
                 key={c.name}
+                workspace={workspace}
                 fullPath={joinPath(workspace, c.name)}
                 rel={c.name}
                 name={c.name}
@@ -415,7 +419,7 @@ export function FilesView({ workspace }: { workspace: string | null }) {
         </div>
         {VIDEO_FILE_RE.test(openFile.path) && (
           <button
-            onClick={() => requestEditVideoFile(openFile.path)}
+            onClick={() => editInNyxsVideo(workspace, openFile.path)}
             className="ml-auto shrink-0 flex items-center gap-1.5 h-6 px-2 rounded-md text-[12px] text-text-300 hover:text-text-100 hover:bg-bg-200"
           >
             <Clapperboard className="w-3.5 h-3.5" />

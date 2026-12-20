@@ -61,7 +61,7 @@ export interface EditorCommand {
   run?: (env: CommandEnv) => Promise<string>;
 }
 
-const NO_EDITOR = "This one needs the project open in the Video view, on screen: its buttons are what it moves. Use open_project, or ask the user to open it.";
+const NO_EDITOR = "This one needs the project open in Nyxs Video, on screen: its buttons are what it moves. Use open_project, or ask the user to open it.";
 
 const argString = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 
@@ -939,7 +939,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
     run: async (env) => {
       const workspace = workspaceFor(env.ctx);
       const p = await projectOf(workspace, env.input.project);
-      if (!videoConfirmAvailable()) throw new VideoToolError("Deleting a project asks the user in the Video view's own dialog, and the Video view isn't on screen. Ask the user to open the Video view, then run this again.");
+      if (!videoConfirmAvailable()) throw new VideoToolError("Deleting a project asks the user in Nyxs Video's own dialog, and Nyxs Video isn't showing this project. Call open_project, then run this again.");
       const accepted = await askVideoConfirm({ kind: "delete-project", project: p });
       if (!accepted) throw new VideoToolError(`The user didn't confirm: "${p.name}" was not deleted.`);
       const live = getTimelineState().project;

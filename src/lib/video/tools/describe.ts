@@ -44,7 +44,7 @@ export function snapshotText(t: VideoTarget): string {
   const live = shellOf(t);
   const where = t.kind === "headless"
     ? "not in the live editor: edits go straight to timeline.json, and the user doesn't see them until the project is opened"
-    : onScreen ? "open in the Video view, on screen" : "open in the Video view, out of sight (the panel is closed or another chat is shown)";
+    : onScreen ? "open in Nyxs Video, on screen" : "open in Nyxs Video, out of sight (it shows another chat)";
   lines.push(`Project videos/${t.slug}: ${where}.`);
   lines.push(`Saved: ${t.saveError() ? `no, the last save failed: ${t.saveError()}` : t.unsaved() ? "edits pending" : "yes"}. Undo ${t.canUndo() ? "available" : "empty"}, redo ${t.canRedo() ? "available" : "empty"}.`);
   lines.push(`Compositions: ${tl.compositions.map((c) => `${c.id === comp.id ? "*" : ""}${c.id} ${c.width}×${c.height} ${c.fps}fps ${c.durationInFrames}f bg ${c.background}`).join("; ")}`);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { AlertTriangle, Clapperboard, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { accountKey } from "@/lib/accountScope";
@@ -64,22 +64,49 @@ let envCache: Promise<VideoEnv> | null = null;
 
 const errText = (e: unknown) => describeError(e, getTranslations(getLanguage()));
 
+/** What a start page drawn instead of the project picker gets (`home`): the folder's projects and
+ *  the ways to open or make one, each of which opens the project it made. */
+export interface VideoHomeHost {
+  workspace: string | null;
+  projects: VideoProjectInfo[] | null;
+  loading: boolean;
+  error: string | null;
+  /** A project being made, or the error that stopped it. */
+  pending: PendingProject | null;
+  dismissPending: () => void;
+  thumbs: ThumbUpdates;
+  refresh: () => Promise<void>;
+  open: (slug: string) => void;
+  /** Makes a project with `make` and opens it; null when it failed (`pending` says why). */
+  make: (name: string, make: () => Promise<VideoProjectInfo>) => Promise<VideoProjectInfo | null>;
+  /** "Open a video file": picks files and makes a project from them. */
+  openVideoFile: () => Promise<VideoProjectInfo | null>;
+  /** Why no project can open yet (Node.js missing, the engine installing), to show on the page. */
+  notice: ReactNode;
+}
+
 interface Props {
   workspace: string | null;
   chatId?: string;
   /** False while the panel keeps it mounted but out of sight. */
   visible?: boolean;
+  /** Draws the page shown while no project is open, instead of the project picker (Nyxs Video's
+   *  start). With it the view starts there, not on the project open last. */
+  home?: (host: VideoHomeHost) => ReactNode;
+  /** Told the project the editor shows, or null when it closes. */
+  onProjectChange?: (project: VideoProjectInfo | null) => void;
 }
 
 /** The Video view of the right-hand panel: the project picker, then the editor. */
-export function VideoView({ workspace, chatId, visible = true }: Props) {
+export function VideoView({ workspace, chatId, visible = true, home, onProjectChange }: Props) {
   const t = useTranslations().videoPanel;
   const [env, setEnv] = useState<VideoEnv | null>(null);
   const [envError, setEnvError] = useState<string | null>(null);
   const [projects, setProjects] = useState<VideoProjectInfo[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
-  const [openSlug, setOpenSlug] = useState<string | null>(() => (workspace ? loadOpen(workspace) : null));
+  const withHome = !!home;
+  const [openSlug, setOpenSlug] = useState<string | null>(() => (workspace && !withHome ? loadOpen(workspace) : null));
   const [start, setStart] = useState<EditorStart | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [pending, setPending] = useState<PendingProject | null>(null);
@@ -108,7 +135,7 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
   if (shownWorkspace !== workspace) {
     setShownWorkspace(workspace);
     setThumbs({});
-    setOpenSlug(workspace ? loadOpen(workspace) : null);
+    setOpenSlug(workspace && !withHome ? loadOpen(workspace) : null);
     setProjects(null);
   }
 
@@ -171,9 +198,9 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
     (slug: string | null, at: EditorStart | null = null) => {
       setOpenSlug(slug);
       setStart(at);
-      if (workspace) saveOpen(workspace, slug);
+      if (workspace && !withHome) saveOpen(workspace, slug);
     },
-    [workspace],
+    [workspace, withHome],
   );
 
   // The agent's VideoOpen: show that project (and composition/frame).
@@ -198,15 +225,17 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
 
   /** Creating, importing or adopting a project: quick (no npm install per video), but importing
    *  a large file still takes a moment, and a failure needs to show. */
-  const runPending = async (name: string, make: () => Promise<VideoProjectInfo>) => {
+  const runPending = async (name: string, make: () => Promise<VideoProjectInfo>): Promise<VideoProjectInfo | null> => {
     setPending({ name, line: null, error: null });
     try {
       const info = await make();
       setPending(null);
       await refresh();
       open(info.slug);
+      return info;
     } catch (e) {
       setPending({ name, line: null, error: errText(e) });
+      return null;
     }
   };
 
@@ -232,12 +261,12 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
     return owner ?? createFromMedia(ws, paths);
   };
 
-  const openVideoFile = async () => {
-    if (!workspace) return;
+  const openVideoFile = async (): Promise<VideoProjectInfo | null> => {
+    if (!workspace) return null;
     const picked = await openDialog({ multiple: true, title: t.pickMediaTitle, filters: [{ name: t.filterVideo, extensions: VIDEO_EXTENSIONS }] }).catch(() => null);
     const paths = !picked ? [] : Array.isArray(picked) ? picked : [picked];
-    if (!paths.length) return;
-    void runPending(baseName(paths[0]), () => projectFromFiles(workspace, paths));
+    if (!paths.length) return null;
+    return runPending(baseName(paths[0]), () => projectFromFiles(workspace, paths));
   };
 
   const openRemotion = async () => {
@@ -314,10 +343,68 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
     return subscribeFsChange(workspace, () => void refreshQuietly());
   }, [followDisk, workspace, refreshQuietly]);
 
-  if (workspace && envOk && runtimeReady && project) {
+  const editorProject = workspace && envOk && runtimeReady && project ? project : null;
+  const projectChangeRef = useRef(onProjectChange);
+  useEffect(() => {
+    projectChangeRef.current = onProjectChange;
+  });
+  useEffect(() => {
+    projectChangeRef.current?.(editorProject);
+  }, [editorProject]);
+
+  if (workspace && editorProject) {
     return (
       <>
-        <VideoEditor key={`${workspace}|${project.slug}`} workspace={workspace} project={project} start={start} onBack={() => open(null)} projectActions={actions} visible={visible} thumbUpdate={thumbs[project.slug]} chatId={chatId} />
+        <VideoEditor key={`${workspace}|${editorProject.slug}`} workspace={workspace} project={editorProject} start={start} onBack={() => open(null)} projectActions={actions} visible={visible} thumbUpdate={thumbs[editorProject.slug]} chatId={chatId} />
+        {deleteDialog}
+        {templateDialog}
+        <VideoConfirmHost />
+      </>
+    );
+  }
+
+  // What keeps a project from opening: Node.js missing, or the shared engine still installing.
+  const envNotice = !workspace ? null : envError || (env && !envOk) ? (
+    <Centered>
+      <AlertTriangle className="h-6 w-6 text-amber-500" />
+      <p className="text-[13.5px] font-medium text-text-100">{t.nodeMissingTitle}</p>
+      <p className="max-w-sm text-[12.5px] leading-relaxed text-text-300">{env?.node && !env.npm ? t.npmMissing : t.nodeMissingBody}</p>
+      {envError && <p className="max-w-sm whitespace-pre-wrap font-mono text-[11px] text-text-400">{envError}</p>}
+      <div className="mt-1 flex gap-2">
+        <Button variant="primary" onClick={() => openExternalUrl("https://nodejs.org/en/download")}>
+          <ExternalLink className="h-3.5 w-3.5" />
+          {t.nodeDownload}
+        </Button>
+        <Button variant="secondary" onClick={recheckEnv}>
+          <RefreshCw className="h-3.5 w-3.5" />
+          {t.checkAgain}
+        </Button>
+      </div>
+    </Centered>
+  ) : env && !runtimeReady && runtime.phase !== "checking" ? (
+    <RuntimePreparing runtime={runtime} />
+  ) : null;
+
+  if (home) {
+    return (
+      <>
+        <HomeSlot
+          render={home}
+          host={{
+            workspace,
+            projects,
+            loading,
+            error: listError,
+            pending,
+            dismissPending: () => setPending(null),
+            thumbs,
+            refresh,
+            open: (slug) => open(slug),
+            make: runPending,
+            openVideoFile,
+            notice: envNotice,
+          }}
+        />
         {deleteDialog}
         {templateDialog}
         <VideoConfirmHost />
@@ -333,25 +420,8 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
             <Clapperboard className="h-6 w-6 text-text-400" />
             <p className="max-w-xs text-[12.5px] leading-relaxed text-text-300">{t.noWorkspace}</p>
           </Centered>
-        ) : envError || (env && !envOk) ? (
-          <Centered>
-            <AlertTriangle className="h-6 w-6 text-amber-500" />
-            <p className="text-[13.5px] font-medium text-text-100">{t.nodeMissingTitle}</p>
-            <p className="max-w-sm text-[12.5px] leading-relaxed text-text-300">{env?.node && !env.npm ? t.npmMissing : t.nodeMissingBody}</p>
-            {envError && <p className="max-w-sm whitespace-pre-wrap font-mono text-[11px] text-text-400">{envError}</p>}
-            <div className="mt-1 flex gap-2">
-              <Button variant="primary" onClick={() => openExternalUrl("https://nodejs.org/en/download")}>
-                <ExternalLink className="h-3.5 w-3.5" />
-                {t.nodeDownload}
-              </Button>
-              <Button variant="secondary" onClick={recheckEnv}>
-                <RefreshCw className="h-3.5 w-3.5" />
-                {t.checkAgain}
-              </Button>
-            </div>
-          </Centered>
-        ) : env && !runtimeReady && runtime.phase !== "checking" ? (
-          <RuntimePreparing runtime={runtime} />
+        ) : envNotice ? (
+          envNotice
         ) : !env || !runtimeReady || (openSlug && projects === null) ? (
           <Centered>
             <Loader2 className="h-5 w-5 animate-spin text-text-400" />
@@ -383,6 +453,12 @@ export function VideoView({ workspace, chatId, visible = true }: Props) {
       <VideoConfirmHost />
     </div>
   );
+}
+
+/** Draws `home` as a component of its own: the host's functions are only handed over, never
+ *  called while the view renders. */
+function HomeSlot({ render, host }: { render: (host: VideoHomeHost) => ReactNode; host: VideoHomeHost }) {
+  return render(host);
 }
 
 function Centered({ children }: { children: React.ReactNode }) {

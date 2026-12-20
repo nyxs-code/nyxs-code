@@ -3,6 +3,7 @@ import { TOGGLE_DICTATION_EVENT } from "@/lib/keyBindings";
 import type { SlashCommand } from "@/lib/slashCommand";
 import type { FileMatch } from "@/lib/fileMention";
 import { MascotPerch } from "@/components/NyxsMascot";
+import { ClaudeIcon } from "@/components/ui/ClaudeIcon";
 import type { MascotMood } from "@/lib/mascotMood";
 import { addPickedElement, type PickedElement } from "@/lib/pickedElement";
 import { ElementChip } from "@/components/ui/element-chip";
@@ -109,6 +110,9 @@ interface ClaudeChatInputProps {
     /** The side chat's composer: the same box, without what it can't use (it reads text only and
      *  runs no tools): attachments, the permission mode and the context meter. */
     sideChat?: boolean;
+    /** Nyxs Video's chat: the same box with its attachments, without what belongs to a coding
+     *  session (folder, permission mode, slash commands, context meter). */
+    videoChat?: boolean;
     /** The messages sent in this chat, oldest first: ↑ in the empty box brings them back. */
     history?: readonly string[];
     /** The chat a voice call with claude.ai would talk in; set only on a Claude plan's chats. */
@@ -158,6 +162,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     draftKey = "",
     primary = true,
     sideChat = false,
+    videoChat = false,
     history,
     voiceChatId,
     cloud,
@@ -458,7 +463,16 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                     />
 
                     <div className="flex items-end gap-1.5">
-                        {!sideChat && (
+                        {videoChat ? (
+                            <button
+                                type="button"
+                                onClick={pickFiles}
+                                aria-label={t.addFilesOrPhotos}
+                                className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-text-400 transition-colors duration-[120ms] ease-[cubic-bezier(.32,.72,0,1)] hover:bg-bg-200 hover:text-text-200 active:scale-95"
+                            >
+                                <ClaudeIcon name="Add" className="h-4 w-4" />
+                            </button>
+                        ) : !sideChat && (
                             <PlusMenu
                                 sessionKey={draftKey}
                                 workspace={workspace}
@@ -552,7 +566,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                 </div>
             </div>
             <div ref={rowRef} className="flex items-center justify-between gap-1.5 mx-2 md:mx-0 px-1 pt-1.5 data-[wrap]:flex-wrap">
-                <div className="flex shrink-0 items-center gap-1 max-w-full [[data-wrap]>&]:shrink [[data-wrap]>&]:flex-wrap">
+                {videoChat ? <span /> : <div className="flex shrink-0 items-center gap-1 max-w-full [[data-wrap]>&]:shrink [[data-wrap]>&]:flex-wrap">
                     {lockWorkspace ? (
                         <LockedMachineChip workspace={workspace} />
                     ) : (
@@ -567,7 +581,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                     )}
                     {!sideChat && !inCloud && <SessionFolderChips sessionKey={draftKey} />}
                     {!sideChat && <PermissionSelector mode={permissionMode} onChange={(m) => onPermissionModeChange?.(m)} allowBypass={allowPermissionBypass} cloud={inCloud} />}
-                </div>
+                </div>}
                 <div className="flex min-w-0 items-center gap-1 [[data-wrap]>&]:ml-auto">
                     <ModelSelector
                         models={models}
@@ -579,9 +593,9 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                         onEffortChange={(e) => onEffortChange?.(e)}
                         effortLevels={effortLevels}
                         recommendedEffort={recommendedEffort}
-                        allowUltracode={!sideChat}
+                        allowUltracode={!sideChat && !videoChat}
                     />
-                    {!sideChat && <ContextMeter used={contextUsed} total={contextTotal} loadDetails={onLoadContextDetails} cachedDetails={cachedContextDetails} />}
+                    {!sideChat && !videoChat && <ContextMeter used={contextUsed} total={contextTotal} loadDetails={onLoadContextDetails} cachedDetails={cachedContextDetails} />}
                 </div>
             </div>
 

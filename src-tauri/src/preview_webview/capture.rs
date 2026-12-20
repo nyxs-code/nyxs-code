@@ -3,7 +3,7 @@
 #[cfg(any(windows, target_os = "macos"))]
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Webview};
 
 #[cfg(any(windows, target_os = "macos"))]
 use super::pages::find;
@@ -12,8 +12,10 @@ use super::pages::find;
 /// window, in CSS pixels — as a PNG at `path`. `tab` names the browser tab whose website is
 /// shown there (see `capture_png`).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn preview_capture(
     app: AppHandle,
+    webview: Webview,
     x: f64,
     y: f64,
     width: f64,
@@ -21,7 +23,7 @@ pub async fn preview_capture(
     path: String,
     tab: Option<String>,
 ) -> Result<(), String> {
-    let png = capture_png(&app, x, y, width, height, tab).await?;
+    let png = capture_png(&app, &webview, (x, y, width, height), tab).await?;
     std::fs::write(&path, png).map_err(|e| e.to_string())
 }
 
@@ -29,6 +31,7 @@ pub async fn preview_capture(
 #[tauri::command]
 pub async fn preview_capture_png(
     app: AppHandle,
+    webview: Webview,
     x: f64,
     y: f64,
     width: f64,
@@ -36,7 +39,7 @@ pub async fn preview_capture_png(
     tab: Option<String>,
 ) -> Result<String, String> {
     use base64::Engine;
-    let png = capture_png(&app, x, y, width, height, tab).await?;
+    let png = capture_png(&app, &webview, (x, y, width, height), tab).await?;
     Ok(base64::engine::general_purpose::STANDARD.encode(png))
 }
 
@@ -61,6 +64,7 @@ pub struct JpegShot {
 #[allow(clippy::too_many_arguments)]
 pub async fn preview_capture_jpeg(
     app: AppHandle,
+    webview: Webview,
     x: f64,
     y: f64,
     width: f64,
@@ -69,7 +73,7 @@ pub async fn preview_capture_jpeg(
     max: u32,
     crop: Option<[f64; 4]>,
 ) -> Result<JpegShot, String> {
-    let (rgba, w, h) = capture_rgba(&app, x, y, width, height, tab).await?;
+    let (rgba, w, h) = capture_rgba(&app, &webview, (x, y, width, height), tab).await?;
     // The picture can be at another resolution than the CSS pixels the crop is given in.
     let crop = crop.map(|[cx, cy, cw, ch]| {
         let (kx, ky) = (w as f64 / width, h as f64 / height);
@@ -294,19 +298,18 @@ fn decode_rgba(png_bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
 
 /// A picture of the window area `x/y/width/height` (CSS pixels). It comes from the webview
 /// itself, so another window over Nyxs or a panel partly off the screen doesn't show in it:
-/// the tab's own webview when `tab` has a website open, else the app's webview (a local page,
-/// with the drawings the annotation bar adds to it, is an iframe there). WebView2 and WebKit
-/// draw it; on Linux nothing does. If WebView2's picture fails, the screen is used only while
-/// Nyxs is the focused window: otherwise another app's window over it could end up in the picture.
+/// the tab's own webview when `tab` has a website open, else the page that asked (`caller`: the
+/// app's own, or Nyxs Video's; a local page, with the drawings the annotation bar adds to it, is
+/// an iframe there). WebView2 and WebKit draw it; on Linux nothing does. If WebView2's picture
+/// fails, the screen is used only while that window is focused: otherwise another app's window
+/// over it could end up in the picture.
 async fn capture_png(
     app: &AppHandle,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+    caller: &Webview,
+    area: (f64, f64, f64, f64),
     tab: Option<String>,
 ) -> Result<Vec<u8>, String> {
-    let (rgba, w, h) = capture_rgba(app, x, y, width, height, tab).await?;
+    let (rgba, w, h) = capture_rgba(app, caller, area, tab).await?;
     // Encoding is CPU work: off the async runtime's threads.
     tauri::async_runtime::spawn_blocking(move || encode_png(&rgba, w, h))
         .await
@@ -316,17 +319,13 @@ async fn capture_png(
 /// The picture `capture_png` takes, as 8-bit RGBA and its size.
 async fn capture_rgba(
     app: &AppHandle,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+    caller: &Webview,
+    (x, y, width, height): (f64, f64, f64, f64),
     tab: Option<String>,
 ) -> Result<(Vec<u8>, u32, u32), String> {
-    let window = app
-        .get_window("main")
-        .ok_or_else(|| "no main window".to_string())?;
+    let window = caller.window();
     if window.is_minimized().unwrap_or(false) {
-        return Err("The Nyxs window is minimized, so the preview isn't on screen.".into());
+        return Err("The window is minimized, so what it shows isn't on screen.".into());
     }
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     if (width * scale).round() < 1.0 || (height * scale).round() < 1.0 {
@@ -347,8 +346,7 @@ async fn capture_rgba(
         let view = tab
             .as_deref()
             .and_then(|t| find(app, t))
-            .or_else(|| app.get_webview("main"))
-            .ok_or("The page is gone.")?;
+            .unwrap_or_else(|| caller.clone());
         capture_view(&view, (x, y, width, height), scale).await
     }
     #[cfg(windows)]
@@ -356,30 +354,28 @@ async fn capture_rgba(
         let view = tab
             .as_deref()
             .and_then(|t| find(app, t))
-            .or_else(|| app.get_webview("main"));
-        if let Some(view) = view {
-            let _awake = tab.is_some().then(|| crate::preview_memory::in_use(&view));
-            if tab.is_some() {
-                super::lifecycle::mark_pictured(view.label());
+            .unwrap_or_else(|| caller.clone());
+        let _awake = tab.is_some().then(|| crate::preview_memory::in_use(&view));
+        if tab.is_some() {
+            super::lifecycle::mark_pictured(view.label());
+        }
+        match capture_view(&view, (x, y, width, height), scale).await {
+            Ok(png) => return Ok(png),
+            Err(e) if window.is_focused().unwrap_or(false) => {
+                log::warn!("preview capture from the webview failed, using the screen: {e}")
             }
-            match capture_view(&view, (x, y, width, height), scale).await {
-                Ok(png) => return Ok(png),
-                Err(e) if window.is_focused().unwrap_or(false) => {
-                    log::warn!("preview capture from the webview failed, using the screen: {e}")
-                }
-                Err(e) => {
-                    return Err(format!(
-                        "Couldn't take the picture from the browser ({e}), and Nyxs isn't the \
-                         focused window, so the screen may show another app over it."
-                    ))
-                }
+            Err(e) => {
+                return Err(format!(
+                    "Couldn't take the picture from the browser ({e}), and its window isn't \
+                     the focused one, so the screen may show another app over it."
+                ))
             }
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
         #[cfg(not(windows))]
-        let _ = tab;
+        let _ = (app, tab);
         let origin = window.inner_position().map_err(|e| e.to_string())?;
         let left = origin.x + (x * scale).round() as i32;
         let top = origin.y + (y * scale).round() as i32;

@@ -29,7 +29,6 @@ import { clampTitle } from "@/lib/titles";
 import { CornerNotices } from "@/components/CornerNotices";
 import { DemoRecorder } from "@/components/demo/DemoRecorder";
 import { SshAskpassDialog } from "@/components/SshAskpassDialog";
-import { PublishHost } from "@/components/video/publish/PublishHost";
 import { TranscriptViewNotice } from "@/components/TranscriptViewNotice";
 import { SideChatCard } from "@/components/SideChat";
 import { closeSideChat, dockSideChat, minimizeSideChat, sideKey } from "@/lib/sideChat";
@@ -42,7 +41,7 @@ import { type CliMessage, type CliSessionSummary } from "@/lib/cliSessions";
 import { type PickedElement } from "@/lib/pickedElement";
 import { ChatPane as ChatPaneBase, SessionDropZone } from "@/components/ChatPane";
 import { useSplitView } from "@/lib/useSplitView";
-import { setVideoAgentStopper, setVideoModelSource } from "@/lib/video/videoChats";
+import { setVideoAgentStopper } from "@/lib/video/videoChats";
 import { useChatStore } from "@/lib/useChatStore";
 import { usePromptSuggestion } from "@/lib/usePromptSuggestion";
 import { setShownChats } from "@/lib/streamBuffer";
@@ -139,6 +138,7 @@ import { useQueuedMessages } from "@/lib/app/useQueuedMessages";
 import { useVisualPrompts } from "@/lib/app/useVisualPrompts";
 import { useSessionHostActions } from "@/lib/app/useSessionHostActions";
 import { useClaudeCodeWakes } from "@/lib/app/useClaudeCodeWakes";
+import { useVideoChatMirror } from "@/lib/app/useVideoChatMirror";
 import { useShortcutActions } from "@/lib/app/useShortcutActions";
 import { useComposerAttach } from "@/lib/app/useComposerAttach";
 import { useResend } from "@/lib/app/useResend";
@@ -611,8 +611,8 @@ export default function App() {
     setCompacting(chatId, false);
     cancelPrompts(chatId);
   };
+  // The Stop of Nyxs Video's editor reaches the chat's turn here, through the tools' relay.
   useEffect(() => setVideoAgentStopper(abortTurn));
-  useEffect(() => setVideoModelSource((chat) => ({ modelId: chats.find((c) => c.id === chat)?.model ?? effectiveModel, settings })), [chats, effectiveModel, settings]);
 
   const { queue, queuedAsMessages } = useQueuedMessages({ activeId, busyIds, turnDoneRef, handleSendRef, abortTurn, commandsRef, modKey });
 
@@ -795,6 +795,7 @@ export default function App() {
   });
 
   useClaudeCodeWakes({ latestWake, chatsReady, liveChatsRef, isAllowed });
+  useVideoChatMirror({ liveChatsRef, hydratedRef, openSession, pending, pendingQuestion, busyIds, abortTurn, abortControllers, turnDoneRef, wakeEnv, sessions, refreshSessions, resumeSession, openView, navigate, navSnapshot });
 
   const stop = () => {
     if (!activeId) return;
@@ -1171,7 +1172,6 @@ export default function App() {
         dismissProjectOnboarding={dismissProjectOnboarding}
       />
 
-      <PublishHost />
       <TooltipLayer />
     </div>
   );

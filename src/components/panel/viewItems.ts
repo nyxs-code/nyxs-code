@@ -3,7 +3,7 @@ import type { ViewId } from "@/components/ViewsPanel";
 import type { Translations } from "@/lib/i18n";
 import type { ShortcutId } from "@/lib/keyBindings";
 import {
-  BackgroundGlyph, BrowserGlyph, ChangesGlyph, FilesGlyph, PlanGlyph, RoomGlyph, SideChatGlyph, TerminalGlyph, VideoGlyph, VisualGlyph,
+  BackgroundGlyph, BrowserGlyph, ChangesGlyph, FilesGlyph, PlanGlyph, RoomGlyph, SideChatGlyph, TerminalGlyph, VisualGlyph,
 } from "./icons";
 
 export const VIEW_ICONS: Record<ViewId, ComponentType<{ className?: string }>> = {
@@ -15,7 +15,6 @@ export const VIEW_ICONS: Record<ViewId, ComponentType<{ className?: string }>> =
   room: RoomGlyph,
   background: BackgroundGlyph,
   plan: PlanGlyph,
-  video: VideoGlyph,
   visual: VisualGlyph,
 };
 
@@ -24,7 +23,6 @@ export function viewLabel(t: Translations, id: ViewId): string {
   switch (id) {
     case "preview": return t.titleBar.browser;
     case "background": return t.views.backgroundTasks;
-    case "video": return t.videoPanel.title;
     case "sidechat": return t.sideChat.title;
     case "room": return t.room.title;
     case "visual": return "";
@@ -41,7 +39,7 @@ export interface ViewItem {
  *  changes, background tasks and side chat are about them. `hasPlan`: the session has a plan,
  *  the only thing the Plan view shows. */
 export function viewGroups(started: boolean, hasPlan = false): ViewItem[][] {
-  return [
+  const groups: ViewItem[][] = [
     [
       ...(started ? [{ id: "diff", shortcut: "toggleDiff" } as const] : []),
       { id: "preview", shortcut: "togglePreview" },
@@ -55,7 +53,8 @@ export function viewGroups(started: boolean, hasPlan = false): ViewItem[][] {
     [
       ...(started ? [{ id: "background" } as const] : []),
       ...(started && hasPlan ? [{ id: "plan" } as const] : []),
-      { id: "video" },
     ],
+    // Before the first message the last group has nothing: the menu draws no line for it.
   ];
+  return groups.filter((group) => group.length > 0);
 }

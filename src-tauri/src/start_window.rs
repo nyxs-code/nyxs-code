@@ -116,6 +116,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) {
     // Hidden above when Nyxs Video couldn't open.
     let _ = w.show();
     let _ = w.set_focus();
+    crate::video_window::main_shown();
 }
 
 /// Places the window again, still hidden, before it comes back from the tray.

@@ -6,6 +6,7 @@ import { roomMailForToolResult } from "@/lib/room/roomMail";
 import { handleComputerMcp } from "@/lib/computerMcp";
 import { COMPUTER_MCP_SERVER } from "@/tools/Computer/actions";
 import { chatInPlanMode } from "@/lib/video/videoChats";
+import { runVideoTool } from "@/lib/video/toolRelay";
 import { loadVideoTools, VIDEO_MCP_SERVER, VIDEO_RULES, videoCallReadOnly } from "@/lib/videoToolCatalog";
 import { handleMusicMcp } from "@/lib/musicMcp";
 import { MUSIC_MCP_SERVER } from "@/tools/Music/tool";
@@ -151,8 +152,8 @@ export async function handleSessionsMcp(message: Json, chat?: string): Promise<J
 }
 
 const VIDEO_INSTRUCTIONS =
-  "Nyxs' video editor, the Video view the user sees next to the chat, with its timeline, inspector and player. Use it to make and edit videos: " +
-  "list_projects, open_project or create_project to start (the view opens by itself), snapshot or find to read the project, screenshot to SEE a frame, and the edit tools " +
+  "Nyxs Video, Nyxs' video editor app, open in its own window next to Nyxs, with its timeline, inspector and player. Use it to make and edit videos: " +
+  "list_projects, open_project or create_project to start (Nyxs Video opens by itself), snapshot or find to read the project, screenshot to SEE a frame, and the edit tools " +
   "(add_clip, update_clip, split_clips, track, keyframe, captions, remove_silences…), each of which reports what changed and is one step of the undo the user also has. " +
   "apply lays out a whole edit or changes many clips in one call and one undo step, and guide has the schema and how to make it look good. Render only when the user wants the file. " +
   VIDEO_RULES;
@@ -195,7 +196,8 @@ export async function handleVideoMcp(message: Json, chat?: string): Promise<Json
         return permissionDenied(id, def.name);
       }
       try {
-        const out = await def.run(args, { chat: asking });
+        // Checked here, run where the editor is (Nyxs Video's window).
+        const out = await runVideoTool(def, args, { chat: asking });
         const content: Json[] = [{ type: "text", text: out.text }];
         if (out.image) content.push({ type: "image", data: out.image.data, mimeType: out.image.mediaType });
         return reply(id, { content });

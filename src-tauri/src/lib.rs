@@ -57,7 +57,6 @@ mod secrets;
 #[cfg(test)]
 mod security_config;
 mod single_instance;
-mod video_window;
 mod stall_watch;
 mod start_window;
 mod startup;
@@ -68,6 +67,7 @@ mod tray;
 mod turn_lease;
 mod update_prep;
 mod video;
+mod video_window;
 mod wake_timer;
 mod walk;
 mod webview_idle;
@@ -204,9 +204,10 @@ pub fn run() {
             _ => {}
         })
         .on_page_load(|webview, payload| {
-            if webview.label() == "main"
-                && payload.event() == tauri::webview::PageLoadEvent::Started
-            {
+            if payload.event() != tauri::webview::PageLoadEvent::Started {
+                return;
+            }
+            if webview.label() == "main" {
                 let app = tauri::Manager::app_handle(webview).clone();
                 tauri::async_runtime::spawn(async move {
                     preview_webview::hide_all_for_reload(&app);
@@ -214,8 +215,10 @@ pub fn run() {
                     agent::claude_code_detach_all();
                     agent::agent_cli_detach_all();
                     pty::term_detach_all();
-                    video::player_mark_all_idle();
                 });
+            } else if webview.label() == video_window::VIDEO_LABEL {
+                // The editor and its players live in Nyxs Video's page now.
+                video_window::page_started();
             }
         })
         .register_asynchronous_uri_scheme_protocol("nyxspreview", |ctx, request, responder| {
@@ -820,6 +823,11 @@ pub fn run() {
             stall_watch::trail::nyxs_trail,
             video_window::video_app_open,
             video_window::video_app_is_open,
+            video_window::video_app_ready,
+            video_window::video_app_take_open,
+            video_window::video_relay_call,
+            video_window::video_relay_reply,
+            video_window::video_relay_cancel,
         ]))
         .setup(|app| {
             test_data_dir::check_identifier(&app.config().identifier);

@@ -3526,7 +3526,6 @@ const t: Translations = {
     },
   },
   videoPanel: {
-    title: "Video",
     close: "Tutup",
     maximize: "Perbesar panel",
     restore: "Tampilkan chat",
@@ -6983,7 +6982,19 @@ const t: Translations = {
     ideaClass: "Kelas atau presentasi",
     ideaClassAbout: "Teks, daftar, dan data",
     yourVideos: "Videomu",
-    noFolder: "Buka folder di Nyxs untuk melihat videonya di sini.",
+    noFolder: "Pilih folder untuk menyimpan videomu. Nyxs akan membuka folder yang sama.",
+    ideaSocialPrompt: "Video untuk media sosial: vertikal, dengan teks besar dan pembuka yang menarik di detik pertama, tentang ",
+    ideaTutorialPrompt: "Tutorial: rekaman layarku dengan suaraku, zoom pada bagian penting dan judul untuk tiap langkah, yang menunjukkan cara ",
+    ideaPodcastPrompt: "Edit podcast atau wawancaraku: transkripsikan, buang jeda dan salah ucap, sisakan momen terbaiknya. Topiknya ",
+    ideaProductPrompt: "Iklan produkku: pembuka yang kuat, fungsinya dalam tiga judul, harga, dan penutup dengan tempat membelinya. Produknya ",
+    ideaMemoriesPrompt: "Video kenangan dari foto dan videoku, dengan musik, transisi lembut, dan potongan mengikuti irama. Tentang ",
+    ideaClassPrompt: "Kelas atau presentasi: judul untuk tiap bagian, daftar yang muncul satu per satu, dan data dalam grafik sederhana, tentang ",
+    chatPlaceholder: "Minta perubahan ke Nyxs…",
+    chatEmpty: "Minta di sini apa pun yang ingin diubah di video: Nyxs mengerjakannya di editor.",
+    chatModelUnusable: "Model itu tidak bisa dipakai di obrolan Nyxs Video. Pilih yang lain.",
+    chatSendFailed: "Pesan tidak terkirim: Nyxs tidak menjawab. Coba lagi.",
+    pickFolder: "Pilih folder",
+    resizeChat: "Ubah lebar obrolan",
   },
 };
 

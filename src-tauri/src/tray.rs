@@ -22,6 +22,7 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+        crate::video_window::main_shown();
     }
 }
 

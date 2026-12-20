@@ -1,4 +1,5 @@
-import { Clapperboard, Loader2, RefreshCw } from "lucide-react";
+import { Clapperboard, FolderOpen, Loader2, RefreshCw } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { thumbnailUrl } from "@/components/video/media";
 import type { ThumbUpdates } from "@/components/video/ProjectPicker";
@@ -6,14 +7,22 @@ import { formatDuration, relativeTime } from "@/components/video/timecode";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { VideoProjectInfo } from "@/lib/video/videoApi";
+import type { HomeLibrary } from "./types";
 import { useHomeProjects } from "./useHomeProjects";
 
 /** "Your videos": the folder's projects, as the Video view lists them, each with
  *  its poster, size, frame rate, length and when it was last edited. */
-export function HomeProjects({ workspace, onOpen }: { workspace: string | null; onOpen: (path: string) => void }) {
+export function HomeProjects({ workspace, library, onOpen, onPickFolder }: {
+  workspace: string | null;
+  library?: HomeLibrary;
+  onOpen: (path: string) => void;
+  /** Without a folder: picks one (Nyxs Video is its own app, so it can't send the user to Nyxs). */
+  onPickFolder?: () => void;
+}) {
   const t = useTranslations().videoApp;
   const tp = useTranslations().videoPanel;
-  const { projects, loading, error, thumbs, refresh } = useHomeProjects(workspace);
+  const own = useHomeProjects(library ? null : workspace);
+  const { projects, loading, error, thumbs, refresh } = library ?? own;
 
   return (
     <section aria-labelledby="video-home-projects" className="pb-12">
@@ -27,7 +36,14 @@ export function HomeProjects({ workspace, onOpen }: { workspace: string | null; 
       </div>
       {error && <p role="alert" className="mb-2 rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
       {!workspace ? (
-        <Empty title={tp.noProjects} hint={t.noFolder} />
+        <Empty title={tp.noProjects} hint={t.noFolder}>
+          {onPickFolder && (
+            <Button className="mt-1" onClick={onPickFolder}>
+              <FolderOpen className="h-3.5 w-3.5" />
+              {t.pickFolder}
+            </Button>
+          )}
+        </Empty>
       ) : projects === null ? (
         <Loader2 aria-hidden className="mx-auto my-10 h-5 w-5 animate-spin text-text-400" />
       ) : projects.length === 0 ? (
@@ -46,12 +62,13 @@ export function HomeProjects({ workspace, onOpen }: { workspace: string | null; 
   );
 }
 
-function Empty({ title, hint }: { title: string; hint: string }) {
+function Empty({ title, hint, children }: { title: string; hint: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-[8px] border border-dashed border-bg-300 bg-bg-0/60 px-6 py-10 text-center">
       <Clapperboard aria-hidden className="h-6 w-6 text-text-400" />
       <p className="text-[13px] font-medium text-text-200">{title}</p>
       <p className="max-w-xs text-[12px] leading-relaxed text-text-400">{hint}</p>
+      {children}
     </div>
   );
 }

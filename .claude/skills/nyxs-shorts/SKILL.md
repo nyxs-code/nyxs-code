@@ -82,7 +82,7 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
 - Deleting a copy whose `node_modules` is a link can delete the original's. Remove the link first.
 - The backend's file commands only read the project and the allowed folders: a file the user picks from
   anywhere (the Google JSON in Downloads) is read by an `<input type="file">`.
-- Anything that needs the runtime's ffmpeg waits for `useVideoRuntime`: after an update the Video view
+- Anything that needs the runtime's ffmpeg waits for `useVideoRuntime`: after an update Nyxs Video's editor
   may never have been opened (the publish window failed there).
 - A channel's ideas and decisions stay in its own folder: this repo is public.
 - The browser's upload tool only reads files inside the project.

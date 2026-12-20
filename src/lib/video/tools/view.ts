@@ -59,7 +59,7 @@ export const VIEW_TOOLS: VideoToolDef[] = [
       }
       const shell = shellOf(t);
       const wantsEditor = ["media_panel", "inspector_panel", "inspector_section", "inspector_tab", "timeline_zoom", "snapping", "track_size", "player_zoom", "safe_areas", "grid", "media_tab"].some((k) => input[k] !== undefined);
-      if (wantsEditor && !shell) throw new VideoToolError("The project isn't in the Video view right now, so there is no view to change. Call open_project to show it.");
+      if (wantsEditor && !shell) throw new VideoToolError("The project isn't open in Nyxs Video right now, so there is no view to change. Call open_project to show it.");
       if (shell) {
         const panels = shell.panels();
         if (typeof input.media_panel === "boolean" && input.media_panel !== panels.bin) shell.togglePanel("bin");
@@ -135,7 +135,7 @@ export const VIEW_TOOLS: VideoToolDef[] = [
   },
   {
     name: "compare",
-    description: "Shows the selected clip (or clip_id) on the viewer with its effects on the right and without them on the left, cut by a curtain at `split` (0.25..0.75). Both sides show the same frame. It is the user's own before/after button; turn it off with on: false. Needs the Video view on screen.",
+    description: "Shows the selected clip (or clip_id) on the viewer with its effects on the right and without them on the left, cut by a curtain at `split` (0.25..0.75). Both sides show the same frame. It is the user's own before/after button; turn it off with on: false. Needs the project open in Nyxs Video.",
     inputSchema: schema({
       on: { type: "boolean", description: "Default true." },
       clip_id: { type: "string", description: "Default: the one clip selected on the timeline." },
@@ -149,7 +149,7 @@ export const VIEW_TOOLS: VideoToolDef[] = [
         setCompare(null);
         return { text: "Comparison off." };
       }
-      if (!shellOnScreen(t)) throw new VideoToolError("The Video view isn't on screen, so there's nothing to compare in: open_project shows it, and the user sees the comparison there.");
+      if (!shellOnScreen(t)) throw new VideoToolError("Nyxs Video doesn't show this project, so there's nothing to compare in: open_project shows it, and the user sees the comparison there.");
       const selected = t.selection();
       const chosen = typeof input.clip_id === "string" ? input.clip_id : selected.length === 1 ? selected[0] : null;
       if (!chosen) throw new VideoToolError(`Select one clip on the timeline first (${selected.length} selected), or pass clip_id.`);

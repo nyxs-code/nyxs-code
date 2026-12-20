@@ -281,7 +281,7 @@ describe("the editor's command registry", () => {
         }
         if (cmd.needs === "editor") {
           expect(error, cmd.id).toBeInstanceOf(VideoToolError);
-          expect(String(error), cmd.id).toMatch(/Video view/);
+          expect(String(error), cmd.id).toMatch(/Nyxs Video/);
           continue;
         }
         if (cmd.needs === "player") {
@@ -368,7 +368,7 @@ describe("the gaps the registry closes", () => {
   });
 
   it("says where the editor-only commands need the project", async () => {
-    await expect(run("layout.set", { timeline: 200 })).rejects.toThrow(/Video view/);
+    await expect(run("layout.set", { timeline: 200 })).rejects.toThrow(/Nyxs Video/);
     await expect(run("player.fullscreen", { on: true })).rejects.toThrow(/live player/);
   });
 });
