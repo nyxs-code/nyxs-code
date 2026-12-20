@@ -23,7 +23,7 @@ vi.mock("../videoApi", () => ({
   cancelTool: async (id: string) => void api.cancelled.push(id),
 }));
 
-import { blocksOf, closeCutoutTrial, CutoutNeedsDownload, cutoutsForRender, cutoutWants, lackingCutouts, mostSecs, resetCutoutsForTests, stateOf, TimeLeft, tryCutout } from "../cutoutJobs";
+import { aboutSecs, between, blocksOf, closeCutoutTrial, CutoutNeedsDownload, cutoutsForRender, cutoutWants, lackingCutouts, learnPace, msPerFrame, resetCutoutsForTests, stateOf, TimeLeft, tryCutout } from "../cutoutJobs";
 import type { PersonClip } from "../cutoutEdits";
 
 const source = (spans: [number, number][]): CutoutSource => ({ path: "p", url: "/cutout/f/people.mp4", spans, width: 1280, height: 720 });
@@ -93,13 +93,42 @@ describe("how long is left", () => {
     expect(left.tell(0.75, true, 10_000)).toBe(12);
   });
 
-  it("promises the trial as if every frame had to be looked at", () => {
-    expect(mostSecs(300, { msPerLook: 100, msPerFrame: 20 })).toBe(46);
+  it("promises what the trial says, and learns from how long the jobs take", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const each = msPerFrame({ msPerLook: 100, msPerFrame: 20, looks: 0.6 });
+    expect(each).toBe(94);
+    expect(aboutSecs(9000, each)).toBe(934);
+    // The last one took half as long again as its trial said: the next goes some of the way there.
+    learnPace(141, 94, 3000);
+    expect(aboutSecs(9000, each)).toBe(1050);
+    // One of a moment, or one while the computer slept, doesn't count as it is.
+    learnPace(900, 94, 60);
+    expect(aboutSecs(9000, each)).toBe(1050);
+    learnPace(9000, 94, 3000);
+    expect(aboutSecs(9000, each)).toBeLessThan(1600);
+    vi.unstubAllGlobals();
+  });
+
+  it("says two times when other programs are using the computer", () => {
+    expect(between(600, 0.1)).toEqual([600, 600]);
+    expect(between(1800, 0.7)).toEqual([797, 1800]);
+  });
+
+  it("knows how long all of a job took once half of it was seen, without the waits", () => {
+    const left = new TimeLeft();
+    left.tell(0.2, true, 0);
+    left.tell(0.4, true, 10_000);
+    expect(left.whole()).toBeNull();
+    left.tell(0.4, false, 10_000);
+    left.tell(0.4, true, 70_000);
+    left.tell(1, true, 100_000);
+    expect(left.whole()).toBeCloseTo(50_000);
   });
 });
 
 describe("the trial", () => {
-  const attempt = (people: number) => api.attempt.mockResolvedValue({ output: "C:/t.png", people, msPerLook: 100, msPerFrame: 10 });
+  const attempt = (people: number) => api.attempt.mockResolvedValue({ output: "C:/t.png", people, msPerLook: 100, msPerFrame: 10, looks: 0.7, others: 0 });
 
   it("tells nobody from hardly anybody, and the time of the whole clip", async () => {
     const tl = doc(clip("a", { cutout: undefined }));
@@ -110,7 +139,7 @@ describe("the trial", () => {
     expect(await run()).toMatchObject({ seen: "hardly", url: "asset://C:/t.png" });
     attempt(0.3);
     // Two stretches of four seconds at 25 frames a second.
-    expect(await run()).toMatchObject({ seen: "well", secs: mostSecs(200, { msPerLook: 100, msPerFrame: 10 }) });
+    expect(await run()).toMatchObject({ seen: "well", secs: aboutSecs(200, 87) });
     expect(api.attempt.mock.lastCall!.slice(0, 4)).toEqual(["/w", "s", "film", 2]);
     closeCutoutTrial();
   });

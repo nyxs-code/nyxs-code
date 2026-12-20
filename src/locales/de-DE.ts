@@ -4220,7 +4220,7 @@ const t: Translations = {
     cutoutDownloading: "Wird heruntergeladen… {percent} %",
     cutoutDownload: "{mb} MB herunterladen und fortfahren",
     cutoutLooks: "So sieht es aus.",
-    cutoutTakes: "Der Clip dauert auf diesem Computer höchstens {time}; du kannst weiterarbeiten.",
+    cutoutTakes: "Der Clip dauert auf diesem Computer etwa {time}; du kannst weiterarbeiten.",
     cutoutNobody: "Hier ist niemand zu sehen. Geh zu einem Bild, auf dem die Person näher ist, und versuche es erneut.",
     cutoutHardly: "Kaum jemand ist zu erkennen: Am besten klappt es mit nahen, gut beleuchteten Personen.",
     cutoutSecs: "{n} s",
@@ -4290,6 +4290,7 @@ const t: Translations = {
     shotsClose: "Schließen",
     shotsFailed: "Die Schnitte konnten nicht gesucht werden: {error}",
     searchUnheardSoon: "Das dauert etwa eine Minute.",
+    cutoutTakesBusy: "Der Clip dauert zwischen {from} und {to}: Andere Programme nutzen gerade den Computer. Du kannst weiterarbeiten.",
   },
   videoAgent: {
     frameThumbnailAlt: "Gerendertes Bild",

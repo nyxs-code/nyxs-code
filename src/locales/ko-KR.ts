@@ -4220,7 +4220,7 @@ const t: Translations = {
     cutoutDownloading: "다운로드 중… {percent}%",
     cutoutDownload: "{mb}MB 다운로드 후 계속",
     cutoutLooks: "이렇게 됩니다.",
-    cutoutTakes: "이 컴퓨터에서 최대 {time} 걸립니다. 편집은 계속할 수 있습니다.",
+    cutoutTakes: "이 컴퓨터에서 약 {time} 걸립니다. 편집은 계속할 수 있습니다.",
     cutoutNobody: "여기에는 사람이 보이지 않습니다. 사람이 더 가까이 있는 프레임에서 다시 시도하세요.",
     cutoutHardly: "사람이 거의 구분되지 않습니다. 가깝고 밝은 곳의 사람일수록 잘됩니다.",
     cutoutSecs: "{n}초",
@@ -4290,6 +4290,7 @@ const t: Translations = {
     shotsClose: "닫기",
     shotsFailed: "컷을 찾지 못했습니다: {error}",
     searchUnheardSoon: "1분 정도 걸립니다.",
+    cutoutTakesBusy: "{from}에서 {to} 정도 걸립니다. 다른 프로그램이 컴퓨터를 쓰고 있습니다. 편집은 계속할 수 있습니다.",
   },
   videoAgent: {
     frameThumbnailAlt: "렌더링된 프레임",

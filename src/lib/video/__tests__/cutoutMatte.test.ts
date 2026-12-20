@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alike, between, enlarge, fillBetween, matteOf, netInput, netSize, packSize, share, stack, steady, strideOf, withoutSpecks } from "../../../../src-tauri/resources/video-template/nyxs/lib/matte.mjs";
+import { alike, between, enlarge, fillBetween, looksFor, matteOf, median, netInput, netSize, packSize, share, stack, steady, strideOf, withoutSpecks } from "../../../../src-tauri/resources/video-template/nyxs/lib/matte.mjs";
 import { rawHeader, rawPictures } from "../../../../src-tauri/resources/video-template/nyxs/lib/rawVideo.mjs";
 
 /** A matte with a person from one column to another, over its whole height. */
@@ -50,6 +50,13 @@ describe("the mattes", () => {
     expect(looked).toEqual([]);
     expect(await run(person(40, 80))).toEqual([1, 2, 3]);
     expect(looked).toEqual([2, 1, 3]);
+  });
+
+  it("say how many frames will need a look from a few places, leaning on what is usual", () => {
+    expect(looksFor([], 2)).toBeCloseTo(0.65);
+    expect(looksFor([false, false, false], 2)).toBeCloseTo(0.56);
+    expect(looksFor([true, true, true], 2)).toBeCloseTo(0.86);
+    expect(median([9, 1, 100])).toBe(9);
   });
 
   it("don't flicker for one frame, and do move", () => {

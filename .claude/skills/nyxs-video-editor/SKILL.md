@@ -273,6 +273,11 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   measured: someone talking takes 47 % of the looks, a dance all of them). 78-154 ms a frame on an i5-12400, 560 MB.
 - **What it does badly**: night and backlight, people far away, crowds, and the arm of a chair they sit on. The trial
   says nobody under 0.4 % of the picture and warns under 2 %.
+- **The time it promises** comes from the trial: a look's time, how much it moves in three places, and how the last jobs went
+  here (`learnPace`). When others use over 30 % of the computer it says two times, with it free and as it is. Saying "at
+  most", as if every frame had to be looked at, said far more than it took and put people off.
+- **A picture with transparency goes to a model over grey checks** (`tools/picture.ts`): a model is shown the colors a PNG
+  keeps under what is transparent, so a cut out person came with the background. Use `readPicture`, not `agent_read_image`.
 - A photo's colors come from its own file in the player too: phones' photos have a color profile the copy loses.
 
 ## Rules

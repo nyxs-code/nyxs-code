@@ -11,6 +11,7 @@ import type { VideoToolResult } from "./toolDef";
 import { errText, wait } from "./shared";
 import { ensureRuntime } from "./jobs";
 import { cutoutLine } from "./cutout";
+import { readPicture } from "./picture";
 
 export function frames(n: number): Promise<void> {
   return new Promise((resolve) => {
@@ -94,10 +95,10 @@ export async function renderFrame(t: VideoTarget, comp: Composition, frame: numb
     logVideoEvent(t.workspace, t.slug, { level: "error", source: "render", message: `Rendering frame ${frame} failed: ${errText(e)}` });
     throw new VideoToolError(`Rendering frame ${frame} of "${comp.id}" failed: ${errText(e)}`);
   });
-  const img = await invoke<{ base64: string; mediaType: string }>("agent_read_image", { path, scope: null });
+  const img = await readPicture(path);
   return {
     text: `Frame ${frame} of "${comp.id}" (${formatTimecode(frame, comp.fps)}), rendered by Remotion from the saved timeline (exactly as an export has it)${why}: ${path}.${await cutoutLine(t)}`,
-    image: { data: img.base64, mediaType: img.mediaType },
+    image: img,
     thumbnail: path,
   };
 }

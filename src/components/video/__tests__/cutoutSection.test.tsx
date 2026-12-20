@@ -23,7 +23,7 @@ vi.mock("../useAssetThumbnail", () => ({ useAssetThumbnail: () => null }));
 
 import { CutoutTrialView } from "../CutoutTrialView";
 import { Inspector } from "../inspector/Inspector";
-import { lasting } from "../inspector/cutoutTime";
+import { lasting, taking } from "../inspector/cutoutTime";
 
 const t = getTranslations("en-US").videoPanel;
 const video: Clip = { id: "a", type: "video", assetId: "a1", from: 0, durationInFrames: 240, trimStart: 0 };
@@ -59,7 +59,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   setTimelineIo({ read: async () => JSON.stringify(doc()), write: async () => {}, watch: () => () => {} });
   api.ready.mockResolvedValue({ sources: {}, downloadMb: 0 });
-  api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0.3, msPerLook: 100, msPerFrame: 20 });
+  api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0.3, msPerLook: 100, msPerFrame: 20, looks: 0.6, others: 0 });
   api.prepare.mockReset().mockImplementation(() => new Promise(() => {}));
 });
 afterEach(() => {
@@ -116,7 +116,7 @@ describe("taking out the background of a clip", () => {
   });
 
   it("says when there is nobody, and doesn't offer to go on", async () => {
-    api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0, msPerLook: 100, msPerFrame: 20 });
+    api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0, msPerLook: 100, msPerFrame: 20, looks: 0.6, others: 0 });
     await open("a");
     fireEvent.click(button(t.cutout));
     await act(async () => fireEvent.click(button(t.cutoutTry)));
@@ -163,6 +163,11 @@ describe("a text over a video", () => {
 });
 
 describe("the time as it's read", () => {
+  it("is one, or two while the computer is busy", () => {
+    expect(taking({ secs: 600, freeSecs: 600 }, t)).toBe(t.cutoutTakes.replace("{time}", "10 min"));
+    expect(taking({ secs: 1800, freeSecs: 800 }, t)).toBe(t.cutoutTakesBusy.replace("{from}", "14 min").replace("{to}", "30 min"));
+  });
+
   it("is in fives of seconds, then in minutes", () => {
     expect(lasting(1, t)).toBe("5 s");
     expect(lasting(42, t)).toBe("45 s");

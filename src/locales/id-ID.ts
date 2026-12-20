@@ -4220,7 +4220,7 @@ const t: Translations = {
     cutoutDownloading: "Mengunduh… {percent} %",
     cutoutDownload: "Unduh {mb} MB dan lanjutkan",
     cutoutLooks: "Beginilah hasilnya.",
-    cutoutTakes: "Klip ini butuh paling lama {time} di komputer ini; Anda bisa terus mengedit.",
+    cutoutTakes: "Klip ini butuh sekitar {time} di komputer ini; Anda bisa terus mengedit.",
     cutoutNobody: "Tidak terlihat siapa pun di sini. Pindah ke bingkai dengan orang yang lebih dekat lalu coba lagi.",
     cutoutHardly: "Hampir tidak ada yang terlihat jelas: hasil terbaik dengan orang yang dekat dan terang.",
     cutoutSecs: "{n} dtk",
@@ -4290,6 +4290,7 @@ const t: Translations = {
     shotsClose: "Tutup",
     shotsFailed: "Potongan tidak bisa dicari: {error}",
     searchUnheardSoon: "Perlu sekitar satu menit.",
+    cutoutTakesBusy: "Klip ini butuh antara {from} dan {to}: program lain sedang memakai komputer. Anda bisa terus mengedit.",
   },
   videoAgent: {
     frameThumbnailAlt: "Frame yang dirender",

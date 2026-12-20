@@ -56,11 +56,11 @@ it("doesn't download or change anything until the user knows what it weighs", as
 });
 
 it("shows one frame without changing the project, and says when nobody is there", async () => {
-  api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0.3, msPerLook: 100, msPerFrame: 20 });
+  api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0.3, msPerLook: 100, msPerFrame: 20, looks: 0.6, others: 0 });
   const good = await run({ action: "try", clip_id: "a", frame: 30 });
   expect(good).toMatchObject({ thumbnail: "C:/t.png", image: { data: "AAAA" } });
-  expect(good.text).toContain("at most about 20 s");
-  api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0, msPerLook: 100, msPerFrame: 20 });
+  expect(good.text).toContain("takes about 16 s");
+  api.attempt.mockResolvedValue({ output: "C:/t.png", people: 0, msPerLook: 100, msPerFrame: 20, looks: 0.6, others: 0 });
   const none = await run({ action: "try", clip_id: "a", frame: 30 });
   expect(none.text).toContain("Nobody was found");
   expect(none.image).toBeUndefined();

@@ -14,7 +14,7 @@ import { useAssetThumbnail } from "../useAssetThumbnail";
 import { AnimRow } from "./AnimRow";
 import { keyLabels } from "./animatable";
 import { ColorInput, Row, Section, SectionAction, Toggle } from "./fields";
-import { lasting } from "./cutoutTime";
+import { lasting, taking } from "./cutoutTime";
 import type { ClipEditor } from "./ClipInspector";
 
 type T = Translations["videoPanel"];
@@ -106,7 +106,7 @@ function Trial({ clip, comp, timeline, workspace, slug, t }: { clip: PersonClip;
   return (
     <>
       <p role={trial ? "status" : undefined} className="text-[12px] leading-snug text-text-300">
-        {!trial ? t.cutoutAbout : trial.seen === "nobody" ? t.cutoutNobody : `${trial.seen === "hardly" ? t.cutoutHardly : t.cutoutLooks} ${clip.type === "image" ? "" : t.cutoutTakes.replace("{time}", lasting(trial.secs, t))}`.trim()}
+        {!trial ? t.cutoutAbout : trial.seen === "nobody" ? t.cutoutNobody : `${trial.seen === "hardly" ? t.cutoutHardly : t.cutoutLooks} ${clip.type === "image" ? "" : taking(trial, t)}`.trim()}
       </p>
       {good && (
         <Button variant="ghost" className={cn("mt-0.5", MAIN)} onClick={apply}>

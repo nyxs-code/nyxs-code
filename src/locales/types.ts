@@ -4260,6 +4260,7 @@ export interface Translations {
     shotsClose: string;
     shotsFailed: string;
     searchUnheardSoon: string;
+    cutoutTakesBusy: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;

@@ -18,7 +18,7 @@ import type { RecordingInfo } from "@/lib/video/videoApi";
  * computer without the models and `beats` (`none`: no clear ones) a song already listened to, to see them. `left` has a
  * recording that wasn't finished, and `space` (`low`, `full`) says how the disk is while recording. `player` and `json` are
  * the address of a real player and of its project's timeline.json, and `cutouts` that of what it has ready without
- * its background (`{ sources, trial }`); `slowcut` leaves that work halfway. The pictures come from Unsplash.
+ * its background (`{ sources, trial }`); `slowcut` leaves that work halfway and `busy` is a computer other programs use. The pictures come from Unsplash.
  */
 
 const q = new URLSearchParams(location.search);
@@ -184,7 +184,7 @@ const recorded = { info: null as RecordingInfo | null, pieces: [] as Uint8Array[
 Object.assign(window, { recorded });
 
 let json = q.has("json") ? await (await fetch(q.get("json")!)).text() : JSON.stringify(timeline);
-const cutouts = q.has("cutouts") ? await (await fetch(q.get("cutouts")!)).json() : { sources: {}, trial: { output: photo("1589903308904-1010c2294adc"), people: 0.3, msPerLook: 103, msPerFrame: 16 } };
+const cutouts = q.has("cutouts") ? await (await fetch(q.get("cutouts")!)).json() : { sources: {}, trial: { output: photo("1589903308904-1010c2294adc"), people: 0.3, msPerLook: 103, msPerFrame: 16, looks: 0.65, others: q.has("busy") ? 0.7 : 0 } };
 mockIPC(
   (cmd, raw) => {
     const args = (raw ?? {}) as Record<string, unknown>;

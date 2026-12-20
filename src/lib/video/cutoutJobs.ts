@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { accountKey } from "@/lib/accountScope";
 import { hasPeople, type PersonClip } from "./cutoutEdits";
 import { cutoutNeeds, sourceSecs, type Clip, type Composition, type CutoutNeed, type Timeline } from "./timelineSchema";
 import { useTimeline } from "./timelineStore";
@@ -87,6 +88,7 @@ export class TimeLeft {
   private worked = 0;
   private at: number | null = null;
   private from: number | null = null;
+  private last = 0;
 
   /** Tells where it is now. Answers the seconds left, or null while it's too soon to say. */
   tell(progress: number, working: boolean, now = performance.now()): number | null {
@@ -95,15 +97,64 @@ export class TimeLeft {
     if (this.at !== null && working) this.worked += now - this.at;
     this.at = working ? now : null;
     this.from ??= progress;
+    this.last = progress;
     const done = progress - this.from;
     if (done < 0.03 || this.worked < 2000) return null;
     return Math.ceil(((this.worked / done) * (1 - progress) * 1.15) / 1000);
   }
+
+  /** The milliseconds all of it takes working, once at least half was seen. */
+  whole(): number | null {
+    const done = this.last - (this.from ?? 0);
+    return done >= 0.5 ? this.worked / done : null;
+  }
 }
 
-/** The most a job over these frames takes here, from what one took in the trial: as if it had to look at all of
- *  them, as it does when there is a lot of movement. */
-export const mostSecs = (frames: number, trial: { msPerLook: number; msPerFrame: number }) => Math.ceil((frames * (trial.msPerLook + trial.msPerFrame) * 1.2) / 1000) + 2;
+/** What each frame takes by a trial: the looks it expects, and the rest of the work, of which the trial only
+ *  times a part (reading and writing the file are the other). */
+export const msPerFrame = (trial: { msPerLook: number; msPerFrame: number; looks: number }) => trial.looks * trial.msPerLook + trial.msPerFrame * 1.7;
+
+const PACE_KEY = "nyxs.video.cutout.pace";
+/** How much longer than by their trial the last jobs took on this computer: 1 before any. */
+function pace(): number {
+  try {
+    const kept = Number(localStorage.getItem(accountKey(PACE_KEY)));
+    return kept >= SLOWEST[0] && kept <= SLOWEST[1] ? kept : 1;
+  } catch {
+    return 1;
+  }
+}
+/** Past these it was something else: another program, a computer that slept. */
+const SLOWEST = [0.5, 2] as const;
+/** Fewer frames than these say more of how it starts than of how it goes. */
+const ENOUGH_FRAMES = 150;
+
+/** Learns from a job that ended: what each frame took, beside what its trial said. More from one that went faster:
+ *  one that went slower may have shared the computer. */
+export function learnPace(took: number, said: number, frames: number): void {
+  if (frames < ENOUGH_FRAMES || !(took > 0) || !(said > 0)) return;
+  const now = Math.min(SLOWEST[1], Math.max(SLOWEST[0], took / said));
+  try {
+    localStorage.setItem(accountKey(PACE_KEY), String(pace() + (now - pace()) * (now < pace() ? 0.5 : 0.25)));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** About how long a job over these frames takes here: a little more than it should. */
+export const aboutSecs = (frames: number, ms: number) => Math.ceil((frames * ms * pace() * 1.1) / 1000) + 3;
+/** Other programs using more than this of the computer slow a job down enough to say so. */
+const BUSY = 0.3;
+/** What a computer taken whole by others multiplies the time by, less one. Measured: 103 ms a look by itself, and
+ *  240 with others using 72 % of it. */
+const SLOWED = 1.8;
+
+/** How long it takes as the computer is now, and with it free when others are using it: the same number if not. */
+export function between(secs: number, others: number): [number, number] {
+  return others > BUSY ? [Math.ceil(secs / (1 + SLOWED * others)), secs] : [secs, secs];
+}
+/** What the trial of each file said, to learn from its job. */
+const trials = new Map<string, number>();
 
 // ---- What is known ----
 
@@ -177,6 +228,9 @@ async function make(workspace: string, slug: string, want: CutoutWant, download:
       },
       (jobId) => cutoutPrepare(workspace, slug, want.assetId, want.blocks.map((n) => [n * BLOCK_SECS, (n + 1) * BLOCK_SECS]), jobId, download, waited),
     );
+    const said = trials.get(`${keyOf(workspace, slug)}\n${want.assetId}`);
+    const took = left.whole();
+    if (said && took) learnPace(took / want.frames, said, want.frames);
     put(workspace, slug, { sources: { ...projectOf(workspace, slug).sources, [want.assetId]: source }, downloadMb: 0 });
   } catch (e) {
     throw told(e);
@@ -283,8 +337,10 @@ export interface CutoutTrial {
   path: string;
   /** Nobody, hardly anybody (far away, in the dark), or well seen. */
   seen: "nobody" | "hardly" | "well";
-  /** The most the whole clip takes on this computer. */
+  /** About how long the whole clip takes on this computer, as busy as it is now. */
   secs: number;
+  /** And with nothing else working in it; the same when nothing much is. */
+  freeSecs: number;
 }
 let trial: CutoutTrial | null = null;
 export const useCutoutTrial = () => useSyncExternalStore(subscribe, () => trial, () => null);
@@ -306,8 +362,13 @@ export async function tryCutout(workspace: string, slug: string, timeline: Timel
   put(workspace, slug, { downloadMb: 0 });
   const only = { ...comp, tracks: [{ id: "t", name: "", kind: "video" as const, clips: [{ ...clip, cutout: { behind: "none" as const } }] }] };
   const frames = cutoutWants({ ...timeline, compositions: [only] }, projectOf(workspace, slug).sources).reduce((n, w) => n + w.frames, 0);
+  const each = msPerFrame(r);
+  // One made while others worked says nothing of how this computer is.
+  if (r.others <= BUSY) trials.set(`${keyOf(workspace, slug)}\n${clip.assetId}`, each);
+  else trials.delete(`${keyOf(workspace, slug)}\n${clip.assetId}`);
+  const [freeSecs, secs] = clip.type === "image" ? [2, 2] : between(aboutSecs(frames, each), r.others);
   const seen = r.people < NOBODY ? "nobody" : r.people < HARDLY ? "hardly" : "well";
-  trial = { clipId: clip.id, url: seen === "nobody" ? null : convertFileSrc(r.output), path: r.output, seen, secs: clip.type === "image" ? 2 : mostSecs(frames, r) };
+  trial = { clipId: clip.id, url: seen === "nobody" ? null : convertFileSrc(r.output), path: r.output, seen, secs, freeSecs };
   changed();
   return trial;
 }
@@ -350,6 +411,7 @@ export function resetCutoutsForTests(): void {
   projects = {};
   accepted = false;
   trial = null;
+  trials.clear();
   retryCutouts();
 }
 export { hasPeople };

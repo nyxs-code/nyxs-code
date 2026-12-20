@@ -167,6 +167,17 @@ export function alike(a, b) {
   return changed <= Math.max(a.length * NOBODY * 0.25, person * MOVED);
 }
 
+/** What part of the frames a file needs looked at, from whether it moved between the first and the last frame of
+ *  some strides. A few say little, so they weigh against what people in front of a camera take (63 % of a
+ *  five-minute talk). */
+export function looksFor(moves, stride) {
+  const usual = 0.65;
+  const seen = moves.reduce((n, moved) => n + (moved ? 1 : 1 / stride), 0);
+  return (seen + usual * 2) / (moves.length + 2);
+}
+
+export const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
+
 /** The matte `t` of the way from one to another. */
 export function between(a, b, t) {
   const out = new Uint8Array(a.length);

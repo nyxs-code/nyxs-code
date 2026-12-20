@@ -18,7 +18,7 @@ import { lowerPriority } from "./encoder.mjs";
 import { emit, ff, readRequest, runTask, runtimeDir } from "./lib/common.mjs";
 import { waitForMemory } from "./lib/heavyLock.mjs";
 import { sharedRoot } from "./lib/marks.mjs";
-import { enlarge, fillBetween, matteOf, netInput, netInputRgba, netSize, packSize, share, stack, steady, strideOf, withoutSpecks } from "./lib/matte.mjs";
+import { alike, enlarge, looksFor, fillBetween, matteOf, median, netInput, netInputRgba, netSize, packSize, share, stack, steady, strideOf, withoutSpecks } from "./lib/matte.mjs";
 import { playerPriority } from "./lib/playerPriority.mjs";
 import { rawHeader, rawPictures } from "./lib/rawVideo.mjs";
 
@@ -380,40 +380,73 @@ async function readPhoto(renderer, opts) {
   return { size, rgba, matte, people: share(small), run, input, net };
 }
 
+/** The milliseconds the computer's processors have been idle, and all of them. */
+function processors() {
+  const times = os.cpus().map((c) => c.times);
+  return [times.reduce((n, t) => n + t.idle, 0), times.reduce((n, t) => n + t.idle + t.user + t.sys + t.nice + t.irq, 0)];
+}
+
 /** One frame with only its people, and what each frame costs here. */
 async function attempt(renderer, opts) {
   if (opts.photo) {
     const { size, rgba, matte, people } = await readPhoto(renderer, opts);
     for (let i = 0; i < matte.length; i++) rgba[i * 4 + 3] = matte[i];
     await savePng(renderer, opts.output, rgba, size.width, size.height);
-    return { output: opts.output, people, msPerLook: 0, msPerFrame: 0, stride: 1, fps: 1, ...size };
+    return { output: opts.output, people, msPerLook: 0, msPerFrame: 0, looks: 1, others: 0, ...size };
   }
   const info = await look(renderer, opts.file);
   const size = packSize(info.width, info.height, opts.side);
   const net = netSize(size.width, size.height);
-  const { inside, before } = await times(renderer, opts.file, info.start, Math.max(0, opts.atSecs - 0.5), opts.atSecs + 0.5);
-  // The frame on screen: the last one that has started.
-  const i = Math.max(0, inside.findLastIndex((t) => t <= opts.atSecs + 1e-3));
-  const prev = i > 0 ? inside[i - 1] : before;
-  const seek = inside.length ? (prev === null ? 0 : (prev + inside[i]) / 2) : opts.atSecs;
-  const { child, ended } = pipe(renderer, [...(seek > 0 ? ["-ss", seek.toFixed(6)] : []), "-i", opts.file, "-an", "-sn", "-frames:v", "1", "-vf", `scale=${size.width}:${size.height}:flags=bilinear${opts.hdr ? `,${opts.hdr}` : ""},format=yuv420p`, "-c:v", "rawvideo", "-f", "image2pipe", "pipe:1"]);
-  const yuv = await pieces(child.stdout, (size.width * size.height * 3) / 2)();
-  const { errors } = await ended;
+  const stride = strideOf(info.fps);
+  /** The frame on screen at a moment, the last one that has started, and the next ones. */
+  const framesAt = async (secs, count) => {
+    const { inside, before } = await times(renderer, opts.file, info.start, Math.max(0, secs - 0.5), secs + 0.5);
+    const i = Math.max(0, inside.findLastIndex((t) => t <= secs + 1e-3));
+    const prev = i > 0 ? inside[i - 1] : before;
+    const seek = inside.length ? (prev === null ? 0 : (prev + inside[i]) / 2) : secs;
+    const { child, ended } = pipe(renderer, [...(seek > 0 ? ["-ss", seek.toFixed(6)] : []), "-i", opts.file, "-an", "-sn", "-frames:v", String(count), "-vf", `scale=${size.width}:${size.height}:flags=bilinear${opts.hdr ? `,${opts.hdr}` : ""},format=yuv420p`, "-c:v", "rawvideo", "-f", "image2pipe", "pipe:1"]);
+    const next = pieces(child.stdout, (size.width * size.height * 3) / 2);
+    const got = [];
+    for (let yuv = await next(); yuv; yuv = await next()) got.push(yuv);
+    const { errors } = await ended;
+    return { got, errors };
+  };
+  const { got, errors } = await framesAt(opts.atSecs, stride + 1);
+  const [yuv] = got;
   if (!yuv) throw new Error(`The video couldn't be read there${errors ? `: ${errors}` : "."}`);
   const run = await network(opts);
-  const input = netInput(yuv, size.width, size.height, net);
-  const matte = run ? await run(input, net) : brightAsPerson(yuv, size.width, size.height, net, opts.testMatte === "all");
   const spent = [];
-  for (let k = 0; k < 4; k++) {
+  let others = 0;
+  let total = 0;
+  const lookAt = async (picture) => {
+    if (!run) return brightAsPerson(picture, size.width, size.height, net, opts.testMatte === "all");
+    const input = netInput(picture, size.width, size.height, net);
+    const [idle, all] = processors();
+    const own = process.cpuUsage();
     const t = performance.now();
-    if (run) await run(input, net);
+    const out = await run(input, net);
     spent.push(performance.now() - t);
+    const [idleNow, allNow] = processors();
+    const { user, system } = process.cpuUsage(own);
+    total += allNow - all;
+    others += allNow - all - (idleNow - idle) - (user + system) / 1000;
+    return out;
+  };
+  // The first run of the network is slower than the rest.
+  if (run) await lookAt(yuv);
+  spent.length = 0;
+  const matte = await lookAt(yuv);
+  // How much it moves there and in two other places says how many frames will need a look.
+  const moves = got.length > 1 ? [!alike(matte, await lookAt(got.at(-1)))] : [];
+  for (const part of [0.25, 0.75]) {
+    const there = (await framesAt(info.end * part, stride + 1)).got;
+    if (there.length > 1) moves.push(!alike(await lookAt(there[0]), await lookAt(there.at(-1))));
   }
   const t = performance.now();
   const frame = stack(yuv, size.width, size.height, matte, net, Buffer.alloc(size.width * size.height * 3));
   const writing = performance.now() - t;
   await savePerson(renderer, opts, frame, size);
-  return { output: opts.output, people: share(matte), msPerLook: Math.max(...spent), msPerFrame: writing, stride: strideOf(info.fps), fps: info.fps, ...size };
+  return { output: opts.output, people: share(matte), msPerLook: median(spent), msPerFrame: writing, looks: looksFor(moves, stride), others: total > 0 ? Math.min(1, Math.max(0, others / total)) : 0, ...size };
 }
 
 /** The picture with the rest transparent, as a PNG. */

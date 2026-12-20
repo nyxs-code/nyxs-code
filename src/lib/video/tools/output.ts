@@ -1,6 +1,5 @@
 // Rendering and exporting.
 
-import { invoke } from "@/lib/ipc";
 import { reportToolProgress } from "@/lib/toolProgress";
 import { cancelRender, getRenderJobs, isRenderActive, startRender, type RenderJob } from "@/components/video/render/renderJobs";
 import { buildRenderOptions, CRF, FORMATS, type Quality, type RenderFormat } from "@/components/video/render/renderOptions";
@@ -12,6 +11,7 @@ import { logVideoEvent, targetFor, type VideoCallContext } from "@/lib/video/vid
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
 import { compOf, frameArg, inComposition, absolute, silentInLine, wait } from "./shared";
 import { ensureRuntime } from "./jobs";
+import { readPicture } from "./picture";
 import { renderLine } from "./describe";
 
 /** Waits for a render's end, whatever it comes to; null if it's still going at `until`. */
@@ -171,8 +171,8 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
       await t.flush();
       await cutoutsForRender(t.workspace, t.slug, comp.id, ctx.signal, (p) => reportToolProgress(ctx.toolCallId, `Taking out the background ${Math.round(p * 100)}%`));
       const path = await still(t.workspace, t.slug, comp.id, frame, String(input.output_name));
-      const img = await invoke<{ base64: string; mediaType: string }>("agent_read_image", { path, scope: null }).catch(() => null);
-      return { text: `Saved frame ${frame} of "${comp.id}": ${path}`, thumbnail: path, ...(img ? { image: { data: img.base64, mediaType: img.mediaType } } : {}) };
+      const img = await readPicture(path).catch(() => null);
+      return { text: `Saved frame ${frame} of "${comp.id}": ${path}`, thumbnail: path, ...(img ? { image: img } : {}) };
     },
   },
   {

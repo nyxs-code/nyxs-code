@@ -287,10 +287,11 @@ export const cutouts = (workspace: string, slug: string) => invoke<{ sources: Re
 export const cutoutPrepare = (workspace: string, slug: string, assetId: string, spans: [number, number][], jobId: string, download: boolean, waited: boolean) =>
   invoke<CutoutSource>("video_cutout_prepare", { workspace, slug, assetId, spans, jobId, download, waited });
 
-/** One frame with only its people: the picture's path, how much of it they take (0..1), and the time a look
- *  and a frame take on this computer. */
+/** One frame with only its people: the picture's path, how much of it they take (0..1), the time a look
+ *  and a frame take on this computer, and what part of the frames needs a look by how much it moves
+ *  and how much of the computer other programs were using (0..1). */
 export const cutoutTry = (workspace: string, slug: string, assetId: string, atSecs: number, jobId: string, download: boolean) =>
-  invoke<{ output: string; people: number; msPerLook: number; msPerFrame: number }>("video_cutout_try", { workspace, slug, assetId, atSecs, jobId, download });
+  invoke<{ output: string; people: number; msPerLook: number; msPerFrame: number; looks: number; others: number }>("video_cutout_try", { workspace, slug, assetId, atSecs, jobId, download });
 
 /** The megabytes cleaning a voice downloads the first time; 0 once they are here. */
 export const voiceCleanerMb = () => invoke<number>("video_voice_cleaner_mb");
