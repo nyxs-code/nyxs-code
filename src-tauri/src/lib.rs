@@ -57,6 +57,7 @@ mod secrets;
 #[cfg(test)]
 mod security_config;
 mod single_instance;
+mod video_window;
 mod stall_watch;
 mod start_window;
 mod startup;
@@ -156,6 +157,16 @@ pub fn run() {
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("nyxs-reload-guard")
                 .on_navigation(|webview, url| {
+                    // Nyxs Video's window keeps to the app's pages too; it has no websites to hide.
+                    if webview.label() == video_window::VIDEO_LABEL {
+                        let allowed = nav_guard::app_url(tauri::Manager::config(webview))
+                            .is_some_and(|app| nav_guard::main_may_open(url, &app))
+                            || nav_guard::main_iframe_may_open(url);
+                        if !allowed {
+                            log::warn!("blocked Nyxs Video's window from navigating to {url}");
+                        }
+                        return allowed;
+                    }
                     if webview.label() != MAIN_LABEL {
                         return true;
                     }
@@ -186,6 +197,9 @@ pub fn run() {
             }
             tauri::WindowEvent::Destroyed if window.label() == MAIN_LABEL => {
                 exit_after_main_closed(tauri::Manager::app_handle(window));
+            }
+            tauri::WindowEvent::Destroyed if window.label() == video_window::VIDEO_LABEL => {
+                video_window::closed(tauri::Manager::app_handle(window));
             }
             _ => {}
         })
@@ -804,6 +818,8 @@ pub fn run() {
             stall_watch::nyxs_native_blocks,
             stall_watch::nyxs_take_faults,
             stall_watch::trail::nyxs_trail,
+            video_window::video_app_open,
+            video_window::video_app_is_open,
         ]))
         .setup(|app| {
             test_data_dir::check_identifier(&app.config().identifier);

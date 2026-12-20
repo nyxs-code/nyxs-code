@@ -7,8 +7,11 @@ import { useTranslations } from "@/lib/i18n";
 import { finishBeforeClose } from "@/lib/beforeClose";
 import { answerGuard, endWaiting, guardWork, isBusy, useWorkGuard } from "@/lib/workGuard";
 import { isQuitting, trayEnabled } from "@/lib/desktopSettings";
+import { invoke } from "@/lib/ipc";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+const videoAppOpen = () => invoke<boolean>("video_app_is_open").catch(() => false);
 
 /** Closing the window, or an update's restart, with turns in progress: asks whether to go ahead,
  *  wait for them to end or cancel, and while it waits says so in a card under the title bar.
@@ -32,7 +35,9 @@ export function WorkGuard() {
       const unlisten = await win.onCloseRequested(async (e) => {
         // Never throws: a failing handler would leave the window impossible to close.
         try {
-          if (!allowed && !isQuitting() && trayEnabled()) {
+          // Nyxs Video runs in this same program: closing Nyxs while it's open only hides Nyxs, as
+          // the tray does, and closing it later quits (video_window.rs).
+          if (!allowed && !isQuitting() && (trayEnabled() || (await videoAppOpen()))) {
             e.preventDefault();
             void win.hide();
             return;
@@ -43,6 +48,8 @@ export function WorkGuard() {
             return;
           }
           e.preventDefault();
+          // Quitting from Nyxs Video with Nyxs hidden: the question needs Nyxs on screen.
+          if (!(await win.isVisible())) await win.show();
           guardWork("quit", () => {
             allowed = true;
             void win.close();

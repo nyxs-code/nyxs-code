@@ -42,18 +42,24 @@ export function installDesktopIntegration(): () => void {
   void getMergedSettings().then(sync, sync);
   const offSettings = subscribeSettings(sync);
   window.addEventListener(LANG_EVENT, sync);
-  let offQuit: (() => void) | undefined;
+  const offs: (() => void)[] = [];
   let alive = true;
+  // The tray's Quit, and Nyxs Video closing while Nyxs is hidden and no tray keeps it
+  // (video_window.rs): both quit as the menu's Quit does.
   void import("@tauri-apps/api/event").then(({ listen }) =>
-    listen("tray:quit", () => void quitApp()).then((off) => {
-      if (alive) offQuit = off;
-      else off();
-    }),
+    Promise.all(
+      ["tray:quit", "video-app:last-window-closed"].map((event) =>
+        listen(event, () => void quitApp()).then((off) => {
+          if (alive) offs.push(off);
+          else off();
+        }),
+      ),
+    ),
   ).catch(() => undefined);
   return () => {
     alive = false;
     offSettings();
     window.removeEventListener(LANG_EVENT, sync);
-    offQuit?.();
+    for (const off of offs) off();
   };
 }

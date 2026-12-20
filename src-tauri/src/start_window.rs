@@ -47,8 +47,9 @@ fn last_spot(saved: &str) -> Option<(f64, f64)> {
     Some((x + n("width")? / 2.0, y + n("height")? / 2.0))
 }
 
-/// Puts the window on `display`, or on the one it is on.
-fn place<R: Runtime>(w: &Window<R>, display: Option<Monitor>) {
+/// Puts a window at the main window's size on `display`, or on the one it is on. Nyxs Video's
+/// opens the same way (`video_window`).
+pub(crate) fn place<R: Runtime>(w: &Window<R>, display: Option<Monitor>) {
     let Some(display) = display.or_else(|| w.current_monitor().ok().flatten()) else {
         return;
     };
@@ -87,6 +88,16 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) {
     let Some(w) = app.get_window(MAIN_LABEL) else {
         return;
     };
+    // Started from Nyxs Video's shortcut: only its window shows. Nyxs' stays hidden, as the tray
+    // leaves it, until Nyxs is opened. Hidden here, before the window is first drawn.
+    if crate::video_window::launched_for_video() {
+        let _ = w.hide();
+        if let Err(err) = crate::video_window::open(app) {
+            log::error!("{err}; showing Nyxs instead");
+        } else {
+            return;
+        }
+    }
     // The strips along the edges that resize a window without a frame: Tauri doesn't add them to
     // one that can hold several webviews until something sets this. The window-state plugin did in
     // passing, while it put the window back as it was.
@@ -102,6 +113,8 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) {
         .and_then(last_spot)
         .and_then(|(x, y)| w.monitor_from_point(x, y).ok().flatten());
     place(&w, last);
+    // Hidden above when Nyxs Video couldn't open.
+    let _ = w.show();
     let _ = w.set_focus();
 }
 

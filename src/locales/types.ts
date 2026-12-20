@@ -221,6 +221,7 @@ export interface Translations {
     minimize: string;
     maximize: string;
     close: string;
+    openVideoApp: string;
   };
   menuBar: {
     file: string;
@@ -6715,5 +6716,30 @@ export interface Translations {
     useRepo: string;
     openCloudFolder: string;
     diskFull: string;
+  };
+  videoApp: {
+    title: string;
+    placeholder: string;
+    format: string;
+    duration: string;
+    seconds: string;
+    minutes: string;
+    editExisting: string;
+    startBlank: string;
+    ideasTitle: string;
+    ideaSocial: string;
+    ideaSocialAbout: string;
+    ideaTutorial: string;
+    ideaTutorialAbout: string;
+    ideaPodcast: string;
+    ideaPodcastAbout: string;
+    ideaProduct: string;
+    ideaProductAbout: string;
+    ideaMemories: string;
+    ideaMemoriesAbout: string;
+    ideaClass: string;
+    ideaClassAbout: string;
+    yourVideos: string;
+    noFolder: string;
   };
 }

@@ -56,6 +56,16 @@ back to a "Done" area only with a new measurement that says it is slow again.
   to 563. All of it takes longer (227 s to 298), what was asked for first is there sooner (the voice: 38 s to 26). The
   player hardly changed, even with 2 threads (four runs each way, 0 to 3 frames lost): those jobs already run below normal
   priority, so the gain is memory and processor.
+- **The chat stopping to scroll after hours** (2026-12-20, `frameClock.ts`, `LiveStatus.tsx`, `NyxsMascot.tsx`). The
+  renderer's "Compositor" thread sat at 99 % of a core, walking a list of 224,000 of Chromium's frame-measuring sequences
+  (`cc::FrameSequenceTrackerCollection::DestroyTrackers`, every frame at 240 Hz); a reload empties it. Each frame asked
+  for after a pause opens one (rAF, canvas, inline-style kinds), and once the page has been hidden and shown again
+  (`SetIsVisible`, minimizing or the tray) some never close. The clock asked for a frame on every beat: 59 opened a
+  second with a turn running, 6.4 at rest. It now beats on a timer alone, and the turn's time and Bandi change on its
+  beat: 8.4 and 0.4. Rule: nothing that runs on and on calls `requestAnimationFrame` or a timer of its own; it goes
+  through `onFrame`, and changes the page inside its callback (direct DOM, or `flushSync`). How it was measured
+  (stack samples with the public symbols, the list read from memory, a hook that counts the sequences):
+  the maintainer's notes outside the repo. What is left: `docs/mejoras-pendientes.md`.
 
 ## Tried: don't try again as it was
 

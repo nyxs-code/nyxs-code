@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
 import { AlertTriangle, Clapperboard, FileVideo, FolderCode, Loader2, Plus, RefreshCw, MoreHorizontal, X } from "lucide-react";
-import { getLanguage, useTranslations } from "@/lib/i18n";
+import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { VideoProjectInfo } from "@/lib/video/videoApi";
 import { Button } from "@/components/ui/button";
 import { hasOsFiles, thumbnailUrl } from "./media";
 import { ProjectActionsMenu } from "./ProjectActionsMenu";
 import type { ProjectActions } from "./useProjectActions";
-import { formatDuration } from "./timecode";
+import { formatDuration, relativeTime } from "./timecode";
 
 /** A project being created or opened from media: npm install takes a while. */
 export interface PendingProject {
@@ -254,17 +254,4 @@ export function RenameInput({ initial, label, onCommit, onCancel, className }: {
       className={cn("h-6 rounded-[6px] border border-accent/70 bg-bg-0 px-1.5 text-[12.5px] font-medium text-text-100 outline-none", className)}
     />
   );
-}
-
-function relativeTime(ms: number): string {
-  if (!ms) return "—";
-  const lang = getLanguage();
-  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
-  const diff = (ms - Date.now()) / 1000;
-  const abs = Math.abs(diff);
-  if (abs < 60) return rtf.format(Math.round(diff), "second");
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
-  if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), "day");
-  return new Date(ms).toLocaleDateString(lang);
 }

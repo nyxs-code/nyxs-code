@@ -172,11 +172,12 @@ export default defineConfig({
     ],
   },
   build: {
-    // The quick-prompt window has its own page, so it doesn't load the whole app.
+    // The quick-prompt window and Nyxs Video have their own pages, so they don't load the whole app.
     rolldownOptions: {
       input: {
         main: path.resolve(import.meta.dirname, "index.html"),
         quick: path.resolve(import.meta.dirname, "quick.html"),
+        video: path.resolve(import.meta.dirname, "video.html"),
       },
     },
   },

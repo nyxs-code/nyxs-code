@@ -11,6 +11,19 @@ tool or default changes, change the guide in the same commit.
 
 ## Where things are
 
+- **Window**: the editor lives only in Nyxs Video, its own window of the same program (`video.html`,
+  `src/videoApp.tsx`, `src/components/videoApp/`, Rust in `src-tauri/src/video_window.rs`). Nyxs has no
+  Video view any more: the clapperboard in its title bar opens the window, "Edit in Video" in Files calls
+  `video_app_open` with the folder and the file (`editInNyxsVideo`), and a saved panel that still names
+  `"video"` drops it (`GONE_VIEWS` in `useChatViews.ts`). The agents still run in Nyxs' main window: each
+  video tool call is relayed to the video window (`src/lib/video/toolRelay.ts`, `useToolHost.ts`), which
+  opens by itself when a call needs it; the chat column there mirrors main's (`useVideoChatMirror.ts`).
+  Main never runs `videoControl` itself: two windows would be two writers of `timeline.json`.
+- **The window's pages** (`videoApp/VideoApp.tsx`: sidebar, page, or the open project): Inicio (`VideoHome.tsx`,
+  `home/`), Tus vídeos (`VideosPage.tsx`) and Plantillas, Biblioteca and Canal (`pages/`). A page gets one prop, `PageHost`.
+  Whatever opens a project with something ready goes through `openEditorWith` (`video/editorOpening.ts`): a tool's name or a
+  function, taken once when that project's timeline is in the store. A panel that keeps its state inside (beats, silences,
+  the media search) opens with `askEditorPanel` + `useAskedPanel`. **See it without the app**: `/dev/video-home.html`.
 - **Document**: `src/lib/video/timelineSchema.ts` (types + `validateTimeline`), `timelineOps.ts` (pure
   edits), `timelineStore.ts` (the open document, undo, save). `src/components/video/timelineRepair.ts`
   fixes a loaded document that no longer validates (e.g. a clip reading past its file).
@@ -33,6 +46,15 @@ tool or default changes, change the guide in the same commit.
   `VIDEO_TOOL_CATALOG` (a test in `videoTools.test.ts` compares them). The app's start talks to the
   tools only through `videoChats.ts` (chat on screen, plan mode, Stop), never `videoControl.ts`,
   and `video.md` loads when the agent reads it (`loadVideoGuide`).
+
+- **Settings** (Nyxs Video's own, from the account button at the right of its title bar, or Ctrl+,): `videoApp/settings/`
+  on `settings/SettingsShell.tsx`, the same dialog as Nyxs' Settings. Its pages keep their values in `lib/video/videoSettings.ts`
+  (per account, `nyxs.video.settings`); the editor, the export dialog, the recorder, the Subtitles tab and the agent read them
+  (`settingsCommands.ts`: `editor settings.read`/`settings.set`). The export dialog starts from them, and a change there counts
+  for that export only. The pages shared with Nyxs Code are Nyxs' own components, saved where Nyxs reads them (providers through
+  `windowSettings.ts`). A new setting goes in the store, its page, the search index (`videoSettingsNav.tsx`) and `settings.set`.
+- **Free up space** (`video/storage.rs`): deletes only files in a light project's `media/` whose name no file of the project
+  (but `media/`, `out/`, `drafts/`) nor its history (steps, versions, unpacked) mentions, and older than an hour.
 
 ## The editor's look ("Estudio", December 2026)
 
@@ -296,11 +318,87 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   keeps under what is transparent, so a cut out person came with the background. Use `readPicture`, not `agent_read_image`.
 - A photo's colors come from its own file in the player too: phones' photos have a color profile the copy loses.
 
+## Movement: ways in and out, loops, text by parts, motion blur (December 2026)
+
+- **Who does what**: `motionLook.ts` (what a clip's movement adds at a frame, the music's table, the blur) and `textParts.ts`
+  (how a text is cut and where each part is), both two byte-identical copies, pure; `engine/Clip.tsx` adds the first to the
+  transform, `engine/textPartsView.tsx` draws the second, `engine/motionBlur.tsx` the blur. `motionEdits.ts` has every edit: the
+  controls call `setMotion`, `setTextSide`, `setTextMotion`, `setMotionBlur` and `setKeyEasing`, and the agent's `effect`
+  `animate` and `keyframe` `ease` the same ones. `textMotions.ts` has the named styles.
+- **It's added as it's drawn, never written as keyframes**, so a trim or a stretch breaks nothing: two sides that don't fit are
+  shortened there. A cut leaves the way in on the first part and the way out on the last, and the loop goes on by its `offset`
+  (and its `seed`, a shake: the part that is cut off has another id). A new way to cut a clip goes through `splitClipParts`.
+- **Each frame pays little**: what doesn't change is worked out once by clip (`prepareMotion`, `prepareText`, `musicTable`, the user's own
+  curves) and the rest writes in objects that are used again. A clip without movement keeps the CSS it had. A text by letters is
+  drawn once by React; each frame writes `transform` and `opacity` on the letters that move, in a layout effect, so a render sees it whole.
+  Over 120 letters it goes by words, and over 40 parts none is blurred. `motionCost.test.ts` measures it when asked.
+- **Letters**: `Intl.Segmenter`, never `split("")`; scripts that join them, and those read from the right, go by words (each letter in a
+  box of its own would come out unjoined, or in the other order). A gradient is painted on each part with its place in the whole.
+- **An exit plays its easing backwards**, so the same one is right on both sides. Slides are named by where they go.
+- **Motion blur is a filter of the clip itself** (its picture over itself along the path, folded up to 5 times), not a wrapper, which would load
+  the video again. The shorter half of the frame's movement counts: a jump leaves no trail. Growing and turning give the same blur all
+  over. While it plays the player lowers it and then drops it before losing frames (`SmearBudget`); a render never does.
+- **The music's level** is worked out in Rust (`video/level.rs`: ffmpeg decodes, Rust measures as it comes) in 50 bytes a second kept by source
+  file, and goes to the player (`setLevels`, `soundLevels.ts`) and to every script that draws (`levels` in its options). A render waits for
+  it, a picture to look at may lack it. Which sounds it follows is said twice, `followedSounds` and `followed` in Rust, with one fixture.
+- The handles over the player stay where the clip was laid, not where its movement has it.
+- **The controls**: `inspector/AnimateTab.tsx` (a section for each side, the loop, the keyframes, the blur; `PickCards` is their row of four),
+  `CurveMenu.tsx` over `keyCurve.ts` (which stretch the playhead is in, the drawings, the handles), and in `library/` the Motion and Text tabs,
+  each with two views (`setLibraryViews`; `openLibrary(tab, views)` goes to one). `moveCards.ts` has the cards and their names (the four slides are
+  one card), `moveActions.ts` what one does, the same for a click, a drop on the timeline (`VIDEO_MOVE_MIME`, `VIDEO_TEXT_MOTION_MIME`) and the Library page.
+- **A text comes in, or leaves, one way**: its own animation or the clip's movement. Putting one takes the other off that side, in `motionEdits`.
+- **A text's length on screen is one part's** and its spacing is in seconds; the document keeps the whole length and `stagger`
+  (`textPace`, `atPace`). Changing the unit, the order or the strength doesn't make it another style (`textAnimationOf`).
+- **A card draws nothing until it's pointed at**: at rest it is still CSS, and `useCardClock` runs only while it plays.
+
+## Drawing to point, and undoing a whole reply (December 2026)
+
+- **Marks are the message's, never the project's**: `marks.ts` (how a stroke is read), `marksStore.ts` (what is drawn and not sent, light),
+  `marksSend.ts` (what is under each, the pictures), `drawing.ts` (what the model reads; Nyxs' window loads it too). They go in
+  `VideoSelection.drawing`, so every kind of agent gets them the way it gets a picture: text in the message, JPEGs beside it.
+- **Everything is in pixels of the composition.** Where it is on screen comes from the player's page (`stage`, sent only when it
+  changes; `stage.ts`), at any zoom. Nothing else in the app knows it.
+- **What is under a mark is asked of the page as it's drawn** (`lookUnder`, `nyxs/underMark.ts`): it puts three empty elements in
+  each clip's box and reads where they are, so transitions, animations and turns are in, whoever made them. A scene is as big as
+  the frame: only the page can say where it has nothing. The rest (fit, crop, mask, the part in shares) is `marksUnder.ts`, pure.
+- **The picture is made in Rust** (`video/marks.rs`): capture, shrink, strokes, numbers (drawn, no font), JPEG. It captures the
+  window, so what is drawn over the player has to go while `useMarksHidden()`, or it would be there twice. `MARK_LOOK` and its
+  numbers are the same on both sides.
+- **On screen it's one canvas** (`marksSurface.ts`, mounted by `MarksLayer` in `marks/MarksCanvas.tsx`): painted once for each frame of the screen at most, and only when
+  something in it changed. A stroke never renders React nor reaches the player; each mark shows on its own frame.
+- **The interface** (`components/video/marks/`): `useDrawing` (on or off, tool, color, Escape and undo), `DrawBar` (the browser's
+  `AnnotationBar` with `inSight`: shapes and colors in the bar), and the chip, `VideoSelectionChip` with `DrawingThumb`, the same in
+  the message box (`PendingDrawing`, through the composer's `extra`) and in the sent message. A press stops a playing video. The
+  bar steps aside (`barAside`) during a stroke and for the small picture of the frame, taken once after its first mark.
+- **Measures**: `nyxs:marks-draw` (a stroke: its paints, average and worst), `nyxs:marks-under`, `nyxs:marks-pictures` and `nyxs:marks-picture` (`performance.getEntriesByType("measure")`), and
+  `video::marks::tests::how_long` (`--ignored`) for a 4K window.
+- **Undoing a reply**: each step says who made it (`by` in `historySteps.ts`, `b` in the journal): the chat and the reply's first
+  message (`currentReply`, told to the video window with the chats' state). `state.replies` says for each one how many steps back and
+  forward, and how many edits of others would go along; `undoReply`/`redoReply` do it, also after closing, and `undo {turn: true}` for the
+  agent. A reply cut in two keeps its first id (`partOf`; `lastParts` says where the button goes).
+  The button is `ReplyChanges`, which the chat gives to every `Message` through the `ReplyFooter` context.
+- **An edit of the editor's own passes `by: BY_EDITOR`**, or it counts as the user's and the warning lies. A new way an agent edits that
+  doesn't go through `runEdit` has to pass `by: currentReply(ctx.chat)`.
+
+## The window's pages: templates, library and channel (December 2026)
+
+- `src/components/videoApp/pages/`, each with one prop, `PageHost` (`pageHost.ts`): it opens or makes a project and can leave
+  something to do in it (`openEditorWith` in `editorOpening.ts`), which runs once, with the timeline in the store.
+- **A card looks and does the same in the editor's tab and on the page**: the drawing is `library/*Picture.tsx` and what it does
+  outside a drag is `applyLibraryCard` (`libraryCards.ts`), which picks the clip (selected, under the playhead, the first). A new
+  kind of card goes in both, in `libraryCatalog.ts` and in the agent's `library` tool.
+- A look, a move, a transition or captions need a clip, so in a new video the page asks for the footage first (`needsFootage`).
+- **Sounds only play from their button there**; hovering plays them only in the editor. A mood's sample is made in a project's
+  cache, so without any project it has no button.
+- A 3D model goes in as a scene of its own (`modelScene.ts`, also `add_scene {model}`); one already in `scenes/` is never written over.
+- The cards use `content-visibility`, which keeps a `fixed` child inside: draw their menus on the body.
+- YouTube's numbers are shown as they come, nothing calculated (`channelPolicy.ts`); uploading is only the publish dialog's.
+- **See them**: `npx vite --port 1437`, `/dev/video-home.html?channel=1|0&templates=0&theme=none&lang=`.
+
 ## Rules
 
-- **The agent can do everything the editor does, with the same result** (the user's rule). A new button, menu
-  entry, key or panel action goes through a shared function (`agentEdits`, a `*Actions.ts`, a registry command),
-  never logic only the component has; add or extend the tool and the guide. Same input → same timeline.
+- **The agent can do everything the editor and its window do, with the same result** (the user's rule, for every
+  function there is and every one to come). How: "What the agent can do" below.
 - **One look, drawn three times alike.** Cards in the panel, the player and the render use the same look file.
   The engine can't import from `src/`, so `captionLook.ts`, `textLook.ts`, `transitionLook.ts`, `tint.ts` and
   `timelineSchema.ts` (↔ `engine/schema.ts`, below its header) are copies, and tests fail unless they are
@@ -351,8 +449,46 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   (`ffmpeg -filters` lists what exists). `pan` wants `c0=0.5*c0`. Try a new command with
   `~/.nyxs/video-runtime/<hash>/node_modules/@remotion/compositor-win32-x64-msvc/ffmpeg.exe` before shipping it.
 
+## What the agent can do (December 2026)
+
+- **A new button, menu entry, key, drag or panel**: write the action once, as a shared function (`agentEdits`, a `*Edits.ts`, a
+  `*Actions.ts`), and call it from both sides. Best of all a command of the registry (`commands.ts`; the window's and the tools'
+  panels in `appCommands.ts`): the button calls `runVideoCommandHere("id", …)` and there is nothing else to do. Widen a tool that
+  exists before adding one: each tool is in the model's context on every turn (93 of them, some 23,700 tokens on 2026-12-20), and
+  a command isn't until it's listed.
+- **The check that can't be forgotten** is `src/lib/video/__tests__/agentParity.test.ts`. It reads the code of `components/video` and
+  `components/videoApp` and fails on anything that changes, starts or opens something and isn't in `agentParity.ts` with the agent's
+  way: every `timelineActions.…`, `updateGesture` and `editProject` (the anonymous ones by file and in order: one more needs
+  one more line), every function imported from `src/lib/video` whose name is a verb, the player's `actions.…` and each `invoke`. It also
+  checks that the way exists (tool, action or field, command), and that pages, tabs, tools' panels and settings are all reachable.
+  Never quiet it with `PLUMBING` for something a person does.
+- **The check sees that a way exists, not that it does the same.** Two got past it and only showed live: `apply` saved
+  `"motion.loop"` as a field nothing read and answered "set" (`withPaths` now puts paths in their object or refuses them), and the
+  composition's `width`/`height` left every clip where the old frame had it, unlike the format menu (both are `changeFormat` now).
+  So: a tool never keeps a field it doesn't know quietly, and two ways to one result go through one function. Ask a small model
+  for it in the app in plain words and look at the document, not at its answer.
+- **Only the user** (`USER_ONLY`): starting a recording, uploading, connecting accounts. The agent leaves them open. What deletes for
+  good asks in the editor's dialog (`askVideoConfirm`). Another exception is the user's to decide.
+- **What is on screen, the agent reads** (`tools/screen.ts`, in `snapshot` and `app.state`). State by its store's getter; words from
+  the page itself: any visible `role="status"`, `"alert"` or `"dialog"` outside the chat. So **a notice or an error without its
+  role doesn't exist for the agent**, nor for a screen reader, and the same test fails. `data-agent-knows` leaves one out that `snapshot`
+  says already.
+- **The window** registers itself in `windowShell.ts` (page, folder, Settings), as the editor in `registerEditorShell`: `lib/video`
+  never imports `videoApp`.
+- **Two copies drift.** Freezing a frame had three (one painted the captions into the picture) and detaching the sound two, until
+  they were compared: now `holdFrame.ts` with `timelineOps.freezeFrame`, and `timelineOps.detachAudio`.
+
 ## Player traps (all met in December 2026)
 
+- **A `<video>` that changes size must be drawn with the page** (`will-change: filter` in
+  `player.tsx`). Windows' browser gives it a surface of its own on the graphics card and makes it
+  again every 2 px: a slow zoom made 4 to 6 a second (0 with the rule), and each one stops the
+  whole window until the card is done. A 4K project froze for 1 to 14 s, the editor and the
+  player at once with no long task: the graphics process hung and its watchdog killed it, most
+  likely for this, though it couldn't be made to hang on demand (`GpuWatchdogThread::DeliberatelyTerminateToRecoverFromHang` in the WebView2 folder's
+  `Crashpad/reports`). The hang comes and goes, so count `ReallocateSwapChain` in a trace of the
+  `gpu` category instead of waiting for it. `opacity: .999` doesn't help, and a real `filter`
+  doubles the graphics process' work.
 - **The play button shows what was asked, not what the page last said** (`wantPlaying` in `usePlayer.ts`): the page takes up to 2 s to
   confirm with a heavy video, and its `frame` with `playing: false` meanwhile isn't a pause. A press before `<Player>` mounts is kept.
 - **A notice over the player goes in `PictureNotices`**, which is as big as the picture in every zoom: placed on the stage, it
@@ -471,6 +607,6 @@ too. That page runs the project's code: only the keys of the list, only with the
   that has the template and the runtime's `node_modules` (the template itself has none, so every package is
   "not found" there). It must report no errors at all: fix any you meet, old ones too.
 - Live: skill `nyxs-live-testing`. A change under `src-tauri/` (resources included) restarts the dev app and
-  closes the video view; a change in `src/lib/video` may reload the editor and empty undo and In/Out.
+  closes Nyxs Video's window; a change in `src/lib/video` may reload the editor and empty undo and In/Out.
 - Things that cost money (ElevenLabs "Record", voice, Opus behind "Ask Nyxs…"): open them, don't send.
 - When a visible label or panel changes, update nyxs.dev's pictures (skill `nyxs-site-pictures`).

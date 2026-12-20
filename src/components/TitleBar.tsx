@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Minus, Square, X, Ellipsis } from "lucide-react";
+import { Clapperboard, Ellipsis } from "lucide-react";
 import { PanelGlyph } from "@/components/panel/icons";
 import { MusicPlayerBar } from "@/components/music/MusicPlayerBar";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -11,6 +11,8 @@ import { useBindings } from "@/lib/keyBindings";
 import { useRoomUnseen } from "@/lib/room/roomSeen";
 import { MenuBar, type MenuBarActions } from "@/components/titlebar/MenuBar";
 import { BackGlyph, ForwardGlyph, SidebarGlyph } from "@/components/titlebar/icons";
+import { WindowControls } from "@/components/titlebar/WindowControls";
+import { invoke } from "@/lib/ipc";
 
 /** The views the View menu opens. */
 export type TitleBarView = "terminal" | "diff" | "preview" | "files" | "sidechat" | "room";
@@ -157,6 +159,18 @@ export function TitleBar({
 
       {title}
 
+      {/* Before the music's slot, which keeps its content at the right: the player doesn't move. */}
+      {!minimal && appWindow && (
+        <button
+          type="button"
+          data-tooltip={t.openVideoApp}
+          aria-label={t.openVideoApp}
+          onClick={() => void invoke("video_app_open").catch((e) => console.warn("couldn't open Nyxs Video", e))}
+          className="inline-flex shrink-0 items-center justify-center w-8 h-7 rounded-md text-text-300 hover:text-text-100 hover:bg-bg-200 transition-colors max-[639px]:hidden"
+        >
+          <Clapperboard className="w-4 h-4" />
+        </button>
+      )}
       {!minimal && <MusicPlayerBar />}
 
       <div className="flex items-center gap-0.5">
@@ -225,34 +239,7 @@ export function TitleBar({
             {roomUnseen && !panelOpen && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />}
           </button>
         )}
-        {appWindow && !isMac && (
-        <div className="flex items-center ml-2">
-          <button
-            type="button"
-            aria-label={t.minimize}
-            onClick={() => appWindow.minimize()}
-            className="inline-flex items-center justify-center w-11 h-9 rounded-none text-text-300 hover:text-text-100 hover:bg-bg-200 transition-colors"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            aria-label={t.maximize}
-            onClick={() => appWindow.toggleMaximize()}
-            className="inline-flex items-center justify-center w-11 h-9 rounded-none text-text-300 hover:text-text-100 hover:bg-bg-200 transition-colors"
-          >
-            <Square className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label={t.close}
-            onClick={() => appWindow.close()}
-            className="inline-flex items-center justify-center w-11 h-9 rounded-none text-text-300 hover:text-white hover:bg-red-600 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        )}
+        <WindowControls />
       </div>
     </div>
   );

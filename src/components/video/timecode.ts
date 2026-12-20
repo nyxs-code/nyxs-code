@@ -1,3 +1,5 @@
+import { getLanguage } from "@/lib/i18n";
+
 /** `HH:MM:SS:FF` for a frame at `fps` (non drop-frame). */
 export function formatTimecode(frame: number, fps: number): string {
   const f = Math.max(0, Math.round(frame));
@@ -47,4 +49,18 @@ export function formatEta(secs: number): string {
   const s = Math.max(0, Math.round(secs));
   if (s < 60) return `${s} s`;
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}
+
+/** When something happened, as a project card says it: "12 minutes ago", "yesterday", or a date. */
+export function relativeTime(ms: number): string {
+  if (!ms) return "—";
+  const lang = getLanguage();
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  const diff = (ms - Date.now()) / 1000;
+  const abs = Math.abs(diff);
+  if (abs < 60) return rtf.format(Math.round(diff), "second");
+  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
+  if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), "day");
+  return new Date(ms).toLocaleDateString(lang);
 }

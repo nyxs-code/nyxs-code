@@ -25,6 +25,11 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Whether the tray icon is there, keeping Nyxs running with no window on screen.
+pub fn is_on<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.tray_by_id(TRAY_ID).is_some()
+}
+
 fn build_menu<R: Runtime>(
     app: &AppHandle<R>,
     open_label: &str,

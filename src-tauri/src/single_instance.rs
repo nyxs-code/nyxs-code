@@ -25,7 +25,15 @@ pub fn guard(builder: Builder<Wry>) -> Builder<Wry> {
     ) {
         return builder;
     }
-    builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        // Nyxs Video's shortcut runs the same program: it opens its window in this one.
+        if crate::video_window::wants_video(&args) {
+            log::info!("Nyxs Video was opened: opening its window in the running Nyxs");
+            if let Err(err) = crate::video_window::open(app) {
+                log::error!("{err}");
+            }
+            return;
+        }
         log::info!("Nyxs was opened again: showing the window already open");
         crate::tray::show_main(app);
     }))
