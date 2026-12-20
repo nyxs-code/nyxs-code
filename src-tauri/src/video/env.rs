@@ -117,10 +117,30 @@ impl Toolchain {
         Ok(cmd)
     }
 
+    /// `ffmpeg …` or `ffprobe …` run straight from Remotion's own build. Its CLI starts Node and
+    /// loads the whole renderer only to launch that same file: 1.6 s each time against 0.07 (December
+    /// 2026), and the timeline asks for 24 pictures of each video.
+    fn bundled(&self, project: &Path, args: &[String]) -> Option<Command> {
+        let name = args.first().filter(|a| *a == "ffmpeg" || *a == "ffprobe")?;
+        let (dir, program) = bundled_program(project, name)?;
+        let mut cmd = self.command(&program, project);
+        cmd.args(&args[1..]);
+        // Its libraries are beside it. Windows finds them there by itself.
+        if cfg!(target_os = "macos") {
+            cmd.env("DYLD_LIBRARY_PATH", &dir);
+        } else if cfg!(not(windows)) {
+            cmd.env("LD_LIBRARY_PATH", &dir);
+        }
+        Some(cmd)
+    }
+
     /// The Remotion CLI installed in `project` (the shared runtime, or an adopted project's own
     /// node_modules), run from that folder. Calling its JS entry with node skips the npx and
     /// cmd.exe layers; npx is the fallback for a layout we don't know.
     pub fn remotion(&self, project: &Path, args: &[String]) -> Result<Command, String> {
+        if let Some(cmd) = self.bundled(project, args) {
+            return Ok(cmd);
+        }
         let cli = project
             .join("node_modules")
             .join("@remotion")
@@ -147,6 +167,55 @@ impl Toolchain {
         cmd.args(["--no-install", "remotion"]).args(args);
         Ok(cmd)
     }
+}
+
+/// The build of `name` that came with the `@remotion/compositor-*` package for this computer, and
+/// its folder. None sends the caller through the CLI.
+fn bundled_program(project: &Path, name: &str) -> Option<(PathBuf, PathBuf)> {
+    let root = project.join("node_modules").join("@remotion");
+    let os = if cfg!(windows) {
+        "win32"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x64"
+    };
+    let base = format!("compositor-{os}-{arch}");
+    // A Linux install may bring both C libraries' builds.
+    let file = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
+    ["-msvc", "", "-gnu", "-musl"].iter().find_map(|tail| {
+        let dir = root.join(format!("{base}{tail}"));
+        let program = dir.join(&file);
+        runnable(&program).then_some((dir, program))
+    })
+}
+
+/// The packages don't always keep the files' permission to run.
+#[cfg(unix)]
+fn runnable(program: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = program.metadata() else {
+        return false;
+    };
+    let mode = meta.permissions().mode();
+    meta.is_file()
+        && (mode & 0o111 != 0
+            || std::fs::set_permissions(program, std::fs::Permissions::from_mode(mode | 0o755))
+                .is_ok())
+}
+
+#[cfg(not(unix))]
+fn runnable(program: &Path) -> bool {
+    program.is_file()
 }
 
 pub(super) struct Captured {
@@ -363,6 +432,44 @@ mod tests {
             inside,
             "a video command runs outside the job that ends with Nyxs"
         );
+    }
+
+    #[test]
+    fn runs_ffmpeg_without_the_cli() {
+        let dir = std::env::temp_dir().join(format!("nyxs-video-bundled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(bundled_program(&dir, "ffmpeg").is_none());
+        let (os, arch) = (
+            match std::env::consts::OS {
+                "windows" => "win32",
+                "macos" => "darwin",
+                _ => "linux",
+            },
+            match std::env::consts::ARCH {
+                "aarch64" => "arm64",
+                _ => "x64",
+            },
+        );
+        let tail = match os {
+            "win32" => "-msvc",
+            "linux" => "-gnu",
+            _ => "",
+        };
+        let package = dir
+            .join("node_modules/@remotion")
+            .join(format!("compositor-{os}-{arch}{tail}"));
+        std::fs::create_dir_all(&package).unwrap();
+        let file = if cfg!(windows) {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
+        std::fs::write(package.join(file), "").unwrap();
+        let args = vec!["ffmpeg".to_string(), "-version".to_string()];
+        let cmd = toolchain().remotion(&dir, &args).unwrap();
+        assert_eq!(Path::new(cmd.get_program()), package.join(file));
+        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["-version"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

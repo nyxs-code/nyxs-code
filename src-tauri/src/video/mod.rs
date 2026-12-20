@@ -10,6 +10,7 @@ mod convert;
 mod e2e_tests;
 mod env;
 mod export;
+mod light_copy;
 mod manage;
 mod media;
 mod player;
@@ -43,10 +44,12 @@ mod voice_keys;
 mod voice_plan;
 mod voice_services;
 
+use crate::error::CmdError;
 use tauri::AppHandle;
 
 pub use channel::*;
 pub use env::VideoEnv;
+pub use light_copy::LightCopy;
 pub use media::Asset;
 pub use player::PlayerInfo;
 pub use project::{Preset, VideoProjectInfo};
@@ -56,9 +59,9 @@ pub use runtime::RuntimeStatus;
 pub use scene_check::SceneCheck;
 pub use scene_preview::{ScenePreviewRequest, ScenePreviewStatus};
 
-async fn blocking<T: Send + 'static>(
-    f: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
+async fn blocking<T: Send + 'static, E: From<String> + Send + 'static>(
+    f: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> Result<T, E> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| format!("The video task stopped: {e}"))?
@@ -103,7 +106,7 @@ pub async fn video_list_projects(
 /// Moves a project under `videos/` to the OS trash (an adopted one is only forgotten), after
 /// stopping its player; its cache goes too.
 #[tauri::command(async)]
-pub async fn video_delete_project(workspace: String, slug: String) -> Result<(), String> {
+pub async fn video_delete_project(workspace: String, slug: String) -> Result<(), CmdError> {
     blocking(move || manage::delete(&workspace, &slug)).await
 }
 
@@ -308,7 +311,7 @@ pub async fn video_import_media(
     workspace: String,
     slug: String,
     paths: Vec<String>,
-) -> Result<Vec<Asset>, String> {
+) -> Result<Vec<Asset>, CmdError> {
     blocking(move || media::import(&app, &workspace, &slug, &paths)).await
 }
 
@@ -441,7 +444,7 @@ pub async fn video_create_from_media(
     workspace: String,
     paths: Vec<String>,
     name: Option<String>,
-) -> Result<VideoProjectInfo, String> {
+) -> Result<VideoProjectInfo, CmdError> {
     blocking(move || sources::create_from_media(&app, &workspace, &paths, name.as_deref())).await
 }
 
@@ -496,8 +499,19 @@ pub async fn video_asset_frame(
     slug: String,
     asset_id: String,
     time_secs: f64,
+    small: Option<bool>,
 ) -> Result<String, String> {
-    blocking(move || media::asset_frame(&app, &workspace, &slug, &asset_id, time_secs)).await
+    blocking(move || {
+        media::asset_frame(
+            &app,
+            &workspace,
+            &slug,
+            &asset_id,
+            time_secs,
+            small.unwrap_or(false),
+        )
+    })
+    .await
 }
 
 /// `%E2%82%AC` → `€`. Header values are ASCII, so the panel percent-encodes paths and names.
@@ -520,8 +534,21 @@ pub(crate) fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The bytes of a file dropped from the OS, sent as a raw body with `x-workspace` and
-/// `x-name` headers (no JSON: a video is hundreds of MB). Returns the path of the copy.
+/// What is known of the light copies of these assets, making the ones that are needed in the
+/// background (`video-light-copy` events say how they go).
+#[tauri::command(async)]
+pub async fn video_light_copies(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_ids: Vec<String>,
+) -> Result<Vec<LightCopy>, String> {
+    blocking(move || light_copy::request(&app, &workspace, &slug, &asset_ids)).await
+}
+
+/// A piece of a file dropped from the OS, sent as a raw body with `x-workspace` and `x-name` headers
+/// (no JSON, and never the whole file at once: a video is hundreds of MB). The first piece answers
+/// with the path of the copy; the next ones bring it in `x-append`.
 #[tauri::command]
 pub async fn video_stage_file(request: tauri::ipc::Request<'_>) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
@@ -537,8 +564,13 @@ pub async fn video_stage_file(request: tauri::ipc::Request<'_>) -> Result<String
     };
     let workspace = header("x-workspace")?;
     let name = header("x-name")?;
+    let append = header("x-append").ok();
     let bytes = bytes.clone();
-    blocking(move || media::stage_file(&workspace, &name, &bytes)).await
+    blocking(move || match append {
+        Some(path) => media::stage_more(&workspace, &path, &bytes),
+        None => media::stage_file(&workspace, &name, &bytes),
+    })
+    .await
 }
 
 /// N frames of a composition or a media asset as one labeled image in the cache.
@@ -829,6 +861,7 @@ pub fn video_tool_cancel(job_id: String) {
 /// Kills every player server, render and task: called when the app quits.
 pub fn shutdown_all() {
     scene_preview::shutdown_all();
+    light_copy::shutdown_all();
     player::shutdown_all();
     render::shutdown_all();
     voice::shutdown_all();

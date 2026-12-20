@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::project::{self, VideoProjectInfo};
 use super::{export, player};
+use crate::error::CmdError;
 
 /// Whether `dir` is the project's own folder under `videos/` (not an adopted project elsewhere,
 /// which is the user's code and never moved or trashed by Nyxs).
@@ -31,31 +32,50 @@ fn remove_cache(workspace: &str, slug: &str) {
 /// right after stopping the player is retried a few times before it's reported.
 pub(super) fn trash_with_retries(dir: &Path) -> Result<(), trash::Error> {
     let mut result = trash::delete(dir);
-    for wait_ms in [250, 500, 1000, 2000] {
+    for wait_ms in [250, 500, 1000] {
         if result.is_ok() || !dir.exists() {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(wait_ms));
         result = trash::delete(dir);
     }
-    if !dir.exists() {
-        return Ok(());
+    if result.is_err() && dir.exists() {
+        return trash_pieces(dir);
     }
-    result
+    Ok(())
+}
+
+/// Windows refuses to move a folder while any program watches a folder inside it (a dev server of
+/// the user's, another Nyxs), for as long as it runs, but it lets go of what is inside one by one.
+/// Each piece goes to the trash from its own place, so restoring them puts the project back.
+fn trash_pieces(dir: &Path) -> Result<(), trash::Error> {
+    let mut failed = None;
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        // Never into a link: what it points to isn't the project's.
+        let folder = entry.file_type().is_ok_and(|t| t.is_dir());
+        if let Err(e) = trash::delete(&path) {
+            let left = if folder { trash_pieces(&path) } else { Err(e) };
+            if let Err(e) = left {
+                failed.get_or_insert(e);
+            }
+        }
+    }
+    match failed {
+        Some(e) => Err(e),
+        None => fs::remove_dir(dir).map_err(|e| trash::Error::Unknown {
+            description: format!("{}: {e}", dir.display()),
+        }),
+    }
 }
 
 /// A project under `videos/` goes to the OS trash (recoverable); an adopted Remotion project is
 /// only forgotten (its folder stays as it is). Its player stops and its cache goes.
-pub fn delete(workspace: &str, slug: &str) -> Result<(), String> {
+pub fn delete(workspace: &str, slug: &str) -> Result<(), CmdError> {
     let dir = project::project_dir(workspace, slug)?;
     let _moving = player::stop_for_move(workspace, slug)?;
     if under_videos(workspace, slug, &dir) {
-        trash_with_retries(&dir).map_err(|e| {
-            format!(
-                "Couldn't move {} to the trash: {e}. Close anything using its files and try again.",
-                dir.display()
-            )
-        })?;
+        trash_with_retries(&dir).map_err(|e| CmdError::video_delete_busy(dir.display(), e))?;
     } else {
         let list: Vec<project::Adopted> = project::read_adopted(workspace)
             .into_iter()
@@ -165,6 +185,29 @@ mod tests {
         );
         project::write_json(&dir.join(project::TIMELINE), &t).unwrap();
         ws
+    }
+
+    /// A watcher inside the folder, as a dev server's: Windows then refuses to move the folder.
+    #[cfg(windows)]
+    #[test]
+    fn trashes_a_project_another_program_watches() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_ALL: u32 = 7;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let ws = workspace("watched");
+        let w = ws.to_string_lossy().into_owned();
+        let dir = ws.join("videos").join("intro");
+        let watched = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_ALL)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir.join("media"))
+            .unwrap();
+        assert!(fs::rename(&dir, ws.join("videos").join("moved")).is_err());
+        delete(&w, "intro").unwrap();
+        assert!(!dir.exists());
+        drop(watched);
+        let _ = fs::remove_dir_all(&ws);
     }
 
     #[test]

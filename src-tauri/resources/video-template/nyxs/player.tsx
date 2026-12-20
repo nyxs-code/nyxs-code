@@ -42,6 +42,8 @@ type ToPlayerMessage =
   | { type: "load"; timeline: Timeline; compositionId: string }
   /** The panned WAVs the app made, by asset id and pan ("-0.35"); clips play them instead. */
   | { type: "setPanSources"; map: Record<string, Record<string, string>> }
+  /** The small versions of heavy footage, by asset id, as addresses of this server. */
+  | { type: "setLightCopies"; map: Record<string, string> }
   | { type: "play" }
   | { type: "pause" }
   | { type: "toggle" }
@@ -653,6 +655,7 @@ const App: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [playerKey, setPlayerKey] = useState(0);
   const [panSources, setPanSourcesState] = useState<Record<string, Record<string, string>>>(saved.panSources ?? {});
+  const [lightCopies, setLightCopies] = useState<Record<string, string>>({});
   const [override, setOverride] = useState<{ clipId: string; t: ResolvedTransform } | null>(null);
   const playerRef = useRef<PlayerRef | null>(null);
   // The Player's handle can arrive after the first commit; state makes the event effect re-run.
@@ -766,6 +769,9 @@ const App: React.FC = () => {
       switch (msg.type) {
         case "setPanSources":
           setPanSourcesState(msg.map ?? {});
+          break;
+        case "setLightCopies":
+          setLightCopies(msg.map ?? {});
           break;
         case "load":
           loadedFromParent.current = true;
@@ -1084,9 +1090,9 @@ const App: React.FC = () => {
   const inputProps = useMemo(
     () =>
       effective && compositionId
-        ? { compositionId, timeline: effective, panSources, keepMounted: loop && loopRange ? loopRange : null }
+        ? { compositionId, timeline: effective, panSources, lightCopies, keepMounted: loop && loopRange ? loopRange : null }
         : null,
-    [effective, compositionId, panSources, loop, loopRange],
+    [effective, compositionId, panSources, lightCopies, loop, loopRange],
   );
 
   // What the smooth previews need to have the next pictures ready.

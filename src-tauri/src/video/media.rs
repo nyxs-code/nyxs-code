@@ -13,11 +13,17 @@ use serde_json::Value;
 use tauri::AppHandle;
 
 use super::env::{self, Toolchain};
+use super::light_copy;
 use super::project;
 use super::runtime;
+use crate::error::CmdError;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 const FFMPEG_TIMEOUT: Duration = Duration::from_secs(180);
+/// A card's picture while the pointer scrubs it.
+const SCRUB_HEIGHT: u32 = 240;
+/// How many pictures stand for a heavy video until its light copy is ready.
+const QUICK_THUMBS: usize = 6;
 /// Thumbnails are drawn in timeline rows; this height keeps them sharp on a 2× screen.
 const THUMB_HEIGHT: u32 = 96;
 /// Sample rate for waveforms: plenty for peaks and 4× less data than 16 kHz.
@@ -147,6 +153,21 @@ pub fn parse_probe(json: &Value) -> Probe {
     let duration_secs = num(json.get("format").and_then(|f| f.get("duration")))
         .or_else(|| streams.iter().find_map(|s| num(s.get("duration"))))
         .filter(|d| *d > 0.0);
+    // A phone films on its side and notes the turn: every player shows it turned.
+    let turned = video.is_some_and(|v| {
+        v.get("side_data_list")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find_map(|d| num(d.get("rotation")))
+            .or_else(|| num(v.get("tags").and_then(|t| t.get("rotate"))))
+            .is_some_and(|r| (r.abs() % 180.0 - 90.0).abs() < 1.0)
+    });
+    let (width, height) = if turned {
+        ("height", "width")
+    } else {
+        ("width", "height")
+    };
     Probe {
         duration_secs,
         fps: video.and_then(|v| {
@@ -154,12 +175,49 @@ pub fn parse_probe(json: &Value) -> Probe {
                 .iter()
                 .find_map(|k| parse_rate(v.get(*k)?.as_str()?))
         }),
-        width: video.and_then(|v| v.get("width")?.as_u64()),
-        height: video.and_then(|v| v.get("height")?.as_u64()),
+        width: video.and_then(|v| v.get(width)?.as_u64()),
+        height: video.and_then(|v| v.get(height)?.as_u64()),
     }
 }
 
 pub(super) fn probe(tc: &Toolchain, dir: &Path, file: &Path) -> Result<Probe, String> {
+    ask_probe(tc, dir, file)?
+}
+
+/// Whether ffprobe found a video or a sound in the file. One it couldn't be asked about (no
+/// runtime yet, a machine too busy) counts as readable: the file isn't known to be wrong.
+pub(super) fn readable(tc: &Toolchain, dir: &Path, file: &Path) -> bool {
+    match ask_probe(tc, dir, file) {
+        Ok(Err(e)) => {
+            log::warn!("video: {e}");
+            false
+        }
+        Ok(Ok(_)) => true,
+        Err(e) => {
+            log::info!("video: couldn't check {}: {e}", file.display());
+            true
+        }
+    }
+}
+
+/// Refuses the videos and sounds among `paths` that have neither inside, before anything is made
+/// from them.
+pub(super) fn check_readable(
+    tc: &Toolchain,
+    dir: &Path,
+    paths: &[PathBuf],
+) -> Result<(), CmdError> {
+    for path in paths {
+        if matches!(media_kind(path), Some("video" | "audio")) && !readable(tc, dir, path) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            return Err(CmdError::video_unreadable(&name));
+        }
+    }
+    Ok(())
+}
+
+/// The outer error is ffprobe not running; the inner one, what it says is wrong with the file.
+fn ask_probe(tc: &Toolchain, dir: &Path, file: &Path) -> Result<Result<Probe, String>, String> {
     let args: Vec<String> = [
         "ffprobe",
         "-v",
@@ -175,15 +233,15 @@ pub(super) fn probe(tc: &Toolchain, dir: &Path, file: &Path) -> Result<Probe, St
     .collect();
     let out = env::run_capture(tc.remotion(dir, &args)?, PROBE_TIMEOUT)?;
     if !out.ok() {
-        return Err(format!(
+        return Ok(Err(format!(
             "ffprobe failed for {}: {}",
             file.display(),
             out.tail()
-        ));
+        )));
     }
     let json: Value = serde_json::from_slice(&out.stdout)
         .map_err(|e| format!("ffprobe gave no JSON for {}: {e}", file.display()))?;
-    Ok(parse_probe(&json))
+    Ok(Ok(parse_probe(&json)))
 }
 
 pub fn asset_from_probe(
@@ -219,6 +277,24 @@ pub fn asset_from_probe(
     }
 }
 
+/// From this size a file is linked instead of copied when it can be.
+const LINK_FROM: u64 = 64 * 1024 * 1024;
+
+/// Puts a file in the project's media folder. A big one on the same disk is linked: both names are
+/// the same file, so it takes no time and no room, and the project keeps it if the other is deleted.
+fn bring(from: &Path, to: &Path) -> std::io::Result<()> {
+    let big = fs::metadata(from).is_ok_and(|m| m.len() >= LINK_FROM);
+    if big && fs::hard_link(from, to).is_ok() {
+        return Ok(());
+    }
+    fs::copy(from, to).map(|_| ())
+}
+
+/// Whether a file is already right in the media folder.
+fn is_inside(path: &Path, media_canon: &Path) -> bool {
+    fs::canonicalize(path).is_ok_and(|c| c.parent() == Some(media_canon))
+}
+
 /// Copies files into `public/media/` (a file already there is used in place) and describes
 /// each as an Asset. The timeline itself is left to the caller.
 pub fn import(
@@ -226,7 +302,7 @@ pub fn import(
     workspace: &str,
     slug: &str,
     paths: &[String],
-) -> Result<Vec<Asset>, String> {
+) -> Result<Vec<Asset>, CmdError> {
     let dir = project::project_dir(workspace, slug)?;
     let media = project::media_base(&dir).join("media");
     fs::create_dir_all(&media).map_err(|e| format!("Couldn't create {}: {e}", media.display()))?;
@@ -234,7 +310,7 @@ pub fn import(
     for p in paths {
         let path = PathBuf::from(p);
         if !path.is_file() {
-            return Err(format!("Not a file: {p}"));
+            return Err(format!("Not a file: {p}").into());
         }
         let kind = media_kind(&path).ok_or_else(|| format!("Unsupported media type: {p}"))?;
         sources.push((path, kind));
@@ -242,21 +318,28 @@ pub fn import(
     let media_canon = fs::canonicalize(&media).unwrap_or_else(|_| media.clone());
     let tc = env::toolchain();
     let tools = runtime::tools_for(app, &dir);
+    if let Ok(t) = &tools {
+        // Not the ones already in the folder: a copy or an encoder may still be writing them, and
+        // the editor looks again once they settle.
+        let outside: Vec<PathBuf> = sources
+            .iter()
+            .map(|(p, _)| p.clone())
+            .filter(|p| !is_inside(p, &media_canon))
+            .collect();
+        check_readable(&tc, t, &outside)?;
+    }
     let mut out = Vec::new();
     for (path, kind) in sources {
         let original = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "media".into());
-        let inside = fs::canonicalize(&path)
-            .ok()
-            .and_then(|c| c.parent().map(|p| p == media_canon))
-            .unwrap_or(false);
+        let inside = is_inside(&path, &media_canon);
         let file_name = if inside {
             original.clone()
         } else {
             let name = dedupe_file(&media, &safe_file_name(&original));
-            fs::copy(&path, media.join(&name))
+            bring(&path, &media.join(&name))
                 .map_err(|e| format!("Couldn't copy {}: {e}", path.display()))?;
             name
         };
@@ -322,7 +405,7 @@ pub fn list_files(dir: &Path) -> Vec<MediaFile> {
 }
 
 /// A key that changes when the file does, so a replaced file gets new thumbnails.
-fn file_key(file: &Path) -> String {
+pub(super) fn file_key(file: &Path) -> String {
     let mut h = DefaultHasher::new();
     file.hash(&mut h);
     if let Ok(m) = fs::metadata(file) {
@@ -334,7 +417,7 @@ fn file_key(file: &Path) -> String {
     format!("{:016x}", h.finish())
 }
 
-fn safe_id(id: &str) -> String {
+pub(super) fn safe_id(id: &str) -> String {
     id.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
@@ -359,6 +442,17 @@ pub fn thumbnail_times(duration: f64, count: usize) -> Vec<f64> {
         .collect()
 }
 
+/// `count` places filled with the pictures there are, in order.
+fn spread(paths: &[PathBuf], count: usize) -> Vec<String> {
+    (0..count)
+        .map(|i| {
+            paths[i * paths.len() / count]
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+
 pub fn thumbnails(
     app: &AppHandle,
     workspace: &str,
@@ -378,18 +472,36 @@ pub fn thumbnails(
     } else {
         count.clamp(1, 64)
     } as usize;
-    let out_dir = project::cache_dir(workspace, slug)?
+    let folder = project::cache_dir(workspace, slug)?
         .join("thumbnails")
-        .join(format!("{}-{}", safe_id(asset_id), file_key(&file)))
-        .join(count.to_string());
+        .join(format!("{}-{}", safe_id(asset_id), file_key(&file)));
+    // Heavy footage decodes hundreds of big pictures to reach each moment. Until its light copy is
+    // ready the strip shows the keyframe before it; the editor asks again then.
+    let light = light_copy::ready(workspace, slug, asset_id, &file);
+    let quick = kind == "video"
+        && count > 1
+        && light.is_none()
+        && light_copy::unsettled(workspace, slug, asset_id, &file)
+        && !folder.join(count.to_string()).join("000.jpg").is_file();
+    let out_dir = folder.join(if quick {
+        "keys".to_string()
+    } else {
+        count.to_string()
+    });
+    // A few are enough for the while they are seen; each fills the places of the ones it stands for.
+    let (wanted, count) = (
+        count,
+        if quick {
+            count.min(QUICK_THUMBS)
+        } else {
+            count
+        },
+    );
     let paths: Vec<PathBuf> = (0..count)
         .map(|i| out_dir.join(format!("{i:03}.jpg")))
         .collect();
     if paths.iter().all(|p| p.is_file()) {
-        return Ok(paths
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect());
+        return Ok(spread(&paths, wanted));
     }
     fs::create_dir_all(&out_dir)
         .map_err(|e| format!("Couldn't create {}: {e}", out_dir.display()))?;
@@ -400,12 +512,22 @@ pub fn thumbnails(
         None => 0.0,
     };
     let times = thumbnail_times(duration, count);
-    let file_arg = file.to_string_lossy().into_owned();
+    let file_arg = light
+        .as_ref()
+        .unwrap_or(&file)
+        .to_string_lossy()
+        .into_owned();
     for (time, path) in times.iter().zip(&paths) {
         if path.is_file() {
             continue;
         }
-        let mut args: Vec<String> = vec!["ffmpeg".into(), "-v".into(), "error".into()];
+        let mut args: Vec<String> = ["ffmpeg", "-v", "error", "-threads", "2"]
+            .iter()
+            .map(|a| a.to_string())
+            .collect();
+        if quick {
+            args.extend(["-skip_frame", "nokey", "-noaccurate_seek"].map(String::from));
+        }
         if kind == "video" {
             args.extend(["-ss".into(), format!("{time:.3}")]);
         }
@@ -430,10 +552,7 @@ pub fn thumbnails(
             ));
         }
     }
-    Ok(paths
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect())
+    Ok(spread(&paths, wanted))
 }
 
 /// When ffmpeg should start reading to land on `frame`, rounded down: rounded up, the last
@@ -949,6 +1068,7 @@ pub fn asset_frame(
     slug: &str,
     asset_id: &str,
     time_secs: f64,
+    small: bool,
 ) -> Result<String, String> {
     let dir = project::project_dir(workspace, slug)?;
     let (asset, file) = project::find_asset(&dir, asset_id)?;
@@ -966,9 +1086,10 @@ pub fn asset_frame(
     let out = project::cache_dir(workspace, slug)?
         .join("frames")
         .join(format!(
-            "{}-{}-{ms}.png",
+            "{}-{}-{ms}.{}",
             safe_id(asset_id),
-            file_key(&file)
+            file_key(&file),
+            if small { "jpg" } else { "png" }
         ));
     if out.is_file() {
         return Ok(out.to_string_lossy().into_owned());
@@ -977,8 +1098,14 @@ pub fn asset_frame(
         fs::create_dir_all(parent)
             .map_err(|e| format!("Couldn't create {}: {e}", parent.display()))?;
     }
-    let partial = out.with_extension("partial.png");
+    let partial = out.with_extension(if small { "partial.jpg" } else { "partial.png" });
     let mut args: Vec<String> = vec!["ffmpeg".into(), "-v".into(), "error".into()];
+    // The picture under the pointer as a card is scrubbed: the light copy has the same ones.
+    let file = if small {
+        light_copy::ready(workspace, slug, asset_id, &file).unwrap_or(file)
+    } else {
+        file
+    };
     if kind == "video" && ms > 0 {
         // `-ss` before `-i` seeks fast and, re-encoding, still lands on the exact frame.
         args.extend(["-ss".into(), format!("{:.3}", ms as f64 / 1000.0)]);
@@ -988,9 +1115,11 @@ pub fn asset_frame(
         file.to_string_lossy().into_owned(),
         "-frames:v".into(),
         "1".into(),
-        "-y".into(),
-        partial.to_string_lossy().into_owned(),
     ]);
+    if small {
+        args.extend(["-vf".into(), format!("scale=-2:{SCRUB_HEIGHT}")]);
+    }
+    args.extend(["-y".into(), partial.to_string_lossy().into_owned()]);
     let res = env::run_capture(tc_remotion(&tools, &args)?, FFMPEG_TIMEOUT)?;
     if !res.ok() || !partial.is_file() {
         let _ = fs::remove_file(&partial);
@@ -1004,13 +1133,35 @@ pub fn asset_frame(
     Ok(out.to_string_lossy().into_owned())
 }
 
+/// Adds a piece to a file `stage_file` started.
+pub fn stage_more(workspace: &str, path: &str, bytes: &[u8]) -> Result<String, String> {
+    let dir = staged_dir(workspace)?;
+    let file = PathBuf::from(path);
+    // Only what is right in the folder of staged files: the page sends the path back.
+    if file.parent() != Some(dir.as_path()) || !file.is_file() {
+        return Err("That file isn't one being copied.".into());
+    }
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&file)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, bytes))
+        .map_err(|e| format!("Couldn't write {}: {e}", file.display()))?;
+    Ok(path.to_string())
+}
+
+fn staged_dir(workspace: &str) -> Result<PathBuf, String> {
+    project::check_workspace(workspace)?;
+    Ok(
+        crate::project_paths::project_feature_dir(workspace, "video")
+            .ok_or_else(|| "Couldn't find the home folder for the video cache.".to_string())?
+            .join("incoming"),
+    )
+}
+
 /// Saves the bytes of a file dropped from the OS (which reach the WebView without a path) in
 /// the video cache, and returns where. Leftovers older than a day are swept on the way.
 pub fn stage_file(workspace: &str, name: &str, bytes: &[u8]) -> Result<String, String> {
-    project::check_workspace(workspace)?;
-    let dir = crate::project_paths::project_feature_dir(workspace, "video")
-        .ok_or_else(|| "Couldn't find the home folder for the video cache.".to_string())?
-        .join("incoming");
+    let dir = staged_dir(workspace)?;
     fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
     if let Ok(entries) = fs::read_dir(&dir) {
         let day = Duration::from_secs(24 * 3600);
@@ -1078,6 +1229,58 @@ mod tests {
         assert_eq!(dedupe_file(&dir, "a.mp4"), "a-3.mp4");
         assert_eq!(dedupe_file(&dir, "b.mp4"), "b.mp4");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_video_filmed_upright_is_upright() {
+        let size = |stream: Value| {
+            let p = parse_probe(&json!({ "streams": [stream] }));
+            (p.width, p.height)
+        };
+        let side = json!({ "codec_type": "video", "width": 3840, "height": 2160, "side_data_list": [{ "rotation": -90 }] });
+        assert_eq!(size(side), (Some(2160), Some(3840)));
+        let tag = json!({ "codec_type": "video", "width": 1920, "height": 1080, "tags": { "rotate": "270" } });
+        assert_eq!(size(tag), (Some(1080), Some(1920)));
+        let over = json!({ "codec_type": "video", "width": 1920, "height": 1080, "side_data_list": [{ "rotation": 180 }] });
+        assert_eq!(size(over), (Some(1920), Some(1080)));
+    }
+
+    #[test]
+    fn links_big_files_and_copies_small_ones() {
+        let dir = std::env::temp_dir().join(format!("nyxs-video-bring-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (small, big) = (dir.join("small.mp4"), dir.join("big.mp4"));
+        fs::write(&small, "v").unwrap();
+        fs::File::create(&big).unwrap().set_len(LINK_FROM).unwrap();
+        bring(&small, &dir.join("a.mp4")).unwrap();
+        bring(&big, &dir.join("b.mp4")).unwrap();
+        // The project keeps its file when the user deletes theirs.
+        fs::remove_file(&small).unwrap();
+        fs::remove_file(&big).unwrap();
+        assert_eq!(fs::read(dir.join("a.mp4")).unwrap(), b"v");
+        assert_eq!(fs::metadata(dir.join("b.mp4")).unwrap().len(), LINK_FROM);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stages_a_file_in_pieces() {
+        std::env::set_var(
+            "NYXS_PROJECTS_ROOT",
+            std::env::temp_dir().join("nyxs-test-projects"),
+        );
+        let ws = std::env::temp_dir().join(format!("nyxs-video-stage-{}", std::process::id()));
+        fs::create_dir_all(&ws).unwrap();
+        let w = ws.to_string_lossy().into_owned();
+        let path = stage_file(&w, "clip.mp4", b"one ").unwrap();
+        assert_eq!(stage_more(&w, &path, b"two").unwrap(), path);
+        assert_eq!(fs::read(&path).unwrap(), b"one two");
+        // Nothing outside the folder of staged files can be written through it.
+        let other = ws.join("notes.txt");
+        fs::write(&other, "mine").unwrap();
+        assert!(stage_more(&w, &other.to_string_lossy(), b"x").is_err());
+        assert_eq!(fs::read(&other).unwrap(), b"mine");
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir_all(&ws);
     }
 
     #[test]
@@ -1152,6 +1355,13 @@ mod tests {
             args.last().map(String::as_str),
             Some("/cache/frames/%06d.jpg")
         );
+    }
+
+    #[test]
+    fn a_few_pictures_fill_every_place() {
+        let paths: Vec<PathBuf> = ["a", "b"].iter().map(PathBuf::from).collect();
+        assert_eq!(spread(&paths, 4), ["a", "a", "b", "b"]);
+        assert_eq!(spread(&paths, 2), ["a", "b"]);
     }
 
     #[test]

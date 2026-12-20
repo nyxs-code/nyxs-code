@@ -45,8 +45,12 @@ back to a "Done" area only with a new measurement that says it is slow again.
 | Semantic index | Embedded in Rust, vectors in 8 bits | `rag.rs` |
 | File panel search, file watching | Index in Rust; the page gets few paths | `file_index.rs`, `fswatch.rs` |
 | Window out of use | Polling, themes, mascot and hidden webviews rest | `windowInFront.ts`, `webview_idle.rs` |
+| Opening a browser page, music, a voice call | WebView2 loads the cookie profile off the main thread first. The thread is held about half as long (127 -> 86 ms; with the CPU capped at 1.5 %, 2.6 -> 1.4 s) | `preview_webview/warm.rs` |
 | Themes, terminal, highlighting | Canvas and shadow root, WebGL, cached highlights | `src/themes/`, `TerminalView` |
 | Video | Timeline read only when it changed, render progress throttled | `render.rs`, `useNewMedia.ts` |
+
+- **The video editor with heavy footage** (2026-12-19): light copies for the player, ffmpeg without Remotion's CLI (1.6 s
+  to 0.07 each call), dropped files in pieces, posters without Chrome. Numbers in `nyxs-video-editor`, "Light footage".
 
 ## Tried: don't try again as it was
 
@@ -71,6 +75,10 @@ back to a "Done" area only with a new measurement that says it is slow again.
 
 Found by reading the code on 2026-12-18. Not measured unless a number is given.
 
+- **Opening a browser page still holds the main thread** while wry waits for WebView2's controller and
+  for each start-up script. Giving the page the controller already made off the thread
+  (`SetParentWindow`) leaves 39 ms, or 0.7 s with the CPU capped (2026-12-19), but wry has no way in
+  for it: it needs a patched copy.
 - **The window's memory:** 217 MB just opened, 735-813 MB after 25-38 minutes of use (2026-12-17).
   Nobody knows yet what grows.
 - **Hooks run one after another** (`hooks.ts`, `runHooks`), each a process. At once would be faster,

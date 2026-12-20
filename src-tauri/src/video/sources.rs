@@ -2,13 +2,15 @@
 //! new timeline, or a Remotion project elsewhere in the workspace that Nyxs adopts.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use super::media::{self, Asset};
 use super::project::{self, Preset, VideoProjectInfo};
+use super::{env, runtime};
+use crate::error::CmdError;
 
 /// Used until the first video says what the composition should be.
 const FALLBACK: Preset = Preset {
@@ -181,16 +183,21 @@ pub fn create_from_media(
     workspace: &str,
     paths: &[String],
     name: Option<&str>,
-) -> Result<VideoProjectInfo, String> {
+) -> Result<VideoProjectInfo, CmdError> {
     if paths.is_empty() {
         return Err("No files to make a video from.".into());
     }
     for p in paths {
         let path = Path::new(p);
         if !path.is_file() {
-            return Err(format!("Not a file: {p}"));
+            return Err(format!("Not a file: {p}").into());
         }
         media::media_kind(path).ok_or_else(|| format!("Unsupported media type: {p}"))?;
+    }
+    // Before the project exists: a file that can't be read must not leave an empty one behind.
+    if let Ok(tools) = runtime::tools_for(app, Path::new(workspace)) {
+        let files: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        media::check_readable(&env::toolchain(), &tools, &files)?;
     }
     let name = name
         .map(str::trim)

@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::{env, player, project, render, runtime};
+use super::{env, light_copy, player, project, render, runtime};
 
 /// Small enough to render fast and to sit in a card: a third of the composition's size.
 const SCALE: f64 = 0.34;
@@ -150,6 +150,90 @@ fn make(app: &AppHandle, workspace: &str, slug: &str) -> Result<PathBuf, String>
     result
 }
 
+/// The asset a frame shows and where in it (seconds), when the frame is that footage and nothing
+/// else: no titles, no effects, not moved nor cropped.
+fn plain_footage(comp: &Value, frame: u64) -> Option<(String, f64)> {
+    let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
+    let at = frame as f64;
+    let shown: Vec<&Value> = comp
+        .get("tracks")?
+        .as_array()?
+        .iter()
+        .filter(|t| t.get("hidden").and_then(Value::as_bool) != Some(true))
+        .flat_map(|t| {
+            t.get("clips")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .filter(|c| c.get("type").and_then(Value::as_str) != Some("audio"))
+        .filter(|c| {
+            let from = num(c, "from").unwrap_or(0.0);
+            at >= from && at < from + num(c, "durationInFrames").unwrap_or(0.0)
+        })
+        .collect();
+    let [clip] = shown[..] else {
+        return None;
+    };
+    let changed = [
+        "transform",
+        "effects",
+        "opacity",
+        "speedCurve",
+        "kenBurns",
+        "transitionIn",
+    ];
+    let kind = clip.get("type").and_then(Value::as_str)?;
+    if !matches!(kind, "video" | "image") || changed.iter().any(|k| clip.get(k).is_some()) {
+        return None;
+    }
+    let source = num(clip, "trimStart").unwrap_or(0.0)
+        + (at - num(clip, "from")?) * num(clip, "playbackRate").unwrap_or(1.0);
+    let secs = if kind == "video" {
+        source / num(comp, "fps").filter(|f| *f > 0.0)?
+    } else {
+        0.0
+    };
+    Some((clip.get("assetId")?.as_str()?.to_string(), secs))
+}
+
+fn footage_still(
+    runtime: &Path,
+    workspace: &str,
+    slug: &str,
+    dir: &Path,
+    asset: &str,
+    secs: f64,
+    out: &Path,
+) -> Result<(), String> {
+    let (_, file) = project::find_asset(dir, asset)?;
+    let file = light_copy::ready(workspace, slug, asset, &file).unwrap_or(file);
+    let args: Vec<String> = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-ss",
+        &format!("{secs:.3}"),
+        "-i",
+        &file.to_string_lossy(),
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=-2:360",
+        "-y",
+        &out.to_string_lossy(),
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
+    let res = env::run_capture(env::toolchain().remotion(runtime, &args)?, TIMEOUT)?;
+    if res.ok() && out.is_file() {
+        Ok(())
+    } else {
+        Err(res.tail())
+    }
+}
+
 /// Renders the poster with the runtime's render.mjs (it loads an adopted project's own packages).
 pub(super) fn render_poster(
     runtime: &Path,
@@ -173,6 +257,17 @@ pub(super) fn render_poster(
         .unwrap_or(1);
     let out = project::auto_poster_path(workspace, slug)?;
     let partial = out.with_extension("partial.png");
+    if let Some((asset, secs)) = plain_footage(comp, poster_frame(frames)) {
+        // Only a video's own picture there: ffmpeg takes it in a blink, where a render opens Chrome.
+        match footage_still(runtime, workspace, slug, dir, &asset, secs, &partial) {
+            Ok(()) => {
+                return fs::rename(&partial, &out)
+                    .map(|()| out.clone())
+                    .map_err(|e| format!("Couldn't write {}: {e}", out.display()));
+            }
+            Err(e) => log::info!("video: the poster of {slug} is rendered instead: {e}"),
+        }
+    }
     let job = format!("poster-{}", std::process::id());
     let bundle = project::cache_dir(workspace, slug)?
         .join("render")
@@ -203,6 +298,50 @@ pub(super) fn render_poster(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_a_frame_that_is_only_footage() {
+        let clip = |extra: Value| {
+            let mut c = json!({ "type": "video", "assetId": "a", "from": 30, "durationInFrames": 300, "trimStart": 60 });
+            c.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            c
+        };
+        let comp = |clips: Value, title: Value| json!({ "fps": 30, "tracks": [{ "clips": clips }, { "clips": title }] });
+        let title = json!([{ "type": "text", "from": 0, "durationInFrames": 100 }]);
+        assert_eq!(
+            plain_footage(&comp(json!([clip(json!({}))]), json!([])), 60),
+            Some(("a".into(), 3.0))
+        );
+        assert_eq!(
+            plain_footage(
+                &comp(json!([clip(json!({ "playbackRate": 2 }))]), json!([])),
+                60
+            ),
+            Some(("a".into(), 4.0))
+        );
+        // A title over it, an effect, or nothing there: it has to be rendered.
+        assert_eq!(
+            plain_footage(&comp(json!([clip(json!({}))]), title.clone()), 60),
+            None
+        );
+        assert_eq!(
+            plain_footage(&comp(json!([clip(json!({}))]), title), 200).map(|p| p.0),
+            Some("a".into())
+        );
+        assert_eq!(
+            plain_footage(
+                &comp(json!([clip(json!({ "effects": [] }))]), json!([])),
+                60
+            ),
+            None
+        );
+        assert_eq!(
+            plain_footage(&comp(json!([clip(json!({}))]), json!([])), 10),
+            None
+        );
+    }
 
     #[test]
     fn picks_the_frame_and_notices_changes() {

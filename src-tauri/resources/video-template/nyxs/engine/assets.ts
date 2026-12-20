@@ -6,6 +6,18 @@ export function assetUrl(asset: Pick<Asset, "src">): string {
   return /^https?:\/\//i.test(asset.src) ? asset.src : staticFile(asset.src);
 }
 
+/** The small versions of heavy footage the player has, by asset id. Never set when rendering. */
+let lightCopies: Record<string, string> = {};
+
+export function setLightCopies(map: Record<string, string> | undefined | null) {
+  lightCopies = map ?? {};
+}
+
+/** What the player plays for an asset: its light copy when there is one. */
+export function playerUrl(asset: Pick<Asset, "id" | "src">): string {
+  return lightCopies[asset.id] ?? assetUrl(asset);
+}
+
 export type PanSources = Record<string, Record<string, string>>;
 
 let panSources: PanSources = {};

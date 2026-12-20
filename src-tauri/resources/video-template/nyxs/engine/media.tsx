@@ -3,7 +3,7 @@ import * as Remotion from "remotion";
 import { Img, OffthreadVideo, Sequence } from "remotion";
 import { applyEasing, resolveAnimatable, speedAtFrame } from "./schema";
 import type { Asset, AudioClip, ImageClip, SpeedCurve, VideoClip } from "./schema";
-import { assetUrl, clamp01, panAudioUrl } from "./assets";
+import { assetUrl, clamp01, panAudioUrl, playerUrl } from "./assets";
 import { findEffect, useChromaCanvas } from "./effects";
 
 const fill: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%" };
@@ -98,6 +98,7 @@ const CurveVideo: React.FC<{
   const at = Math.max(0, Math.min(table.source.length - 2, Math.round(frame)));
   const speed = Math.max(0.0625, Math.min(16, table.speeds[at] ?? 1));
   const want = (clip.trimStart + table.source[at]) / assetFps;
+  const src = playerUrl(asset);
   const lastFrame = useRef(frame);
   const pauseTimer = useRef<number | null>(null);
 
@@ -130,9 +131,9 @@ const CurveVideo: React.FC<{
     const v = videoRef.current;
     if (v) v.currentTime = want; // the first frame, before anything plays
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asset.src]);
+  }, [src]);
 
-  return <video ref={videoRef} src={assetUrl(asset)} crossOrigin={crossOrigin} muted={muted} playsInline style={style} />;
+  return <video ref={videoRef} src={src} crossOrigin={crossOrigin} muted={muted} playsInline style={style} />;
 };
 
 /**
@@ -195,7 +196,7 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
   // A speed curve drives this clip's audio itself, so a pan reaches only clips without one.
   const panned = panAudioUrl(clip);
   const common = {
-    src: assetUrl(asset),
+    src: rendering ? assetUrl(asset) : playerUrl(asset),
     ...trimProps(clip.trimStart),
     playbackRate: clip.playbackRate ?? 1,
     volume,

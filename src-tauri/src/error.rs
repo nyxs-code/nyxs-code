@@ -79,6 +79,27 @@ impl CmdError {
         .with("port", port)
     }
 
+    // ── Video projects
+
+    /// A file with a video's or a sound's name that has neither inside, like an error page saved
+    /// by a download that failed.
+    pub fn video_unreadable(name: &str) -> Self {
+        Self::new(
+            "videoUnreadable",
+            format!("{name} isn't a video or a sound that can be read: the file may be damaged, or its download failed"),
+        )
+        .with("name", name)
+    }
+
+    /// A project whose files another program has open, so it can't go to the trash.
+    pub fn video_delete_busy(path: impl fmt::Display, detail: impl fmt::Display) -> Self {
+        Self::new(
+            "videoDeleteBusy",
+            format!("Couldn't move {path} to the trash: {detail}. Close anything using its files and try again."),
+        )
+        .with("path", path)
+    }
+
     // ── Voice calls with Claude (the `user:voice` scope on the Claude Code login)
 
     /// No Claude Code login with a refresh token to add voice calls to.

@@ -738,6 +738,7 @@ pub fn run() {
             video::video_export_standalone,
             video::video_convert_to_light,
             video::video_stage_file,
+            video::video_light_copies,
             video::video_channel_read,
             video::video_channel_write,
             video::video_channel_forget_youtube,

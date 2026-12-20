@@ -1,0 +1,889 @@
+//! Light copies of the footage: a small H.264 file with a keyframe every half second that the
+//! player plays instead of a video that is heavy to play or that the window can't open at all
+//! (4K, HEVC from a phone, ProRes, a keyframe every ten seconds). A render always reads the
+//! original. Measured on 24 s of 4K at 60 fps (December 2026): a jump to another point took 284 ms
+//! with the original and 13 with its copy, and without hardware decoding 645 and 51.
+//!
+//! One at a time on the whole app, below normal priority and with few threads, so a small computer
+//! stays usable meanwhile. They live in `<cache>/light/` and are made again when needed.
+
+use std::collections::{HashSet, VecDeque};
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, SystemTime};
+
+use serde::Serialize;
+use serde_json::Value;
+use tauri::{AppHandle, Emitter};
+
+use super::{env, media, project, runtime};
+
+const EVENT: &str = "video-light-copy";
+/// Under the project's cache, and the player server's address for it.
+pub const DIR: &str = "light";
+/// Grows when what a copy is changes, so the old ones aren't used.
+const VERSION: u32 = 1;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
+/// The copy's short side, and the one for a computer with few cores.
+const SIDE: u32 = 720;
+const SMALL_SIDE: u32 = 540;
+const FEW_CORES: usize = 4;
+/// What the player still plays well as it is.
+const EASY_SIDE: u64 = 1088;
+const EASY_FPS: f64 = 61.0;
+const EASY_BITS: f64 = 30_000_000.0;
+/// A jump decodes from the keyframe before it: further apart than this, it is felt.
+const EASY_KEY_GAP: f64 = 2.0;
+/// How much of the file is read to see how far apart its keyframes are.
+const KEYS_LOOK: f64 = 12.0;
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum LightState {
+    /// The original plays well, or it has a transparency the copy would lose.
+    NotNeeded,
+    Waiting,
+    Making,
+    Ready,
+    Failed,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LightCopy {
+    pub workspace: String,
+    pub slug: String,
+    pub asset_id: String,
+    pub state: LightState,
+    /// 0 to 1 while it is made.
+    pub progress: f64,
+    /// Its address on the project's player server, once ready.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Job {
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    file: PathBuf,
+    out: PathBuf,
+}
+
+impl Job {
+    fn tell(&self, state: LightState, progress: f64) -> LightCopy {
+        LightCopy {
+            workspace: self.workspace.clone(),
+            slug: self.slug.clone(),
+            asset_id: self.asset_id.clone(),
+            state,
+            progress,
+            url: (state == LightState::Ready).then(|| url_of(&self.out)),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Queue {
+    waiting: VecDeque<Job>,
+    running: Option<(Job, f64)>,
+    child: Option<Arc<Mutex<Child>>>,
+    working: bool,
+    /// Not tried again until the app restarts or the file changes (its copy has another name then).
+    failed: HashSet<PathBuf>,
+    closing: bool,
+}
+
+fn queue() -> MutexGuard<'static, Queue> {
+    static Q: OnceLock<Mutex<Queue>> = OnceLock::new();
+    Q.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn url_of(out: &Path) -> String {
+    let name = out.file_name().unwrap_or_default().to_string_lossy();
+    format!("/{DIR}/{name}")
+}
+
+fn side() -> u32 {
+    let cores = std::thread::available_parallelism().map_or(FEW_CORES, |n| n.get());
+    if cores <= FEW_CORES {
+        SMALL_SIDE
+    } else {
+        SIDE
+    }
+}
+
+/// Where an asset's copy goes: another file, or the same one changed, has another name.
+fn target(workspace: &str, slug: &str, asset_id: &str, file: &Path) -> Result<PathBuf, String> {
+    let name = format!(
+        "{}-{}-{VERSION}-{}.mp4",
+        media::safe_id(asset_id),
+        media::file_key(file),
+        side()
+    );
+    Ok(project::cache_dir(workspace, slug)?.join(DIR).join(name))
+}
+
+/// The asset's copy if it is made: what reads pictures of the footage goes faster from it.
+pub(super) fn ready(workspace: &str, slug: &str, asset_id: &str, file: &Path) -> Option<PathBuf> {
+    target(workspace, slug, asset_id, file)
+        .ok()
+        .filter(|p| p.is_file())
+}
+
+/// Whether it isn't known yet that the file plays well as it is.
+pub(super) fn unsettled(workspace: &str, slug: &str, asset_id: &str, file: &Path) -> bool {
+    target(workspace, slug, asset_id, file).is_ok_and(|p| !easy_mark(&p).is_file())
+}
+
+/// What is known of each asset's copy, queueing the ones that may need it. Answers at once: whether
+/// a file needs one is looked at in the background too.
+pub fn request(
+    app: &AppHandle,
+    workspace: &str,
+    slug: &str,
+    ids: &[String],
+) -> Result<Vec<LightCopy>, String> {
+    let dir = project::project_dir(workspace, slug)?;
+    let mut out = Vec::new();
+    for id in ids {
+        let Ok((asset, file)) = project::find_asset(&dir, id) else {
+            continue;
+        };
+        if asset.get("kind").and_then(Value::as_str) != Some("video") || !file.is_file() {
+            continue;
+        }
+        let job = Job {
+            workspace: workspace.into(),
+            slug: slug.into(),
+            asset_id: id.clone(),
+            out: target(workspace, slug, id, &file)?,
+            file,
+        };
+        out.push(ask(app, job));
+    }
+    Ok(out)
+}
+
+fn ask(app: &AppHandle, job: Job) -> LightCopy {
+    if job.out.is_file() {
+        // The sweeps go by the file's own time: used now.
+        let _ = fs::File::options()
+            .append(true)
+            .open(&job.out)
+            .and_then(|f| f.set_modified(SystemTime::now()));
+        return job.tell(LightState::Ready, 1.0);
+    }
+    if easy_mark(&job.out).is_file() {
+        return job.tell(LightState::NotNeeded, 0.0);
+    }
+    let mut q = queue();
+    if q.closing || q.failed.contains(&job.out) {
+        return job.tell(LightState::Failed, 0.0);
+    }
+    if let Some((_, progress)) = q.running.as_ref().filter(|(r, _)| r.out == job.out) {
+        return job.tell(LightState::Making, *progress);
+    }
+    let told = job.tell(LightState::Waiting, 0.0);
+    if !q.waiting.iter().any(|w| w.out == job.out) {
+        q.waiting.push_back(job);
+    }
+    if !q.working {
+        q.working = true;
+        let app = app.clone();
+        std::thread::spawn(move || work(&app));
+    }
+    told
+}
+
+/// Remembers that a file plays well as it is.
+fn easy_mark(out: &Path) -> PathBuf {
+    out.with_extension("easy")
+}
+
+fn work(app: &AppHandle) {
+    loop {
+        let job = {
+            let mut q = queue();
+            q.running = None;
+            q.child = None;
+            match q.waiting.pop_front().filter(|_| !q.closing) {
+                Some(job) => {
+                    q.running = Some((job.clone(), 0.0));
+                    job
+                }
+                None => {
+                    q.working = false;
+                    return;
+                }
+            }
+        };
+        let state = match make(app, &job) {
+            Ok(state) => state,
+            Err(e) => {
+                log::info!("video: no light copy of {}: {e}", job.file.display());
+                queue().failed.insert(job.out.clone());
+                LightState::Failed
+            }
+        };
+        // Stopped because its project is going away: nobody waits for an answer.
+        if queue().running.is_some() {
+            let _ = app.emit(EVENT, job.tell(state, 1.0));
+        }
+    }
+}
+
+#[derive(Default, Debug, Clone, PartialEq)]
+struct Footage {
+    codec: String,
+    pix_fmt: String,
+    side: u64,
+    fps: f64,
+    bits: f64,
+    secs: f64,
+    alpha: bool,
+    hdr: bool,
+}
+
+fn footage(json: &Value) -> Option<Footage> {
+    let s = json.get("streams")?.as_array()?.first()?;
+    let text = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let num = |v: Option<&Value>| -> f64 {
+        v.and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()))
+            .unwrap_or(0.0)
+    };
+    let format = json.get("format");
+    let pix_fmt = text("pix_fmt");
+    Some(Footage {
+        alpha: pix_fmt.starts_with("yuva")
+            || pix_fmt.contains("rgba")
+            || pix_fmt.contains("bgra")
+            || s.get("tags")
+                .is_some_and(|t| num(t.get("alpha_mode").or_else(|| t.get("ALPHA_MODE"))) > 0.0),
+        codec: text("codec_name"),
+        side: (num(s.get("width")) as u64).min(num(s.get("height")) as u64),
+        fps: s
+            .get("avg_frame_rate")
+            .and_then(Value::as_str)
+            .and_then(media::parse_rate)
+            .unwrap_or(0.0),
+        bits: num(s
+            .get("bit_rate")
+            .or_else(|| format.and_then(|f| f.get("bit_rate")))),
+        secs: num(format.and_then(|f| f.get("duration"))),
+        hdr: matches!(
+            text("color_transfer").as_str(),
+            "smpte2084" | "arib-std-b67"
+        ),
+        pix_fmt,
+    })
+}
+
+/// Whether the window plays it on any computer. HEVC, 10 bits and the rest depend on the graphics
+/// card, or don't play at all.
+fn plays(f: &Footage) -> bool {
+    let eight = matches!(f.pix_fmt.as_str(), "yuv420p" | "yuvj420p" | "yuva420p");
+    eight && matches!(f.codec.as_str(), "h264" | "vp8" | "vp9" | "av1")
+}
+
+/// Why a file needs a copy, from what it says of itself; None when only its keyframes can tell.
+fn heavy(f: &Footage) -> Option<&'static str> {
+    if !plays(f) {
+        Some("format")
+    } else if f.alpha {
+        None
+    } else if f.side > EASY_SIDE {
+        Some("size")
+    } else if f.fps > EASY_FPS {
+        Some("fps")
+    } else if f.bits > EASY_BITS {
+        Some("bitrate")
+    } else {
+        None
+    }
+}
+
+/// The longest stretch without a keyframe in ffprobe's `pts_time,flags` lines, in seconds.
+fn key_gap(lines: &str) -> f64 {
+    let (mut last_key, mut end, mut gap) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for line in lines.lines() {
+        let mut parts = line.split(',');
+        let Some(at) = parts.next().and_then(|t| t.trim().parse::<f64>().ok()) else {
+            continue;
+        };
+        end = end.max(at);
+        if parts.next().is_some_and(|f| f.contains('K')) {
+            gap = gap.max(at - last_key);
+            last_key = at;
+        }
+    }
+    gap.max(end - last_key)
+}
+
+fn strings(args: &[&str]) -> Vec<String> {
+    args.iter().map(|a| a.to_string()).collect()
+}
+
+fn look(tools: &Path, file: &Path) -> Result<Footage, String> {
+    let mut args = strings(&[
+        "ffprobe",
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=codec_name,pix_fmt,width,height,avg_frame_rate,bit_rate,color_transfer:stream_tags=alpha_mode:format=duration,bit_rate",
+        "-of",
+        "json",
+    ]);
+    args.push(file.to_string_lossy().into_owned());
+    let out = env::run_capture(env::toolchain().remotion(tools, &args)?, PROBE_TIMEOUT)?;
+    if !out.ok() {
+        return Err(out.tail());
+    }
+    serde_json::from_slice(&out.stdout)
+        .ok()
+        .as_ref()
+        .and_then(footage)
+        .ok_or_else(|| "it has no picture".into())
+}
+
+fn far_keys(tools: &Path, file: &Path) -> Result<bool, String> {
+    let mut args = strings(&[
+        "ffprobe",
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "packet=pts_time,flags",
+        "-of",
+        "csv=p=0",
+        "-read_intervals",
+    ]);
+    args.push(format!("%+{KEYS_LOOK}"));
+    args.push(file.to_string_lossy().into_owned());
+    let out = env::run_capture(env::toolchain().remotion(tools, &args)?, PROBE_TIMEOUT)?;
+    Ok(out.ok() && key_gap(&String::from_utf8_lossy(&out.stdout)) > EASY_KEY_GAP)
+}
+
+fn make(app: &AppHandle, job: &Job) -> Result<LightState, String> {
+    let dir = project::project_dir(&job.workspace, &job.slug)?;
+    let tools = runtime::tools_for(app, &dir)?;
+    let parent = job.out.parent().ok_or("no folder for it")?;
+    fs::create_dir_all(parent).map_err(|e| format!("couldn't create {}: {e}", parent.display()))?;
+    let f = look(&tools, &job.file)?;
+    if heavy(&f).is_none() && (f.alpha || !far_keys(&tools, &job.file)?) {
+        let _ = fs::write(easy_mark(&job.out), "");
+        return Ok(LightState::NotNeeded);
+    }
+    let partial = job.out.with_extension("partial.mp4");
+    let mut last = String::new();
+    for how in ways() {
+        if queue().running.is_none() {
+            return Err("its project is closing".into());
+        }
+        let tell = |progress: f64| {
+            let mut q = queue();
+            let Some((_, at)) = q.running.as_mut() else {
+                return false;
+            };
+            *at = progress;
+            drop(q);
+            let _ = app.emit(EVENT, job.tell(LightState::Making, progress));
+            true
+        };
+        match encode(&tools, &job.file, &f, how, &partial, &tell) {
+            Ok(()) => {
+                fs::rename(&partial, &job.out)
+                    .map_err(|e| format!("couldn't write {}: {e}", job.out.display()))?;
+                forget_older(&job.out);
+                return Ok(LightState::Ready);
+            }
+            Err(e) => {
+                log::info!("video: light copy with {how:?}: {e}");
+                last = e;
+                if how == Way::Card {
+                    card_works(Some(false));
+                }
+            }
+        }
+        let _ = fs::remove_file(&partial);
+    }
+    Err(last)
+}
+
+/// The asset's copies of a file that changed since.
+fn forget_older(out: &Path) {
+    let name = out
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    // <asset>-<file>-<version>-<side>.mp4
+    let Some(asset) = name.rsplitn(4, '-').nth(3) else {
+        return;
+    };
+    for e in fs::read_dir(out.parent().unwrap_or(out))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let other = e.file_name().to_string_lossy().into_owned();
+        if other != name && other.rsplitn(4, '-').nth(3) == Some(asset) {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    /// The graphics card encodes.
+    Card,
+    Processor,
+    /// Nothing that depends on the card or on the file's colours.
+    Plain,
+}
+
+/// Whether the card's encoder works here, remembered after the first time it doesn't.
+fn card_works(set: Option<bool>) -> bool {
+    static WORKS: Mutex<bool> = Mutex::new(cfg!(any(windows, target_os = "linux")));
+    let mut w = WORKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(v) = set {
+        *w = v;
+    }
+    *w
+}
+
+fn ways() -> Vec<Way> {
+    if card_works(None) {
+        vec![Way::Card, Way::Processor, Way::Plain]
+    } else {
+        vec![Way::Processor, Way::Plain]
+    }
+}
+
+/// A third of the computer at most: the rest is for the window and the player.
+fn threads() -> usize {
+    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+    (cores / 3).clamp(1, 4)
+}
+
+fn encode_args(
+    f: &Footage,
+    how: Way,
+    side: u32,
+    threads: usize,
+    file: &Path,
+    out: &Path,
+) -> Vec<String> {
+    let threads = threads.to_string();
+    let mut a = strings(&[
+        "ffmpeg",
+        "-v",
+        "error",
+        "-nostdin",
+        "-y",
+        "-nostats",
+        "-progress",
+        "pipe:1",
+    ]);
+    if how != Way::Plain {
+        // Falls back to the processor by itself when the card can't decode the file.
+        a.extend(strings(&["-hwaccel", "auto"]));
+    }
+    a.extend(strings(&["-threads", &threads, "-i"]));
+    a.push(file.to_string_lossy().into_owned());
+    // Its own short side at most, the other one even.
+    let mut filter = format!(
+        "scale=w='if(gt(iw,ih),-2,min(iw,{side}))':h='if(gt(iw,ih),min(ih,{side}),-2)':flags=fast_bilinear"
+    );
+    if f.hdr && how != Way::Plain {
+        // To the colours a screen shows, as a render does; without it HDR looks washed out.
+        filter += ",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
+    }
+    filter += ",format=yuv420p";
+    a.extend(strings(&[
+        "-map", "0:v:0", "-map", "0:a:0?", "-vf", &filter,
+    ]));
+    // The same frames at the same times, also when they aren't evenly spaced (phones): a cut lands
+    // on the same picture with the copy and with the original.
+    a.extend(strings(&[
+        "-fps_mode",
+        "passthrough",
+        "-enc_time_base",
+        "-1",
+    ]));
+    a.extend(strings(if how == Way::Card {
+        &[
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p1",
+            "-rc",
+            "vbr",
+            "-cq",
+            "27",
+            "-b:v",
+            "0",
+        ]
+    } else {
+        &[
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-tune",
+            "fastdecode",
+            "-crf",
+            "24",
+        ]
+    }));
+    a.extend(strings(&[
+        "-threads",
+        &threads,
+        "-g",
+        "60",
+        "-bf",
+        "0",
+        "-force_key_frames",
+        "expr:gte(t,n_forced*0.5)",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+    ]));
+    a.push(out.to_string_lossy().into_owned());
+    a
+}
+
+/// `tell` gets how far it is, and answers whether to go on.
+fn encode(
+    tools: &Path,
+    file: &Path,
+    f: &Footage,
+    how: Way,
+    out: &Path,
+    tell: &dyn Fn(f64) -> bool,
+) -> Result<(), String> {
+    let args = encode_args(f, how, side(), threads(), file, out);
+    let mut cmd = env::toolchain().remotion(tools, &args)?;
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = super::render::spawn_render_process(&mut cmd)
+        .map_err(|e| format!("couldn't start ffmpeg: {e}"))?;
+    let stdout = child.stdout.take();
+    let errors = child.stderr.take().map(|e| {
+        std::thread::spawn(move || {
+            let lines: Vec<String> = BufReader::new(e).lines().map_while(Result::ok).collect();
+            env::tail_lines(&lines.join("\n"), 6)
+        })
+    });
+    let child = Arc::new(Mutex::new(child));
+    queue().child = Some(child.clone());
+    let mut told = 0.0;
+    for line in stdout
+        .into_iter()
+        .flat_map(|o| BufReader::new(o).lines())
+        .map_while(Result::ok)
+    {
+        let Some(progress) = progress_of(&line, f.secs) else {
+            continue;
+        };
+        // Every few percent: each one repaints the media panel.
+        if progress - told >= 0.04 {
+            told = progress;
+            if !tell(progress) {
+                break;
+            }
+        }
+    }
+    let ended = child
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .wait()
+        .map_err(|e| e.to_string())?;
+    let errors = errors.and_then(|t| t.join().ok()).unwrap_or_default();
+    if ended.success() && out.is_file() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
+/// How far ffmpeg's `out_time_us=…` line says it is.
+fn progress_of(line: &str, secs: f64) -> Option<f64> {
+    let us: f64 = line.strip_prefix("out_time_us=")?.trim().parse().ok()?;
+    (secs > 0.0).then(|| (us / 1_000_000.0 / secs).clamp(0.0, 0.99))
+}
+
+/// The project's folder is going away: its copies stop, so nothing holds its files.
+pub fn stop(workspace: &str, slug: &str) {
+    let child = {
+        let mut q = queue();
+        q.waiting
+            .retain(|j| j.workspace != workspace || j.slug != slug);
+        if !q
+            .running
+            .as_ref()
+            .is_some_and(|(j, _)| j.workspace == workspace && j.slug == slug)
+        {
+            return;
+        }
+        q.running = None;
+        q.child.take()
+    };
+    kill(child);
+}
+
+pub fn shutdown_all() {
+    let child = {
+        let mut q = queue();
+        q.closing = true;
+        q.waiting.clear();
+        q.running = None;
+        q.child.take()
+    };
+    kill(child);
+}
+
+fn kill(child: Option<Arc<Mutex<Child>>>) {
+    if let Some(c) = child {
+        env::kill_tree(&mut c.lock().unwrap_or_else(|e| e.into_inner()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn phone() -> Footage {
+        Footage {
+            codec: "h264".into(),
+            pix_fmt: "yuv420p".into(),
+            side: 1080,
+            fps: 30.0,
+            bits: 12_000_000.0,
+            secs: 20.0,
+            ..Footage::default()
+        }
+    }
+
+    #[test]
+    fn says_which_footage_is_heavy() {
+        assert_eq!(heavy(&phone()), None);
+        assert_eq!(
+            heavy(&Footage {
+                side: 2160,
+                ..phone()
+            }),
+            Some("size")
+        );
+        assert_eq!(
+            heavy(&Footage {
+                fps: 120.0,
+                ..phone()
+            }),
+            Some("fps")
+        );
+        assert_eq!(
+            heavy(&Footage {
+                bits: 60_000_000.0,
+                ..phone()
+            }),
+            Some("bitrate")
+        );
+        assert_eq!(
+            heavy(&Footage {
+                codec: "hevc".into(),
+                ..phone()
+            }),
+            Some("format")
+        );
+        assert_eq!(
+            heavy(&Footage {
+                pix_fmt: "yuv420p10le".into(),
+                ..phone()
+            }),
+            Some("format")
+        );
+        // H.264 has no transparency: an overlay keeps its own file, however big.
+        let overlay = Footage {
+            codec: "vp9".into(),
+            side: 2160,
+            alpha: true,
+            ..phone()
+        };
+        assert_eq!(heavy(&overlay), None);
+    }
+
+    #[test]
+    fn reads_what_ffprobe_says() {
+        let f = footage(&json!({
+            "streams": [{ "codec_name": "hevc", "pix_fmt": "yuv420p10le", "width": 2160, "height": 3840,
+                "avg_frame_rate": "60000/1001", "color_transfer": "arib-std-b67" }],
+            "format": { "duration": "12.5", "bit_rate": "41000000" }
+        }))
+        .unwrap();
+        assert_eq!(
+            (f.side, f.hdr, f.alpha, f.secs, f.bits),
+            (2160, true, false, 12.5, 41_000_000.0)
+        );
+        assert!((f.fps - 59.94).abs() < 0.01);
+        let vp9 = footage(&json!({ "streams": [{ "codec_name": "vp9", "pix_fmt": "yuv420p", "tags": { "alpha_mode": "1" } }] })).unwrap();
+        assert!(vp9.alpha);
+        assert!(footage(&json!({ "streams": [] })).is_none());
+    }
+
+    #[test]
+    fn measures_the_space_between_keyframes() {
+        assert_eq!(key_gap("0.0,K__\n0.5,___\n1.0,K__\n1.5,___\n"), 1.0);
+        // One keyframe in all that was read.
+        assert_eq!(key_gap("0.0,K__\n4.0,___\n12.0,___\n"), 12.0);
+        assert_eq!(key_gap("N/A,K__\n"), 0.0);
+    }
+
+    #[test]
+    fn keeps_the_frames_and_their_times() {
+        let a = encode_args(
+            &phone(),
+            Way::Processor,
+            720,
+            2,
+            Path::new("in.mp4"),
+            Path::new("out.mp4"),
+        )
+        .join(" ");
+        assert!(
+            a.contains("-fps_mode passthrough") && a.contains("-bf 0") && a.contains("libx264")
+        );
+        assert!(!a.contains("tonemap"));
+        let hdr = Footage {
+            hdr: true,
+            ..phone()
+        };
+        assert!(
+            encode_args(&hdr, Way::Card, 720, 2, Path::new("i"), Path::new("o"))
+                .join(" ")
+                .contains("tonemap")
+        );
+        // The last try depends on nothing of the computer's.
+        let plain = encode_args(&hdr, Way::Plain, 720, 2, Path::new("i"), Path::new("o")).join(" ");
+        assert!(
+            !plain.contains("hwaccel") && !plain.contains("tonemap") && !plain.contains("nvenc")
+        );
+    }
+
+    /// With real footage: `NYXS_VIDEO_TOOLS_RUNTIME` is a runtime's folder and `NYXS_LIGHT_FOOTAGE` the
+    /// heavy files, separated by `;`. Every way gives a file the window plays, with the same pictures.
+    #[test]
+    #[ignore]
+    fn copies_real_footage() {
+        let tools = PathBuf::from(std::env::var("NYXS_VIDEO_TOOLS_RUNTIME").unwrap());
+        let times = |file: &Path| -> Vec<f64> {
+            let mut args = strings(&[
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "packet=pts_time",
+                "-of",
+                "csv=p=0",
+            ]);
+            args.push(file.to_string_lossy().into_owned());
+            let out = env::run_capture(
+                env::toolchain().remotion(&tools, &args).unwrap(),
+                PROBE_TIMEOUT,
+            )
+            .unwrap();
+            let mut t: Vec<f64> = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|l| l.trim().trim_end_matches(',').parse().ok())
+                .collect();
+            t.sort_by(f64::total_cmp);
+            let first = t[0];
+            t.iter().map(|x| x - first).collect()
+        };
+        for file in std::env::var("NYXS_LIGHT_FOOTAGE")
+            .unwrap()
+            .split(';')
+            .map(PathBuf::from)
+        {
+            let f = look(&tools, &file).unwrap();
+            println!(
+                "{}: {f:?} -> {:?}, keyframes far apart: {}",
+                file.display(),
+                heavy(&f),
+                far_keys(&tools, &file).unwrap()
+            );
+            for how in [Way::Card, Way::Processor, Way::Plain] {
+                let out = std::env::temp_dir()
+                    .join(format!("nyxs-light-{how:?}-{}.mp4", std::process::id()));
+                let start = std::time::Instant::now();
+                if let Err(e) = encode(&tools, &file, &f, how, &out, &|_| true) {
+                    println!("  {how:?}: {e}");
+                    assert_eq!(how, Way::Card, "only the card may be missing");
+                    continue;
+                }
+                let copy = look(&tools, &out).unwrap();
+                println!(
+                    "  {how:?}: {:.1} s, {} KB, {}p {}",
+                    start.elapsed().as_secs_f64(),
+                    fs::metadata(&out).unwrap().len() / 1024,
+                    copy.side,
+                    copy.codec
+                );
+                assert!(plays(&copy) && heavy(&copy).is_none() && !far_keys(&tools, &out).unwrap());
+                let (a, b) = (times(&file), times(&out));
+                assert_eq!(a.len(), b.len(), "{how:?} lost or repeated frames");
+                assert!(
+                    a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 0.002),
+                    "{how:?} moved frames"
+                );
+                let _ = fs::remove_file(&out);
+            }
+        }
+    }
+
+    #[test]
+    fn follows_ffmpegs_progress() {
+        assert_eq!(progress_of("out_time_us=5000000", 20.0), Some(0.25));
+        assert_eq!(progress_of("out_time_us=99000000", 20.0), Some(0.99));
+        assert_eq!(progress_of("out_time_us=N/A", 20.0), None);
+        assert_eq!(progress_of("speed=3x", 20.0), None);
+    }
+
+    #[test]
+    fn drops_the_copies_of_a_file_that_changed() {
+        let dir = std::env::temp_dir().join(format!("nyxs-light-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for n in [
+            "asset-a-0001-1-720.mp4",
+            "asset-a-0002-1-720.mp4",
+            "asset-b-0001-1-720.mp4",
+        ] {
+            fs::write(dir.join(n), "").unwrap();
+        }
+        forget_older(&dir.join("asset-a-0002-1-720.mp4"));
+        let mut left: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["asset-a-0002-1-720.mp4", "asset-b-0001-1-720.mp4"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
