@@ -39,6 +39,7 @@ import { useLightCopiesEnabled } from "@/lib/video/lightCopies";
 import { useMissingPreview } from "@/lib/video/scenePreviewFeed";
 import { setPlayerFullscreen, usePlayerFullscreen } from "@/lib/video/playerView";
 import { formatClock, formatTimecode, parseTimecode } from "./timecode";
+import { FrameEditBar } from "./FrameEditBar";
 import { SceneIssues } from "./SceneIssues";
 import { useComparePlayer } from "./useComparePlayer";
 import { PLAYBACK_RATES, type PlayerActions, type PlayerState, type PlayerZoom } from "./usePlayer";
@@ -159,6 +160,7 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
           >
             {poster && <img src={poster} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />}
           </div>
+          <FrameEditBar />
         </div>
         {waiting && (
           <div role="status" className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-[6px] bg-black/55 px-2 py-1 text-[11px] text-white/85">

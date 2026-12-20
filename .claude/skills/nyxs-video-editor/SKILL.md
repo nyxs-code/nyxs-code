@@ -131,6 +131,25 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   clip under 48 px has no middle: the drop adds.
 - A button that goes away when it's pressed leaves the focus on `body`, and Ctrl+Z dead: call `focusTimeline`.
 
+## Crop, masks and covered areas (December 2026)
+
+- **Who does what**: `frameLook.ts` (geometry and CSS, two byte-identical copies), `frameFields.ts` (the fields and their
+  keyframe paths; `contentFields` says which depend on what the file shows), `frameEdits.ts` (every edit: the inspector,
+  the handles and the agent's `frame`), `engine/pictureFrame.tsx` (draws), `nyxs/frameOverlay.tsx` (handles).
+- **Shares of the picture, never composition pixels**: a mask over a face stays on it with another format, fit or light copy.
+- **Every video, image and scene is always inside the same elements**, masked or not: one more wrapper when a mask goes on
+  would mount a new `<video>`, black until it decodes.
+- **What hides an area is part of the picture's own filter, not an element over it** (a face left uncovered for one
+  frame is a serious failure). Both other ways leaked: `backdrop-filter` sees only what a transition lets through, so
+  in a small opening it hardly blurs, and any element on top lets the picture show along the cut. An `feImage` of
+  an element of the page is right over an `<img>` (a render) and out of place over a `<video>` (the player).
+- **Testing it**: a video with a plate of 8 px green and blue stripes, covered, through the 28 transitions, with and
+  without the graphics card, and in the live player: the stripes must appear in no frame. Keep an uncovered control,
+  or the detector proves nothing, and look at some frames: an empty picture also passes.
+- A drag in the player writes through `dragFrame`/`dragTransform`: on an animated value it sets the keyframe at the
+  playhead. It used to replace the whole animation with one number.
+- A video without `fit` is drawn `contain` and an image `cover` (`clipFit`).
+
 ## Rules
 
 - **The agent can do everything the editor does, with the same result** (the user's rule). A new button, menu

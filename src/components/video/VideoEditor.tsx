@@ -8,6 +8,7 @@ import { readTimeline, writeTimeline, type VideoProjectInfo } from "@/lib/video/
 import { registerEditorShell, stopVideoAgent, useVideoAgentActivity } from "@/lib/video/videoControl";
 import { shortcutAction } from "@/lib/video/shortcuts";
 import { Button } from "@/components/ui/button";
+import { useFrameEdit } from "@/lib/video/frameTarget";
 import { InspectorColumn } from "./inspector/InspectorColumn";
 import { Select } from "./inspector/fields";
 import { LibraryPanel, LibraryRail } from "./library/LibraryPanel";
@@ -163,6 +164,13 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
   // A column without room beside the player opens over it, one at a time.
   const [drawer, setDrawer] = useState<"bin" | "inspector" | null>(null);
   const over = { bin: width < NARROW_BIN, inspector: width < NARROW_INSPECTOR };
+  // In a narrow editor the inspector opens over the video, where the handles it has just asked for are.
+  const adjusting = useFrameEdit();
+  const [adjusted, setAdjusted] = useState(adjusting);
+  if (adjusted !== adjusting) {
+    setAdjusted(adjusting);
+    if (adjusting && over.inspector && drawer === "inspector") setDrawer(null);
+  }
   const showBin = over.bin ? drawer === "bin" : sides.showBin;
   const showInspector = over.inspector ? drawer === "inspector" : sides.showInspector;
   const togglePanel = (panel: "bin" | "inspector") => {

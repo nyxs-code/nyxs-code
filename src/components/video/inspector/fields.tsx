@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Diamond } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -6,15 +6,24 @@ export const INPUT =
   "h-7 w-full min-w-0 rounded-[6px] border border-[var(--studio-line,var(--bg-300))] bg-[var(--studio-well,var(--bg-0))] px-2 text-[12px] text-text-100 tabular-nums outline-none transition-colors focus:border-accent/70 hover:border-text-400/50";
 
 /** A collapsible group of the inspector. Remembers whether it was open per title. */
-export function Section({ title, children, actions, defaultOpen = true }: { title: string; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(() => sectionOpen.get(title) ?? defaultOpen);
+export function Section({ title, children, actions, defaultOpen = true, open: held, onOpenChange }: { title: string; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean; /** Held open or closed from outside: one of a set that takes turns. */ open?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [own, setOpen] = useState(() => sectionOpen.get(title) ?? defaultOpen);
+  const open = held ?? own;
+  const ref = useRef<HTMLElement>(null);
+  // Opening one of a set closes another, maybe a tall one above: the one just opened stays in sight.
+  const wasHeld = useRef(held);
+  useEffect(() => {
+    if (held && wasHeld.current === false) ref.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    wasHeld.current = held;
+  }, [held]);
   return (
-    <section className="border-b border-bg-300/50 px-3 last:border-b-0">
+    <section ref={ref} className="border-b border-bg-300/50 px-3 last:border-b-0">
       <div className="group/section flex h-10 items-center gap-1">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => {
+            if (held !== undefined) return onOpenChange?.(!open);
             sectionOpen.set(title, !open);
             setOpen(!open);
           }}

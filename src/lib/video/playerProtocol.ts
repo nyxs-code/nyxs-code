@@ -2,6 +2,7 @@
 // video project). The player keeps its own copy of these types; keep both in sync with
 // docs/video-editor-spec.md.
 
+import type { FrameEdit } from "./frameTarget";
 import type { ScenePreviewStatus } from "./scenePreview";
 import type { SoundUrls } from "./soundSources";
 import type { Timeline, Transform } from "./timelineSchema";
@@ -31,6 +32,8 @@ export type ToPlayerMessage =
   | { type: "setMuted"; muted: boolean }
   | { type: "setOverlay"; safeAreas: boolean; grid: boolean; selectedClipId: string | null }
   | { type: "setZoom"; zoom: "fit" | number }
+  /** Handles over the video for a clip's crop, mask or covered area; null gives it back its own. */
+  | { type: "setFrameEdit"; edit: FrameEdit | null }
   /** Shows one of the project's own compositions (adopted projects); a later `load` goes back to the timeline. */
   | { type: "loadProjectComposition"; compositionId: string; inputProps?: Record<string, unknown> }
   /** The words the player draws inside a clip whose scene can't run (sent with `load`). */
@@ -75,6 +78,8 @@ export type FromPlayerMessage =
   | { type: "shaders"; at: number }
   | { type: "clipClicked"; clipId: string }
   | { type: "transformDrag"; clipId: string; transform: Transform }
+  /** A drag of those handles: the numbers it changed, by name. */
+  | { type: "frameDrag"; clipId: string; target: FrameEdit["target"]; values: Record<string, number>; done: boolean }
   | { type: "bundleRebuilt" }
   /** Keys pressed while the iframe has focus, so the panel's shortcuts keep working. */
   | { type: "keydown"; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }
@@ -97,6 +102,7 @@ const FROM_PLAYER_TYPES: ReadonlySet<string> = new Set<FromPlayerMessage["type"]
   "shaders",
   "clipClicked",
   "transformDrag",
+  "frameDrag",
   "bundleRebuilt",
   "keydown",
   "projectCompositions",

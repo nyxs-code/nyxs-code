@@ -182,6 +182,8 @@ fn plain_footage(comp: &Value, frame: u64) -> Option<(String, f64)> {
         "speedCurve",
         "kenBurns",
         "transitionIn",
+        "crop",
+        "mask",
     ];
     let kind = clip.get("type").and_then(Value::as_str)?;
     if !matches!(kind, "video" | "image") || changed.iter().any(|k| clip.get(k).is_some()) {
@@ -337,6 +339,14 @@ mod tests {
             ),
             None
         );
+        // Cropped or masked, or with an area covered, the file's own picture would show what isn't there.
+        for extra in [
+            json!({ "crop": { "left": 0.2 } }),
+            json!({ "mask": { "shape": "circle", "x": 0.5, "y": 0.5 } }),
+            json!({ "effects": [{ "kind": "cover" }] }),
+        ] {
+            assert_eq!(plain_footage(&comp(json!([clip(extra)]), json!([])), 60), None);
+        }
         assert_eq!(
             plain_footage(&comp(json!([clip(json!({}))]), json!([])), 10),
             None

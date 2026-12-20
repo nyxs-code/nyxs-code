@@ -5,6 +5,7 @@
  */
 import type { Clip, Composition, Effect, Keyframe, Marker, Timeline, Track, TrackKind, Transition } from "./timelineSchema";
 import { clipEnd, EFFECT_KINDS, newId, TRACK_KINDS, TRANSITION_KINDS, validateTimeline } from "./timelineSchema";
+import { coverPaths, framePaths } from "./frameFields";
 import * as ops from "./timelineOps";
 import { curveFromPairs, curveUsage, fitSpeedCurve } from "./speedCurve";
 
@@ -172,7 +173,7 @@ function mergeClip(base: Json, patch: Json): Json {
   const out: Json = { ...base };
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) delete out[key];
-    else if (["style", "transform", "animation", "transitionIn", "kenBurns"].includes(key) && value && typeof value === "object" && !Array.isArray(value) && out[key] && typeof out[key] === "object") {
+    else if (["style", "transform", "animation", "transitionIn", "kenBurns", "crop", "mask"].includes(key) && value && typeof value === "object" && !Array.isArray(value) && out[key] && typeof out[key] === "object") {
       const merged: Json = { ...(out[key] as Json), ...(value as Json) };
       for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
       out[key] = merged;
@@ -347,8 +348,10 @@ export function editMarker(tl: Timeline, compId: string, input: Json, playhead: 
 function validKeyPath(clip: Clip, path: string): void {
   const known = [...ops.TRANSFORM_PATHS, "opacity", ...(clip.type === "video" || clip.type === "audio" ? ["volume"] : [])];
   (clip.effects ?? []).forEach((e, i) => {
-    for (const field of ["amount", "degrees"]) if (field in e) known.push(`effects.${i}.${field}`);
+    if (e.kind === "cover") known.push(...coverPaths(i));
+    else for (const field of ["amount", "degrees"]) if (field in e) known.push(`effects.${i}.${field}`);
   });
+  known.push(...framePaths(clip));
   if (!known.includes(path)) throw new VideoToolError(`"${path}" can't be keyframed on this ${clip.type} clip. Paths: ${known.join(", ")}.`);
 }
 

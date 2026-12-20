@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dragFrame, dragTransform } from "@/lib/video/frameEdits";
+import { useFrameEdit } from "@/lib/video/frameTarget";
 import { useTranslations } from "@/lib/i18n";
 import { logFrontendWarning } from "@/lib/logs";
 import { noteShaderBuild } from "@/lib/perfWatch";
@@ -89,6 +91,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
 
   const timeline = useTimelineStore((s) => s.timeline);
   const compositionId = useTimelineStore((s) => s.compositionId);
+  const frameEdit = useFrameEdit();
   const selectedClipId = useTimelineStore((s) => (s.selection.clipIds.length === 1 ? s.selection.clipIds[0] : null));
 
   /** The scene clips that have drawn the frame they are paused on, by clip id. */
@@ -291,7 +294,10 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
           break;
         case "transformDrag":
           // One drag on the canvas is one undo step.
-          timelineActions.updateClip(msg.clipId, { transform: msg.transform }, `canvas:${msg.clipId}`);
+          timelineActions.apply((tl, c) => dragTransform(tl, c, msg.clipId, msg.transform, getPlayhead()), { coalesce: `canvas:${msg.clipId}` });
+          break;
+        case "frameDrag":
+          timelineActions.apply((tl, c) => dragFrame(tl, c, msg.clipId, msg.target, msg.values, getPlayhead()), { coalesce: `canvas:${msg.clipId}:${JSON.stringify(msg.target)}` });
           break;
         case "bundleRebuilt":
           // The new build is in; what the old one couldn't compile says so again if it still does.
@@ -304,6 +310,11 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [patch, previews, pushAll, send, workspace, slug]);
+
+  // The handles over the video: the clip's own, or those of the part being adjusted.
+  useEffect(() => {
+    if (state.ready) send({ type: "setFrameEdit", edit: frameEdit });
+  }, [state.ready, frameEdit, send]);
 
   // The document and composition: the player redraws once per burst, always with the last one.
   useEffect(() => {

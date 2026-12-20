@@ -88,6 +88,39 @@ interface ClipBase {
   /** Transition INTO this clip from the previous clip on the same track. */
   transitionIn?: Transition;
   effects?: Effect[];
+  /** Cut off each side of the picture (video, image and scene clips). */
+  crop?: ClipCrop;
+  /** Shows only a part of the picture (video, image and scene clips). */
+  mask?: ClipMask;
+}
+
+/** Shares of the picture itself (0.1 = a tenth of its width or height), whatever its size on screen. */
+export interface ClipCrop {
+  left?: Animatable<number>;
+  top?: Animatable<number>;
+  right?: Animatable<number>;
+  bottom?: Animatable<number>;
+}
+
+export interface ClipMask {
+  /** "line" shows one side of a straight edge. */
+  shape: "circle" | "rect" | "line";
+  /** The center, as a share of the picture's width and height (0.5, 0.5 = its middle). */
+  x: Animatable<number>;
+  y: Animatable<number>;
+  /** Shares of the picture's shorter side; a line has none. The height is the width when missing. */
+  width?: Animatable<number>;
+  height?: Animatable<number>;
+  /** Degrees. A line at 0 is vertical and shows what is on its right. */
+  rotation?: Animatable<number>;
+  /** Soft edge, 0..1: a share of the mask's shorter side. */
+  feather?: Animatable<number>;
+  /** A rectangle's corners, 0 (square) to 1 (as round as they can be). */
+  radius?: number;
+  /** Hides the shape and shows the rest. */
+  invert?: boolean;
+  /** A colored edge inside the mask; its width is a share of the mask's shorter side. */
+  border?: { width: number; color: string };
 }
 
 export type Clip = VideoClip | ImageClip | AudioClip | TextClip | ShapeClip | SceneClip | CaptionsClip;
@@ -385,7 +418,21 @@ export type Effect =
   | { kind: "chroma-key"; color: string; tolerance: number }
   | { kind: "vignette"; amount: number }
   /** A colour mixed in with a blend mode, amount 0..1 (blend "soft-light" by default). */
-  | { kind: "tint"; color: string; amount: Animatable<number>; blend?: "color" | "soft-light" | "overlay" | "multiply" | "screen" | "lighten" | "darken" };
+  | { kind: "tint"; color: string; amount: Animatable<number>; blend?: "color" | "soft-light" | "overlay" | "multiply" | "screen" | "lighten" | "darken" }
+  /** Hides an area of the picture, blurred or under a color (a face, a number plate). Placed like a
+   *  mask, in shares of the picture; amount 0..1 is how strong the blur is. */
+  | {
+      kind: "cover";
+      shape: "rect" | "circle";
+      mode: "blur" | "color";
+      color?: string;
+      amount: Animatable<number>;
+      x: Animatable<number>;
+      y: Animatable<number>;
+      width: Animatable<number>;
+      height: Animatable<number>;
+      rotation?: Animatable<number>;
+    };
 
 export type EffectKind = Effect["kind"];
 
@@ -422,7 +469,9 @@ export const EFFECT_KINDS: readonly EffectKind[] = [
   "chroma-key",
   "vignette",
   "tint",
+  "cover",
 ];
+export const MASK_SHAPES: readonly ClipMask["shape"][] = ["circle", "rect", "line"];
 
 /** True when the value is keyframed rather than a fixed value. */
 export function isKeyframed<T>(value: Animatable<T>): value is { keyframes: Keyframe<T>[] } {
@@ -545,6 +594,54 @@ export function resolveTransform(
     scale: resolveAnimatable(transform.scale, frameInClip),
     rotation: resolveAnimatable(transform.rotation, frameInClip),
     anchor: transform.anchor ?? "center",
+  };
+}
+
+/** How a video, an image or a scene fits its frame when the clip doesn't say. */
+export function clipFit(clip: Clip): "cover" | "contain" | "fill" {
+  if (clip.type === "video") return clip.fit ?? "contain";
+  if (clip.type === "image") return clip.fit ?? "cover";
+  return "fill";
+}
+
+/** A clip's crop at a frame relative to its start; undefined when it has none. */
+export function resolveCrop(crop: ClipCrop | undefined, frameInClip: number): { left: number; top: number; right: number; bottom: number } | undefined {
+  if (!crop) return undefined;
+  const side = (v: Animatable<number> | undefined) => (v === undefined ? 0 : resolveAnimatable(v, frameInClip));
+  return { left: side(crop.left), top: side(crop.top), right: side(crop.right), bottom: side(crop.bottom) };
+}
+
+/** A clip's mask at a frame relative to its start, every number filled in. */
+export function resolveMask(mask: ClipMask | undefined, frameInClip: number) {
+  if (!mask) return undefined;
+  const at = (v: Animatable<number> | undefined, fallback: number) => (v === undefined ? fallback : resolveAnimatable(v, frameInClip));
+  const width = at(mask.width, 0.8);
+  return {
+    shape: mask.shape,
+    x: at(mask.x, 0.5),
+    y: at(mask.y, 0.5),
+    width,
+    height: at(mask.height, width),
+    rotation: at(mask.rotation, 0),
+    feather: at(mask.feather, 0),
+    radius: mask.radius ?? 0,
+    invert: mask.invert === true,
+  };
+}
+
+/** A covered area at a frame relative to the clip start, every number filled in. */
+export function resolveCover(cover: Extract<Effect, { kind: "cover" }>, frameInClip: number) {
+  const at = (v: Animatable<number> | undefined, fallback: number) => (v === undefined ? fallback : resolveAnimatable(v, frameInClip));
+  return {
+    shape: cover.shape,
+    mode: cover.mode,
+    color: cover.color ?? "#000000",
+    amount: at(cover.amount, 0.4),
+    x: at(cover.x, 0.5),
+    y: at(cover.y, 0.5),
+    width: at(cover.width, 0.3),
+    height: at(cover.height, 0.3),
+    rotation: at(cover.rotation, 0),
   };
 }
 
@@ -846,6 +943,52 @@ function checkEffect(c: Checker, e: unknown, path: string) {
       c.animatable(e.amount, `${path}.amount`, { min: 0, max: 1 });
       if (e.blend !== undefined) c.oneOf(e.blend, ["color", "soft-light", "overlay", "multiply", "screen", "lighten", "darken"] as const, `${path}.blend`);
       break;
+    case "cover":
+      c.oneOf(e.shape, ["rect", "circle"] as const, `${path}.shape`);
+      c.oneOf(e.mode, ["blur", "color"] as const, `${path}.mode`);
+      c.string(e.color, `${path}.color`, { optional: true });
+      c.animatable(e.amount, `${path}.amount`, { min: 0, max: 1 });
+      c.animatable(e.x, `${path}.x`);
+      c.animatable(e.y, `${path}.y`);
+      c.animatable(e.width, `${path}.width`, { min: 0 });
+      c.animatable(e.height, `${path}.height`, { min: 0 });
+      c.animatable(e.rotation, `${path}.rotation`, { optional: true });
+      break;
+  }
+}
+
+function checkCropAndMask(c: Checker, clip: Obj, path: string) {
+  const picture = clip.type === "video" || clip.type === "image" || clip.type === "scene";
+  for (const field of ["crop", "mask"] as const) {
+    if (clip[field] !== undefined && !picture) c.fail(`${path}.${field}`, `only video, image and scene clips have a ${field}, this one is "${String(clip.type)}"`);
+  }
+  if (clip.crop !== undefined && c.object(clip.crop, `${path}.crop`)) {
+    const crop = clip.crop;
+    for (const side of ["left", "top", "right", "bottom"]) c.animatable(crop[side], `${path}.crop.${side}`, { optional: true, min: 0, max: 1 });
+    for (const [a, b] of [["left", "right"], ["top", "bottom"]]) {
+      const sum = (typeof crop[a] === "number" ? crop[a] : 0) + (typeof crop[b] === "number" ? crop[b] : 0);
+      if (sum >= 1) c.fail(`${path}.crop`, `${a} + ${b} cut the whole picture off (${Math.round(sum * 100) / 100}); together they must be under 1`);
+    }
+  }
+  if (clip.mask !== undefined && c.object(clip.mask, `${path}.mask`)) {
+    const m = clip.mask;
+    const p = `${path}.mask`;
+    c.oneOf(m.shape, MASK_SHAPES, `${p}.shape`);
+    c.animatable(m.x, `${p}.x`);
+    c.animatable(m.y, `${p}.y`);
+    c.animatable(m.width, `${p}.width`, { optional: true, min: 0 });
+    c.animatable(m.height, `${p}.height`, { optional: true, min: 0 });
+    c.animatable(m.rotation, `${p}.rotation`, { optional: true });
+    c.animatable(m.feather, `${p}.feather`, { optional: true, min: 0, max: 1 });
+    c.number(m.radius, `${p}.radius`, { optional: true, min: 0, max: 1 });
+    c.bool(m.invert, `${p}.invert`);
+    if (m.border !== undefined && c.object(m.border, `${p}.border`)) {
+      c.number(m.border.width, `${p}.border.width`, { min: 0, max: 0.5 });
+      c.string(m.border.color, `${p}.border.color`);
+    }
+  }
+  if (!picture && Array.isArray(clip.effects) && clip.effects.some((e) => isObj(e) && e.kind === "cover")) {
+    c.fail(`${path}.effects`, `"cover" hides an area of a picture: only video, image and scene clips take it, this one is "${String(clip.type)}"`);
   }
 }
 
@@ -887,6 +1030,7 @@ function checkClip(
   if (clip.effects !== undefined && c.array(clip.effects, `${path}.effects`)) {
     clip.effects.forEach((e, i) => checkEffect(c, e, `${path}.effects[${i}]`));
   }
+  checkCropAndMask(c, clip, path);
 
   const kind = track.kind;
   if (clip.type === "audio" && kind !== "audio") {

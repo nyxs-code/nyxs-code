@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { locateClip } from "@/lib/video/timelineOps";
 import { timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import type { Composition } from "@/lib/video/timelineSchema";
+import { framesPicture } from "@/lib/video/frameFields";
 import { ClipInspector } from "./ClipInspector";
+import { PlacePair } from "./FrameSections";
 import { ReframeDialog } from "./ReframeDialog";
 import { ColorInput, NumberInput, Row, SecondsField, Section, Select, TextInput } from "./fields";
 
@@ -23,12 +25,16 @@ export function Inspector({ workspace, slug }: { workspace: string; slug: string
 
   let body;
   if (selection.length > 1) {
+    const pair = selection.length === 2 ? selection.flatMap((id) => locateClip(comp, id) ?? []).filter((l) => framesPicture(l.clip) && !l.track.locked) : [];
     body = (
+      <>
+      {pair.length === 2 && <PlacePair clips={pair.map((l) => l.clip)} workspace={workspace} slug={slug} t={t} />}
       <div className="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
         <MousePointer2 className="h-5 w-5 text-text-400" />
         <p className="text-[13px] text-text-200">{t.multipleSelected.replace("{n}", String(selection.length))}</p>
         <p className="text-[12px] text-text-400">{t.multipleHint}</p>
       </div>
+      </>
     );
   } else {
     const loc = selection.length === 1 ? locateClip(comp, selection[0]) : null;

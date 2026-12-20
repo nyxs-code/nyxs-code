@@ -19,6 +19,8 @@ import {
   validateTimeline,
 } from "./engine";
 import type { Clip, Composition, PreviewSource, ResolvedTransform, SoundSources, Timeline, Track, Transform } from "./engine";
+import { CroppingClip } from "./engine/pictureFrame";
+import { clipSpace, FrameOverlay, pressOnClip, shownOutline, turnHandle, withFrameValues, type FrameEdit, type FrameValues } from "./frameOverlay";
 import type { CollectedComposition } from "./remotionShim";
 import { watchShaders } from "./shaderWatch";
 
@@ -56,6 +58,8 @@ type ToPlayerMessage =
   | { type: "setMuted"; muted: boolean }
   | { type: "setOverlay"; safeAreas: boolean; grid: boolean; selectedClipId: string | null }
   | { type: "setZoom"; zoom: "fit" | number }
+  /** Handles over the video for a clip's crop, mask or covered area; null gives it back its own. */
+  | { type: "setFrameEdit"; edit: FrameEdit | null }
   /** Texts the player draws inside the video (a scene that can't render). */
   | { type: "setUi"; sceneUnavailable: string }
   /** What is ready of each scene clip's smooth preview, by clip id, for the scenes as they are now: whole each time. */
@@ -95,6 +99,7 @@ type FromPlayerMessage =
   | { type: "shaders"; at: number }
   | { type: "clipClicked"; clipId: string }
   | { type: "transformDrag"; clipId: string; transform: Transform }
+  | { type: "frameDrag"; clipId: string; target: FrameEdit["target"]; values: FrameValues; done: boolean }
   | { type: "bundleRebuilt" }
   | { type: "keydown"; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }
   | { type: "projectCompositions"; entry: string | null; compositions: ProjectCompositionInfo[]; error?: string };
@@ -406,7 +411,20 @@ type DragState = {
   pivot: Pt;
   k: number;
   started: boolean;
+  /** From the clip's own point to the middle of what shows of it, in its box's pixels: what a crop or
+   *  a mask leaves is moved, resized and turned around its own middle. */
+  offset: Pt;
 };
+
+/** Where the middle of what shows is in the composition, and the transform that puts it somewhere. */
+function shownMiddle(t: ResolvedTransform, offset: Pt): Pt {
+  const a = (t.rotation * Math.PI) / 180;
+  return { x: t.x + (offset.x * Math.cos(a) - offset.y * Math.sin(a)) * t.scale, y: t.y + (offset.x * Math.sin(a) + offset.y * Math.cos(a)) * t.scale };
+}
+function withMiddle(t: ResolvedTransform, offset: Pt, at: Pt): ResolvedTransform {
+  const now = shownMiddle(t, offset);
+  return { ...t, x: t.x + at.x - now.x, y: t.y + at.y - now.y };
+}
 
 const SelectionOverlay: React.FC<{
   composition: Composition;
@@ -415,7 +433,7 @@ const SelectionOverlay: React.FC<{
   rect: Rect | null;
   override: { clipId: string; t: ResolvedTransform } | null;
   onDrag: (clipId: string, t: ResolvedTransform, done: boolean) => void;
-}> = ({ composition, overlay, rect, override, onDrag }) => {
+}> = ({ composition, timeline, overlay, rect, override, onDrag }) => {
   const frame = useSyncExternalStore(frameStore.subscribe, frameStore.get);
   const dragRef = useRef<DragState | null>(null);
   const rafRef = useRef(0);
@@ -424,6 +442,8 @@ const SelectionOverlay: React.FC<{
   const selected = overlay.selectedClipId ? findClip(composition, overlay.selectedClipId) : null;
   let geometry: ReturnType<typeof boxGeometry> | null = null;
   let selectedT: ResolvedTransform | null = null;
+  const assetOf = (clip: Clip) => ("assetId" in clip ? timeline.assets.find((a) => a.id === clip.assetId) : undefined);
+  let outline: { path: string; matrix: string } | null = null;
   if (selected && rect && selected.clip.type !== "audio" && frame >= selected.clip.from && frame < clipEnd(selected.clip)) {
     const el = document.querySelector<HTMLElement>(`[${CLIP_ID_ATTR}="${CSS.escape(selected.clip.id)}"]`);
     if (el) {
@@ -432,6 +452,14 @@ const SelectionOverlay: React.FC<{
           ? override.t
           : resolveTransform(effectiveTransform(selected.clip, composition), frame - selected.clip.from, composition);
       geometry = boxGeometry(selectedT, el.offsetWidth, el.offsetHeight, rect, composition);
+      const shown = shownOutline(selected.clip, assetOf(selected.clip), composition, frame - selected.clip.from);
+      if (shown) {
+        // The handles go on what shows, not on the box it was cut from.
+        const space = clipSpace(selectedT, composition, rect, composition);
+        const turn = turnHandle(shown, space);
+        geometry = { ...geometry, corners: shown.corners.map(space.toScreen), topMid: turn.from, rotHandle: turn.to };
+        outline = { path: shown.path, matrix: space.matrix };
+      }
     }
   }
 
@@ -444,7 +472,11 @@ const SelectionOverlay: React.FC<{
       const id = box?.getAttribute(CLIP_ID_ATTR);
       if (!id) continue;
       const found = findClip(composition, id);
-      if (found && !found.track.locked) return found;
+      if (!found || found.track.locked) continue;
+      // What a crop or a mask took away isn't there to be pressed.
+      const at = frameStore.get() - found.clip.from;
+      if (rect && !pressOnClip(found.clip, assetOf(found.clip), composition, resolveTransform(effectiveTransform(found.clip, composition), at, composition), at, rect, { x, y })) continue;
+      return found;
     }
     return null;
   };
@@ -452,12 +484,18 @@ const SelectionOverlay: React.FC<{
   const startDrag = (e: React.PointerEvent, clip: Clip, mode: DragMode, t0: ResolvedTransform) => {
     if (!rect) return;
     const k = rect.width / composition.width;
+    const shown = shownOutline(clip, assetOf(clip), composition, frameStore.get() - clip.from)?.box;
+    const offset = shown
+      ? { x: shown.x + shown.width / 2 - (t0.anchor === "center" ? composition.width / 2 : 0), y: shown.y + shown.height / 2 - (t0.anchor === "center" ? composition.height / 2 : 0) }
+      : { x: 0, y: 0 };
+    const middle = shownMiddle(t0, offset);
     dragRef.current = {
       clipId: clip.id,
       mode,
       start: { x: e.clientX, y: e.clientY },
       t0,
-      pivot: { x: rect.left + t0.x * k, y: rect.top + t0.y * k },
+      pivot: { x: rect.left + middle.x * k, y: rect.top + middle.y * k },
+      offset,
       k,
       started: mode.kind !== "move",
     };
@@ -500,26 +538,27 @@ const SelectionOverlay: React.FC<{
         if (Math.abs(dx) > Math.abs(dy)) my = 0;
         else mx = 0;
       }
-      let x = d.t0.x + mx / d.k;
-      let y = d.t0.y + my / d.k;
-      // Snap the anchor to the composition's center lines within 6 screen px.
+      const middle = shownMiddle(d.t0, d.offset);
+      let x = middle.x + mx / d.k;
+      let y = middle.y + my / d.k;
+      // Snap it to the composition's center lines within 6 screen px.
       if (!e.altKey) {
         if (Math.abs(x - composition.width / 2) * d.k < 6) x = composition.width / 2;
         if (Math.abs(y - composition.height / 2) * d.k < 6) y = composition.height / 2;
       }
-      t = { ...d.t0, x, y };
+      t = withMiddle(d.t0, d.offset, { x, y });
     } else if (d.mode.kind === "scale") {
       const d0 = Math.hypot(d.start.x - d.pivot.x, d.start.y - d.pivot.y);
       const d1 = Math.hypot(e.clientX - d.pivot.x, e.clientY - d.pivot.y);
       let scale = d0 > 0 ? (d.t0.scale * d1) / d0 : d.t0.scale;
       if (e.shiftKey) scale = Math.round(scale * 20) / 20;
-      t = { ...d.t0, scale: Math.max(0.01, scale) };
+      t = withMiddle({ ...d.t0, scale: Math.max(0.01, scale) }, d.offset, shownMiddle(d.t0, d.offset));
     } else {
       const a0 = Math.atan2(d.start.y - d.pivot.y, d.start.x - d.pivot.x);
       const a1 = Math.atan2(e.clientY - d.pivot.y, e.clientX - d.pivot.x);
       let rotation = d.t0.rotation + ((a1 - a0) * 180) / Math.PI;
       if (e.shiftKey) rotation = Math.round(rotation / 15) * 15;
-      t = { ...d.t0, rotation };
+      t = withMiddle({ ...d.t0, rotation }, d.offset, shownMiddle(d.t0, d.offset));
     }
     pendingRef.current = { clipId: d.clipId, t };
     if (!rafRef.current) rafRef.current = requestAnimationFrame(flush);
@@ -572,13 +611,19 @@ const SelectionOverlay: React.FC<{
       ) : null}
       {geometry ? (
         <g>
-          <polygon
-            points={geometry.corners.map((c) => `${c.x},${c.y}`).join(" ")}
-            fill="transparent"
-            stroke={accent}
-            strokeWidth={1.5}
-            style={{ cursor: "move" }}
-          />
+          {outline ? (
+            <g transform={outline.matrix}>
+              <path d={outline.path} fill="transparent" stroke={accent} strokeWidth={1.5} vectorEffect="non-scaling-stroke" style={{ cursor: "move" }} />
+            </g>
+          ) : (
+            <polygon
+              points={geometry.corners.map((c) => `${c.x},${c.y}`).join(" ")}
+              fill="transparent"
+              stroke={accent}
+              strokeWidth={1.5}
+              style={{ cursor: "move" }}
+            />
+          )}
           <line x1={geometry.topMid.x} y1={geometry.topMid.y} x2={geometry.rotHandle.x} y2={geometry.rotHandle.y} stroke={accent} strokeWidth={1.5} pointerEvents="none" />
           <circle
             cx={geometry.rotHandle.x}
@@ -607,6 +652,33 @@ const SelectionOverlay: React.FC<{
         </g>
       ) : null}
     </svg>
+  );
+};
+
+/** The crop, mask or covered area being adjusted, while its clip is on screen. Follows the playhead
+ *  on its own: the page around it doesn't paint on every frame. */
+const FrameHandles: React.FC<{
+  composition: Composition;
+  timeline: Timeline;
+  edit: FrameEdit;
+  rect: Rect;
+  onDrag: (edit: FrameEdit, values: FrameValues, done: boolean) => void;
+}> = ({ composition, timeline, edit, rect, onDrag }) => {
+  const frame = useSyncExternalStore(frameStore.subscribe, frameStore.get);
+  const clip = findClip(composition, edit.clipId)?.clip;
+  if (!clip || frame < clip.from || frame >= clipEnd(clip)) return null;
+  const at = frame - clip.from;
+  return (
+    <FrameOverlay
+      composition={composition}
+      clip={clip}
+      asset={"assetId" in clip ? timeline.assets.find((a) => a.id === clip.assetId) : undefined}
+      transform={resolveTransform(effectiveTransform(clip, composition), at, composition)}
+      target={edit.target}
+      frame={at}
+      rect={rect}
+      onDrag={(values, done) => onDrag(edit, values, done)}
+    />
   );
 };
 
@@ -658,6 +730,8 @@ const App: React.FC = () => {
   const [originalSound, setOriginalSound] = useState<string | null>(null);
   const [lightCopies, setLightCopies] = useState<Record<string, string>>({});
   const [override, setOverride] = useState<{ clipId: string; t: ResolvedTransform } | null>(null);
+  const [frameEdit, setFrameEdit] = useState<FrameEdit | null>(null);
+  const [frameOverride, setFrameOverride] = useState<{ edit: FrameEdit; values: FrameValues } | null>(null);
   const playerRef = useRef<PlayerRef | null>(null);
   // The Player's handle can arrive after the first commit; state makes the event effect re-run.
   const [playerHandle, setPlayerHandle] = useState<PlayerRef | null>(null);
@@ -748,7 +822,10 @@ const App: React.FC = () => {
       setRuntimeError(null);
       setPlayerKey((k) => k + 1);
     }
-    if (!draggingRef.current) setOverride(null);
+    if (!draggingRef.current) {
+      setOverride(null);
+      setFrameOverride(null);
+    }
   }, []);
 
   // Standalone (opened directly, or before Nyxs sends `load`): show the project's timeline.json.
@@ -827,6 +904,9 @@ const App: React.FC = () => {
           break;
         case "setOverlay":
           setOverlay({ safeAreas: !!msg.safeAreas, grid: !!msg.grid, selectedClipId: msg.selectedClipId ?? null });
+          break;
+        case "setFrameEdit":
+          setFrameEdit(msg.edit ?? null);
           break;
         case "setZoom":
           if (msg.zoom === "fit" || (typeof msg.zoom === "number" && msg.zoom > 0)) setZoom(msg.zoom);
@@ -1065,6 +1145,14 @@ const App: React.FC = () => {
     [],
   );
 
+  const onFrameDrag = useCallback((edit: FrameEdit, values: FrameValues, done: boolean) => {
+    draggingRef.current = !done;
+    setFrameOverride({ edit, values });
+    post({ type: "frameDrag", clipId: edit.clipId, target: edit.target, values, done });
+    window.clearTimeout(overrideTimer.current);
+    if (done) overrideTimer.current = window.setTimeout(() => setFrameOverride(null), 1500);
+  }, []);
+
   const timelineComposition = timeline && compositionId ? (timeline.compositions.find((c) => c.id === compositionId) ?? null) : null;
   const showingProject = !!projectRequest;
   // Project compositions get a track-less stand-in, so the overlay draws guides but selects nothing.
@@ -1085,10 +1173,11 @@ const App: React.FC = () => {
     : timelineComposition;
   const getContainer = useCallback(() => playerRef.current?.getContainerNode() ?? null, []);
   const rect = useRootRect(getContainer, composition?.width ?? 0, composition?.height ?? 0);
-  const effective = useMemo(
-    () => (timeline && compositionId && override ? withTransform(timeline, compositionId, override.clipId, override.t) : timeline),
-    [timeline, compositionId, override],
-  );
+  const effective = useMemo(() => {
+    if (!timeline || !compositionId) return timeline;
+    const moved = override ? withTransform(timeline, compositionId, override.clipId, override.t) : timeline;
+    return frameOverride ? withFrameValues(moved, compositionId, frameOverride.edit, frameOverride.values) : moved;
+  }, [timeline, compositionId, override, frameOverride]);
   const inputProps = useMemo(
     () =>
       effective && compositionId
@@ -1122,7 +1211,7 @@ const App: React.FC = () => {
         : null;
 
   return (
-    <>
+    <CroppingClip.Provider value={frameEdit?.target === "crop" ? frameEdit.clipId : null}>
       <div
         ref={stageRef}
         style={{ position: "fixed", inset: 0, display: "flex", overflow: fit ? "hidden" : "auto", padding: fit ? 0 : 24, boxSizing: "border-box" }}
@@ -1182,18 +1271,22 @@ const App: React.FC = () => {
           style={{ position: "fixed", inset: 0 }}
           onWheel={(e) => stageRef.current?.scrollBy(e.deltaX, e.deltaY)}
         >
-          <SelectionOverlay
-            composition={composition}
-            timeline={timeline}
-            overlay={overlay}
-            rect={rect}
-            override={override}
-            onDrag={onDrag}
-          />
+          {frameEdit && rect && drawn && effective ? (
+            <FrameHandles composition={drawn} timeline={effective} edit={frameEdit} rect={rect} onDrag={onFrameDrag} />
+          ) : (
+            <SelectionOverlay
+              composition={drawn ?? composition}
+              timeline={effective ?? timeline}
+              overlay={overlay}
+              rect={rect}
+              override={override}
+              onDrag={onDrag}
+            />
+          )}
         </div>
       ) : null}
       {errorView ? <ErrorPanel title={errorView.title} message={errorView.message} /> : null}
-    </>
+    </CroppingClip.Provider>
   );
 };
 

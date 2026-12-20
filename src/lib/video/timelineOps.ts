@@ -9,6 +9,7 @@
  * Invariant kept by every op: clips never overlap within a track. Clips on locked tracks are not
  * moved, trimmed, split or deleted.
  */
+import { COVER_NUMBERS, frameNumber, framePaths, heldFrameNumbers, mapFrameNumbers, withFrameNumber } from "./frameFields";
 import type {
   Animatable,
   AudioClip,
@@ -201,10 +202,12 @@ export function mapClipKeyframes(clip: Clip, fn: (frame: number) => number): Cli
   if ((next.type === "video" || next.type === "audio") && next.volume !== undefined) {
     next = { ...next, volume: mapAnimatable(next.volume, fn) };
   }
-  if (clip.effects) {
+  next = mapFrameNumbers(next, (a) => mapAnimatable(a, fn)!);
+  if (next.effects) {
     next = {
       ...next,
-      effects: clip.effects.map((e) => {
+      effects: next.effects.map((e) => {
+        if (e.kind === "cover") return e;
         if ("amount" in e && typeof e.amount !== "number") return { ...e, amount: mapAnimatable(e.amount, fn)! };
         if ("degrees" in e) return { ...e, degrees: mapAnimatable(e.degrees, fn)! };
         return e;
@@ -926,6 +929,7 @@ export function getAnimatable(clip: Clip, path: AnimPath): Animatable<number> | 
     return clip.transform?.[parts[1] as "x" | "y" | "scale" | "rotation"];
   }
   if (parts[0] === "opacity") return clip.opacity;
+  if (parts[0] === "crop" || parts[0] === "mask") return frameNumber(clip, path);
   if (parts[0] === "volume") return clip.type === "video" || clip.type === "audio" ? clip.volume : undefined;
   if (parts[0] === "effects") {
     const effect = clip.effects?.[Number(parts[1])] as Record<string, unknown> | undefined;
@@ -945,6 +949,9 @@ function defaultAnimValue(comp: Composition, path: AnimPath): number {
     case "opacity":
     case "volume":
       return 1;
+    case "mask.width":
+    case "mask.height":
+      return 0.8;
     default:
       return 0;
   }
@@ -957,6 +964,7 @@ export function setAnimatable(clip: Clip, path: AnimPath, value: Animatable<numb
     return { ...clip, transform: { ...t, [parts[1]]: value } };
   }
   if (parts[0] === "opacity") return { ...clip, opacity: value };
+  if (parts[0] === "crop" || parts[0] === "mask") return withFrameNumber(clip, path, value) ?? clip;
   if (parts[0] === "volume") return clip.type === "video" || clip.type === "audio" ? { ...clip, volume: value } : clip;
   if (parts[0] === "effects" && clip.effects) {
     const i = Number(parts[1]);
@@ -974,7 +982,12 @@ export function keyframedPaths(clip: Clip): AnimPath[] {
   for (const p of TRANSFORM_PATHS) if (hasKeyframes(getAnimatable(clip, p))) paths.push(p);
   if (hasKeyframes(clip.opacity)) paths.push("opacity");
   if ((clip.type === "video" || clip.type === "audio") && hasKeyframes(clip.volume)) paths.push("volume");
+  for (const path of framePaths(clip)) if (hasKeyframes(frameNumber(clip, path))) paths.push(path);
   clip.effects?.forEach((e, i) => {
+    if (e.kind === "cover") {
+      for (const name of COVER_NUMBERS) if (hasKeyframes(e[name])) paths.push(`effects.${i}.${name}`);
+      return;
+    }
     if ("amount" in e && hasKeyframes(e.amount as Animatable<number>)) paths.push(`effects.${i}.amount`);
     if ("degrees" in e && hasKeyframes(e.degrees)) paths.push(`effects.${i}.degrees`);
   });
@@ -1265,8 +1278,9 @@ export function freezeFrame(
   if (!comp || !loc || loc.track.locked || loc.clip.type !== "video" || at < loc.clip.from || at >= clipEnd(loc.clip)) {
     return { timeline: tl, holdClipId: null };
   }
-  const target = loc.clip;
-  const rel = at - target.from;
+  const rel = at - loc.clip.from;
+  // Its crop, its mask and what it covers hold still with it.
+  const target = heldFrameNumbers(loc.clip, rel) as typeof loc.clip;
   const t = target.transform;
   const image: Clip = stripUndefined({
     id: newId("clip"),
@@ -1275,7 +1289,10 @@ export function freezeFrame(
     from: at,
     durationInFrames: hold,
     name: still.name,
-    fit: target.fit,
+    // A video and an image fit the frame differently when nothing says how.
+    fit: target.fit ?? "contain",
+    crop: target.crop,
+    mask: target.mask,
     opacity: resolvedNumber(target.opacity, rel),
     transform: t && {
       ...t,

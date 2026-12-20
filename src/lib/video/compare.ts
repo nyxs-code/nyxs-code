@@ -56,10 +56,11 @@ export function clipOf(comp: Composition | null, clipId: string): Clip | null {
 export function comparableClip(comp: Composition | null, selectedIds: readonly string[]): Clip | null {
   if (selectedIds.length !== 1) return null;
   const clip = clipOf(comp, selectedIds[0]);
-  return clip && clip.effects && clip.effects.length > 0 ? clip : null;
+  return clip && clip.effects?.some((e) => e.kind !== "cover") ? clip : null;
 }
 
-/** The same document with that clip's effects taken out; null when the clip isn't there. */
+/** The same document with that clip's effects taken out, except what hides an area: "before" must not
+ *  show a face or a number plate that was covered; null when the clip isn't there. */
 export function withoutEffects(timeline: Timeline, compositionId: string, clipId: string): Timeline | null {
   let found = false;
   const compositions = timeline.compositions.map((comp) => {
@@ -71,8 +72,9 @@ export function withoutEffects(timeline: Timeline, compositionId: string, clipId
         clips: track.clips.map((clip) => {
           if (clip.id !== clipId) return clip;
           found = true;
-          const { effects: _effects, ...rest } = clip;
-          return rest as Clip;
+          const { effects, ...rest } = clip;
+          const covers = effects?.filter((e) => e.kind === "cover") ?? [];
+          return (covers.length ? { ...rest, effects: covers } : rest) as Clip;
         }),
       })),
     };

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AlignCenter, AlignLeft, AlignRight, Captions, Crop, Loader2, Move } from "lucide-react";
 import { useTranslations, type Translations } from "@/lib/i18n";
+import { framesPicture } from "@/lib/video/frameFields";
 import {
+  clipFit,
   defaultTransform,
   type Animatable,
   type Asset,
@@ -24,6 +26,8 @@ import { AnimRow } from "./AnimRow";
 import { EffectsEditor } from "./EffectsEditor";
 import { FontPicker } from "./FontPicker";
 import { DetachAudioButton, FootageSection } from "./FootageSection";
+import { FrameSections } from "./FrameSections";
+import { useFramePart } from "./framePart";
 import { PropsForm } from "./PropsForm";
 import { AdjustSection, LooksSection } from "./PictureSections";
 import { ColorInput, NumberInput, Pair, Row, SecondsField, Section, SectionAction, Segmented, Select, SliderField, TextInput, Toggle } from "./fields";
@@ -49,6 +53,7 @@ export interface ClipEditor {
 export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip: Clip; comp: Composition; timeline: Timeline; workspace: string; slug: string }) {
   const t = useTranslations().videoPanel;
   const [reframe, setReframe] = useState(false);
+  const [framePart, setFramePart] = useFramePart();
   const asked = useInspectorTab();
   const tabs = clipTabs(clip.type);
   const tab = tabs.includes(asked as ClipTab) ? asked : tabs[0];
@@ -116,7 +121,8 @@ export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip:
           <PropsForm props={clip.props ?? {}} onChange={(props) => ed.edit({ props }, "props")} t={t} />
         </Section>
       )}
-      <TransformSection ed={ed} t={t} />
+      <TransformSection ed={ed} t={t} {...(framesPicture(clip) ? { open: framePart === "framing", onOpenChange: (open: boolean) => setFramePart("framing", open) } : {})} />
+      {framesPicture(clip) && <FrameSections ed={ed} asset={asset} workspace={workspace} slug={slug} part={framePart} setPart={setFramePart} t={t} />}
       {picture && <LooksSection clip={clip} asset={asset} workspace={workspace} slug={slug} t={t} />}
       {picture && <AdjustSection ed={ed} t={t} />}
       {picture && <FitSection ed={ed} t={t} onReframe={clip.type === "video" ? () => setReframe(true) : undefined} />}
@@ -212,7 +218,7 @@ function TimingSection({ ed, t, fps, asset }: { ed: ClipEditor; t: T; fps: numbe
   );
 }
 
-function TransformSection({ ed, t }: { ed: ClipEditor; t: T }) {
+function TransformSection({ ed, t, open, onOpenChange }: { ed: ClipEditor; t: T; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const { clip, comp } = ed;
   const tr: Transform = clip.transform ?? defaultTransform(comp);
   const set = (field: keyof Transform) => (v: Animatable<number>, phase: "drag" | "commit") =>
@@ -223,7 +229,7 @@ function TransformSection({ ed, t }: { ed: ClipEditor; t: T }) {
     ? <SectionAction label={t.framingReset} onClick={() => ed.edit({ transform: undefined, opacity: undefined }, "transform.reset")} />
     : undefined;
   return (
-    <Section title={picture ? t.framing : t.transform} actions={reset}>
+    <Section title={picture ? t.framing : t.transform} actions={open === false ? undefined : reset} open={open} onOpenChange={onOpenChange}>
       <AnimRow label={picture ? t.frameSize : t.scale} value={tr.scale} fallback={1} factor={100} range={[0, 200]} min={0} suffix="%" onChange={set("scale")} {...common} />
       <AnimRow label={t.rotation} value={tr.rotation} fallback={0} range={[-180, 180]} suffix="°" onChange={set("rotation")} {...common} />
       <AnimRow
@@ -262,9 +268,9 @@ function FitSection({ ed, t, onReframe }: { ed: ClipEditor; t: T; onReframe?: ()
   return (
     <Section title={t.fit}>
       <Segmented
-        value={clip.fit ?? "cover"}
+        value={clipFit(clip)}
         options={[{ value: "cover", label: t.fitCover }, { value: "contain", label: t.fitContain }, { value: "fill", label: t.fitFill }]}
-        onChange={(fit) => ed.edit({ fit: fit === "cover" ? undefined : fit }, "fit")}
+        onChange={(fit) => ed.edit({ fit }, "fit")}
       />
       {onReframe && (
         <Button variant="secondary" className="mt-1 w-full" onClick={onReframe}>

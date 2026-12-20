@@ -117,6 +117,13 @@ interface ClipBase {
   transitionIn?: { kind: "fade" | "slide" | "wipe" | "flip" | "clock-wipe" | "iris" | "zoom" | "spin" | "blur" | "glitch" | "dip-white" | "dip-black" | "none";
                    durationInFrames: number; direction?: "from-left" | "from-right" | "from-top" | "from-bottom" };
   effects?: Effect[];
+  // video, image and scene clips only (the `frame` tool writes them). Shares of the picture, so they stay on the
+  // same part of it whatever the format or the fit:
+  crop?: { left?: A<number>; top?: A<number>; right?: A<number>; bottom?: A<number> };   // 0.1 = a tenth cut off that side
+  mask?: { shape: "circle" | "rect" | "line"; x: A<number>; y: A<number>;                 // the center, 0.5 = the middle
+           width?: A<number>; height?: A<number>;        // shares of the picture's SHORTER side; height = width when missing
+           rotation?: A<number>; feather?: A<number> /*0..1*/; radius?: number /*0..1, rect*/; invert?: boolean;
+           border?: { width: number /*0.03*/; color: string } };
 }
 type Clip =
   | { type: "video"; assetId; trimStart: number; playbackRate?: number; volume?: A<number>; pan?: number; sound?: { clean?: number; gainDb?: number }; fit?: "cover" | "contain" | "fill" }
@@ -154,7 +161,9 @@ type Effect =
   | { kind: "drop-shadow"; x: number; y: number; blur: number; color: string }
   | { kind: "chroma-key"; color: string; tolerance: number } | { kind: "vignette"; amount: number }
   // A colour mixed into the picture (an SVG filter, so transparent parts stay clear): amount 0..1, blend "soft-light" by default.
-  | { kind: "tint"; color: string; amount: Animatable<number>; blend?: "color" | "soft-light" | "overlay" | "multiply" | "screen" | "lighten" | "darken" };
+  | { kind: "tint"; color: string; amount: Animatable<number>; blend?: "color" | "soft-light" | "overlay" | "multiply" | "screen" | "lighten" | "darken" }
+  // Hides an area (a face, a number plate), placed like a mask; amount 0..1 is the blur. video, image and scene clips.
+  | { kind: "cover"; shape: "rect" | "circle"; mode: "blur" | "color"; color?: string; amount: A<number>; x: A<number>; y: A<number>; width: A<number>; height: A<number>; rotation?: A<number> };
 ```
 
 The document, for `add_clip` and `update_clip`, whose fields are these. Rules the validator enforces (it tells you the path of each error):
@@ -386,6 +395,7 @@ export const Lobby: React.FC = () => (
 - **Text templates** (`add_clip` with `template` and `clip: {text}`, the same as the editor's Text tab; `library` lists the 30 by category): titles (`big-title`, `neon`, `gradient-title`, `ribbon-title`, `underline-title`, `glitch-title`), labels (`lower-third`, `name-role` with "name
 role", `headline`, `tag`), social (`word-by-word` for a hook, `call-to-action`, `link-in-bio`, `question`, `speech-bubble`, `highlight`, `spoiler` for a reveal), numbers (`big-number`, `count-up` for a stat, `countdown` from the number written, `price-tag`), quotes and lists (`quote`, `big-quote`, `list-3` with one line per point, `before-after`, `arrow-text`) and effects (`typewriter`, `type-erase`, `pop-title`, `fade-up`). Each is one ordinary text clip sized to the format; change any field with it or afterwards with `update_clip`. Write your own style when none fits.
 - **Colour styles** (`effect` with `action: "style"`, the same as the editor's Color tab): `vivid`, `warm`, `cinematic`, `faded`, `black-white`, `noir`, `vintage`, and with tints `cold`, `teal-orange` (teal shadows, orange highlights), `sunset`, `night`; `original` takes the style off. A style replaces only the clip's colour effects (brightness, contrast, saturate, grayscale, sepia, invert, hue-rotate, vignette, tint) and keeps blur, shadow and chroma key. For a colour cast no style gives, add a `tint` effect yourself. Give every shot of a video the same style; tune single effects afterwards with `effect` update.
+- **Placing, cropping and masking a picture** (`frame`, the inspector's Place, Mask, Crop and Cover an area). `layout` does the usual ones in one step: `circle` puts a round picture in a corner around the face (a presenter over a screen recording: pass both clips and the one with the face goes on top), `left`/`right`/`top`/`bottom` give a half, and with two clips each takes one, playing together even if they came one after the other. `crop` cuts the edges, `fill: true` makes the rest fill the frame. `mask` shows only a circle, a rounded rectangle or one side of a line; `feather` blends two videos along it. `cover` hides a face, a plate or a name under a blur or a color: it stays on in transitions and in the export. What it hides usually moves, so look at a `contact_sheet` of the whole clip and add `keyframe`s on `effects.N.x` and `effects.N.y` until every frame is covered; when in doubt make the area bigger or use `mode: "color"`. Replacing the clip's file leaves those areas where they were: check them again.
 - **What the media panel offers**: `library` lists the sound effects (and which are recorded), music moods, camera moves, transitions, text templates and colour styles by id, searchable in English or the user's language, each with its tool; `play` lets the user hear a sound in the editor. `set_view` `media_tab` opens a tab for them to see it.
 - **Sound effects**: `sfx` places them by frame, leveled under a voice. One per thing that happens on screen, a background bed per place, and nothing on every cut. They are recordings from the user's sound library, made once with their ElevenLabs key; `describe` (in English) asks for one no kind covers. `sound_library` lists it, and removes the takes the user rejects; make new ones only when the user asks.
 - **The editor's Sounds tab** shows the same library grouped by kind and the six `music` moods; what the user drops there is what these tools make: an effect is `sfx` with `[{kind, frame}]` (its first take, seed 1), a mood is `music` with only that `mood`, which ducks under the "Voice" tracks when you don't pass `voice_ranges`. So "the thunder from the Sounds tab" is `sfx` kind `thunder`; you never need the tab, and nothing obliges you to use these sounds.
@@ -622,8 +632,8 @@ A video can't be changed here once it's on YouTube: the user does it in YouTube 
 - Transport: `transport` (play, pause, loop, rate, volume, mute), `seek` (frame, timecode, step), `set_in_out`, `wait_for_frame`.
 - Bulk: `apply`.
 - Clips: `add_clip`, `update_clip`, `move_clips`, `trim_clip`, `split_clips`, `duplicate_clips`, `delete_clips`, `replace_media`, `select`.
-- The rest of the timeline: `track`, `marker`, `comment`, `keyframe`, `set_transition`, `effect`, `update_composition`, `undo`, `redo`.
-- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `improve_sound`, `captions`, `subtitles` (files and a second language), `reframe`.
+- The rest of the timeline: `track`, `marker`, `comment`, `keyframe`, `set_transition`, `effect`, `frame`, `update_composition`, `undo`, `redo`.
+- Footage: `import_media`, `record`, `music`, `sfx`, `voice`, `voices`, `voice_add`, `voice_mark`, `add_scene`, `detach_audio`, `freeze_frame`, `set_speed`, `trim_to_in_out`, `remove_silences`, `transcript`, `cut_by_transcript`, `improve_sound`, `captions`, `subtitles` (files and a second language), `shorts` (out of a long video), `reframe`.
 - Export (the final file only after the user's yes): `proxy`, `render` (`normalize_lufs: true` levels the finished file to -14 LUFS and says what it measured before and after), `render_status`, `loudness` (a render's final level: -14 LUFS for YouTube), `still`, `export_standalone`. The first call that needs it installs the shared runtime once (a few minutes).
 - Asset library (models, textures, skies): `asset_library`, `asset_web_search`, `asset_import`.
 - The channel's memory: `channel_read`, `channel_save`, `channel_results`, `channel_review`, `channel_weekly`, `channel_delete`.

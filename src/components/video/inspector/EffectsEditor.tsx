@@ -9,7 +9,9 @@ import { DEFAULT_TINT_BLEND, TINT_BLENDS, type TintBlend } from "@/lib/video/tin
 
 type T = Translations["videoPanel"];
 
-const LABEL_KEYS: Record<EffectKind, keyof T["effectKinds"]> = {
+/** The areas a clip covers are effects too, but they have their own part of the inspector. */
+type ListedKind = Exclude<EffectKind, "cover">;
+const LABEL_KEYS: Record<ListedKind, keyof T["effectKinds"]> = {
   blur: "blur",
   brightness: "brightness",
   contrast: "contrast",
@@ -47,9 +49,11 @@ interface Props {
 export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: Props) {
   const labels = keyLabels(t);
   const replace = (i: number, e: Effect, phase: "drag" | "commit" = "commit") => onChange(effects.map((x, j) => (j === i ? e : x)), phase);
+  const listed = effects.flatMap((e, i) => (e.kind === "cover" ? [] : [i]));
   const move = (i: number, d: -1 | 1) => {
     const next = [...effects];
-    [next[i], next[i + d]] = [next[i + d], next[i]];
+    const to = listed[listed.indexOf(i) + d];
+    [next[i], next[to]] = [next[to], next[i]];
     onChange(next, "commit");
   };
   const iconBtn = "flex h-6 w-6 items-center justify-center rounded-[6px] text-text-400 hover:bg-bg-200 hover:text-text-100 disabled:opacity-30 disabled:hover:bg-transparent";
@@ -68,7 +72,7 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
         className="absolute inset-0 cursor-pointer opacity-0"
       >
         <option value="" disabled>{t.addEffect}</option>
-        {EFFECT_KINDS.map((k) => (
+        {EFFECT_KINDS.filter((k): k is ListedKind => k !== "cover").map((k) => (
           <option key={k} value={k}>{t.effectKinds[LABEL_KEYS[k]]}</option>
         ))}
       </select>
@@ -77,8 +81,9 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
 
   return (
     <Section title={t.effects} actions={addMenu} defaultOpen={false}>
-      {effects.length === 0 && <p className="text-[12px] text-text-400">{t.noEffects}</p>}
+      {listed.length === 0 && <p className="text-[12px] text-text-400">{t.noEffects}</p>}
       {effects.map((e, i) => {
+        if (e.kind === "cover") return null;
         const anim = (label: string, value: Animatable<number>, fallback: number, set: (v: Animatable<number>) => Effect, opts: { range?: [number, number]; min?: number; max?: number; step?: number; precision?: number; suffix?: string; factor?: number } = {}) => (
           <AnimRow label={label} value={value} fallback={fallback} from={from} durationInFrames={durationInFrames} labels={labels} onChange={(v, p) => replace(i, set(v), p)} {...opts} />
         );
@@ -86,10 +91,10 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
           <div key={i} className="rounded-[8px] border border-bg-300/60 p-2">
             <div className="mb-1.5 flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-text-100">{t.effectKinds[LABEL_KEYS[e.kind]]}</span>
-              <button type="button" className={iconBtn} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t.moveUp} data-tooltip={t.moveUp}>
+              <button type="button" className={iconBtn} disabled={i === listed[0]} onClick={() => move(i, -1)} aria-label={t.moveUp} data-tooltip={t.moveUp}>
                 <ArrowUp className="h-3.5 w-3.5" />
               </button>
-              <button type="button" className={iconBtn} disabled={i === effects.length - 1} onClick={() => move(i, 1)} aria-label={t.moveDown} data-tooltip={t.moveDown}>
+              <button type="button" className={iconBtn} disabled={i === listed[listed.length - 1]} onClick={() => move(i, 1)} aria-label={t.moveDown} data-tooltip={t.moveDown}>
                 <ArrowDown className="h-3.5 w-3.5" />
               </button>
               <button type="button" className={iconBtn} onClick={() => onChange(effects.filter((_, j) => j !== i), "commit")} aria-label={t.remove} data-tooltip={t.remove}>

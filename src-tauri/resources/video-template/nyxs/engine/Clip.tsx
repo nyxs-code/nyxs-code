@@ -3,6 +3,7 @@ import { Sequence, useCurrentFrame } from "remotion";
 import { clipEnd, resolveAnimatable, resolveTransform } from "./schema";
 import type { Asset, Clip, Composition, ShapeClip, Track, Transform, Transition } from "./schema";
 import { cssFilter, findEffect, TintDefs, Vignette } from "./effects";
+import { PictureFrame } from "./pictureFrame";
 import { AudioContent, ImageContent, VideoContent } from "./media";
 import { TextContent } from "./text";
 import { CaptionsContent } from "./captions";
@@ -109,6 +110,7 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
       break;
   }
 
+  const picture = clip.type === "video" || clip.type === "image" || clip.type === "scene";
   let node: React.ReactNode = (
     <div
       {...{ [CLIP_ID_ATTR]: clip.id, [TRACK_ID_ATTR]: track.id }}
@@ -121,12 +123,22 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
         transform: `${center ? "translate(-50%, -50%) " : ""}rotate(${t.rotation}deg) scale(${t.scale})`,
         transformOrigin: center ? "50% 50%" : "0 0",
         opacity,
-        filter: cssFilter(clip.effects, frame),
-        overflow: clip.type === "video" || clip.type === "image" || clip.type === "scene" ? "hidden" : undefined,
+        // A masked picture keeps its sharp edge whatever its own effects do; a shadow is the whole shape's.
+        filter: cssFilter(picture && (clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind === "drop-shadow") : clip.effects, frame),
+        overflow: picture ? "hidden" : undefined,
       }}
     >
-      {content}
-      {vignette ? <Vignette amount={vignette.amount} /> : null}
+      {picture ? (
+        <PictureFrame clip={clip} asset={"assetId" in clip ? assets.get(clip.assetId) : undefined} composition={composition} frame={frame}>
+          {content}
+          {vignette ? <Vignette amount={vignette.amount} /> : null}
+        </PictureFrame>
+      ) : (
+        <>
+          {content}
+          {vignette ? <Vignette amount={vignette.amount} /> : null}
+        </>
+      )}
       <TintDefs effects={clip.effects} frame={frame} />
     </div>
   );

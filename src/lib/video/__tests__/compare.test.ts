@@ -44,6 +44,13 @@ describe("the before/after comparison", () => {
     expect(getCompare()).toBeNull();
   });
 
+  it("never uncovers an area in the before side", () => {
+    const cover = { kind: "cover" as const, shape: "rect" as const, mode: "blur" as const, amount: 0.4, x: 0.5, y: 0.5, width: 0.2, height: 0.2 };
+    const tl = timeline([clip("c1", { effects: [brightness, cover] })]);
+    expect(withoutEffects(tl, "main", "c1")?.compositions[0].tracks[0].clips[0].effects).toEqual([cover]);
+    expect(comparableClip(composition([clip("c1", { effects: [cover] })]), ["c1"])).toBeNull();
+  });
+
   it("needs exactly one selected clip, and one with effects", () => {
     const main = composition([clip("c1", { effects: [brightness] }), clip("c2")]);
     expect(comparableClip(main, ["c1"])?.id).toBe("c1");
