@@ -143,9 +143,14 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
       }}
     >
       {picture ? (
-        <PictureFrame clip={clip} asset={"assetId" in clip ? assets.get(clip.assetId) : undefined} composition={composition} frame={frame}>
+        <PictureFrame
+          clip={clip}
+          asset={"assetId" in clip ? assets.get(clip.assetId) : undefined}
+          composition={composition}
+          frame={frame}
+          over={vignette && !peopleOnly ? <Vignette amount={vignette.amount} /> : null}
+        >
           {content}
-          {vignette && !peopleOnly ? <Vignette amount={vignette.amount} /> : null}
         </PictureFrame>
       ) : (
         <>

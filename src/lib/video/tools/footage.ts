@@ -279,7 +279,7 @@ export const FOOTAGE_TOOLS: VideoToolDef[] = [
   {
     name: "reframe",
     description:
-      "Turns the composition into 1080×1920 (a vertical short) and keeps the chosen video clips' face (or subject, or center) in frame with x/y keyframes: the editor's Reframe to 9:16 dialog makes the same plan. preview: true says which keyframes it would add and changes nothing, for the user to approve first. follow: face (a face per shot), subject (movement, when there are no faces) or center. Without a face it falls back to the subject, then the center, and says so.",
+      "Turns the composition into 1080×1920 (a vertical short) and keeps the chosen video clips' face (or subject, or center) in frame with keyframes on the clip's focus, which moves the picture inside the frame and never shows past its edge: the editor's Reframe to 9:16 dialog makes the same plan. preview: true says which keyframes it would add and changes nothing, for the user to approve first. follow: face (a face per shot), subject (movement, when there are no faces) or center. Without a face it falls back to the subject, then the center, and says so.",
     inputSchema: schema({
       clip_ids: { type: "array", items: { type: "string" }, description: "Video clips to follow. The selected ones, or the first video clip." },
       follow: { type: "string", enum: ["face", "subject", "center"], description: "Default face." },

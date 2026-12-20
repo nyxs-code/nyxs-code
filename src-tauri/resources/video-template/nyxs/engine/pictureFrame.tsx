@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from "react";
-import { applyEasing, clipFit, resolveCover, resolveCrop, resolveMask } from "./schema";
+import { applyEasing, clipFit, resolveCover, resolveCrop, resolveFocus, resolveMask } from "./schema";
 import type { Asset, Clip, Composition, Effect, ImageClip, SceneClip, VideoClip } from "./schema";
 import { cssFilter } from "./effects";
 import { coverArea, frameStyles, lineEnds, pictureBox, shapePath, shapePx, shortSide, type LookBox, type CoverArea, type LookStyle, type PictureMove } from "./frameLook";
@@ -10,8 +10,8 @@ export type PictureClip = VideoClip | ImageClip | SceneClip;
  *  darkens what is cut off. Never set when rendering. */
 export const CroppingClip = createContext<string | null>(null);
 
-export const clipPicture = (clip: Clip, asset: Asset | undefined, composition: Pick<Composition, "width" | "height">): LookBox =>
-  pictureBox(composition, asset, clipFit(clip));
+export const clipPicture = (clip: Clip, asset: Pick<Asset, "width" | "height"> | undefined, composition: Pick<Composition, "width" | "height">, frame: number): LookBox =>
+  pictureBox(composition, asset, clipFit(clip), resolveFocus(clip, frame));
 
 /** Where the slow zoom of a still picture has it at a frame. */
 export function kenBurnsAt(clip: PictureClip, frame: number): PictureMove | undefined {
@@ -34,11 +34,13 @@ export const PictureFrame: React.FC<{
   asset: Asset | undefined;
   composition: Pick<Composition, "width" | "height">;
   frame: number;
+  /** What goes over the picture and stays with the box when the picture moves in it. */
+  over?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ clip, asset, composition, frame, children }) => {
+}> = ({ clip, asset, composition, frame, over, children }) => {
   const cropping = useContext(CroppingClip) === clip.id;
   const box = { width: composition.width, height: composition.height };
-  const picture = clipPicture(clip, asset, composition);
+  const picture = clipPicture(clip, asset, composition, frame);
   const crop = cropping ? undefined : resolveCrop(clip.crop, frame);
   const mask = cropping ? undefined : resolveMask(clip.mask, frame);
   const styles = frameStyles(box, picture, crop, mask);
@@ -46,6 +48,8 @@ export const PictureFrame: React.FC<{
   const framed = !!(clip.crop || clip.mask);
   const border = mask ? clip.mask?.border : undefined;
   const move = kenBurnsAt(clip, frame);
+  const placed: React.CSSProperties =
+    resolveFocus(clip, frame) && asset?.width && asset.height ? { position: "absolute", left: picture.x, top: picture.y, width: picture.width, height: picture.height } : fill;
   const areas = covers.map((c) => coverArea(box, picture, resolveCover(c, frame), move));
   const hiding = areas.length ? coverFilterId(areas) : null;
   const looks = framed ? cssFilter(clip.effects?.filter((e) => e.kind !== "drop-shadow"), frame) : undefined;
@@ -54,7 +58,10 @@ export const PictureFrame: React.FC<{
       <div style={css(styles.inner)}>
         <div style={css(styles.window)}>
           <div style={{ ...fill, filter: looks }}>
-            <div style={{ ...fill, overflow: "hidden", filter: hiding ? `url(#${hiding})` : undefined }}>{children}</div>
+            <div style={{ ...fill, overflow: "hidden", filter: hiding ? `url(#${hiding})` : undefined }}>
+              <div style={placed}>{children}</div>
+              {over}
+            </div>
             {hiding ? <CoverFilter id={hiding} areas={areas} /> : null}
           </div>
           {mask && border && border.width > 0 ? <Border box={box} picture={picture} mask={mask} border={border} /> : null}

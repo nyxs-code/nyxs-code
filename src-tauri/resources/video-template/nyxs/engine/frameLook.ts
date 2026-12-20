@@ -73,14 +73,32 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const n = (v: number) => Math.round(v * 100) / 100 || 0;
 const px = (v: number) => `${n(v)}px`;
 
-/** Where the whole picture falls in the clip's box; a covering one sticks out of it. */
-export function pictureBox(box: { width: number; height: number }, source: { width?: number; height?: number } | undefined, fit: LookFit): LookBox {
+/** Which point of a covering picture goes to the middle of its box, in shares of the picture, and how close. */
+export interface FocusLook {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/** A picture moved to one side goes this far past the box, so a half pixel there never shows what is behind. */
+const PAST_EDGE = 0.5;
+
+/** Where the whole picture falls in the clip's box; a covering one sticks out of it. With a `focus` it moves as
+ *  far as it reaches, and never past its own edge. */
+export function pictureBox(box: { width: number; height: number }, source: { width?: number; height?: number } | undefined, fit: LookFit, focus?: FocusLook): LookBox {
   const sw = source?.width ?? 0;
   const sh = source?.height ?? 0;
   if (fit === "fill" || !(sw > 0) || !(sh > 0)) return { x: 0, y: 0, width: box.width, height: box.height };
-  const k = fit === "cover" ? Math.max(box.width / sw, box.height / sh) : Math.min(box.width / sw, box.height / sh);
+  const k = fit === "cover" ? Math.max(box.width / sw, box.height / sh) * Math.max(1, focus?.zoom ?? 1) : Math.min(box.width / sw, box.height / sh);
   const width = sw * k;
   const height = sh * k;
+  if (focus && fit === "cover") {
+    const place = (room: number, size: number, share: number) => {
+      const past = Math.min(PAST_EDGE, Math.max(0, size - room) / 2);
+      return clamp(room / 2 - size * share, room - size + past, -past);
+    };
+    return { x: place(box.width, width, focus.x), y: place(box.height, height, focus.y), width, height };
+  }
   return { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height };
 }
 

@@ -4291,6 +4291,9 @@ const t: Translations = {
     shotsFailed: "컷을 찾지 못했습니다: {error}",
     searchUnheardSoon: "1분 정도 걸립니다.",
     cutoutTakesBusy: "{from}에서 {to} 정도 걸립니다. 다른 프로그램이 컴퓨터를 쓰고 있습니다. 편집은 계속할 수 있습니다.",
+    focusX: "가로 중심",
+    focusY: "세로 중심",
+    focusZoom: "확대",
   },
   videoAgent: {
     frameThumbnailAlt: "렌더링된 프레임",

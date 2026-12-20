@@ -4261,6 +4261,9 @@ export interface Translations {
     shotsFailed: string;
     searchUnheardSoon: string;
     cutoutTakesBusy: string;
+    focusX: string;
+    focusY: string;
+    focusZoom: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;

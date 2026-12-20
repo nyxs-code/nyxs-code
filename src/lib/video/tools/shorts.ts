@@ -139,7 +139,7 @@ async function create(input: Json, ctx: VideoCallContext, t: VideoTarget, asset:
       timeline,
       message: [
         `Made ${comps.length} short(s), each a composition of its own (1080×1920); the original video and the composition on screen are as they were:`,
-        ...comps.map((c) => `- ${c.id} "${c.name}", ${(c.durationInFrames / c.fps).toFixed(1)} s at ${c.fps} fps, ${c.tracks[0].clips.some((k) => k.transform && typeof k.transform.x === "object") ? "following the face" : "the middle of the picture"}`),
+        ...comps.map((c) => `- ${c.id} "${c.name}", ${(c.durationInFrames / c.fps).toFixed(1)} s at ${c.fps} fps, ${c.tracks[0].clips.some((k) => k.type === "video" && typeof k.focus?.x === "object") ? "following the face" : "the middle of the picture"}`),
         "Show one with set_view {composition}, look at it with contact_sheet, and fix its words or framing there.",
       ].join("\n"),
     };

@@ -6,6 +6,7 @@ import type { Asset, Clip, Composition, ImageClip, VideoClip } from "./schema";
 import { drawsInSoftware, load, paint, type CutoutLook, type CutoutPictures } from "./cutoutPainter";
 import { findEffect, vignetteStops } from "./effects";
 import { ImageContent, VideoContent } from "./media";
+import { clipPicture } from "./pictureFrame";
 
 export type PersonClip = VideoClip | ImageClip;
 
@@ -79,15 +80,19 @@ function fitPlayed(canvas: HTMLCanvasElement, { width, height }: CutoutPictures)
 }
 
 /** The clip's vignette covers its box, and the picture may not fill it, or be cut by it. */
-function shadeOf(clip: PersonClip, cutout: Cutout, box: Props["box"]): CutoutLook["shade"] {
+function shadeOf(clip: PersonClip, cutout: Cutout, box: Props["box"], frame: number): CutoutLook["shade"] {
   const amount = findEffect(clip.effects, "vignette")?.amount ?? 0;
   if (amount <= 0 || !box) return undefined;
-  const across = box.width / cutout.width;
-  const down = box.height / cutout.height;
-  const fit = objectFit(clip);
-  const k = fit === "cover" ? Math.max(across, down) : Math.min(across, down);
+  const picture = clipPicture(clip, cutout, box, frame);
   const [clear, dark] = vignetteStops(amount);
-  return { rx: (Math.SQRT1_2 * across) / (fit === "fill" ? across : k), ry: (Math.SQRT1_2 * down) / (fit === "fill" ? down : k), clear, dark };
+  return {
+    x: (box.width / 2 - picture.x) / picture.width,
+    y: (box.height / 2 - picture.y) / picture.height,
+    rx: (Math.SQRT1_2 * box.width) / picture.width,
+    ry: (Math.SQRT1_2 * box.height) / picture.height,
+    clear,
+    dark,
+  };
 }
 
 const lookOf = (clip: PersonClip, frame: number, peopleOnly?: boolean): CutoutLook => ({
@@ -193,7 +198,7 @@ const NOTHING = { onFrame: () => undefined };
 const PlayedPeople: React.FC<Omit<Props, "trackVolume" | "muted">> = ({ clip, asset, cutout, frame, box }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const store = drawnOf(clip.id);
-  const shade = JSON.stringify(shadeOf(clip, cutout, box) ?? null);
+  const shade = JSON.stringify(shadeOf(clip, cutout, box, frame) ?? null);
   const look = useMemo(() => ({ ...lookOf(clip, 0, true), shade: (JSON.parse(shade) as CutoutLook["shade"] | null) ?? undefined }), [clip, shade]);
   useLayoutEffect(() => {
     const draw = () => {
@@ -227,7 +232,7 @@ const Rendered: React.FC<Props & { peopleOnly?: boolean }> = ({ clip, asset, cut
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const got = useRef<{ frame: number; color?: CanvasImageSource; matte?: CanvasImageSource }>({ frame: -1 });
   const whole = !clip.cutout && !peopleOnly;
-  const look = { ...lookOf(clip, frame, peopleOnly), shade: peopleOnly ? shadeOf(clip, cutout, box) : undefined };
+  const look = { ...lookOf(clip, frame, peopleOnly), shade: peopleOnly ? shadeOf(clip, cutout, box, frame) : undefined };
   const now = useRef({ frame, look });
   now.current = { frame, look };
   const take = useCallback((which: "color" | "matte", source: CanvasImageSource) => {

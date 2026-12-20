@@ -22,6 +22,7 @@ import { invoke } from "@/lib/ipc";
 import { changeMayTouch, subscribeFsChange, type FsChange } from "@/lib/fsWatch";
 import type { Asset, Clip, Composition, Timeline, TrackKind, Transition } from "./timelineSchema";
 import { validateTimeline } from "./timelineSchema";
+import { repairOldReframes } from "./reframe";
 import * as ops from "./timelineOps";
 import { StepHistory, type StepFiles, type StepsDelta, type StepsNow, type StepsWritten, type StoredHistory } from "./historySteps";
 import { DEFAULT_TRACK_VIEW, clampTrackHeight, sanitizeTrackView, type TrackSize } from "./trackHeights";
@@ -741,6 +742,13 @@ export async function openTimeline(workspace: string, slug: string, opts: { comp
   if (result.repaired) scheduleSave();
   else rememberWrite(serializeTimeline(timeline));
   loadHistory({ workspace, slug }, timeline, result.repaired);
+  const right = repairOldReframes(timeline);
+  if (right !== timeline) {
+    // A step of its own over the ones there were, saved now so an export has it too.
+    history.push(timeline);
+    setDocument(right);
+    scheduleSave();
+  }
   for (const l of [...playheadListeners]) l(0, "user");
   // A render writing its output, a build: changes that can't be timeline.json don't read it.
   unwatch = io.watch(workspace, (change) => {

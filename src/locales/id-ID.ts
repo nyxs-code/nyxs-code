@@ -4291,6 +4291,9 @@ const t: Translations = {
     shotsFailed: "Potongan tidak bisa dicari: {error}",
     searchUnheardSoon: "Perlu sekitar satu menit.",
     cutoutTakesBusy: "Klip ini butuh antara {from} dan {to}: program lain sedang memakai komputer. Anda bisa terus mengedit.",
+    focusX: "Tengah mendatar",
+    focusY: "Tengah tegak",
+    focusZoom: "Dekatkan",
   },
   videoAgent: {
     frameThumbnailAlt: "Frame yang dirender",

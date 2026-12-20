@@ -199,6 +199,16 @@ export function soundSpan(clip: VideoClip | AudioClip, fps: number): [number, nu
   return [clip.trimStart / fps, (clip.trimStart + used) / fps];
 }
 
+/** Which point of a picture that covers its box is in the middle of it, as far as the picture reaches: what the
+ *  vertical reframe writes. Shares of the picture, so it holds in another format. The box stays where it is;
+ *  moving it with `transform` would uncover what is behind, as the picture is cut by it. */
+export interface ClipFocus {
+  x: Animatable<number>;
+  y: Animatable<number>;
+  /** 1 covers the box and no more; 1.1 is a tenth closer. */
+  zoom?: Animatable<number>;
+}
+
 /** The picture without what is behind its people. */
 export interface ClipCutout {
   /** What goes there: nothing (the tracks under it show), the same background blurred, or a color. */
@@ -224,6 +234,7 @@ export interface VideoClip extends ClipBase {
   beats?: ClipBeats;
   fit?: "cover" | "contain" | "fill";
   cutout?: ClipCutout;
+  focus?: ClipFocus;
 }
 
 export interface ImageClip extends ClipBase {
@@ -231,6 +242,7 @@ export interface ImageClip extends ClipBase {
   assetId: string;
   fit?: "cover" | "contain" | "fill";
   cutout?: ClipCutout;
+  focus?: ClipFocus;
   /** Scale and offset (px) at the clip start and end, interpolated with ease-in-out. */
   kenBurns?: { fromScale: number; toScale: number; fromX: number; toX: number; fromY: number; toY: number };
 }
@@ -637,6 +649,13 @@ export function resolveCrop(crop: ClipCrop | undefined, frameInClip: number): { 
   if (!crop) return undefined;
   const side = (v: Animatable<number> | undefined) => (v === undefined ? 0 : resolveAnimatable(v, frameInClip));
   return { left: side(crop.left), top: side(crop.top), right: side(crop.right), bottom: side(crop.bottom) };
+}
+
+/** Where a picture is centered at a frame relative to its clip's start; only one that covers its box is. */
+export function resolveFocus(clip: Clip, frameInClip: number): { x: number; y: number; zoom: number } | undefined {
+  if ((clip.type !== "video" && clip.type !== "image") || !clip.focus || clipFit(clip) !== "cover") return undefined;
+  const { x, y, zoom } = clip.focus;
+  return { x: resolveAnimatable(x, frameInClip), y: resolveAnimatable(y, frameInClip), zoom: zoom === undefined ? 1 : resolveAnimatable(zoom, frameInClip) };
 }
 
 /** A clip's mask at a frame relative to its start, every number filled in. */
@@ -1051,6 +1070,15 @@ function checkCutout(c: Checker, cutout: unknown, path: string) {
   c.string(cutout.color, `${path}.color`, { optional: true });
 }
 
+function checkFocus(c: Checker, clip: Obj, path: string) {
+  if (clip.focus === undefined) return;
+  if (clip.type !== "video" && clip.type !== "image") return c.fail(`${path}.focus`, `only video and image clips have a picture to center, this one is "${String(clip.type)}"`);
+  if (!c.object(clip.focus, `${path}.focus`)) return;
+  c.animatable(clip.focus.x, `${path}.focus.x`);
+  c.animatable(clip.focus.y, `${path}.focus.y`);
+  c.animatable(clip.focus.zoom, `${path}.focus.zoom`, { optional: true, min: 0 });
+}
+
 function checkCropAndMask(c: Checker, clip: Obj, path: string) {
   const picture = clip.type === "video" || clip.type === "image" || clip.type === "scene";
   for (const field of ["crop", "mask"] as const) {
@@ -1125,6 +1153,7 @@ function checkClip(
     clip.effects.forEach((e, i) => checkEffect(c, e, `${path}.effects[${i}]`));
   }
   checkCropAndMask(c, clip, path);
+  checkFocus(c, clip, path);
   if (clip.cutout !== undefined && clip.type !== "video" && clip.type !== "image") c.fail(`${path}.cutout`, `only video and image clips have people to cut out, this one is "${String(clip.type)}"`);
   else checkCutout(c, clip.cutout, `${path}.cutout`);
   if (clip.behindPeople !== undefined && clip.type !== "text") c.fail(`${path}.behindPeople`, `only a text clip goes behind the people of the video under it, this one is "${String(clip.type)}"`);

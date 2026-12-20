@@ -4324,6 +4324,9 @@ const t: Translations = {
     shotsFailed: "No se pudieron buscar los cortes: {error}",
     searchUnheardSoon: "Tardará alrededor de un minuto.",
     cutoutTakesBusy: "El clip tardará entre {from} y {to}: otros programas están usando el equipo. Puedes seguir editando.",
+    focusX: "Centro horizontal",
+    focusY: "Centro vertical",
+    focusZoom: "Acercar",
   },
   videoAgent: {
     frameThumbnailAlt: "Fotograma renderizado",

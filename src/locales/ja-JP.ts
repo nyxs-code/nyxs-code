@@ -4291,6 +4291,9 @@ const t: Translations = {
     shotsFailed: "カットを探せませんでした: {error}",
     searchUnheardSoon: "1分ほどかかります。",
     cutoutTakesBusy: "{from}から{to}ほどかかります。ほかのプログラムがパソコンを使っています。編集は続けられます。",
+    focusX: "中心（横）",
+    focusY: "中心（縦）",
+    focusZoom: "近づける",
   },
   videoAgent: {
     frameThumbnailAlt: "レンダリングしたフレーム",

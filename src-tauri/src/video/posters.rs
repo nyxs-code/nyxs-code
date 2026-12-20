@@ -199,6 +199,7 @@ fn plain_footage(comp: &Value, frame: u64) -> Option<(String, f64)> {
         "crop",
         "mask",
         "cutout",
+        "focus",
     ];
     let kind = clip.get("type").and_then(Value::as_str)?;
     if !matches!(kind, "video" | "image") || changed.iter().any(|k| clip.get(k).is_some()) {
@@ -360,6 +361,7 @@ mod tests {
             json!({ "mask": { "shape": "circle", "x": 0.5, "y": 0.5 } }),
             json!({ "effects": [{ "kind": "cover" }] }),
             json!({ "cutout": { "behind": "blur" } }),
+            json!({ "focus": { "x": 0.2, "y": 0.5 } }),
         ] {
             assert_eq!(
                 plain_footage(&comp(json!([clip(extra)]), json!([])), 60),

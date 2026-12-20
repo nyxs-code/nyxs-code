@@ -4291,6 +4291,9 @@ const t: Translations = {
     shotsFailed: "कट नहीं खोजे जा सके: {error}",
     searchUnheardSoon: "लगभग एक मिनट लगेगा।",
     cutoutTakesBusy: "क्लिप में {from} से {to} लगेंगे: दूसरे प्रोग्राम कंप्यूटर का इस्तेमाल कर रहे हैं। आप एडिट करते रह सकते हैं।",
+    focusX: "क्षैतिज केंद्र",
+    focusY: "ऊर्ध्वाधर केंद्र",
+    focusZoom: "पास लाएँ",
   },
   videoAgent: {
     frameThumbnailAlt: "रेंडर किया गया फ़्रेम",

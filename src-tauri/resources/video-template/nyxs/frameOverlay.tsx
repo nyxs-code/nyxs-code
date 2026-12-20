@@ -66,7 +66,7 @@ export function turnHandle(outline: { box: LookBox; corners: LookPoint[]; round:
 
 /** What shows of a clip and the outline to select it by: the mask's edge, the crop's, or the box. */
 export function shownOutline(clip: Clip, asset: Asset | undefined, composition: Composition, frame: number): { box: LookBox; path: string; corners: LookPoint[]; round: boolean } | null {
-  const picture = clipPicture(clip, asset, composition);
+  const picture = clipPicture(clip, asset, composition, frame);
   const crop = resolveCrop(clip.crop, frame);
   const mask = resolveMask(clip.mask, frame);
   if (!crop && !mask) return null;
@@ -83,7 +83,7 @@ export function shownOutline(clip: Clip, asset: Asset | undefined, composition: 
 /** Whether a press on the screen lands on what still shows of the clip. */
 export function pressOnClip(clip: Clip, asset: Asset | undefined, composition: Composition, t: ResolvedTransform, frame: number, rect: ScreenRect, at: LookPoint): boolean {
   if (!clip.crop && !clip.mask) return true;
-  return showsAt(composition, clipPicture(clip, asset, composition), resolveCrop(clip.crop, frame), resolveMask(clip.mask, frame), clipSpace(t, composition, rect, composition).toBox(at));
+  return showsAt(composition, clipPicture(clip, asset, composition, frame), resolveCrop(clip.crop, frame), resolveMask(clip.mask, frame), clipSpace(t, composition, rect, composition).toBox(at));
 }
 
 /** The timeline with a drag's numbers in place, for the picture to follow the pointer. */
@@ -127,7 +127,7 @@ export const FrameOverlay: React.FC<{
   onDrag: (values: FrameValues, done: boolean) => void;
 }> = ({ composition, clip, asset, transform, target, frame, rect, onDrag }) => {
   const held = useRef<Held | null>(null);
-  const picture = clipPicture(clip, asset, composition);
+  const picture = clipPicture(clip, asset, composition, frame);
   const side = shortSide(picture);
   const space = clipSpace(transform, composition, rect, composition);
   const effect = typeof target === "object" ? clip.effects?.[target.cover] : undefined;

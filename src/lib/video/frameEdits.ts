@@ -15,6 +15,7 @@ import {
   isKeyframed,
   MASK_SHAPES,
   resolveCrop,
+  resolveFocus,
   resolveMask,
   resolveTransform,
   type Animatable,
@@ -35,8 +36,8 @@ export function assetOf(tl: Timeline, clip: Clip): Asset | undefined {
 }
 
 /** Where the clip's picture is inside its box, which is as big as the composition. */
-export const pictureOf = (comp: Pick<Composition, "width" | "height">, clip: Clip, asset: Asset | undefined, fit: LookFit = clipFit(clip)): LookBox =>
-  pictureBox(comp, asset, fit);
+export const pictureOf = (comp: Pick<Composition, "width" | "height">, clip: Clip, asset: Asset | undefined, frame = 0, fit: LookFit = clipFit(clip)): LookBox =>
+  pictureBox(comp, asset, fit, resolveFocus(clip, frame));
 
 // ---- Values ----
 
@@ -92,13 +93,14 @@ export function focusFrom(a: Pick<ReframeAnalysis, "width" | "height" | "frames"
 
 /** Where what shows of the clip is in the composition, not counting its turn. */
 export function clipOnScreen(comp: Pick<Composition, "width" | "height">, clip: Clip, asset: Asset | undefined, frame = 0): LookBox {
-  const b = shownBox(comp, pictureOf(comp, clip, asset), resolveCrop(clip.crop, frame), resolveMask(clip.mask, frame));
+  const b = shownBox(comp, pictureOf(comp, clip, asset, frame), resolveCrop(clip.crop, frame), resolveMask(clip.mask, frame));
   const t = resolveTransform(clip.transform, frame, comp);
   return { x: t.x + (b.x - comp.width / 2) * t.scale, y: t.y + (b.y - comp.height / 2) * t.scale, width: b.width * t.scale, height: b.height * t.scale };
 }
 
 /** The layout a clip is in, or null when it was placed by hand. */
 export function layoutOf(comp: Pick<Composition, "width" | "height">, clip: Clip, asset: Asset | undefined): FrameLayout | null {
+  if (resolveFocus(clip, 0)) return null;
   if (!clip.crop && !clip.mask && !clip.transform) return "full";
   const b = clipOnScreen(comp, clip, asset);
   const short = Math.min(comp.width, comp.height);
@@ -124,12 +126,12 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
  *  vertical video can fill a horizontal half and the other way round, never stretched. */
 export function layoutPatch(comp: Pick<Composition, "width" | "height">, clip: Clip, asset: Asset | undefined, layout: FrameLayout, opts: { focus?: FrameFocus; corner?: FrameCorner } = {}): Partial<Clip> {
   const fits = clip.type === "video" || clip.type === "image";
-  const clear = { crop: undefined, mask: undefined, transform: undefined };
+  const clear = { crop: undefined, mask: undefined, transform: undefined, ...(fits ? { focus: undefined } : {}) };
   if (layout === "full") {
     const same = !asset?.width || !asset.height || Math.abs(asset.width / asset.height - comp.width / comp.height) < 0.01;
     return { ...clear, ...(fits ? { fit: same ? undefined : "cover" } : {}) } as Partial<Clip>;
   }
-  const pic = pictureOf(comp, clip, asset, fits ? "contain" : "fill");
+  const pic = pictureOf(comp, clip, asset, 0, fits ? "contain" : "fill");
   const fit = fits ? { fit: "contain" as const } : {};
   const focus = opts.focus ?? CENTER;
   const transform = (scale: number, at: { x: number; y: number }, center: { x: number; y: number }) => ({
@@ -273,7 +275,7 @@ export function setCrop(tl: Timeline, compId: string, clipId: string, crop: Clip
 export function fillFrame(tl: Timeline, compId: string, clipId: string, frame = 0): Timeline {
   const comp = requireComp(tl, compId);
   const { clip } = requireClip(comp, clipId);
-  const w = cropWindow(comp, pictureOf(comp, clip, assetOf(tl, clip)), resolveCrop(clip.crop, frame));
+  const w = cropWindow(comp, pictureOf(comp, clip, assetOf(tl, clip), frame), resolveCrop(clip.crop, frame));
   if (w.width < 1 || w.height < 1) return tl;
   const t = resolveTransform(clip.transform, frame, comp);
   const scale = Math.max(comp.width / w.width, comp.height / w.height);

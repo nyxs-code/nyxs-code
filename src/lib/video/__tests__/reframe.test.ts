@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { emptyTimeline, type Timeline } from "@/lib/video/timelineSchema";
+import * as ops from "@/lib/video/timelineOps";
+import { applyLayout } from "@/lib/video/frameEdits";
+import { pictureBox } from "@/lib/video/frameLook";
+import { emptyTimeline, resolveFocus, validateTimeline, type Timeline, type VideoClip } from "@/lib/video/timelineSchema";
 import {
   applyReframe,
   centerAt,
@@ -7,6 +10,7 @@ import {
   cropAt,
   mainFace,
   planReframe,
+  repairOldReframes,
   trackOf,
   REFRAME_DEFAULTS,
   type ReframeAnalysis,
@@ -186,10 +190,13 @@ describe("planReframe and applyReframe", () => {
     expect([comp.width, comp.height]).toEqual([1080, 1920]);
     const clip = comp.tracks[0].clips[0];
     expect(clip.type === "video" && clip.fit).toBe("cover");
-    expect(clip.transform && typeof clip.transform.x === "object" && clip.transform.x.keyframes.length).toBe(plan.clips[0].keyframes.length);
-    // The first keyframe centers the first face (x 300 + 100): the crop moves right of center.
-    const x0 = clip.transform && typeof clip.transform.x === "object" ? clip.transform.x.keyframes[0].value : 0;
-    expect(x0).toBeGreaterThan(540);
+    const focus = clip.type === "video" ? clip.focus : undefined;
+    const x = focus && typeof focus.x === "object" ? focus.x.keyframes : [];
+    expect(x).toHaveLength(plan.clips[0].keyframes.length);
+    // The first keyframe centers the first face (x 300 + 100), and the clip's own box doesn't move.
+    expect(x[0].value).toBeLessThan(0.5);
+    expect(focus?.zoom).toBe(1.1);
+    expect(clip.transform).toBeUndefined();
   });
 
   it("keeps a plain center when there is nothing to follow", () => {
@@ -197,7 +204,8 @@ describe("planReframe and applyReframe", () => {
     expect(plan.followed).toBe("center");
     expect(plan.clips[0].keyframes).toEqual([]);
     const clip = applyReframe(footage(), "Main", plan).compositions[0].tracks[0].clips[0];
-    expect(clip.transform).toMatchObject({ x: 540, y: 960, scale: 1.1 });
+    expect(clip).toMatchObject({ focus: { x: 0.5, y: 0.5, zoom: 1.1 } });
+    expect(clip.transform).toBeUndefined();
   });
 
   it("keeps captions and titles in the same place of the new frame", () => {
@@ -305,5 +313,92 @@ describe("two people in the picture", () => {
     const track = trackOf(big(8, 24), "face", 500);
     expect(centerAt(track, 1700)?.cx).toBe(400);
     expect(centerAt(track, 2000)?.cx).toBeGreaterThan(1400);
+  });
+});
+
+describe("the point of the picture a reframe follows", () => {
+  const options = { clipIds: ["vc"], mode: "face" as const, smoothingMs: 500, zoom: 110 };
+  const reframed = () => applyReframe(footage(), "Main", planReframe(footage(), "Main", options, new Map([["a", analysis()]]))!);
+  const clips = (tl: Timeline) => tl.compositions[0].tracks[0].clips as VideoClip[];
+  const picture = (tl: Timeline, clip: VideoClip, frame: number) => pictureBox(tl.compositions[0], tl.assets[0], "cover", resolveFocus(clip, frame));
+
+  it("puts the picture where the crop said, always over the whole frame", () => {
+    const tl = reframed();
+    expect(validateTimeline(tl).ok).toBe(true);
+    const plan = planReframe(footage(), "Main", options, new Map([["a", analysis()]]))!;
+    for (const k of plan.clips[0].keyframes) {
+      const p = picture(tl, clips(tl)[0], k.frame);
+      expect(Math.abs(p.x + p.width / 2 - k.x)).toBeLessThan(1.1);
+      expect(Math.abs(p.y + p.height / 2 - k.y)).toBeLessThan(1.1);
+      expect(Math.max(p.x, p.y)).toBeLessThanOrEqual(0);
+      expect(p.x + p.width).toBeGreaterThanOrEqual(1080);
+      expect(p.y + p.height).toBeGreaterThanOrEqual(1920);
+    }
+  });
+
+  it("goes with the clip through a split, and covers another format too", () => {
+    const tl = reframed();
+    const at = (clip: VideoClip, frame: number) => resolveFocus(clip, frame)!.x;
+    const cut = ops.splitClip(tl, "Main", "vc", 100).timeline;
+    const [a, b] = clips(cut);
+    expect(at(a, 99)).toBeCloseTo(at(clips(tl)[0], 99), 4);
+    expect(at(b, 0)).toBeCloseTo(at(clips(tl)[0], 100), 4);
+    const square = changeFormat(tl, "Main", 1080, 1080);
+    const p = picture(square, clips(square)[0], 299);
+    expect(p.x).toBeLessThanOrEqual(0);
+    expect(p.x + p.width).toBeGreaterThanOrEqual(1080);
+  });
+
+  it("goes away when the clip is placed again", () => {
+    expect(clips(applyLayout(reframed(), "Main", { clip_ids: ["vc"], layout: "full" }).timeline)[0].focus).toBeUndefined();
+  });
+});
+
+describe("a document reframed before the picture moved inside its frame", () => {
+  /** What v0.9.19 wrote for a face that goes from x 400 to 1400: its crop every 0.4 s and at the end, in `transform`. */
+  const frames = [...Array.from({ length: 25 }, (_, i) => i * 12), 299];
+  const crops = frames.map((frame) => ({ frame, ...cropAt(1080, 1920, 1920, 1080, 400 + (frame / 299) * 1000, 540, 110) }));
+  const old = (): Timeline => {
+    const tl = footage();
+    Object.assign(tl.compositions[0], { width: 1080, height: 1920 });
+    const along = (of: "x" | "y") => ({ keyframes: crops.map((k) => ({ frame: k.frame, value: k[of] })) });
+    Object.assign(tl.compositions[0].tracks[0].clips[0], { fit: "cover", transform: { x: along("x"), y: along("y"), scale: 1.1, rotation: 0, anchor: "center" } });
+    return tl;
+  };
+  const clipOf = (tl: Timeline) => tl.compositions[0].tracks[0].clips[0] as VideoClip;
+  const changed = (edit: (clip: VideoClip, tl: Timeline) => void) => {
+    const tl = old();
+    edit(clipOf(tl), tl);
+    return tl;
+  };
+
+  it("becomes what the reframe writes now, once", () => {
+    const right = repairOldReframes(old());
+    const now = applyReframe(footage(), "Main", { width: 1080, height: 1920, zoom: 110, mode: "face", followed: "face", clips: [{ clipId: "vc", keyframes: crops }] });
+    expect(clipOf(right)).toEqual({ ...clipOf(now), transform: undefined });
+    expect(repairOldReframes(right)).toBe(right);
+  });
+
+  it("is also known after a split", () => {
+    const cut = ops.splitClip(old(), "Main", "vc", 100).timeline;
+    expect((repairOldReframes(cut).compositions[0].tracks[0].clips as VideoClip[]).every((c) => c.focus && !c.transform)).toBe(true);
+  });
+
+  it("isn't taken for one that somebody placed by hand", () => {
+    const keys = (c: VideoClip) => (c.transform!.x as { keyframes: { frame: number; value: number; easing?: "linear" }[] }).keyframes;
+    const byHand = [
+      changed((c) => void (c.fit = "contain")),
+      changed((c) => void (c.transform = { x: 300, y: 960, scale: 0.5, rotation: 0 })),
+      changed((c) => void (c.transform!.scale = 0.8)),
+      changed((c) => void (c.transform!.rotation = 4)),
+      changed((c) => void (keys(c)[3].easing = "linear")),
+      changed((c) => void (keys(c)[3].frame += 2)),
+      changed((c) => void (keys(c)[3].value = 9000)),
+      changed((c) => void (c.transform!.y = 960)),
+      changed((_c, tl) => void (tl.compositions[0].width = 1920)),
+      changed((_c, tl) => void Object.assign(tl.assets[0], { width: 1080, height: 1920 })),
+      footage(),
+    ];
+    for (const tl of byHand) expect(repairOldReframes(tl)).toBe(tl);
   });
 });

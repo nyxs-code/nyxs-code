@@ -137,8 +137,9 @@ describe("shortComposition", () => {
     expect(video.trimStart).toBe(Math.round((moment.startMs * 25) / 1000));
     expect(video.durationInFrames).toBe(comp.durationInFrames);
     expect(comp.durationInFrames).toBe(Math.round(((moment.endMs - moment.startMs) * 25) / 1000));
-    const x = (video.transform!.x as { keyframes: { value: number }[] }).keyframes[0].value;
-    expect(x).toBeLessThan(540);
+    const x = (video.focus!.x as { keyframes: { value: number }[] }).keyframes[0].value;
+    expect(x).toBeGreaterThan(0.5);
+    expect(video.transform).toBeUndefined();
     expect(captions.captions[0]).toMatchObject({ text: "Lo", startMs: 150 });
     expect(captions.captions.at(-1)!.text.trim()).toBe("micro.");
     expect(captions).toMatchObject({ language: "es", mode: "word-highlight" });

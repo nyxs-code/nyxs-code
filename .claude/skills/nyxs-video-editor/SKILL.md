@@ -297,6 +297,10 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Schema change** = type + `validateTimeline` check + both copies + a test; old documents must still load.
 - **Fonts on cards**: the CSP blocks Google Fonts. Cards use `@fontsource` packages imported by the panel;
   Inter is bundled as `'Inter Variable'` (plain `'Inter'` falls back to a serif).
+- **The reframe moves the picture inside its box, never the box** (`focus` on a clip that covers, `pictureBox`): the box is as big
+  as the frame and cuts the picture, so moving it with `transform` left black beside it, or the whole frame black. It went
+  out like that from v0.8.82 to v0.9.19 because the test looked at the numbers: `e2e/tests/reframePicture.spec.ts` looks at
+  the drawn picture. Documents reframed before are put right when they open (`repairOldReframes`).
 - **Positions are composition pixels.** Anything that changes the composition's size (reframe) must move the
   other clips with it (`applyReframe` scales x/y of every clip it doesn't reframe).
 - **Heavy jobs take turns on the whole computer**: `render.mjs` (videos, not stills) and every `review.mjs` task

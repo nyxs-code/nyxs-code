@@ -929,7 +929,7 @@ export function getAnimatable(clip: Clip, path: AnimPath): Animatable<number> | 
     return clip.transform?.[parts[1] as "x" | "y" | "scale" | "rotation"];
   }
   if (parts[0] === "opacity") return clip.opacity;
-  if (parts[0] === "crop" || parts[0] === "mask" || parts[0] === "cutout") return frameNumber(clip, path);
+  if (parts[0] === "crop" || parts[0] === "mask" || parts[0] === "cutout" || parts[0] === "focus") return frameNumber(clip, path);
   if (parts[0] === "volume") return clip.type === "video" || clip.type === "audio" ? clip.volume : undefined;
   if (parts[0] === "effects") {
     const effect = clip.effects?.[Number(parts[1])] as Record<string, unknown> | undefined;
@@ -954,6 +954,11 @@ function defaultAnimValue(comp: Composition, path: AnimPath): number {
       return 0.8;
     case "cutout.blur":
       return 0.45;
+    case "focus.x":
+    case "focus.y":
+      return 0.5;
+    case "focus.zoom":
+      return 1;
     default:
       return 0;
   }
@@ -966,7 +971,7 @@ export function setAnimatable(clip: Clip, path: AnimPath, value: Animatable<numb
     return { ...clip, transform: { ...t, [parts[1]]: value } };
   }
   if (parts[0] === "opacity") return { ...clip, opacity: value };
-  if (parts[0] === "crop" || parts[0] === "mask" || parts[0] === "cutout") return withFrameNumber(clip, path, value) ?? clip;
+  if (parts[0] === "crop" || parts[0] === "mask" || parts[0] === "cutout" || parts[0] === "focus") return withFrameNumber(clip, path, value) ?? clip;
   if (parts[0] === "volume") return clip.type === "video" || clip.type === "audio" ? { ...clip, volume: value } : clip;
   if (parts[0] === "effects" && clip.effects) {
     const i = Number(parts[1]);
@@ -1297,6 +1302,7 @@ export function freezeFrame(
     crop: target.crop,
     mask: target.mask,
     cutout: target.cutout,
+    focus: target.focus,
     opacity: resolvedNumber(target.opacity, rel),
     transform: t && {
       ...t,

@@ -4291,6 +4291,9 @@ const t: Translations = {
     shotsFailed: "The cuts couldn't be found: {error}",
     searchUnheardSoon: "It takes about a minute.",
     cutoutTakesBusy: "The clip will take between {from} and {to}: other programs are using the computer. You can go on editing.",
+    focusX: "Center across",
+    focusY: "Center down",
+    focusZoom: "Closer",
   },
   videoAgent: {
     frameThumbnailAlt: "Rendered frame",

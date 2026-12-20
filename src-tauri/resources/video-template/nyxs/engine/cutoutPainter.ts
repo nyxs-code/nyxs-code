@@ -12,9 +12,9 @@ export interface CutoutLook {
   color: string;
   /** Only the people, whatever goes behind: what is put over a text. */
   peopleOnly?: boolean;
-  /** The clip's vignette over them, which must not darken the text: its corners, in shares of this picture's
-   *  width and height from the middle, where it starts (%) and how dark it gets. */
-  shade?: { rx: number; ry: number; clear: number; dark: number };
+  /** The clip's vignette over them, which must not darken the text: its middle, and its corners from it,
+   *  in shares of this picture's width and height, where it starts (%) and how dark it gets. */
+  shade?: { x: number; y: number; rx: number; ry: number; clear: number; dark: number };
 }
 
 export interface CutoutPictures {
@@ -250,16 +250,16 @@ export function paint(to: HTMLCanvasElement, look: CutoutLook, pictures: Pick<Cu
   ctx.globalCompositeOperation = "copy";
   ctx.drawImage(canvas, 0, canvas.height - to.height, to.width, to.height, 0, 0, to.width, to.height);
   if (look.shade) {
-    const { rx, ry, clear, dark } = look.shade;
+    const { x, y, rx, ry, clear, dark } = look.shade;
     const dim = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
     dim.addColorStop(Math.min(1, clear / 100), "rgba(0,0,0,0)");
     dim.addColorStop(1, `rgba(0,0,0,${dark})`);
     ctx.globalCompositeOperation = "source-atop";
     ctx.save();
-    ctx.translate(to.width / 2, to.height / 2);
+    ctx.translate(x * to.width, y * to.height);
     ctx.scale(rx * to.width, ry * to.height);
     ctx.fillStyle = dim;
-    ctx.fillRect(-0.5 / rx, -0.5 / ry, 1 / rx, 1 / ry);
+    ctx.fillRect(-x / rx, -y / ry, 1 / rx, 1 / ry);
     ctx.restore();
   }
   ctx.globalCompositeOperation = "source-over";

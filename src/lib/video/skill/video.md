@@ -55,7 +55,7 @@ Most requests are edits of an existing file ("cut the first 5 s of demo.mov and 
    - A speed that changes inside the clip: `set_speed` with `curve: [[frame, speed], …]` (frames of the clip, 0.25–4, at least two pairs; `clear: true` removes it). The clip keeps its length and plays more or less source, so it needs those source frames left after its trim. It is the same curve the editor draws in the inspector's Speed tab, so the frame at N is the same in the agent's render and in the user's preview.
    - Separate the sound: `detach_audio`.
    - Another format (landscape to vertical, square…): `editor` with `composition.resize` and `{width, height}`, the header's format menu: every clip keeps its place and titles and shapes scale to fit. `update_composition` changes only the size and leaves them where they were. To follow a face in vertical, `reframe`.
-   - Crop/zoom: `update_clip` with `transform.scale` > 1 and `x/y` to reframe (e.g. 16:9 → 9:16 vertical: `update_composition` to 1080×1920, video `fit: "cover"`, `keyframe` on `transform.x` to follow the subject).
+   - Crop/zoom: `update_clip` with `transform.scale` > 1 and `x/y` to reframe . To choose which part of a picture that covers the frame is seen (16:9 footage in a vertical video), `fit: "cover"` and `focus: {x, y, zoom}`, shares of the picture, with `keyframe` on `focus.x` to follow the subject: never `transform.x`, which moves the cut picture and leaves black beside it.
 4. **Add on top**: captions (`captions`, then restyle with `update_clip`), titles/lower thirds (text clips or the `LowerThird` scene), music on an audio track, a logo/end card.
 5. **Music with ducking**: music volume ~0.5 where nobody speaks and ~0.12–0.2 under speech. Use the captions' timestamps to place `keyframe`s on the music clip's `volume` (frames relative to the clip, 8–12 frames to dip and to come back). Fade the music out over the last 1–2 s (`fadeOut`). Keep the original speech at 1.
 6. **Check** the cuts with `screenshot` right before and after each cut, and the captions over the new timing. `transport` to play it for the user.
@@ -133,8 +133,8 @@ interface ClipBase {
            border?: { width: number /*0.03*/; color: string } };
 }
 type Clip =
-  | { type: "video"; assetId; trimStart: number; playbackRate?: number; volume?: A<number>; pan?: number; sound?: { clean?: number; gainDb?: number }; beats?: { tempo?: 0.5 | 2; strong?: number }; fit?: "cover" | "contain" | "fill"; cutout?: Cutout }
-  | { type: "image"; assetId; fit?; cutout?: Cutout; kenBurns?: { fromScale; toScale; fromX; toX; fromY; toY } }
+  | { type: "video"; assetId; trimStart: number; playbackRate?: number; volume?: A<number>; pan?: number; sound?: { clean?: number; gainDb?: number }; beats?: { tempo?: 0.5 | 2; strong?: number }; fit?: "cover" | "contain" | "fill"; cutout?: Cutout; focus?: Focus }
+  | { type: "image"; assetId; fit?; cutout?: Cutout; focus?: Focus; kenBurns?: { fromScale; toScale; fromX; toX; fromY; toY } }
   | { type: "audio"; assetId; trimStart: number; volume?: A<number>; pan?: number; sound?: { clean?: number; gainDb?: number }; beats?: { tempo?: 0.5 | 2; strong?: number }; fadeIn?: number; fadeOut?: number }
   | { type: "text"; text: string; style: TextStyle; animation?: { in?: TextAnimation; out?: TextAnimation }; behindPeople?: boolean /* behind the people of the video or photo under it */ }
   | { type: "shape"; shape: "rect" | "circle" | "line"; fill: string; stroke?; strokeWidth?; radius?; width: number; height: number }
@@ -143,6 +143,8 @@ type Clip =
   // (each also has the ClipBase fields)
 // Only the people of the clip (the `cutout` tool writes it): behind them nothing (the tracks under it show), the same
 // background blurred, or a color. blur 0..1, 0.45 when missing. It takes the place of a chroma-key on the same clip.
+// Which point of a picture with fit "cover" goes to the middle of its frame, as far as the picture reaches (`reframe` writes it).
+interface Focus { x: A<number>; y: A<number>; zoom?: A<number> /* 1 covers the frame, 1.1 is closer */ }
 interface Cutout { behind: "none" | "blur" | "color"; blur?: A<number>; color?: string }
 
 interface TextStyle {
@@ -443,7 +445,7 @@ role", `headline`, `tag`), social (`word-by-word` for a hook, `call-to-action`, 
 3. Show the user the titles, lengths and reasons, and `create` the ones they want: `{n}` for a proposal, `{first, last, title}` for sentences. The title names the composition and the exported file.
 
 - The original and the composition on screen aren't touched; it's one undo step. `editor` with `composition.show`, `composition.rename` and `composition.delete` goes between them and back, names them and takes one out.
-- The picture follows one face and cuts to another when someone else takes over. With two people side by side it may stay with the one who isn't talking: look at it with `contact_sheet`, and correct it with `reframe` or the clip's `transform`.
+- The picture follows one face and cuts to another when someone else takes over. With two people side by side it may stay with the one who isn't talking: look at it with `contact_sheet`, and correct it with `reframe` or the clip's `focus`.
 - A moment that lasts a little more or less than asked is left as it is: don't cut a sentence to make it fit.
 
 ## Finding a moment in the footage
@@ -473,7 +475,7 @@ role", `headline`, `tag`), social (`word-by-word` for a hook, `call-to-action`, 
 
 ## Vertical shorts: 9:16
 
-`reframe` turns the composition into 1080×1920 and keeps a face in frame: it finds the faces of the video clips with a pinned YuNet model (MIT, 233 KB, downloaded once under the app's data folder), takes the largest one at each sampled moment, smooths it with a fixed window and writes x/y keyframes (one every 0.4 s). The editor's Reframe to 9:16 dialog calls the same plan, so the same settings give the same keyframes.
+`reframe` turns the composition into 1080×1920 and keeps a face in frame: it finds the faces of the video clips with a pinned YuNet model (MIT, 233 KB, downloaded once under the app's data folder), frames each shot on its own, stays still while the face is comfortable in the picture and goes to its new place in one calm move. It writes keyframes of the clip's `focus`, only where the camera stops, starts or bends, and the picture always fills the frame. The editor's Reframe to 9:16 dialog calls the same plan, so the same settings give the same keyframes.
 
 - `preview: true` says how many keyframes it would add and changes nothing: use it when the user hasn't seen the result or the clip is long; apply directly when they asked for it.
 - `follow`: `face` (with no face in any sampled frame it follows `subject`, then `center`, and says so), `subject` (movement), `center` (fixed crop). `zoom` 100–140 tightens the shot; `smoothing_ms` 200–1000 calms the move.

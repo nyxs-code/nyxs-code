@@ -1,4 +1,4 @@
-import { clipEnd, defaultTransform, type Animatable, type Timeline, type VideoClip } from "./timelineSchema";
+import { clipEnd, defaultTransform, isKeyframed, type Animatable, type Asset, type Clip, type ClipFocus, type Composition, type Timeline, type VideoClip } from "./timelineSchema";
 import * as ops from "./timelineOps";
 
 /** The 9:16 reframe: which part of a horizontal picture follows the face, and the keyframes that
@@ -446,6 +446,21 @@ export function changeFormat(tl: Timeline, compId: string, width: number, height
   return next;
 }
 
+/** The positions of `cropAt` as the point of the picture that each leaves in the middle. Without the file's size
+ *  nobody knows where that is, so it is the picture's own middle. */
+function focusFrom(keyframes: readonly { frame: number; x: number; y: number }[], box: { width: number; height: number }, source: Pick<Asset, "width" | "height"> | undefined, zoom: number): ClipFocus {
+  const own = zoom === 1 ? {} : { zoom };
+  if (!keyframes.length || !source?.width || !source.height) return { x: 0.5, y: 0.5, ...own };
+  const k = Math.max(box.width / source.width, box.height / source.height) * zoom;
+  const share = (center: number, at: number, size: number) => Math.round((0.5 - (at - center) / size) * 1e5) / 1e5;
+  const along = (value: (p: (typeof keyframes)[number]) => number) => ({ keyframes: keyframes.map((p) => ({ frame: p.frame, value: value(p) })) });
+  return {
+    x: along((p) => share(box.width / 2, p.x, (source.width as number) * k)),
+    y: along((p) => share(box.height / 2, p.y, (source.height as number) * k)),
+    ...own,
+  };
+}
+
 /** The timeline with the vertical composition, and every planned clip covered and following.
  *  The other clips (captions, titles, footage left as it was) keep the same place relative to the
  *  frame: a caption centered at 78% of the height stays centered at 78%. */
@@ -455,17 +470,67 @@ export function applyReframe(tl: Timeline, compId: string, plan: ReframePlan): T
     const comp = ops.getComposition(next, compId);
     const clip = comp?.tracks.flatMap((t) => t.clips).find((c) => c.id === p.clipId);
     if (!clip) continue;
-    const prev = clip.transform;
-    const base = { rotation: prev?.rotation ?? 0, anchor: prev?.anchor ?? "center", scale: plan.zoom / 100 };
-    const transform =
-      p.keyframes.length > 0
-        ? {
-            x: { keyframes: p.keyframes.map((k) => ({ frame: k.frame - clip.from, value: k.x })) },
-            y: { keyframes: p.keyframes.map((k) => ({ frame: k.frame - clip.from, value: k.y })) },
-            ...base,
-          }
-        : { x: Math.round(plan.width / 2), y: Math.round(plan.height / 2), ...base };
-    next = ops.updateClip(next, compId, p.clipId, { fit: "cover", transform });
+    const rotation = clip.transform?.rotation ?? 0;
+    const keyframes = p.keyframes.map((k) => ({ ...k, frame: k.frame - clip.from }));
+    const asset = next.assets.find((a) => "assetId" in clip && a.id === clip.assetId);
+    const focus = focusFrom(keyframes, plan, asset, plan.zoom / 100);
+    // The clip's box is the frame itself, and the picture moves inside: its own place goes back to the start.
+    const transform = rotation ? { ...defaultTransform(plan), rotation } : undefined;
+    next = ops.updateClip(next, compId, p.clipId, { fit: "cover", focus, transform } as Partial<VideoClip>);
   }
   return next;
+}
+
+/** Fewer than these say nothing of who wrote them. */
+const OLD_KEYFRAMES = 3;
+const OLD_STEP_SECS = 0.4;
+
+/**
+ * Until v0.9.20 the reframe moved the clip's box instead of the picture inside it, which left black at one side
+ * or the whole frame black. What it wrote is told by all of its marks at once, which nobody leaves by hand: a
+ * horizontal video that covers a 1080x1920 frame, at 100 to 140 % of its size and not turned, with `x` and `y` moving
+ * at the same frames, one every 0.4 s and without easing, and never further than its picture reaches.
+ */
+function oldReframe(comp: Composition, clip: Clip, asset: Asset | undefined): ClipFocus | null {
+  if (clip.type !== "video" || clip.fit !== "cover" || clip.focus || !clip.transform || comp.width !== REFRAME_WIDTH || comp.height !== REFRAME_HEIGHT) return null;
+  const { x, y, scale, rotation, anchor } = clip.transform;
+  if (!asset?.width || !asset.height || asset.width / asset.height <= comp.width / comp.height) return null;
+  if (typeof scale !== "number" || scale * 100 < REFRAME_ZOOM.min || scale * 100 > REFRAME_ZOOM.max || rotation !== 0 || anchor === "top-left") return null;
+  if (!isKeyframed(x) || !isKeyframed(y) || x.keyframes.length < OLD_KEYFRAMES || x.keyframes.length !== y.keyframes.length) return null;
+  const step = Math.max(1, Math.round(comp.fps * OLD_STEP_SECS));
+  const k = Math.max(comp.width / asset.width, comp.height / asset.height) * scale;
+  const reach = { x: (asset.width * k - comp.width) / 2 + 1, y: (asset.height * k - comp.height) / 2 + 1 };
+  let regular = 0;
+  for (const [i, a] of x.keyframes.entries()) {
+    const b = y.keyframes[i];
+    if (a.frame !== b.frame || a.easing || b.easing) return null;
+    if (Math.abs(a.value - comp.width / 2) > reach.x || Math.abs(b.value - comp.height / 2) > reach.y) return null;
+    if (i === 0) continue;
+    const gap = a.frame - x.keyframes[i - 1].frame;
+    if (gap > step) return null;
+    if (gap === step) regular++;
+  }
+  // A cut to another person, or a trim, puts a few of them closer together.
+  if (regular * 2 < x.keyframes.length - 1) return null;
+  return focusFrom(x.keyframes.map((a, i) => ({ frame: a.frame, x: a.value, y: y.keyframes[i].value })), comp, asset, scale);
+}
+
+/** The same document with the clips an old reframe left out of the frame put right; the very same one when there
+ *  is none. */
+export function repairOldReframes(tl: Timeline): Timeline {
+  let changed = false;
+  const compositions = tl.compositions.map((comp) => ({
+    ...comp,
+    tracks: comp.tracks.map((track) => ({
+      ...track,
+      clips: track.clips.map((clip) => {
+        const focus = oldReframe(comp, clip, "assetId" in clip ? tl.assets.find((a) => a.id === clip.assetId) : undefined);
+        if (!focus) return clip;
+        changed = true;
+        const { transform: _moved, ...rest } = clip as VideoClip;
+        return { ...rest, focus };
+      }),
+    })),
+  }));
+  return changed ? { ...tl, compositions } : tl;
 }
