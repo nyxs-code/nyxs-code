@@ -17,6 +17,7 @@ import { renderConcurrency, tabMemory } from "./encoder.mjs";
 import { withGraphics } from "./graphics.mjs";
 import { assetCollector, assetsUsed } from "./lib/assetLibrary.mjs";
 import { captionBox, captionPages, characterFindings, codesAt, editFindings, framesToSee, mergePlan, pictureFindings, sortFindings, withoutCuts } from "./lib/audit.mjs";
+import { colorSize, lightAndVoice } from "./lib/auditPicture.mjs";
 import { chromeExecutable, emit, ff, pool, readRequest, runTask, runtimeDir, timecode } from "./lib/common.mjs";
 import { launchChrome, navigate, openPlainPage } from "./lib/cdp.mjs";
 import { frameFolder, framePath, frameWidth, keepFrame, missingFrames, runsOf } from "./lib/frameCache.mjs";
@@ -24,6 +25,7 @@ import { repaintWhole } from "./lib/fullRepaint.mjs";
 import { placeSounds } from "./lib/soundFiles.mjs";
 import { cutoutMark, placeCutouts } from "./lib/cutoutFiles.mjs";
 import { heavyTurn } from "./lib/heavyLock.mjs";
+import { nextFrame, readStepsLine, sceneClips, walkersOf } from "./lib/sceneSteps.mjs";
 
 const MAX_SHEET_WIDTH = 1920;
 const MAX_FRAMES = 100;
@@ -231,13 +233,19 @@ function wordsIn(comp, fps, from, to) {
     .join(" ");
 }
 
-/** Small grey copies of drawn frames: enough to tell black, frozen and stray pictures. */
-async function greyPictures(renderer, dir, frames, work) {
+/**
+ * Small grey copies of drawn frames: enough to tell black, frozen and stray pictures. In the same
+ * decoding, colour copies of `color` size go to `colorFile` for the light (lib/auditPicture.mjs).
+ */
+async function greyPictures(renderer, dir, frames, work, color) {
   const [w, h] = [36, 64];
   const list = path.join(work, "grey.txt");
   fs.writeFileSync(list, frames.map((f) => `file '${framePath(dir, f).replace(/\\/g, "/")}'\nduration 0.04`).join("\n"));
   const raw = path.join(work, "grey.raw");
-  await ff(renderer, "ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-vf", `scale=${w}:${h}:flags=area,format=gray`, "-fps_mode", "passthrough", "-c:v", "rawvideo", "-f", "image2pipe", raw]);
+  const out = ["-fps_mode", "passthrough", "-c:v", "rawvideo", "-f", "image2pipe"];
+  const colorFile = path.join(work, "color.raw");
+  const graph = `[0:v]split=2[a][b];[a]scale=${w}:${h}:flags=area,format=gray[g];[b]scale=${color[0]}:${color[1]}:flags=area,format=rgb24[c]`;
+  await ff(renderer, "ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-filter_complex", graph, "-map", "[g]", ...out, raw, "-map", "[c]", ...out, colorFile]);
   const bytes = fs.readFileSync(raw);
   return frames.slice(0, Math.floor(bytes.length / (w * h))).map((_, i) => bytes.subarray(i * w * h, (i + 1) * w * h));
 }
@@ -276,8 +284,10 @@ async function check(renderer, bundler, projectDir, opts) {
     const captions = clipsOf(comp)
       .filter((x) => x.clip.type === "captions")
       .flatMap(({ clip }) => captionPages(clip, composition.fps).map((p) => ({ ...p, box: captionBox(clip, p, composition) })));
-    const pictures = await greyPictures(renderer, dir, frames, work);
+    const size = colorSize(composition.width, composition.height);
+    const pictures = await greyPictures(renderer, dir, frames, work, size);
     const found = [
+      ...lightAndVoice({ colorFile: path.join(work, "color.raw"), size, pictures, first, notes, captions, shots, comp, fps: composition.fps, projectDir }),
       ...characterFindings(notes, { captions, shots }),
       ...pictureFindings(pictures, { first, cuts: shots.map((x) => x.from) }),
       ...(comp ? editFindings({ comp, shots }) : []),
@@ -306,12 +316,60 @@ async function check(renderer, bundler, projectDir, opts) {
       frames: frames.length,
       frameRange: [first, last],
       shots: shots.length,
-      characters: new Set(notes.map((n) => n.id)).size,
+      characters: new Set(notes.filter((n) => !n.k).map((n) => n.id)).size,
       assets: assetsUsed(assetsSeen(dir)),
       ...drawnWith,
       ...opened.waited,
       elapsedMs: Date.now() - started,
     });
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/**
+ * The footsteps of the composition's directed scenes, for the sound (src-tauri/src/video/foley.rs): a small frame of
+ * each directed scene is drawn (`nextFrame` walks a scene clip through the scenes it plays), and each `<Actor>` logs
+ * every landing of its scene at the composition's frames.
+ */
+async function steps(renderer, bundler, projectDir, opts) {
+  const started = Date.now();
+  const opened = await openComposition(renderer, bundler, projectDir, opts);
+  const { serveUrl, composition, inputProps, turn } = opened;
+  const comp = inputProps.timeline?.compositions?.find((c) => c.id === opts.compositionId);
+  if (!comp) throw new Error("Steps are read from the scenes of a Nyxs Video composition.");
+  const clips = sceneClips(comp);
+  const lines = [];
+  let drawnFrames = 0;
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "nyxs-steps-"));
+  try {
+    const { drawnWith } = await drawn(opened.request, async (graphics) => {
+      const { envVariables, ...options } = graphics.options;
+      const browser = await renderer.openBrowser("chrome", { chromiumOptions: options.chromiumOptions });
+      try {
+        for (const [i, clip] of clips.entries()) {
+          for (let frame = clip.from; frame !== null && frame < composition.durationInFrames; ) {
+            await turn.between();
+            const here = [];
+            await renderer.renderStill({
+              serveUrl, composition, inputProps, imageFormat: "jpeg", jpegQuality: 40, scale: Math.min(1, 160 / composition.width), ...options,
+              envVariables: { ...envVariables, NYXS_PLAN: "1" }, output: path.join(work, `${frame}.jpeg`), frame, overwrite: true, puppeteerInstance: browser,
+              onBrowserLog: ({ text }) => {
+                const line = readStepsLine(text);
+                if (line) here.push(line);
+              },
+            });
+            drawnFrames++;
+            lines.push(...here);
+            emit({ type: "progress", stage: "rendering", progress: (i + (frame - clip.from) / clip.durationInFrames) / clips.length, renderedFrames: drawnFrames });
+            frame = nextFrame(clip, frame, here, composition.fps);
+          }
+        }
+      } finally {
+        await browser.close({ silent: true }).catch(() => {});
+      }
+    });
+    emit({ type: "done", walkers: walkersOf(lines, clips, composition.durationInFrames), scenes: new Set(lines.map((l) => l.start)).size, framesDrawn: drawnFrames, fps: composition.fps, ...drawnWith, ...opened.waited, elapsedMs: Date.now() - started });
   } finally {
     fs.rmSync(work, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -556,6 +614,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (opts.task === "contactSheet") await contactSheet(renderer, bundler, projectDir, opts);
     else if (opts.task === "check") await check(renderer, bundler, projectDir, opts);
     else if (opts.task === "proxy") await proxy(renderer, bundler, projectDir, opts);
+    else if (opts.task === "steps") await steps(renderer, bundler, projectDir, opts);
     else throw new Error(`Unknown review task: ${opts.task}`);
   });
 }

@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useEffect } from "react";
 import * as Remotion from "remotion";
 import type { CameraKey } from "./camera";
+import { StageSolids } from "./contact";
 import { issuesAt, type ActorState, type Scene } from "./direct";
 import { Figure } from "./Figure";
 import { pathAt, type Vec3 } from "./math";
 import type { Stage } from "./place";
 import type { Held } from "./puppet";
 import { Post, Sign } from "./stage";
+import { useDirectedSteps } from "./stepsNote";
 import { World, useWorld, type WorldProps } from "./World";
 
 /** How the plan's issues start in the page's logs: nyxs/review.mjs reads them from there. */
@@ -53,6 +55,7 @@ export const Directed: React.FC<DirectedProps> = ({ scene, shakes, children, ...
   return (
     <World {...world} camera={scene.camera} shakes={shakes ? [...scene.shakes, ...shakes] : scene.shakes}>
       <SceneContext.Provider value={scene}>
+        {scene.solids ? <StageSolids solids={scene.solids} /> : null}
         <Inside>{children}</Inside>
       </SceneContext.Provider>
     </World>
@@ -90,6 +93,7 @@ function turnFor(now: ActorState, frame: number, camera: Vec3): number | undefin
 export const Actor: React.FC<ActorProps> = ({ name, as: Drawn = Figure, holding, holdAs = "hold", sway = 1.2, ...rest }) => {
   const scene = useScene();
   const { frame, camera } = useWorld();
+  useDirectedSteps(scene, name, frame, rest);
   const found = scene.actor(name, frame);
   if (!found) return null;
   // `yaw` is the scene's, not a prop of what draws it: it becomes `turn`.

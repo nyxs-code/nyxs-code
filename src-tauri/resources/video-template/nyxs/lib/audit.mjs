@@ -4,6 +4,8 @@
 //
 // A finding: { code, severity: "high"|"medium"|"low", from, to, what }. Frames are inclusive.
 
+import { handFindings } from "./auditHands.mjs";
+
 const SEVERITIES = ["high", "medium", "low"];
 
 /** Frames that belong together, with gaps of up to `gap`. */
@@ -113,7 +115,9 @@ function byFrameOf(notes) {
 }
 
 /** What the kit's notes tell of the characters. `captions` are pages with their box. */
-export function characterFindings(notes, { captions = [], shots = [] } = {}) {
+export function characterFindings(all, { captions = [], shots = [] } = {}) {
+  // Props' notes (`k`) only count for the hands' and feet's measures.
+  const notes = all.filter((n) => !n.k);
   const byFrame = byFrameOf(notes);
   const frames = [...byFrame.keys()].sort((a, b) => a - b);
   const shotOf = (f, n) => shots.find((x) => f >= x.from && f < x.to)?.from ?? n.s;
@@ -152,6 +156,7 @@ export function characterFindings(notes, { captions = [], shots = [] } = {}) {
       found.push({ code: "small", severity: "low", from: s.from, to: s.to - 1, what: `the biggest character of the shot is ${pct(biggest)} of the picture's height: small on a phone` });
     }
   }
+  found.push(...handFindings(all));
   return merge(found);
 }
 
@@ -232,14 +237,14 @@ function merge(found) {
   return out;
 }
 
-const difference = (a, b) => {
+export const difference = (a, b) => {
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
   return sum / a.length;
 };
 
 /** How different two pictures' tones are, 0 the same .. 1: a camera that shakes moves the tones, and a stray frame changes them. */
-function toneChange(a, b) {
+export function toneChange(a, b) {
   const bins = new Array(16).fill(0);
   for (let i = 0; i < a.length; i++) {
     bins[a[i] >> 4]++;

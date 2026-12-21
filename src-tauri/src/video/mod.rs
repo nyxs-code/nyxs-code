@@ -12,6 +12,7 @@ mod cutout;
 mod e2e_tests;
 mod env;
 mod export;
+mod foley;
 mod footage;
 mod history;
 mod kept;
@@ -50,14 +51,15 @@ mod tools;
 #[cfg(test)]
 mod tools_e2e_tests;
 mod transcripts;
-mod turns;
 mod transitions;
+mod turns;
 mod voice;
 mod voice_choices;
 #[cfg(test)]
 mod voice_e2e_tests;
 mod voice_engine;
 mod voice_keys;
+mod voice_onsets;
 mod voice_plan;
 mod voice_services;
 
@@ -401,8 +403,6 @@ pub async fn video_thumbnails(
     blocking(move || media::thumbnails(&app, &workspace, &slug, &asset_id, count)).await
 }
 
-/// The pictures of some moments of a video asset, for the part of the timeline on screen.
-#[tauri::command(async)]
 /// One page of the transitions catalogue (api.nyxs.dev), as the server sends it.
 #[tauri::command(async)]
 pub async fn video_transition_page(
@@ -443,6 +443,8 @@ pub async fn video_transition_install(
     blocking(move || transitions::install(&workspace, &slug, &id, &pack, &sha256)).await
 }
 
+/// The pictures of some moments of a video asset, for the part of the timeline on screen.
+#[tauri::command(async)]
 pub async fn video_pictures(
     app: AppHandle,
     workspace: String,
@@ -1259,6 +1261,49 @@ pub async fn video_sfx(
             made["warnings"] = serde_json::json!(warnings);
         }
         Ok(made)
+    })
+    .await
+}
+
+/// Generated sound effects into `media/` (`foley.rs`): one-shots for `sfx` and walks given step
+/// by step. Nothing recorded or paid for.
+#[tauri::command(async)]
+pub async fn video_foley(
+    workspace: String,
+    slug: String,
+    request: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    blocking(move || {
+        let fps = request
+            .get("fps")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|f| *f > 0.0)
+            .unwrap_or(30.0);
+        foley::make(&workspace, &slug, fps, &request)
+    })
+    .await
+}
+
+/// A generated step for every landing of the cast of a composition's directed scenes, read from
+/// the scenes themselves (`review.mjs` `steps`), one file per walk (`foley.rs`).
+#[tauri::command(async)]
+pub async fn video_footsteps(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    request: serde_json::Value,
+    job_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    blocking(move || {
+        let ask = serde_json::json!({ "compositionId": request.get("compositionId") });
+        let found = tools::run(&app, tools::Kind::Steps, &workspace, &slug, ask, job_id)?;
+        foley::auto_steps(
+            &workspace,
+            &slug,
+            &found,
+            &request,
+            &runtime::ready_dir(&app)?,
+        )
     })
     .await
 }

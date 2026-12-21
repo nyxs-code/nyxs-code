@@ -90,12 +90,15 @@ import {
 } from "./propsreal";
 import { RealFlashlight, RealFork, RealKnife, RealPan, RealSuitcase, RealUmbrella, RealUmbrellaClosed } from "./carryreal";
 import { clamp, keyAt, lerp, pathAt, rad, smoother, type PathKey, type Vec3 } from "./math";
-import { ANKLE_Y, pathWalkAt, walkAt, type Walk } from "./stride3d";
+import { ANKLE_Y, footSpot, pathWalkAt, walkAt, type Walk } from "./stride3d";
+import { PALM_BACK, PALM_FACE, touches, type HandPoints } from "./contactField";
 import { EXPRESSIONS, POSES, babbleAt, blinkAt, breathe, handOf, mixFace, mixHand, mixPose, walkPose, type Expression, type Face, type Hand as HandPose, type Limb, type Pose, type PoseName, type Reach } from "./poses";
 import { DEFAULT_DESIGN, INK, shade, type Design, type Drawing, type Held, type HeldAt, type Shoes, type Worn } from "./puppet";
 import { NO_INK } from "./pipeline";
 import { FIGURE_SEAT, type P } from "./rig";
-import { useWorld } from "./World";
+import { useWorldInside } from "./World";
+import { useFigureSteps } from "./stepsNote";
+import { BreathIn } from "./vapour";
 
 /** Design units, as the card draws them. */
 const H = 300;
@@ -1180,6 +1183,8 @@ export type FigureProps = {
    * (`Rope`) or keep something with it.
    */
   onHands?: (at: FigureHands) => void;
+  /** Breath shows as vapour, as in cold air: a puff at each breath out, more while it talks. Default: the world's `cold`. */
+  breath?: boolean;
 };
 
 /** A place and a turn in the world. */
@@ -1187,6 +1192,10 @@ export type Placed = { position: THREE.Vector3; quaternion: THREE.Quaternion };
 /** Where a figure's palms and head are this frame. */
 export type FigureHands = { L: Placed; R: Placed; head: Placed };
 const DOWN_Y = new THREE.Vector3(0, -1, 0);
+
+/** How open the mouth is at any frame, for the breath's puffs (each was breathed out at its own frame). */
+const talkAt = (talk: FigureProps["talk"], seed: number) =>
+  typeof talk === "function" ? (f: number) => clamp(talk(f)) : typeof talk === "number" ? () => clamp(talk) : talk ? (f: number) => babbleAt(f, seed) : undefined;
 
 const NECK_GEO = weldNormals(new THREE.CylinderGeometry(1, 1.08, 1, 40, 1, true));
 
@@ -1219,8 +1228,9 @@ export const Figure: React.FC<FigureProps> = ({
   ears: showEars = true,
   onHands,
   still = false,
+  breath,
 }) => {
-  const { frame: worldFrame, sun } = useWorld();
+  const { frame: worldFrame, sun, cold, camera: worldCamera } = useWorldInside();
   // Drawn at the world's frame, noted in a check at the composition's: the two differ inside a <Sequence>.
   const { frame, at: compFrame } = useFigureFrames(worldFrame);
   const { fps } = useVideoConfig();
@@ -1245,8 +1255,21 @@ export const Figure: React.FC<FigureProps> = ({
   }, -6);
   // For the framing check: where the head, the hands and the feet are in the picture, every frame.
   const body = React.useRef<THREE.Group>(null);
-  const noted = React.useRef<{ head: THREE.Vector3[]; palms: THREE.Vector3[]; neck: THREE.Vector3; legs: [number, number]; sit: number } | null>(null);
-  useFrame(({ camera }) => {
+  const noted = React.useRef<{
+    head: THREE.Vector3[];
+    palms: THREE.Vector3[];
+    neck: THREE.Vector3;
+    legs: [number, number];
+    sit: number;
+    /** What each hand holds, by name, when it is a 3D thing. */
+    held: [string | null, string | null];
+    /** Where each foot stands in the figure's own space, and whether it bears weight there. */
+    feet: { spot: THREE.Vector3; planted: boolean }[];
+  } | null>(null);
+  // The hands and the 3D things in them, for the check of what they touch.
+  const handGroups = React.useRef<(THREE.Group | null)[]>([null, null]);
+  const heldGroups = React.useRef<(THREE.Group | null)[]>([null, null]);
+  useFrame(({ camera, scene }) => {
     const n = noted.current;
     if (compFrame === null || !n || !body.current || !root.current) return;
     body.current.updateWorldMatrix(true, false);
@@ -1258,6 +1281,21 @@ export const Figure: React.FC<FigureProps> = ({
     const facing = new THREE.Vector3(0, 0, 1).transformDirection(root.current.matrixWorld).setY(0).normalize();
     const toCamera = camera.position.clone().sub(foot).setY(0).normalize();
     const turn = (Math.atan2(facing.x * toCamera.z - facing.z * toCamera.x, facing.dot(toCamera)) * 180) / Math.PI;
+    // The palm's face, the five tips and the back of each hand, in the world; the other hand's thing when one
+    // object is taken with both (it is drawn in the left one).
+    const hands: HandPoints[] = [];
+    for (const i of [0, 1] as const) {
+      const g = handGroups.current[i];
+      if (!g) continue;
+      g.updateWorldMatrix(true, true);
+      const points = PALM_FACE.map((p) => new THREE.Vector3(...p).applyMatrix4(g.matrixWorld));
+      for (const c of g.children) if (c.userData.tip) points.push((c.userData.tip as THREE.Vector3).clone().applyMatrix4(c.matrixWorld));
+      points.push(new THREE.Vector3(...PALM_BACK).applyMatrix4(g.matrixWorld));
+      const name = n.held[i];
+      hands[i] = { points, palm: PALM_FACE.length, held: name ? (heldGroups.current[i] ?? heldGroups.current[1 - i]) : null, heldName: name ?? undefined };
+    }
+    const touched = touches(scene, root.current, hands.filter(Boolean));
+    root.current.updateWorldMatrix(true, false);
     noteFigure({
       at: compFrame,
       frame: worldFrame,
@@ -1272,12 +1310,15 @@ export const Figure: React.FC<FigureProps> = ({
       legs: n.legs,
       sit: n.sit,
       turn,
+      grips: [0, 1].map((i) => (hands[i] ? touched[hands.slice(0, i + 1).filter(Boolean).length - 1] : {})),
+      feet: n.feet.map((f) => ({ at: f.spot.clone().applyMatrix4(root.current!.matrixWorld), planted: f.planted })),
     });
   });
 
   const s = { ...DEFAULT_DESIGN, ...design } as Look;
   const fullHeight = (s.height ?? 1.7) * scale;
   const unit = fullHeight / 900;
+  useFigureSteps({ name, id: noteId(design, seed), walk, path, runFrom, height: fullHeight, worldFrame, camera: worldCamera });
 
   const basePose = resolvePoseAt(pose, frame);
   const sit = clamp(basePose.sit ?? 0);
@@ -1936,6 +1977,12 @@ export const Figure: React.FC<FigureProps> = ({
       // Where each foot is along the stride: it changes only while the feet step.
       legs: steps ? [steps[0].z / 20, steps[1].z / 20] : [0, 0],
       sit,
+      held: [0, 1].map((i) => {
+        if (!heldGrips[i]) return null;
+        const h = hold?.find((x) => (x.hand ?? "R") === (i ? "R" : "L")) ?? hold?.find((x) => x.object?.both || x.shape === "newspaper" || x.shape === "box");
+        return h?.object?.name ?? h?.shape ?? "the thing in its hand";
+      }) as [string | null, string | null],
+      feet: [],
     };
   }
   const on = going?.on ?? 0;
@@ -1975,6 +2022,18 @@ export const Figure: React.FC<FigureProps> = ({
         p = { ...p, lean: p.lean + st.lean };
         return st.legs;
       })();
+  if (noted.current) {
+    // A foot bears weight on the ground while it steps, or standing with the ankle at its height (or at a plant's).
+    // Its spot is on the sole's level: walking, the one that stays as the foot rolls (`footSpot`).
+    const standing = !steps && sit < 0.05 && p.bob < 0.005;
+    noted.current.feet = legs.map((g, i) => {
+      const step = steps?.[i];
+      const plant = [p.plantL, p.plantR][i];
+      const raised = plant && (plant.on ?? 1) >= 0.99 ? plant.up / unit : 0;
+      if (step) return { spot: new THREE.Vector3(g.f.x, 0, footSpot(g.f.z, step.tilt)), planted: step.planted === 1 && on > 0.01 };
+      return { spot: new THREE.Vector3(g.f.x, g.f.y - ANKLE_Y, g.f.z), planted: standing && Math.abs(g.f.y - ANKLE_Y - raised) < 3 };
+    });
+  }
   if (long) {
     // The legs in the torso's own space (the body is moved by `sway` and `lift` and leans on its hips).
     const toBody = new THREE.Matrix4()
@@ -2039,6 +2098,12 @@ export const Figure: React.FC<FigureProps> = ({
                 wrist={rad((idx ? p.armR : p.armL).wrist ?? 0)}
                 grip={held?.grip}
                 frame={held?.turn}
+                bind={(o) => {
+                  handGroups.current[idx] = o;
+                }}
+                bindHeld={(o) => {
+                  heldGroups.current[idx] = o;
+                }}
               />
             </group>
           );
@@ -2111,6 +2176,9 @@ export const Figure: React.FC<FigureProps> = ({
         {hair ? <Inked geometry={hair} material={mats.hairCut} ink={9} cut /> : null}
         {s.hair === "bun" ? <Inked geometry={BALL} material={mats.hair} position={[0, H + 22, -40]} scale={[56, 50, 52]} ink={9 / 50} /> : null}
         {onHead}
+        {(breath ?? cold) && !still ? (
+          <BreathIn seed={seed} talking={talkAt(talk, seed)} mouth={[0, FIGURE_AT.head.mouth, headFront(0, FIGURE_AT.head.mouth)]} unit={900 / 1.7} />
+        ) : null}
       </group>
       </group>
       </group>
@@ -2643,9 +2711,10 @@ const Finger: React.FC<{ u: number; k: number; bent: number; spread: number; ski
   const b = (0.1 + 0.9 * bent) * REST_CURL[id];
   const a = angles ?? [0.6 * b, 0.95 * b, 0.95 * b * 0.7];
   const base = fingerBase(u, k, spread);
+  const mesh = digitMesh(`f${id}`, FINGERS[id], a);
   return (
-    <group position={base.at} rotation={base.turn}>
-      <DigitSkin mesh={digitMesh(`f${id}`, FINGERS[id], a)} skin={skin} nail={nail} />
+    <group position={base.at} rotation={base.turn} userData={{ tip: mesh.tip }}>
+      <DigitSkin mesh={mesh} skin={skin} nail={nail} />
     </group>
   );
 };
@@ -2653,9 +2722,10 @@ const Finger: React.FC<{ u: number; k: number; bent: number; spread: number; ski
 /** The thumb: the same bones `grasp.ts` closes (`thumbPose`), `tip` bending its last one further. */
 const Thumb: React.FC<{ k: number; curl: number; skin: THREE.Material; nail: THREE.Material; tip?: number; lift?: number }> = ({ k, curl, skin, nail, tip = 0, lift = 0 }) => {
   const t = thumbPose(k, curl, tip, lift);
+  const mesh = digitMesh("thumb", THUMB, t.bend, 0.25);
   return (
-    <group position={t.at} rotation={t.turn}>
-      <DigitSkin mesh={digitMesh("thumb", THUMB, t.bend, 0.25)} skin={skin} nail={nail} />
+    <group position={t.at} rotation={t.turn} userData={{ tip: mesh.tip }}>
+      <DigitSkin mesh={mesh} skin={skin} nail={nail} />
     </group>
   );
 };
@@ -2681,7 +2751,10 @@ const Hand: React.FC<{
   /** The hand's whole turn, when a grip decides it (the forearm then only reaches the wrist). */
   frame?: THREE.Quaternion | null;
   children?: React.ReactNode;
-}> = ({ at, dir, k, skin, hand, turnIn, rotOffset, palm, wrist, grip, frame, children }) => {
+  /** The hand's group and the group of the thing it holds, for the check of what they touch. */
+  bind?: (o: THREE.Group | null) => void;
+  bindHeld?: (o: THREE.Group | null) => void;
+}> = ({ at, dir, k, skin, hand, turnIn, rotOffset, palm, wrist, grip, frame, children, bind, bindHeld }) => {
   const baseQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
   // With a palm normal the twist is solved, not guessed: the palm turns from its rest normal (-Z) to the target.
   let q = baseQ;
@@ -2710,10 +2783,10 @@ const Hand: React.FC<{
     return { p, r };
   }, [grip?.object]);
   return (
-    <group position={at} rotation={e}>
+    <group ref={bind} position={at} rotation={e}>
       <Inked geometry={PALM_GEO} material={skin} position-y={2} ink={4.5} />
       {grip && placed ? (
-        <group position={placed.p} quaternion={placed.r}>
+        <group ref={bindHeld} position={placed.p} quaternion={placed.r}>
           {grip.model}
         </group>
       ) : null}

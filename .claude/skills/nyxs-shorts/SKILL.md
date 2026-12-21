@@ -16,9 +16,17 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
   `docs/shorts-voice-api.md`. Settings: `VoiceSettingsSection` (its place is provisional).
 - **Sound**: `nyxs/sfx.mjs`, `nyxs/lib/sampleSfx.mjs`, `nyxs/loudness.mjs`, `src/lib/video/sfxTool.ts`;
   the user's sound library in `src-tauri/src/video/sfx_library.rs` (`~/.nyxs/sound-library`).
+  Generated sounds (steps on six grounds, click, thud, whoosh, chime) are Rust: `src-tauri/src/video/foley.rs`; automatic steps read the landings of every walking `Figure`, directed or not (`kit3d/footsteps.ts`, logged by `kit3d/stepsNote.ts` from `Figure` and `<Actor>` under `NYXS_PLAN`, collected by `review.mjs` `steps` through `nyxs/lib/sceneSteps.mjs`); `generated: false` cuts the user's recorded `steps_*`/`footsteps` take into single steps instead. Short 24 (office-thermostat, a copy): 19 frames drawn, 71 s in the task, 1 walk of 16 steps, none off its frame (2026-12-21).
 - **YouTube**: `src-tauri/src/video/publish*.rs`, `src/lib/video/publish*.ts`, `youtubeAuth.ts` (its tokens stay in Rust: `src-tauri/src/connectors/youtube.rs`),
   `src/components/video/publish/`.
 - **Checker**: `nyxs/lib/audit.mjs` (rules, pure), `kit3d/audit.ts` (what the kit notes), `check` in `nyxs/review.mjs`; `nyxs/lib/frameCache.mjs` keeps the frames it drew for the sheets.
+  Hands, feet and props are measured by geometry, not pictures: `kit3d/contactField.ts` (a grid of signed distances
+  per thing, made once when a hand comes near; the bodies of a world: `Model`, `Car`, stage solids, `<Touchable>`),
+  `Figure` notes palms, fingertips, the held thing and the feet's spots (`footSpot`), `noteProp` a resting thing that
+  moves; the limits are in `nyxs/lib/auditHands.mjs` (`hand-inside`, `held-gap`, `foot-slip`, `prop-slide`). A check's
+  tabs each draw one frame in N, so nothing compares frames in the page: the notes carry the camera (`pv`) and the
+  rules compare neighbours. Where each foot lands, without a browser: `footfalls()` in `stride3d.ts`. The limits are
+  not yet tuned on two real shorts (approved one nearly clean): do it before trusting their counts.
 - **Second look**: `src/lib/video/watchTool.ts`, a model that takes video watching the draft.
 - **Asset library** (real models, textures, HDR skies; `~/.nyxs/asset-library`, shared by every project):
   `src-tauri/src/video/asset_library.rs` (catalog, search, Poly Haven and Sketchfab, checks), tools in
@@ -141,6 +149,7 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
   ElevenLabs recordings (`eleven_text_to_sound_v3`; v2 goes away on 2027-03-01). A kind's words, length and
   loop are in `sfx_library.rs` (`PROMPTS`); a test keeps them equal to `SFX_KINDS`. Backgrounds and things that
   go on (engine, clock, purr) are made with `loop`, so they repeat without a seam.
+- Generated steps came back on 2026-12-21 (`sfx` `auto_steps`, `foley.rs`) for what recordings can't do: a step on the exact frame of every landing, its ground, side and distance. The user hadn't heard them when they went in: ask for their verdict before making them the recipe's default, and never put them in place of a recorded kind without it. `footfalls()` gave two landings of one foot in a row while the speed changed (an eased path at 2.7 m/s peak); at one pace it alternates.
 - A kit piece that is only in the 3D reference doesn't get used: the agent plans from the recipe in `video.md`
   (shot plan, storyboard check). Grass, trees, wind, weather, animals and walks went out in 0.8.76 and the next
   short (spirit-photos, 2026-12-04) used only held sheets and pigeons. Every new piece needs a line in the recipe
@@ -153,6 +162,15 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
   character positions, in six rounds of looking and fixing (2026-12-04). The same short directed by name
   needed 7 changes of one word (a `size`, a `from`, a mark), 5 of them told by the plan before any picture
   (same day, kit still changing: measure again on a new short). A new scene is directed, never typed.
+- "The camera gets stuck" (video 7) is measured now, not judged by eye (`steady.ts`, 2026-12-21; moving is 12 px/s or
+  more, a held wide framing's push alone is 4 to 9). Plans only, no frame drawn: smashing-bar's 12 directed scenes moved on
+  76 % of their frames with `flow: true` and 100 % with `flow: "smooth"`; mechanical-turk-2's 7 on 67 % and 69 %, because
+  it repeats framings to hold them, until a repeat became one lens that pushes and orbits (94 %; the rest is two typed
+  lenses 6 cm apart). Measured without the room's floor and walls, an orbit round people counted as still. In the kit's test lobby the framings
+  land at most 1.7 % of the picture and 3.7 % in size off. A first threshold of 30 px/s counted the channel's approved
+  gentle drifts (15 to 55 px/s) as still. `flow: "smooth"` ignores a typed `over`: kept, it left still holds between moves. The slow push used to start at full speed 60 % into
+  every move, a step in speed; it comes in over 12 frames now (`pushFrames`). Lone peaks of jerk (as animation-engine
+  counts them) found every eased move, whose jerk jumps where it starts: jolts are lone sharp peaks of acceleration.
 - A place's `room` is where the camera may stand, not its walls: past the floor's edge the camera sees
   into nothing, though no wall is there (the lobby's floor ends at z 5.5). Stages written as "open at the
   front" gave pictures with a band of empty colour under the set.
@@ -226,6 +244,11 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
   with its own name and link `node_modules` to the dev runtime's; run `node nyxs/review.mjs --project
   <copy of the project> <options.json>` from it; empty its cache after each change to the kit. Unlink
   `node_modules` before deleting the folder.
+- The picture's finish (`World finish`, `pipeline.ts`): the camera's motion blur guesses that what is near `look` moves
+  with the camera only when camera and `look` move together. Measured by how far the camera goes along `look`, an arc
+  round a subject that stays counted as a follow and left a ghost outline on the person (2026-12-21); it compares the two
+  moves now. Compare a finish change with `finish={false}` on the same frame, and empty the test copy's whole cache
+  (`bundles` too): a stale bundle made the first "after" still equal to the old one.
 
 ## Several sessions
 

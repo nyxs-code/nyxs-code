@@ -41,7 +41,7 @@ export const Opening: React.FC = () => (
 
 ## World
 
-`<World camera light shakes look ink shadowRange>`: fills the clip. Sky, sun, shadows, fog of the
+`<World camera light shakes look ink shadowRange finish cold>`: fills the clip. Sky, sun, shadows, fog of the
 horizon's colour, lens blur, glow and colour grade are inside. Captions and any other
 HTML go on their own track or beside it, never inside.
 
@@ -66,6 +66,39 @@ HTML go on their own track or beside it, never inside.
   The long shadow of a character falls on the ground, walls and set, never on its own body or another's.
   Its length comes with the light (`shadowLength`, in heights of the character: `sunset` 2.1, `day` 1.6,
   `indoor` 0.6, `overcast` 0); change it with `light={{ preset: "day", shadowLength: 1 }}`.
+
+### Finish
+
+`finish={{ occlusion, grain, shutter, rays, bokeh }}` (`PICTURE_FINISH`; each a strength, 0 off, 1 default; `false`
+turns all of it off). Passes of `pipeline.ts`, after the scene and before the grade:
+
+- `occlusion` (1 in "real", 0 in "toon"): depth-only, at half the picture's size, 8 pairs of taps (4 in the editor).
+  A pair counts only where both taps are in front of the plane through the pixel (`1/distance` is linear on a
+  plane), so floors seen low stay clean, and only up to 0.45 m out of it, so a silhouette far in front leaves no
+  halo. Brought up by depth in the combine pass and tinted cool (more red and green taken than blue).
+- `grain` (1): monochrome, a whole-number hash of the pixel and the frame (same on every card), about a level of 255
+  everywhere and up to 3-4 in the middle tones, none near black.
+- `shutter` (0.25): the camera's motion blur from the cameras of the frames before and after (`cameraAt(frame ± 1)`, a
+  centred difference, so a shake's alternate jumps cancel). Measured at 9 points on two depths: under 0.75 px in the
+  open shutter there is no pass at all; otherwise 1 tap where a pixel moves under 1.5 px, up to 24 (8 in the editor).
+  The trail is capped at `MOTION_TRAIL` 12 px at 1440 wide (scaled with the picture), up to `MOTION_WHIP` 18 px only
+  on a whip pan (the picture crossing 12 % to 35 % of its width in a frame), so faces, hands and held things stay
+  readable on a camera that is nearly always moving. The depth is the nearest within 6 px, so a character's ink
+  outline moves with the character and keeps its line.
+  A cut on one side mirrors the other. Points within ~2 m of `look` move with it when the camera travels with its
+  subject (a dolly beside a walk), so what it follows stays sharp. Only the camera's motion blurs.
+- `rays` (1): bright sky near the sun gathered towards it, at a quarter of the size, 32 steps (16 in the editor), with
+  the sun under ~30 degrees, by day and in front of the camera; faded out as the sun leaves the picture.
+- `bokeh` (1): bright taps weigh more in the lens blur's gather, so lights out of focus open into discs.
+
+Cost, estimated from the taps at 1440x2560 against the scene's own draw, not timed yet (2026-12-21): occlusion and
+grain under 5 % together (limit 15 %), rays under 1 % and only with a low sun in front, motion blur 0 on a still or
+slow camera (no pass) and about 1 ms a frame on a fast one. Measured on a snow scene at
+sunset (same frame with `finish={false}` and without): contacts under feet 3 levels darker on average and up to 24 at
+the contact, open snow unchanged, +6 levels near the sun, grain 1.6 levels of spread on snow.
+
+`<World cold>` (or `Figure breath`, or `<Breath position turn talk />`): puffs of vapour in the rhythm of `breathe`
+(`breath.ts`, pure; drawn by `vapour.tsx` with `SoftBits` in the head's space).
 
 In the editor a new world gets ready before its first picture (`Pipeline.warm`): every program `render` will use
 is built at once with `compileAsync`'s way of waiting (`KHR_parallel_shader_compile`), including the pipeline's
@@ -120,6 +153,26 @@ built.
     turned to someone or something; `face` is then only how that looks from the camera.
   - **The plan's check.** `issues` come from the same numbers: no frame is drawn. Frames inside
     their texts are written `@12`, and `issuesAt(issues, start)` moves them to the video's frames.
+  - **How the camera moves** (`steady.ts`, limits in `STEADY`). Every frame's lens, without shakes, is
+    measured once per scene: the picture's speed in pixels a second (the marks, things, everybody's
+    feet, middle and head, and the room's floor and walls, each fixed in the world for the step and
+    weighted down near the edges),
+    the lens's acceleration, jerk and turn. `camera-still` (with `flow`: fewer than 85 % of the frames
+    at 12 px/s or more), `camera-stop` (with `flow`: 3 frames or more under 6 px/s) and `camera-jerk`
+    (a lone, sharp peak of acceleration or turn, 3 frames either side, `SHARP`). Peaks of jerk itself
+    aren't used: the eased moves' jerk jumps to its largest where they start, by design.
+    `scene.screenSpeed(f)`, `screenShift(f)` and `moving` give the numbers.
+  - **`flow: "smooth"`.** Each move takes the whole gap since the framing before (a typed `over` other
+    than 0 doesn't count); the way is sampled into a flat table (`sampleTrack`, 12 numbers a frame) and
+    eased by a gaussian of 14 % of the median gap (4 to 16 frames, `smoothTrack`), each piece between
+    cuts on its own, carried on past its ends at the mean speed of its first and last stretch and pulled
+    back onto them, so the camera keeps moving at a cut and a framing cut to stays exact. A run of
+    framings repeated to hold one is a single lens (`repeats`, `holdRun`): from the framing itself it
+    pushes in and orbits round what it looks at (`DRIFT`, 36 px/s for what is far, at most 12 degrees),
+    towards the side it came from, or the other when that leaves the room. The scene's camera is
+    then one key with `track` (`trackAt`, between two rows on a frame in between): 0.0004 ms a frame
+    against 0.0008 for the keyed way (limit 0.05). Each framing's subjects are measured on its frame
+    against the keyed lens: `smooth-miss` past `SMOOTH_MISS` (5 % of the picture, 10 % in size).
 - `Directed.tsx`: `<Directed scene>` (a `<World>` with the scene's camera), `<Actor name as holding>` (a `Figure` unless `as` gives a library character),
   `<Marks stage>` and `overview(stage)` to look at a stage. Under a review (`NYXS_PLAN`, set by
   `nyxs/review.mjs`) each `Directed` logs its issues once with `[nyxs-plan]`; `review.mjs` keeps them

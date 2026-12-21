@@ -4,9 +4,10 @@
 // that pops into a hand), so here the numbers come from the place's marks and from the picture's safe
 // area, and the plan is checked before a frame is drawn. Pure: no React, no three.
 import type { CameraKey, CameraState, Shake } from "./camera";
-import { cameraAt } from "./camera";
+import { cameraAt, pushFrames, sampleTrack, smoothTrack, trackAt } from "./camera";
+import { JOLT_REACH, STEADY, isolated, measureCamera, stretches, type CameraMotion } from "./steady";
 import type { ExpressionKey, PoseKey } from "./poses";
-import { clamp, glide, lerp, rad, smoother, type PathKey, type Vec3 } from "./math";
+import { clamp, glide, lerp, lerp3, rad, smoother, type PathKey, type Vec3 } from "./math";
 import { EXPRESSIONS, POSES, babbleAt, type Expression, type Pose } from "./poses";
 import { FIGURE_SEAT } from "./rig";
 import {
@@ -210,8 +211,13 @@ export type SceneSpec = {
    */
   cameraOut?: readonly Zone[];
   cameraIn?: readonly Zone[];
-  /** The camera never stops: long eased moves (two seconds or more) and, between them, a slow push on the framing. */
-  flow?: boolean;
+  /**
+   * The camera never stops. `true`: long eased moves (two seconds or more) and, between them, a slow push on the
+   * framing. `"smooth"`: one way through every framing, eased as a whole, that doesn't brake on them and is still
+   * moving at a cut and at both ends; each framing is still where the camera is on its frame, within `SMOOTH_MISS`.
+   * Either way the plan says when the picture moves on fewer than 85 % of the frames (`camera-still`).
+   */
+  flow?: boolean | "smooth";
   /** Props that start on a thing or a mark: `{ logbook: "desk" }`. */
   props?: Record<string, string>;
   cues?: Record<string, Cue>;
@@ -264,9 +270,32 @@ export type Scene = {
   /** The thing or mark a prop rests on, or null while someone holds it or it is put away. */
   rests(prop: string, frame: number): string | null;
   names: readonly string[];
+  /** The stage's solids, as the stage has them: the check measures hands against them. */
+  solids: Readonly<Record<string, Solid>>;
   /** The plan as it came out, a line per framing and per walk: where the lens stands, who walks from where to where. To see why something looks as it does. */
   describe(): string[];
+  /**
+   * Pixels a second the picture moves on a frame from the camera alone (the points seen, at 1080 on the short side),
+   * worked out once for the scene: for motion blur and for the plan. 0 on a cut.
+   */
+  screenSpeed(frame: number): number;
+  /** The mean way the picture moves on a frame, in the same pixels a second: x to the right, y down. */
+  screenShift(frame: number): readonly [number, number];
+  /** The share of frames on which the picture moves (`STEADY.moving` pixels a second or more). */
+  moving: number;
+  /** With `flow: "smooth"`, the frames of the gaussian the way is eased by, and how far each framing lands from what it asked. */
+  smooth: { sd: number; landings: readonly { at: number; shift: number; size: number }[] } | null;
 };
+
+/** How far a framing may land from what it asked with `flow: "smooth"`: its subjects' middle, as a share of the picture, and their height. */
+export const SMOOTH_MISS = { shift: 0.05, size: 0.1 };
+/**
+ * Smooth, a framing repeated to hold it orbits round what it looks at: what is far goes this many pixels a second (at
+ * 1080 on the short side), three times `STEADY.moving`, as what is near the subject moves less; at most `DRIFT_MOST`
+ * degrees over the run.
+ */
+const DRIFT = 36;
+const DRIFT_MOST = 12;
 
 type Box = { c: Vec3; w: number; h: number };
 type Leg = {
@@ -313,6 +342,7 @@ const limb = (out: number, swing: number, bend: number) => ({ out, swing, bend, 
  */
 export function direct(spec: SceneSpec): Scene {
   const fps = spec.fps ?? 30;
+  const smooth = spec.flow === "smooth";
   const aspect = spec.aspect ?? 9 / 16;
   const safe: Safe = { ...(aspect < 1 ? SAFE_TALL : SAFE_WIDE), ...spec.safe };
   const st = spec.stage ?? stage({});
@@ -506,7 +536,6 @@ export function direct(spec: SceneSpec): Scene {
     const p = players[name];
     return at(p, f, p.legs, false) ?? p.legs[0]?.route.at(-1) ?? [0, 0, 0];
   };
-
 
   /**
    * The seat it is on, walking to, or just got up from, and where it is: kept while it walks away from it, as
@@ -816,9 +845,23 @@ export function direct(spec: SceneSpec): Scene {
     const last = i > 0 ? spec.camera[i - 1].at : 0;
     const cut = "on" in k ? k.cut : k.over === 0;
     // With flow a move takes two seconds or more and most of the gap; what is left, the last framing is held, still pushing in.
-    return i === 0 || cut ? 0 : Math.min(k.at - last, k.over ?? (spec.flow ? Math.max(60, Math.round((k.at - last) * 0.6)) : 24));
+    // Smooth, it takes the whole gap, whatever `over` says (only 0, a cut, counts): the gaussian then blends the end of one
+    // move into the start of the next. A typed `over` kept held framings between the moves, and those stand still.
+    if (i === 0 || cut) return 0;
+    if (smooth) return k.at - last;
+    return Math.min(k.at - last, k.over ?? (spec.flow ? Math.max(60, Math.round((k.at - last) * 0.6)) : 24));
   });
+  /** A framing asked again as it was, to hold it: all but its frame, its move, its push and a cut the same. */
+  const framingSig = (k: ShotKey | TypedKey | undefined) => {
+    if (!k || !("on" in k)) return null;
+    const { at: _at, over: _over, push: _push, punch: _punch, cut: _cut, ...rest } = k;
+    return JSON.stringify(rest);
+  };
+  const repeats = spec.camera.map((k, i) => smooth && i > 0 && "on" in k && !k.cut && framingSig(k) === framingSig(spec.camera[i - 1]));
+  /** Smooth, the framing a run of repeats holds: one drifting lens for all of them. */
+  let holdRun: { key: CameraKey; still: Solved; k: ShotKey } | null = null;
   const camera: CameraKey[] = spec.camera.map((asked, i) => {
+    if (!repeats[i]) holdRun = null;
     if (!("on" in asked)) {
       landed.push(null);
       shotKeys.push(null);
@@ -833,6 +876,11 @@ export function direct(spec: SceneSpec): Scene {
     /** The framing is held until the next move starts. */
     const leaves = nextKey ? (lands(nextKey) ? nextKey.at - overs[i + 1] : nextKey.at) : length;
     heldUntil.set(k.at, leaves);
+    if (holdRun) {
+      landed.push(holdRun.still);
+      shotKeys.push(holdRun.k);
+      return { ...holdRun.key, at: k.at - over, over };
+    }
     if (over > 0 && over < 12) note("quick-move", "medium", k.at - over, k.at, `The camera gets to the ${label(k)} in ${over} frames, which reads as a jerk: start it earlier, or make it a cut.`);
     // The kit's slow push starts past the middle of the move and goes on while the framing is held.
     const pushing = Math.max(0, leaves - (k.at - 0.4 * over));
@@ -869,6 +917,37 @@ export function direct(spec: SceneSpec): Scene {
       return s;
     };
     const size = sizeOf(k, subjects(k).length === 1, kindOf(subjects(k)[0], ""));
+    if (repeats[i + 1]) {
+      // Smooth, a framing asked again to hold it was solved again, from as far back as its own push needed: the camera
+      // went nowhere between the two and stood still (mechanical-turk-2, 2026-12-21). The run is one lens instead: from
+      // the framing itself it keeps pushing in, and orbits round what it looks at, on to the side it came from, at
+      // `DRIFT` pixels a second for what is far: what it looks at stays where it is.
+      let j = i + 1;
+      while (repeats[j + 1]) j++;
+      // While someone it follows walks, round where the framing is on that frame.
+      const span = Math.max(1, spec.camera[j].at - k.at);
+      const lookAt = (f: number) => (follow ? live(f).look : still.look);
+      const exactAt = (f: number) => (follow ? lerp3(live(f).pos, live(f).look, still.pushed) : lerp3(still.pos, still.look, still.pushed));
+      const focal = (1080 * Math.max(1, aspect)) / aspect / (2 * Math.tan(rad(still.fov) / 2));
+      let omega = Math.min(DRIFT / fps / focal, rad(DRIFT_MOST) / span);
+      const pushOf = (f: number) => clamp(Math.max(0, rate) * (f - k.at), -0.25, 0.25);
+      const orbit = (a: number, f: number): Vec3 => {
+        const [look, exact] = [lookAt(f), exactAt(f)];
+        const [x, z] = [exact[0] - look[0], exact[2] - look[2]];
+        return lerp3([look[0] + x * Math.cos(a) + z * Math.sin(a), exact[1], look[2] - x * Math.sin(a) + z * Math.cos(a)], look, pushOf(f));
+      };
+      const came = lastSide === undefined ? 1 : Math.sign(((((still.az - lastSide + 180) % 360) + 360) % 360) - 180) || 1;
+      const way = [came, -came].find((s) => [0.5, 1].every((share) => {
+        const p = orbit(s * omega * span * share, k.at + span * share);
+        // Inside the room is enough: a framing that hardly fitted stands right at the margin already.
+        return inRoom(p, 0) && !inSolid(p);
+      }));
+      if (way === undefined) omega = 0;
+      const sign = way ?? 1;
+      const key: CameraKey = { at: k.at - over, over, pos: (f: number) => orbit(sign * omega * (f - k.at), f), look: follow ? lookAt : still.look, focus: follow ? (f: number) => live(f).focus : still.focus, fov: still.fov, roll: k.roll ?? (k.punch ? 4 : 0), push: 0, blur: k.blur ?? size.blur };
+      holdRun = { key, still, k };
+      return key;
+    }
     return {
       at: k.at - over,
       over,
@@ -877,11 +956,13 @@ export function direct(spec: SceneSpec): Scene {
       focus: follow ? (f: number) => live(f).focus : still.focus,
       fov: still.fov,
       roll: k.roll ?? (k.punch ? 4 : 0),
-      push: rate <= 0 ? rate : pushing > 0 ? still.pushed / pushing : rate,
+      // After a move the push comes in softly (`pushFrames`), so it is a little faster to end on the framing all the same.
+      push: rate <= 0 ? rate : pushing > 0 ? still.pushed / (over > 0 ? Math.max(pushing / 2, pushFrames(pushing)) : pushing) : rate,
       blur: k.blur ?? size.blur,
     };
   });
-  const lens = (f: number) => cameraAt(camera, f, shakes);
+  // Until the walks are routed, the way as keyed; with `flow: "smooth"` it becomes the eased way once they are.
+  let lens = (f: number) => cameraAt(camera, f, shakes);
   // A typed lens moves from its `at` for `over` frames. Typed as if `at` were where it lands (as a framing's is),
   // every move ends a stretch late and is still going when the next one starts.
   // The usual way to type it wrong: each key's `over` is the gap since the key before, as if the move ended on `at`;
@@ -1321,9 +1402,73 @@ export function direct(spec: SceneSpec): Scene {
     return glide(f, k.at, k.over ?? 18) * (k.until === undefined ? 1 : 1 - glide(f, k.until, k.over ?? 18));
   };
 
+  // The camera's way without the shakes, as the plan measures it. With `flow: "smooth"`, eased as a whole now that the
+  // walks (which framings that follow someone depend on) are routed: sampled once into a flat table, read per frame.
+  const keyed = (f: number) => cameraAt(camera, f);
+  const cuts = new Set(camera.flatMap((c, i) => (i > 0 && (c.over ?? 23) <= 0 ? [c.at] : [])));
+  let shown: CameraKey[] = camera;
+  let way: Float64Array | null = null;
+  const landings: { at: number; shift: number; size: number }[] = [];
+  let sd = 0;
+  if (smooth) {
+    const ends = [...cuts].filter((c) => c > 0 && c <= length).sort((a, b) => a - b);
+    const pieces = [0, ...ends].map((s, i) => [s, (ends[i] ?? length + 1) - 1] as const).filter(([s, e]) => e >= s);
+    // A wider gaussian than a fifth of the moves rounds the framings off; a narrower one leaves the stops.
+    const landsAt = camera.map((c) => c.at + (c.over ?? 23));
+    const gaps = camera.flatMap((c, i) => (i > 0 && (c.over ?? 23) > 0 ? [landsAt[i] - landsAt[i - 1]] : [])).sort((a, b) => a - b);
+    sd = gaps.length ? clamp(Math.round(0.14 * gaps[Math.floor(gaps.length / 2)]), 4, 16) : 8;
+    const table = smoothTrack(sampleTrack(keyed, length + 1), pieces, sd);
+    way = table;
+    shown = [{ at: 0, pos: camera[0].pos, look: camera[0].look, over: 0, track: (f) => trackAt(table, f) }];
+    lens = (f: number) => cameraAt(shown, f, shakes);
+  }
+  const unshaken = (f: number) => (way ? trackAt(way, f) : keyed(f));
+  // What is seen, to measure how fast it moves on the screen: the marks, the things, everybody's feet, middle and head,
+  // and the room behind them (its floor and walls). Without the room, a camera orbiting round people measured as still,
+  // though the hall behind them went by (mechanical-turk-2, scene 6).
+  const roomPoints = (): Vec3[] => {
+    const r = st.room;
+    if (!r) return [];
+    const [x0, x1] = r.x ?? [null, null];
+    const [z0, z1] = r.z ?? [null, null];
+    const xs = x0 !== null && x0 !== undefined && x1 !== null && x1 !== undefined ? [x0, (x0 + x1) / 2, x1] : null;
+    const zs = z0 !== null && z0 !== undefined && z1 !== null && z1 !== undefined ? [z0, (z0 + z1) / 2, z1] : null;
+    const up = [0.6, Math.max(1.4, (r.top ?? 3) - 0.6)];
+    const out: Vec3[] = [];
+    if (xs && zs) for (const x of xs) for (const z of zs) out.push([x, 0, z]);
+    for (const [wall, at] of [[x0, "x"], [x1, "x"], [z0, "z"], [z1, "z"]] as const) {
+      const across = at === "x" ? zs : xs;
+      if (wall === null || wall === undefined || !across) continue;
+      for (const a of across) for (const y of up) out.push(at === "x" ? [wall, y, a] : [a, y, wall]);
+    }
+    return out;
+  };
+  const fixedPoints: Vec3[] = [...Object.values(st.marks).map((m): Vec3 => [m.pos[0], m.pos[1] + 0.9, m.pos[2]]), ...Object.values(st.things).map((t) => t.pos), ...roomPoints()];
+  const pointsAt = (f: number): Vec3[] => {
+    const out = [...fixedPoints];
+    for (const name of names) {
+      const p = where(name, f);
+      if (!p) continue;
+      const h = players[name].height;
+      out.push([p[0], p[1] + 0.1 * h, p[2]], [p[0], p[1] + 0.55 * h, p[2]], [p[0], p[1] + 0.92 * h, p[2]]);
+    }
+    return out;
+  };
+  const motion: CameraMotion = measureCamera(Array.from({ length: length + 1 }, (_, f) => unshaken(f)), pointsAt, cuts, aspect, fps);
+  const sampled = (x: Float32Array, frame: number) => {
+    if (!x.length) return 0;
+    const f = clamp(frame, 0, x.length - 1);
+    const a = Math.floor(f);
+    const b = Math.min(x.length - 1, a + 1);
+    const [va, vb] = [Number.isFinite(x[a]) ? x[a] : 0, Number.isFinite(x[b]) ? x[b] : 0];
+    return va + (vb - va) * (f - a);
+  };
+  const counted = motion.speed.filter((v) => Number.isFinite(v));
+  const movingShare = counted.length ? counted.filter((v) => v >= STEADY.moving).length / counted.length : 1;
+
   const scene: Scene = {
     length,
-    camera,
+    camera: shown,
     shakes,
     issues,
     shots: spec.camera.map((raw, i) => {
@@ -1337,6 +1482,7 @@ export function direct(spec: SceneSpec): Scene {
     }),
     actor,
     where,
+    solids: st.solids,
     lens,
     cue,
     held,
@@ -1356,8 +1502,13 @@ export function direct(spec: SceneSpec): Scene {
           `${p.name}: ${p.start ? `starts at ${at(p.start)}` : "not there"}${p.seen[0] > 0 ? `, from @${p.seen[0]}` : ""}${Number.isFinite(p.seen[1]) ? `, gone at @${p.seen[1]}` : ""}`,
           ...p.legs.map((l) => `${p.name} walks @${l.from} to @${l.to}, ${n(l.total)} m, ${at(l.route[0])} to ${at(l.route[l.route.length - 1])}${l.route.length > 2 ? ` round ${l.route.length - 2} corner${l.route.length > 3 ? "s" : ""}` : ""}`),
         ]),
+        `the picture moves on ${Math.round(movingShare * 100)} % of the frames${smooth ? `; the way is eased by a gaussian of ${sd} frames, and the framings land at most ${Math.round(Math.max(0, ...landings.map((l) => l.shift)) * 100)} % of the picture and ${Math.round(Math.max(0, ...landings.map((l) => l.size)) * 100)} % in size off what they asked` : ""}`,
       ];
     },
+    screenSpeed: (frame) => sampled(motion.speed, frame),
+    screenShift: (frame) => [sampled(motion.shiftX, frame), sampled(motion.shiftY, frame)],
+    moving: movingShare,
+    smooth: smooth ? { sd, landings } : null,
   };
 
   // The plan, looked at before drawing.
@@ -1378,7 +1529,10 @@ export function direct(spec: SceneSpec): Scene {
     if (!k) return;
     const next = spec.camera[i + 1];
     const nextOver = next && lands(next) ? camera[i + 1].over ?? 0 : 0;
-    const until = Math.max(k.at, (next?.at ?? length) - nextOver - 1);
+    // Smooth, the camera leaves on the framing's own frame (the gaussian starts the way out a little before the keyed move
+    // would): it is this framing for half the gaussian's frames, and after that on its way to the next, where whoever
+    // isn't in the next framing goes out of the picture as they should.
+    const until = smooth && nextOver > 0 ? k.at + Math.round(Math.min(0.15 * nextOver, sd / 2)) : Math.max(k.at, (next?.at ?? length) - nextOver - 1);
     const on = subjects(k);
     const size = sizeOf(k, on.length === 1, kindOf(on[0], ""));
     const said = new Set<string>();
@@ -1555,6 +1709,80 @@ export function direct(spec: SceneSpec): Scene {
   for (let i = 1; i < events.length; i++) {
     if (events[i] - events[i - 1] > 90) note("nothing-happens", "low", events[i - 1], events[i], `Nothing new from @${events[i - 1]} to @${events[i]} (${((events[i] - events[i - 1]) / fps).toFixed(1)} s): a beat, a cue or a framing in between.`);
   }
+  // How the camera moves, measured on every frame. Ranges of frames are written for the plan's lines.
+  const pct = (v: number) => Math.round(v * 100);
+  const spans = (list: readonly (readonly [number, number])[]) => list.map(([a, b]) => (b > a ? `@${a}-@${b}` : `@${a}`)).join(", ");
+  if (smooth) {
+    shotKeys.forEach((k, i) => {
+      if (!k || !landed[i]) return;
+      const f = clamp(k.at, 0, length - 1);
+      const [asked, got] = [keyed(f), unshaken(f)];
+      const on = subjects(k);
+      const size = sizeOf(k, on.length === 1, kindOf(on[0], ""));
+      let shift = 0;
+      let off = 0;
+      let grows = 0;
+      for (const t of on) {
+        const isActor = typeof t === "string" && t in players;
+        if (isActor && !where(t as string, f)) continue;
+        const box = isActor ? bodyBox(t as string, where(t as string, f)!, f, spanOf(t as string, k, size)) : boxOf(t, f, size.span, "");
+        const [a, b] = [rect(box, asked), rect(box, got)];
+        if (a.z <= 0.05 || b.z <= 0.05) {
+          shift = 1;
+          continue;
+        }
+        shift = Math.max(shift, Math.abs((b.x0 + b.x1 - a.x0 - a.x1) / 2), Math.abs((b.y0 + b.y1 - a.y0 - a.y1) / 2));
+        const ratio = (b.y1 - b.y0) / Math.max(1e-6, a.y1 - a.y0) - 1;
+        if (Math.abs(ratio) > off) [off, grows] = [Math.abs(ratio), Math.sign(ratio)];
+      }
+      landings.push({ at: k.at, shift, size: off });
+      if (shift > SMOOTH_MISS.shift || off > SMOOTH_MISS.size) {
+        note("smooth-miss", "medium", k.at, k.at, `With \`flow: "smooth"\` the ${label(k)} lands ${pct(shift)} % of the picture off what it asked${off >= 0.01 ? `, ${pct(off)} % ${grows > 0 ? "bigger" : "smaller"}` : ""} (${pct(SMOOTH_MISS.shift)} % and ${pct(SMOOTH_MISS.size)} % in size are fine): the eased way cuts its corner. Give the moves either side more frames (the framings further apart in time), cut to it (\`cut: true\`), or use \`flow: true\`.`);
+      }
+    });
+  }
+  const pieceEnds = [0, ...[...cuts].filter((c) => c > 0 && c < length).sort((a, b) => a - b), length];
+  const fix = smooth ? "put the framings closer in time, or give a held one a larger `push`" : `\`flow: "smooth"\` goes through the framings without braking; or put them closer in time, or give a held one a larger \`push\``;
+  if (spec.flow) {
+    if (movingShare < STEADY.flowShare) {
+      const slow = stretches(motion.speed, STEADY.moving, 6)
+        .sort((a, b) => b[1] - b[0] - (a[1] - a[0]) || a[0] - b[0])
+        .slice(0, 3)
+        .sort((a, b) => a[0] - b[0]);
+      note("camera-still", "medium", slow[0]?.[0] ?? 0, slow.at(-1)?.[1] ?? length - 1, `The picture moves on ${pct(movingShare)} % of the frames; the flow asks for ${pct(STEADY.flowShare)} % or more (${STEADY.moving} pixels a second at 1080 on the short side; 93 % is the channel's reference). It slows nearly to a stop at ${spans(slow)}: ${fix}.`);
+    }
+  }
+  // Without `flow` a held framing may stand still: that is the scene's choice.
+  const stops = spec.flow ? stretches(motion.speed, STEADY.still, STEADY.stopFrames) : [];
+  for (const [a, b] of stops.slice(0, 6)) {
+    let least = Infinity;
+    for (let f = a; f <= b; f++) least = Math.min(least, motion.speed[f]);
+    note("camera-stop", "medium", a, b, `The camera stands nearly still from @${a} to @${b} (${b - a + 1} frames, down to ${least.toFixed(1)} pixels a second; under ${STEADY.still} reads as stopped): a framing held with no \`push\`, the same framing twice, or a move that ends where the next begins. Give it a push, a move to another framing, or ${smooth ? "framings further apart" : `\`flow: "smooth"\``}.`);
+  }
+  if (stops.length > 6) note("camera-stop", "low", stops[6][0], stops.at(-1)![1], `And ${stops.length - 6} more stops of the camera after @${stops[5][1]}: ${spans(stops.slice(6))}.`);
+  const jolts: { f: number; what: string }[] = [];
+  for (let i = 0; i + 1 < pieceEnds.length; i++) {
+    const [s, e] = [pieceEnds[i], pieceEnds[i + 1] - 1];
+    let most = 0;
+    let turns = 0;
+    for (let f = s; f <= e; f++) {
+      if (Number.isFinite(motion.accel[f])) most = Math.max(most, motion.accel[f]);
+      if (Number.isFinite(motion.turn[f])) turns = Math.max(turns, motion.turn[f]);
+    }
+    for (const [f, over] of isolated(motion.accel, Math.max(STEADY.joltShare * most, STEADY.joltFloor), s, e, JOLT_REACH)) {
+      const jerk = Math.max(motion.jerk[f - 1] || 0, motion.jerk[f] || 0);
+      jolts.push({ f, what: `its speed changes at once (an acceleration of ${over.toFixed(1)} m/s² over the frames around it, ${pct(over / most)} % of the largest of this shot; a jerk of ${Math.round(jerk)} m/s³): a step in speed, or a frame out of place` });
+    }
+    for (const [f, over] of isolated(motion.turn, Math.max(STEADY.turnStep, STEADY.joltShare * turns), s, e, JOLT_REACH)) {
+      jolts.push({ f, what: `a turn of ${motion.turn[f].toFixed(2)}° in one frame, ${over.toFixed(2)}° more than the frames around it` });
+    }
+  }
+  jolts.sort((a, b) => a.f - b.f);
+  const joltRuns = jolts.filter((j, i) => i === 0 || j.f - jolts[i - 1].f > 3);
+  for (const j of joltRuns.slice(0, 6)) {
+    note("camera-jerk", "medium", j.f - 1, j.f + 2, `The camera jolts at @${j.f}: ${j.what}. A longer move (\`over\`, or framings further apart), \`follow: false\` on a framing that follows someone${smooth ? "" : `, or \`flow: "smooth"\``}.`);
+  }
+  if (joltRuns.length > 6) note("camera-jerk", "low", joltRuns[6].f, joltRuns.at(-1)!.f, `And ${joltRuns.length - 6} more jolts of the camera: ${spans(joltRuns.slice(6).map((j) => [j.f, j.f] as const))}.`);
   const rank = { high: 0, medium: 1, low: 2 };
   issues.sort((a, b) => rank[a.severity] - rank[b.severity] || a.from - b.from);
   return scene;

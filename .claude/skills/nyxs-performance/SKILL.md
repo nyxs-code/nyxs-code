@@ -48,6 +48,7 @@ back to a "Done" area only with a new measurement that says it is slow again.
 | Opening a browser page, music, a voice call | WebView2 loads the cookie profile off the main thread first. The thread is held about half as long (127 -> 86 ms; with the CPU capped at 1.5 %, 2.6 -> 1.4 s) | `preview_webview/warm.rs` |
 | Themes, terminal, highlighting | Canvas and shadow root, WebGL, cached highlights | `src/themes/`, `TerminalView` |
 | Video | Timeline read only when it changed, render progress throttled | `render.rs`, `useNewMedia.ts` |
+| Generated sound effects | In Rust; envelopes and oscillators by recurrence instead of an exponential and a sine a sample, the room and the loudness in one pass without big copies. 100 steps with the room, optimized build, busy PC: 200-320 ms to 70-135 ms (2026-12-21; the room 46 to 13 ms, the loudness 48 to 28). `a_hundred_steps_are_made_in_under_two_hundred_ms` keeps the limit (2 s in debug) | `video/foley.rs` |
 
 - **The video editor with heavy footage** (2026-12-19): light copies for the player, ffmpeg without Remotion's CLI (1.6 s
   to 0.07 each call), dropped files in pieces, posters without Chrome. Numbers in `nyxs-video-editor`, "Light footage".
