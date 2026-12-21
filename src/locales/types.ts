@@ -3726,6 +3726,7 @@ export interface Translations {
       rgbSplit: string;
       cube: string;
       pageTurn: string;
+      shader: string;
     };
     direction: string;
     directions: {

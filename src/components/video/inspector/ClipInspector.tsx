@@ -679,6 +679,7 @@ const TRANSITION_LABEL_KEYS: Record<Exclude<TransitionKind, "none">, keyof T["tr
   "rgb-split": "rgbSplit",
   cube: "cube",
   "page-turn": "pageTurn",
+  shader: "shader",
 };
 
 const DIRECTIONS = ["from-left", "from-right", "from-top", "from-bottom"] as const;
@@ -711,7 +712,8 @@ function TransitionSection({ ed, t }: { ed: ClipEditor; t: T }) {
         <Select
           aria-label={t.transitionIn}
           value={tr?.kind ?? "none"}
-          options={[{ value: "none", label: t.none }, ...Object.entries(TRANSITION_LABEL_KEYS).map(([value, key]) => ({ value, label: t.transitions[key] }))]}
+          // One from the library is picked in the Transitions tab, which brings its program.
+          options={[{ value: "none", label: t.none }, ...Object.entries(TRANSITION_LABEL_KEYS).filter(([value]) => value !== "shader" || tr?.kind === "shader").map(([value, key]) => ({ value, label: t.transitions[key] }))]}
           onChange={(kind) =>
             apply(kind === "none" ? null : { ...tr, kind: kind as TransitionKind, durationInFrames: tr?.durationInFrames ?? Math.round(comp.fps / 2) })
           }

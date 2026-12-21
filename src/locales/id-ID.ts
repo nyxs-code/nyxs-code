@@ -3751,6 +3751,7 @@ const t: Translations = {
       rgbSplit: "Geser RGB",
       cube: "Kubus",
       pageTurn: "Balik halaman",
+      shader: "Dari pustaka",
     },
     direction: "Arah",
     directions: {

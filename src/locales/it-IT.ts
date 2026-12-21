@@ -3751,6 +3751,7 @@ const t: Translations = {
       rgbSplit: "Spostamento RGB",
       cube: "Cubo",
       pageTurn: "Voltapagina",
+      shader: "Dalla libreria",
     },
     direction: "Direzione",
     directions: {

@@ -3751,6 +3751,7 @@ const t: Translations = {
       rgbSplit: "RGB split",
       cube: "Cube",
       pageTurn: "Page turn",
+      shader: "From the library",
     },
     direction: "Direction",
     directions: {

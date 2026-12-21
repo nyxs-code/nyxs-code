@@ -3751,6 +3751,7 @@ const t: Translations = {
       rgbSplit: "RGB 분리",
       cube: "큐브",
       pageTurn: "페이지 넘김",
+      shader: "라이브러리에서",
     },
     direction: "방향",
     directions: {

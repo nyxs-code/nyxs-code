@@ -13,7 +13,7 @@ import { keepMonoLevel } from "./lib/monoLevel.mjs";
 const runtimeDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeModules = path.join(runtimeDir, "node_modules");
 /** Never bundled, or passed to the page instead. */
-const DATA = new Set(["media", "out", "node_modules", "timeline.json", "nyxs.json", "build", "dist"]);
+const DATA = new Set(["media", "transitions", "out", "node_modules", "timeline.json", "nyxs.json", "build", "dist"]);
 const KEEP_BUNDLES = 3;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
@@ -78,20 +78,22 @@ export function withProject(config, projectDir, cacheDir, light) {
   };
 }
 
-/** The project's `media/` and the user's asset library, both reached through links. */
+/** The project's `media/` and `transitions/`, and the user's asset library, all reached through links. */
 function linkAll(serveUrl, projectDir) {
   linkMedia(serveUrl, projectDir);
+  linkMedia(serveUrl, projectDir, "transitions");
   linkLibrary(serveUrl);
 }
 
 /** `media/` is reached through a junction in the bundle instead of being copied into it, so a
  *  render doesn't duplicate gigabytes of footage. Junctions need no special rights on Windows.
- *  Checked on every use: the folder may have appeared, or moved with a renamed project. */
-export function linkMedia(serveUrl, projectDir) {
-  const media = path.join(projectDir, "media");
+ *  Checked on every use: the folder may have appeared, or moved with a renamed project.
+ *  `transitions/` (the shader transitions' programs) is reached the same way. */
+export function linkMedia(serveUrl, projectDir, folder = "media") {
+  const media = path.join(projectDir, folder);
   if (!fs.existsSync(media)) return;
   const publicDir = path.join(serveUrl, "public");
-  const link = path.join(publicDir, "media");
+  const link = path.join(publicDir, folder);
   try {
     if (fs.realpathSync(link) === fs.realpathSync(media)) return;
   } catch {

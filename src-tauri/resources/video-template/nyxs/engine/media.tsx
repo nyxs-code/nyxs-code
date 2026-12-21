@@ -158,6 +158,13 @@ export interface DrawnElsewhere {
   onFrame: (source: CanvasImageSource) => void;
   /** What the player plays instead of the file. */
   playerSrc?: string;
+  /** Its frames are handed over and it is still seen (a shader transition reads them): its own look stays. */
+  keepShown?: boolean;
+}
+
+/** One callback for the frames that go to a chroma key and to whatever else reads them. */
+function useBothFrames(a: ((s: CanvasImageSource) => void) | null, b: ((s: CanvasImageSource) => void) | null) {
+  return useMemo(() => (a && b ? (s: CanvasImageSource) => (a(s), b(s)) : (a ?? b)), [a, b]);
 }
 
 /**
@@ -174,15 +181,18 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
   picture,
 }) => {
   const muted = silenced || isSilent(asset);
-  const chroma = picture ? undefined : findEffect(clip.effects, "chroma-key");
+  const shared = picture?.keepShown ? picture : undefined;
+  const drawn = shared ? undefined : picture;
+  const chroma = drawn ? undefined : findEffect(clip.effects, "chroma-key");
   const { canvasRef, onFrame } = useChromaCanvas(chroma?.color ?? "#00ff00", chroma?.tolerance ?? 0.3);
   const videoRef = useRef<HTMLVideoElement>(null);
   const rendering = isRendering();
   const frame = (R.useCurrentFrame as () => number)();
   const { fps } = (R.useVideoConfig as () => { fps: number })();
   // What the player is given to draw may come without the file's sound.
-  const sound = soundUrl(clip, fps) ?? (picture?.playerSrc && !rendering ? playerUrl(asset) : undefined);
-  const pixels = picture?.onFrame ?? (chroma ? onFrame : null);
+  const sound = soundUrl(clip, fps) ?? (drawn?.playerSrc && !rendering ? playerUrl(asset) : undefined);
+  const hidden = !!drawn || !!chroma;
+  const pixels = useBothFrames(drawn?.onFrame ?? (chroma ? onFrame : null), shared?.onFrame ?? null);
   useVideoFrames(videoRef, rendering ? null : pixels);
   const fit = clip.fit ?? "contain";
   const volume = (f: number) => (clip.volume === undefined ? 1 : resolveAnimatable(clip.volume, f)) * trackVolume;
@@ -202,7 +212,7 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
               muted={muted || sound !== undefined}
               pauseWhenBuffering
               onVideoFrame={pixels ?? undefined}
-              style={{ ...fill, objectFit: fit, opacity: pixels ? 0 : 1 }}
+              style={{ ...fill, objectFit: fit, opacity: hidden ? 0 : 1 }}
             />
             {sound ? (
               <HtmlAudio
@@ -222,8 +232,8 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
       <>
         <CurveVideo
           clip={clip}
-          src={picture?.playerSrc ?? playerUrl(asset)}
-          style={{ ...fill, objectFit: fit, opacity: pixels ? 0 : 1 }}
+          src={drawn?.playerSrc ?? playerUrl(asset)}
+          style={{ ...fill, objectFit: fit, opacity: hidden ? 0 : 1 }}
           volume={volume}
           muted={muted || sound !== undefined}
           crossOrigin={pixels ? "anonymous" : undefined}
@@ -235,7 +245,7 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
     );
   }
   const common = {
-    src: rendering ? assetUrl(asset) : (picture?.playerSrc ?? playerUrl(asset)),
+    src: rendering ? assetUrl(asset) : (drawn?.playerSrc ?? playerUrl(asset)),
     ...trimProps(clip.trimStart),
     playbackRate: clip.playbackRate ?? 1,
     volume,
@@ -243,7 +253,7 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
     pauseWhenBuffering: true,
     // Its pixels are read; the player page has an opaque origin, so media must be CORS-clean.
     crossOrigin: pixels ? "anonymous" : undefined,
-    style: { ...fill, objectFit: fit, opacity: pixels ? 0 : 1 },
+    style: { ...fill, objectFit: fit, opacity: hidden ? 0 : 1 },
   };
   const video = rendering ? (
     <OffthreadVideo {...(common as React.ComponentProps<typeof OffthreadVideo>)} onVideoFrame={pixels ?? undefined} />
@@ -262,9 +272,12 @@ export const VideoContent: React.FC<{ clip: VideoClip; asset: Asset; trackVolume
 
 /** `children` is what another component draws instead of the picture: it zooms with it. */
 export const ImageContent: React.FC<{ clip: ImageClip; asset: Asset; frame: number; picture?: DrawnElsewhere; children?: React.ReactNode }> = ({ clip, asset, frame, picture, children }) => {
-  const chroma = picture ? undefined : findEffect(clip.effects, "chroma-key");
+  const shared = picture?.keepShown ? picture : undefined;
+  const drawn = shared ? undefined : picture;
+  const chroma = drawn ? undefined : findEffect(clip.effects, "chroma-key");
   const { canvasRef, onFrame } = useChromaCanvas(chroma?.color ?? "#00ff00", chroma?.tolerance ?? 0.3);
-  const pixels = picture?.onFrame ?? (chroma ? onFrame : null);
+  const hidden = !!drawn || !!chroma;
+  const pixels = useBothFrames(drawn?.onFrame ?? (chroma ? onFrame : null), shared?.onFrame ?? null);
   const fit = clip.fit ?? "cover";
   let kb: React.CSSProperties = {};
   if (clip.kenBurns) {
@@ -281,7 +294,7 @@ export const ImageContent: React.FC<{ clip: ImageClip; asset: Asset; frame: numb
         src={assetUrl(asset)}
         crossOrigin={pixels ? "anonymous" : undefined}
         onLoad={pixels ? (e: React.SyntheticEvent<HTMLImageElement>) => pixels(e.currentTarget) : undefined}
-        style={{ ...fill, objectFit: fit, opacity: pixels ? 0 : 1, ...kb }}
+        style={{ ...fill, objectFit: fit, opacity: hidden ? 0 : 1, ...kb }}
       />
       {children ? <div style={{ ...fill, ...kb }}>{children}</div> : null}
       {chroma ? <canvas ref={canvasRef} style={{ ...fill, objectFit: fit, ...kb }} /> : null}

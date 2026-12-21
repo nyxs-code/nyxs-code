@@ -3751,6 +3751,7 @@ const t: Translations = {
       rgbSplit: "RGBずれ",
       cube: "キューブ",
       pageTurn: "ページめくり",
+      shader: "ライブラリから",
     },
     direction: "方向",
     directions: {

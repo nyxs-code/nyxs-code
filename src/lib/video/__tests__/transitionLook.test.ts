@@ -9,7 +9,8 @@ import { setTransition } from "@/lib/video/agentEdits";
 import { glitchRandom, LOOK_KINDS, transitionLook, type LookKind } from "@/lib/video/transitionLook";
 import en from "@/locales/en-US";
 
-const KINDS = TRANSITION_KINDS.filter((k) => k !== "none") as LookKind[];
+// "shader" is drawn by its own program, not by a look.
+const KINDS = TRANSITION_KINDS.filter((k) => k !== "none" && k !== "shader") as LookKind[];
 
 describe("the transitions' look", () => {
   it("is the same file in the app and in the runtime the player and render use", () => {

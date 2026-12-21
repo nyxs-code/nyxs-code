@@ -3751,6 +3751,7 @@ const t: Translations = {
       rgbSplit: "RGB खिसकाव",
       cube: "क्यूब",
       pageTurn: "पन्ना पलटना",
+      shader: "लाइब्रेरी से",
     },
     direction: "दिशा",
     directions: {

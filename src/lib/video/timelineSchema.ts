@@ -543,7 +543,7 @@ export type EasingName =
 /** A name, or a curve of its own by its two handles, as CSS writes it: x goes from 0 to 1, y may leave it. */
 export type Easing = EasingName | { bezier: readonly [number, number, number, number] };
 
-export type TransitionKind = "fade" | "slide" | "wipe" | "flip" | "clock-wipe" | "iris" | "zoom" | "spin" | "blur" | "glitch" | "dip-white" | "dip-black" | "flash" | "light-leak" | "whip" | "bounce" | "diagonal-wipe" | "blinds" | "bars" | "checker" | "circle" | "heart" | "star" | "zoom-out" | "zoom-spin" | "rgb-split" | "cube" | "page-turn" | "none";
+export type TransitionKind = "fade" | "slide" | "wipe" | "flip" | "clock-wipe" | "iris" | "zoom" | "spin" | "blur" | "glitch" | "dip-white" | "dip-black" | "flash" | "light-leak" | "whip" | "bounce" | "diagonal-wipe" | "blinds" | "bars" | "checker" | "circle" | "heart" | "star" | "zoom-out" | "zoom-spin" | "rgb-split" | "cube" | "page-turn" | "shader" | "none";
 
 /**
  * Plays over the first `durationInFrames` of the clip. If the previous clip on the track ends
@@ -554,7 +554,12 @@ export interface Transition {
   kind: TransitionKind;
   durationInFrames: number;
   direction?: "from-left" | "from-right" | "from-top" | "from-bottom";
+  /** `shader`: the id of its program, a file of the project at `transitions/<id>.json`. */
+  program?: string;
 }
+
+/** A transition program's id: what its file is named by, so nothing else can be reached through it. */
+export const TRANSITION_PROGRAM_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
  * Amounts: blur in px; brightness/contrast/saturate as multipliers (1 = unchanged);
@@ -596,7 +601,7 @@ export const TEXT_UNITS: readonly TextUnit[] = ["letter", "word", "line"];
 export const TEXT_ORDERS: readonly TextOrder[] = ["start", "end", "center", "random"];
 /** The text animations that also go by parts. */
 export const TEXT_PART_KINDS: readonly TextAnimationKind[] = ["fade", "slide-up", "slide-down", "slide-left", "slide-right", "scale", "blur"];
-export const TRANSITION_KINDS: readonly TransitionKind[] = ["fade", "slide", "wipe", "flip", "clock-wipe", "iris", "zoom", "spin", "blur", "glitch", "dip-white", "dip-black", "flash", "light-leak", "whip", "bounce", "diagonal-wipe", "blinds", "bars", "checker", "circle", "heart", "star", "zoom-out", "zoom-spin", "rgb-split", "cube", "page-turn", "none"];
+export const TRANSITION_KINDS: readonly TransitionKind[] = ["fade", "slide", "wipe", "flip", "clock-wipe", "iris", "zoom", "spin", "blur", "glitch", "dip-white", "dip-black", "flash", "light-leak", "whip", "bounce", "diagonal-wipe", "blinds", "bars", "checker", "circle", "heart", "star", "zoom-out", "zoom-spin", "rgb-split", "cube", "page-turn", "shader", "none"];
 export const TEXT_ANIMATION_KINDS: readonly TextAnimationKind[] = [
   "fade",
   "slide-up",
@@ -1388,6 +1393,11 @@ function checkClip(
     }
     if (tr.direction !== undefined) {
       c.oneOf(tr.direction, ["from-left", "from-right", "from-top", "from-bottom"] as const, `${path}.transitionIn.direction`);
+    }
+    if (tr.kind === "shader" || tr.program !== undefined) {
+      if (c.string(tr.program, `${path}.transitionIn.program`, { nonEmpty: true }) && !TRANSITION_PROGRAM_ID.test(tr.program as string)) {
+        c.fail(`${path}.transitionIn.program`, `"${tr.program}" isn't a transition id (lowercase letters, digits and dashes)`);
+      }
     }
   }
   if (clip.effects !== undefined && c.array(clip.effects, `${path}.effects`)) {

@@ -633,6 +633,8 @@ function onSourceChange(filename) {
     const abs = path.resolve(projectDir, rel);
     if (rel.split(/[\\/]/).some((part) => IGNORED_DIRS.has(part))) return;
     if (abs === timelineFile || abs === publicDir || isInside(publicDir, abs) || isInside(outRoot, abs) || !SOURCE_EXT.test(rel)) return;
+    // Transition programs are data the page reads, not code a bundle imports.
+    if (light && isInside(path.join(projectDir, "transitions"), abs)) return;
     // A file nothing imports can't change the bundle (Nyxs rewrites tsconfig.json on open, say).
     if (knownInputs && !knownInputs.has(abs) && !isInside(projectScenesDir, abs) && abs !== projectScenesDir) return;
   }
@@ -985,6 +987,14 @@ const server = createServer(async (req, res) => {
       // Only what is finished: not the blocks it is made of, nor the one being written.
       const rest = p.slice("/cutout".length);
       const file = args.cutouts && /^\/[\w.-]+\/people[\w-]*\.(?:mp4|png)$/.test(rest) ? safeFile(args.cutouts, rest) : null;
+      if (!file) return send(res, 404, "Not found");
+      return serveFile(req, res, file, "no-cache");
+    }
+
+    if (light && p.startsWith("/transitions/")) {
+      // A shader transition's program and its pictures, as transitions/<id>.json and transitions/<id>/<file>.
+      const rest = p.slice("/transitions".length);
+      const file = /^\/[a-z0-9][a-z0-9-]{0,63}(?:\.json|\/[a-z0-9][a-z0-9._-]{0,63}\.(?:png|jpe?g|webp))$/i.test(rest) ? safeFile(path.join(projectDir, "transitions"), rest) : null;
       if (!file) return send(res, 404, "Not found");
       return serveFile(req, res, file, "no-cache");
     }

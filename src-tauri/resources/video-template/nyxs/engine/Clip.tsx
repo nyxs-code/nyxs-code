@@ -10,6 +10,9 @@ import { TextContent } from "./text";
 import { CaptionsContent } from "./captions";
 import { SceneContent } from "./sceneClip";
 import { isActiveTransition, TransitionWrap } from "./transitions";
+import { handFrame, sizeOf } from "./shaderTransition/pair";
+import { ShaderTransition, usePreloadProgram } from "./shaderTransition/ShaderTransition";
+import type { DrawnElsewhere } from "./media";
 import { poseAt, prepareMotion, smearOf, stillPose, type MusicTable, type Pose, type Smear } from "./motionLook";
 import { SmearFilter, smearId } from "./motionBlur";
 import { mostFolds } from "./motionStage";
@@ -88,6 +91,8 @@ type ClipFrameProps = {
   assets: Map<string, Asset>;
   /** Transition of the NEXT clip when it starts exactly where this one ends. */
   exitTransition?: Transition;
+  /** The next clip's id when that transition is drawn by a shader: this clip hands it its frames. */
+  exitPairId?: string;
   /** Its people apart from what is behind them, once the app has them. */
   cutout?: Cutout;
   /** Only its people, over a text: in these frames of its own. */
@@ -96,9 +101,37 @@ type ClipFrameProps = {
   music: MusicTable | null;
 };
 
-const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets, exitTransition, cutout, peopleOnly, music }) => {
+/** A clip a shader transition can read: its own picture, as a file. */
+export function drawsByShader(clip: Clip | undefined, cutout?: Cutout): boolean {
+  return !!clip && (clip.type === "video" || clip.type === "image") && !(cutout && hasPeople(clip));
+}
+
+/** What a shader transition shows of a clip whose picture can't be read: a crossfade, by CSS. */
+function cssOf(t: Transition | undefined): Transition | undefined {
+  return t?.kind === "shader" ? { ...t, kind: "fade" } : t;
+}
+
+const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets, exitTransition: exitAsked, exitPairId, cutout, peopleOnly, music }) => {
   const frame = useCurrentFrame();
   const { width, height, fps } = composition;
+  // A shader transition needs the pictures of both clips; whatever can't hand one over crossfades.
+  const shaderIn = !peopleOnly && clip.transitionIn?.kind === "shader" && !!clip.transitionIn.program && isActiveTransition(clip.transitionIn) && drawsByShader(clip, cutout) ? clip.transitionIn : undefined;
+  const shaderOut = !peopleOnly && exitAsked?.kind === "shader" && exitPairId && drawsByShader(clip, cutout) ? exitAsked : undefined;
+  const enterTransition = shaderIn ? undefined : cssOf(clip.transitionIn);
+  const exitTransition = shaderOut ? undefined : cssOf(exitAsked);
+  usePreloadProgram(shaderIn?.program);
+  const fit = clip.type === "video" ? (clip.fit ?? "contain") : clip.type === "image" ? (clip.fit ?? "cover") : "cover";
+  const share = useMemo<DrawnElsewhere | undefined>(() => {
+    if (!shaderIn && !shaderOut) return undefined;
+    return {
+      keepShown: true,
+      onFrame: (source) => {
+        const picture = { source, ...sizeOf(source), fit };
+        if (shaderIn) handFrame(clip.id, "to", picture);
+        if (shaderOut && exitPairId) handFrame(exitPairId, "from", picture);
+      },
+    };
+  }, [shaderIn, shaderOut, exitPairId, clip.id, fit]);
   const motion = useMemo(() => prepareMotion(clip, { width, height, fps }), [clip, width, height, fps]);
   // Written again at each frame, instead of new ones.
   const [now, before, after, smear] = useMemo(() => [stillPose(), stillPose(), stillPose(), { dx: 0, dy: 0, sigma: 0 } as Smear] as const, []);
@@ -147,12 +180,12 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
   } else switch (clip.type) {
     case "video": {
       const asset = assets.get(clip.assetId);
-      content = asset ? <VideoContent clip={clip} asset={asset} trackVolume={trackVolume} muted={muted} /> : null;
+      content = asset ? <VideoContent clip={clip} asset={asset} trackVolume={trackVolume} muted={muted} picture={share} /> : null;
       break;
     }
     case "image": {
       const asset = assets.get(clip.assetId);
-      content = asset ? <ImageContent clip={clip} asset={asset} frame={frame} /> : null;
+      content = asset ? <ImageContent clip={clip} asset={asset} frame={frame} picture={share} /> : null;
       break;
     }
     case "text":
@@ -214,9 +247,9 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
     </div>
   );
 
-  if (isActiveTransition(clip.transitionIn)) {
+  if (isActiveTransition(enterTransition)) {
     node = (
-      <TransitionWrap transition={clip.transitionIn} direction="entering" frame={frame} width={width} height={height}>
+      <TransitionWrap transition={enterTransition} direction="entering" frame={frame} width={width} height={height}>
         {node}
       </TransitionWrap>
     );
@@ -228,7 +261,20 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
       </TransitionWrap>
     );
   }
-  return <>{node}</>;
+  // While a shader transition plays, its canvas shows both clips: they stay mounted, out of sight, handing
+  // it their frames. The clip coming in draws it.
+  // Wrapped for its whole life, not only then, or the video would mount again and flash.
+  const entering = shaderIn && frame < shaderIn.durationInFrames;
+  const leaving = shaderOut && frame >= clip.durationInFrames;
+  if (shaderIn || shaderOut) node = <div style={{ position: "absolute", inset: 0, opacity: entering || leaving ? 0 : 1 }}>{node}</div>;
+  return (
+    <>
+      {node}
+      {entering && shaderIn.program ? (
+        <ShaderTransition pairId={clip.id} programId={shaderIn.program} frame={frame} durationInFrames={shaderIn.durationInFrames} fps={fps} width={width} height={height} />
+      ) : null}
+    </>
+  );
 };
 
 /** One track: a layer with a Sequence per clip, in track order. */
@@ -250,6 +296,7 @@ export const TrackLayer: React.FC<{
             ? next.transitionIn
             : undefined;
         const durationInFrames = clip.durationInFrames + (exitTransition ? exitTransition.durationInFrames : 0);
+        const exitPairId = next && exitTransition?.kind === "shader" && drawsByShader(next, cutouts.get(next.id)) ? next.id : undefined;
         const media = clip.type === "video" || clip.type === "audio" || clip.type === "scene";
         // A 3D scene needs longer than a file to be ready to draw (models, sky, programs): two seconds ahead.
         let premount = media ? composition.fps * (clip.type === "scene" ? 2 : 1) : 0;
@@ -271,7 +318,7 @@ export const TrackLayer: React.FC<{
             premountFor={premount}
             postmountFor={postmount}
           >
-            <ClipFrame clip={clip} track={track} composition={composition} assets={assets} exitTransition={exitTransition} cutout={cutouts.get(clip.id)} music={musicOf(clip)} />
+            <ClipFrame clip={clip} track={track} composition={composition} assets={assets} exitTransition={exitTransition} exitPairId={exitPairId} cutout={cutouts.get(clip.id)} music={musicOf(clip)} />
           </Sequence>
         );
         if (!over.length) return own;
