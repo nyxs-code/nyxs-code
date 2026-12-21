@@ -105,7 +105,7 @@ export function ChatColumn({ children }: { children: ReactNode }) {
 
   return (
     // Above the editor beside it (z-10), so the half of the handle over the editor's edge is still the handle.
-    <section ref={ref} className="relative isolate z-10 flex shrink-0 flex-col" style={{ width }}>
+    <section ref={ref} data-video-chat className="relative isolate z-10 flex shrink-0 flex-col" style={{ width }}>
       <div aria-hidden className="video-chat-ground" />
       {children}
       <div

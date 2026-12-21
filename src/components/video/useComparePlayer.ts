@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isPlayerMessage, postToPlayer } from "@/lib/video/playerProtocol";
 import { useGivenPreviews } from "@/lib/video/scenePreviewFeed";
+import { useGivenLevels } from "@/lib/video/soundLevels";
 import type { Timeline } from "@/lib/video/timelineSchema";
 import { createLoadSender, type LoadSender } from "./playerSync";
 
@@ -75,6 +76,10 @@ export function useComparePlayer(o: Options): ComparePlayer {
   useEffect(() => {
     if (ready) postToPlayer(ref.current, { type: "setScenePreviews", previews });
   }, [ready, previews]);
+  const levels = useGivenLevels();
+  useEffect(() => {
+    if (ready) postToPlayer(ref.current, { type: "setLevels", map: levels });
+  }, [ready, levels]);
 
   useEffect(() => {
     if (ready) postToPlayer(ref.current, { type: "seek", frame: o.frame });

@@ -161,7 +161,7 @@ export function TranscriptPanel({ workspace, slug, comp }: { workspace: string; 
   };
 
   const noteLine = note && (
-    <p className={cn("text-[11.5px] leading-snug", note.error ? "text-red-600 dark:text-red-400" : "text-text-300")}>{note.text}</p>
+    <p role={note.error ? "alert" : "status"} className={cn("text-[11.5px] leading-snug", note.error ? "text-red-600 dark:text-red-400" : "text-text-300")}>{note.text}</p>
   );
 
   if (words.length === 0) {

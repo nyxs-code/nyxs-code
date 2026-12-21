@@ -119,7 +119,7 @@ function proseOf(text: string): string {
     // messages sent before they were in English.
     .replace(/^(?:Element|Path|Text|Computed styles|Elemento|Ruta|Texto|Estilos calculados): .*$/gm, " ")
     .replace(/^(?:Siblings:|Hermanos:|\[\d+\/\d+\]|\((?:A screenshot of the element|Attached screenshot|Se adjunta una captura|Captura adjunta)[^\n]*\))\s*$/gm, " ")
-    .replace(/^(?:Video editor selection|Clips|Point|Marker|Comment|Playhead|In\/out): .*$/gm, " ")
+    .replace(/^(?:Video editor selection|Clips|Point|Marker|Comment|Playhead|In\/out|Drawn over the video|Pictures of the marks|Mark \d+): .*$/gm, " ")
     .replace(/^\[Nyxs: .*\]$/gm, " ")
     .replace(/^\s*>.*$/gm, " ")
     .replace(/```[\s\S]*?(```|$)/g, " ")

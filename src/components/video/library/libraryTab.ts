@@ -23,3 +23,29 @@ export const useLibraryTab = () =>
     },
     () => tab,
   );
+
+// The tabs with two kinds of cards, and what each shows: the inspector's "See all" opens the one it's about.
+
+export interface LibraryViews {
+  motion: "moves" | "camera";
+  /** The part of the clip the movements are for; null, all of them. */
+  side: "in" | "loop" | "out" | null;
+  text: "templates" | "motions";
+}
+
+let views: LibraryViews = { motion: "moves", side: "in", text: "templates" };
+const viewListeners = new Set<() => void>();
+
+export function setLibraryViews(patch: Partial<LibraryViews>): void {
+  views = { ...views, ...patch };
+  for (const l of viewListeners) l();
+}
+
+export const useLibraryViews = (): LibraryViews =>
+  useSyncExternalStore(
+    (l) => {
+      viewListeners.add(l);
+      return () => void viewListeners.delete(l);
+    },
+    () => views,
+  );

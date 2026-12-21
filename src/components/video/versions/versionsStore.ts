@@ -87,10 +87,10 @@ export const saveNamed = (name: string) =>
 export const nameVersion = (id: string, name: string) => change((workspace, slug) => renameVersion(workspace, slug, id, name));
 export const removeVersion = (id: string) => change((workspace, slug) => deleteVersion(workspace, slug, id));
 
-/** Shows a version in the player and the timeline, only to look at. */
-export async function lookAt(version: VideoVersion): Promise<void> {
+/** Shows a version in the player and the timeline, only to look at. Answers why not, when it can't. */
+export async function lookAt(version: VideoVersion): Promise<string | null> {
   const p = open();
-  if (!p || state.busy) return;
+  if (!p || state.busy) return "another version is being opened";
   set({ busy: { id: version.id, restoring: false }, error: null });
   try {
     const timeline = parseDocument(await versionDocument(p.workspace, p.slug, version.id));
@@ -105,6 +105,7 @@ export async function lookAt(version: VideoVersion): Promise<void> {
   } finally {
     set({ busy: null });
   }
+  return state.error;
 }
 
 export function stopLooking(): void {

@@ -5,6 +5,8 @@ import { reportToolProgress } from "@/lib/toolProgress";
 import { VideoToolError } from "@/lib/video/agentEdits";
 import { check, contactSheet, proxy, type CheckFinding, type ContactSheetRequest } from "@/lib/video/videoApi";
 import { boundsOf, slowShadersSince, shellOnScreen, targetFor } from "@/lib/video/videoControl";
+import { getTimelineState } from "@/lib/video/timelineStore";
+import { windowShell } from "@/lib/video/windowShell";
 import { clipLimit, lookPrompt, pickVideoModel, stretchesOf, watchClip, watchSettings } from "@/lib/video/watchTool";
 import { type VideoToolDef, schema } from "./toolDef";
 import { clip, compOf, frameArg, inComposition, rangeArg, wait, waitedLine, noticeLine } from "./shared";
@@ -69,19 +71,23 @@ export const REVIEW_TOOLS: VideoToolDef[] = [
   },
   {
     name: "screenshot_editor",
-    description: "Shows you the whole Nyxs Video window as the user sees it (timeline, inspector, player), to check the interface. It needs the editor on screen; for the video's own picture use screenshot.",
+    description: "Shows you Nyxs Video's window as the user sees it: the editor (timeline, inspector, player) or, with no project open, its page. For the video's own picture use screenshot.",
     inputSchema: schema({}),
     readOnly: true,
     image: true,
     run: async (_input, ctx) => {
-      const t = await targetFor(ctx);
-      const shell = shellOnScreen(t);
-      if (!shell) throw new VideoToolError("Nyxs Video doesn't show this project (it is closed, or on another chat). Call open_project to show it; screenshot still works.");
+      const { project } = getTimelineState();
+      const w = windowShell();
+      // One of its pages: there is no project to look for.
+      const page = !project && w && !w.settings() ? w.page() : null;
+      const t = page ? null : await targetFor(ctx);
+      const shell = t && shellOnScreen(t);
+      if (!page && !shell) throw new VideoToolError("Nyxs Video doesn't show this project (it is closed, on another chat, or its Settings are open). Call open_project to show it; screenshot still works.");
       await frames(2);
-      const area = boundsOf(shell.root());
-      if (!area) throw new VideoToolError("Nyxs Video's editor takes no room on screen.");
+      const area = boundsOf(shell ? shell.root() : document.querySelector("main"));
+      if (!area) throw new VideoToolError("Nyxs Video takes no room on screen.");
       const shot = await captureArea(area, 1600);
-      return { text: `Nyxs Video on "${t.slug}", ${shot.width}x${shot.height}, captured from the app's webview.`, image: { data: shot.data, mediaType: "image/jpeg" } };
+      return { text: `Nyxs Video on ${t ? `"${t.slug}"` : `its ${page} page`}, ${shot.width}x${shot.height}, captured from the app's webview.`, image: { data: shot.data, mediaType: "image/jpeg" } };
     },
   },
   {

@@ -3,11 +3,12 @@ import { applyMotionPreset, isMotionPreset, takesMotion } from "@/lib/video/moti
 import { getPlayhead, getTimelineState, timelineActions } from "@/lib/video/timelineStore";
 import type { Timeline } from "@/lib/video/timelineSchema";
 
-/** Why the last camera move from the Motion tab didn't go on, for the tab to show. */
-type Notice = { kind: "no-clip" } | { kind: "error"; message: string } | null;
+/** Why the last card of the Motion tab, or of the Text one's animations, didn't go on, for the tab to show. */
+export type MotionNotice = { kind: "no-clip"; of: "camera" | "move" | "text" } | { kind: "error"; message: string } | null;
+type Notice = MotionNotice;
 let notice: Notice = null;
 const listeners = new Set<() => void>();
-const setNotice = (n: Notice) => {
+export const setMotionNotice = (n: Notice) => {
   notice = n;
   for (const l of listeners) l();
 };
@@ -16,7 +17,7 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 export const useMotionNotice = () => useSyncExternalStore(subscribe, () => notice);
-export const clearMotionNotice = () => setNotice(null);
+export const clearMotionNotice = () => setMotionNotice(null);
 
 /**
  * Puts a camera move on these clips, in one undo step, with the agent's own preset code. `atFrame`
@@ -29,7 +30,7 @@ export function applyMotion(preset: string, clipIds: string[], atFrame = getPlay
   if (!comp || !isMotionPreset(preset)) return false;
   const clips = comp.tracks.flatMap((t) => (t.locked ? [] : t.clips)).filter((c) => clipIds.includes(c.id) && takesMotion(c));
   if (clips.length === 0) {
-    setNotice({ kind: "no-clip" });
+    setMotionNotice({ kind: "no-clip", of: "camera" });
     return false;
   }
   let failure: string | null = null;
@@ -46,7 +47,7 @@ export function applyMotion(preset: string, clipIds: string[], atFrame = getPlay
     }
     return doc;
   });
-  setNotice(failure ? { kind: "error", message: failure } : null);
+  setMotionNotice(failure ? { kind: "error", message: failure } : null);
   return done && !failure;
 }
 

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { getLanguage, getTranslations } from "@/lib/i18n";
 import { soundTrouble } from "@/lib/video/soundFormat";
 import { CaptionsError, captionsClipFor, insertCaptionsClip } from "@/lib/video/captions";
-import { captionStyleById, withCaptionStyle, type CaptionStyleDef, type CaptionStyleId } from "@/lib/video/captionStyles";
+import { captionStyleById, restyleCaptions, withCaptionStyle, type CaptionStyleId } from "@/lib/video/captionStyles";
 import { getTimelineState, timelineActions } from "@/lib/video/timelineStore";
 import type { Clip, Composition, Timeline } from "@/lib/video/timelineSchema";
 
@@ -31,26 +31,6 @@ const subscribe = (l: () => void) => {
 export const useCaptionStyleNotice = () => useSyncExternalStore(subscribe, () => notice);
 export const clearCaptionStyleNotice = () => setNotice(null);
 
-function replaceClip(doc: Timeline, compId: string, clipId: string, fn: (clip: Clip, comp: Composition) => Clip): Timeline {
-  return {
-    ...doc,
-    compositions: doc.compositions.map((comp) => {
-      if (comp.id !== compId) return comp;
-      return {
-        ...comp,
-        tracks: comp.tracks.map((track) => {
-          if (!track.clips.some((c) => c.id === clipId)) return track;
-          return { ...track, clips: track.clips.map((c) => (c.id === clipId ? fn(c, comp) : c)) };
-        }),
-      };
-    }),
-  };
-}
-
-function restyle(doc: Timeline, compId: string, clipId: string, def: CaptionStyleDef): Timeline {
-  return replaceClip(doc, compId, clipId, (clip, comp) => (clip.type === "captions" ? withCaptionStyle(clip, def, comp) : clip));
-}
-
 /** The clip a card is about: the one it was dropped on, else the selected one. */
 function targetClip(clipId: string | undefined): { clip: Clip | undefined; comp: Composition | undefined; compId: string | null; tl: Timeline | null } {
   const s = getTimelineState();
@@ -72,7 +52,7 @@ export async function applyCaptionStyle(id: CaptionStyleId, clipId?: string): Pr
   }
 
   if (clip?.type === "captions") {
-    timelineActions.apply((doc, cid) => restyle(doc, cid, clip.id, def));
+    timelineActions.apply((doc, cid) => restyleCaptions(doc, cid, clip.id, def));
     setNotice({ kind: "done", words: clip.captions.length, created: false });
     return true;
   }

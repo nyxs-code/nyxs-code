@@ -80,7 +80,7 @@ function JsonField({ value, onCommit, t, rows }: { value: unknown; onCommit: (v:
         }}
         className={cn(INPUT, "h-auto resize-y py-1 font-mono text-[11.5px] leading-snug custom-scrollbar", invalid && "border-red-500/70 focus:border-red-500")}
       />
-      {invalid && <p className="mt-0.5 text-[11px] text-red-500">{t.invalidJson}</p>}
+      {invalid && <p role="alert" className="mt-0.5 text-[11px] text-red-500">{t.invalidJson}</p>}
     </div>
   );
 }

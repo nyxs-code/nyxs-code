@@ -35,6 +35,7 @@ import { VideoHome } from "./VideoHome";
 import { VideosPage } from "./VideosPage";
 import { VideoSidebar } from "./VideoSidebar";
 import type { VideoSettingsPage } from "./settings/videoSettingsNav";
+import { registerWindowShell } from "@/lib/video/windowShell";
 import "./videoApp.css";
 
 /** Loaded on the first open: it brings Nyxs' own Settings pages along. */
@@ -95,6 +96,24 @@ export function VideoApp() {
       return model ? { modelId: model.id, settings } : null;
     });
   }, []);
+
+  // What the agent reads of the window, and moves: a ref, as it changes on every render.
+  const windowNow = useRef({ page, folder, settingsAt });
+  useEffect(() => {
+    windowNow.current = { page, folder, settingsAt };
+  });
+  useEffect(
+    () =>
+      registerWindowShell({
+        page: () => windowNow.current.page,
+        goTo: setPage,
+        folder: () => windowNow.current.folder.workspace,
+        switchFolder: (path) => windowNow.current.folder.switchTo(path),
+        settings: () => windowNow.current.settingsAt,
+        openSettings: (at) => setSettingsAt(at as VideoSettingsPage | null),
+      }),
+    [],
+  );
 
   /** Makes a project and leaves in its editor what it was made for. */
   const make = (host: VideoHomeHost, ws: string, name: string, create: () => Promise<VideoProjectInfo>, opening?: EditorOpening) =>
@@ -299,7 +318,7 @@ export function VideoApp() {
       <VideoModelDialogs />
       <TooltipLayer />
       {whatsNew && <ChangelogModal open onClose={() => setWhatsNew(false)} />}
-      {settingsAt && <VideoSettingsDialog initial={settingsAt} workspace={workspace} onClose={() => setSettingsAt(null)} />}
+      {settingsAt && <VideoSettingsDialog page={settingsAt} onPage={setSettingsAt} workspace={workspace} onClose={() => setSettingsAt(null)} />}
     </div>
   );
 }

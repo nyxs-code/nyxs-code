@@ -1,8 +1,9 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { boxLook, countdownText, countText, fxLayer, gradientFill, TEXT_FX, type TextFx } from "@/lib/video/textLook";
 import { textTemplateClip, type TextTemplate } from "@/lib/video/textPresets";
-import { applyEasing, type TextClip } from "@/lib/video/timelineSchema";
+import { cutText, goesByParts, partProgress, partStyle, prepareText } from "@/lib/video/textParts";
+import { applyEasing, type TextAnimation, type TextClip } from "@/lib/video/timelineSchema";
 // The two template fonts the app doesn't ship (Inter it does), local: the CSP keeps Google Fonts out.
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/playfair-display/latin-700.css";
@@ -61,6 +62,26 @@ const FPS = 30;
 const LOOP_TAIL = 20;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
+/** The sample by letters, words or lines, as engine/textPartsView.tsx moves them. */
+function partsAt(text: string, a: TextAnimation, frame: number): ReactNode {
+  const lines = a.unit === "line" ? text.split("\n") : null;
+  const pieces = lines ? [] : cutText(text, a.unit);
+  const count = lines ? lines.length : pieces.reduce((n, p) => n + (p.gap ? 0 : p.letters.length || 1), 0);
+  const prepared = prepareText(a, count, false, 1);
+  let i = 0;
+  const part = (body: string, key: string | number, display: "block" | "inline-block") => {
+    const seat = lines ? 0 : i - (count - 1) / 2;
+    const css = partStyle(prepared, partProgress(prepared, i++, frame), seat);
+    return (
+      <span key={key} style={{ display, whiteSpace: "pre", ...css }}>
+        {body}
+      </span>
+    );
+  };
+  if (lines) return lines.map((line, k) => part(line, k, "block"));
+  return pieces.map((p, k) => (p.gap ? p.text : p.letters.length ? <span key={k}>{p.letters.map((l, n) => part(l, n, "inline-block"))}</span> : part(p.text, k, "inline-block")));
+}
+
 /** The sample at `frame` of the clip, as engine/text.tsx animates it (textLook.ts for the newer effects). */
 function sampleAt(clip: TextClip, frame: number, centred: boolean): { style: CSSProperties; body: ReactNode; under: CSSProperties | null; over: CSSProperties | null; tail: CSSProperties | null; box: CSSProperties } {
   const inA = clip.animation!.in!;
@@ -78,6 +99,8 @@ function sampleAt(clip: TextClip, frame: number, centred: boolean): { style: CSS
         return { opacity: e, transform: `scale(${0.6 + 0.4 * e})`, filter: "" };
       case "slide-up":
         return { opacity: e, transform: `translateY(${sign * away * 60 * K}px)`, filter: "" };
+      case "slide-down":
+        return { opacity: e, transform: `translateY(${-sign * away * 60 * K}px)`, filter: "" };
       case "slide-right":
         return { opacity: e, transform: `translateX(${-sign * away * 80 * K}px)`, filter: "" };
       case "slide-left":
@@ -88,12 +111,13 @@ function sampleAt(clip: TextClip, frame: number, centred: boolean): { style: CSS
         return { opacity: 1, transform: "", filter: "" };
     }
   };
-  const a = block(inA.kind, inP, true);
+  const byParts = goesByParts(inA);
+  const a = byParts ? { opacity: 1, transform: "", filter: "" } : block(inA.kind, inP, true);
   const b = block(outA.kind, 1 - outP, false);
   const fx = TEXT_FX.includes(inA.kind as TextFx) ? (inA.kind as TextFx) : null;
   const fxShown = fx ? applyEasing("ease-out", inP) * (outA.kind === fx ? 1 - applyEasing("ease-in", outP) : 1) : 1;
   const text = fx === "count" ? countText(clip.text, fxShown) : fx === "countdown" ? countdownText(clip.text, inP) : clip.text;
-  let body: ReactNode = text;
+  let body: ReactNode = byParts ? partsAt(text, inA, frame) : text;
   if (inA.kind === "typewriter" || outA.kind === "typewriter") {
     const chars = Array.from(text);
     let shown = chars.length;
@@ -135,11 +159,26 @@ function sampleAt(clip: TextClip, frame: number, centred: boolean): { style: CSS
   };
 }
 
-/** A title template with its sample: whole at rest, played from the start while `playing`. The looks
- *  are drawn for a card about 100 px wide: `scale` enlarges them on a bigger one. */
-export function TextPicture({ template, sample, playing, scale = 1 }: { template: TextTemplate; sample: string; playing: boolean; scale?: number }) {
+/** The look's font size, or less where the sample would be wider than the card: in a narrow panel, or in a
+ *  language that needs more letters. Measured once in ems, so a panel being resized costs no script. */
+function useFittingSize(look: CSSProperties, sample: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ems, setEms] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el?.offsetWidth) setEms(el.offsetWidth / parseFloat(getComputedStyle(el).fontSize));
+  }, [sample]);
+  const own = look.fontSize ?? /[\d.]+px/.exec(String(look.font))?.[0];
+  return { ref, fontSize: ems ? `min(${own}, ${(92 / ems).toFixed(2)}cqw)` : own };
+}
+
+/** A title template with its sample: whole at rest, or with `halfway` in the middle of coming in, and played from
+ *  the start while `playing`. `animation` is another way in for it. The looks are drawn for a card about 100 px
+ *  wide: `scale` enlarges them on a bigger one. */
+export function TextPicture({ template, sample, playing, scale = 1, animation, halfway, className }: { template: TextTemplate; sample: string; playing: boolean; scale?: number; animation?: TextAnimation; halfway?: boolean; className?: string }) {
   const [tick, setTick] = useState(0);
-  const clip = textTemplateClip(template, { width: 1080, height: 1920, fps: FPS }, { text: sample });
+  const made = textTemplateClip(template, { width: 1080, height: 1920, fps: FPS }, { text: sample });
+  const clip = animation ? { ...made, animation: { ...made.animation, in: animation } } : made;
   const loop = clip.durationInFrames + LOOP_TAIL;
 
   useEffect(() => {
@@ -159,14 +198,15 @@ export function TextPicture({ template, sample, playing, scale = 1 }: { template
 
   const look = LOOKS[template] ?? derivedLook(clip);
   const centred = look.box.includes("left-1/2");
-  const { style, body, under, over, tail, box } = sampleAt(clip, playing ? tick : clip.animation!.in!.durationInFrames + 2, centred);
+  const { style, body, under, over, tail, box } = sampleAt(clip, playing ? tick : halfway ? Math.round(clip.animation!.in!.durationInFrames * 0.45) : clip.animation!.in!.durationInFrames + 2, centred);
+  const { ref, fontSize } = useFittingSize(look.text, sample);
   return (
-    <div className="relative aspect-video overflow-hidden bg-[#1a1a1a]">
+    <div className={cn("relative aspect-video overflow-hidden bg-[#1a1a1a]", className)}>
       <div className="absolute inset-0 bg-[linear-gradient(180deg,#3b5878_0%,#d98b5f_58%,#2c2a28_58%,#1e1d1c_100%)]" />
       <div className="absolute inset-0 bg-black/35" />
-      <div className="absolute left-0 top-0 origin-top-left" style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+      <div className="absolute left-0 top-0 origin-top-left [container-type:inline-size]" style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, transform: scale === 1 ? undefined : `scale(${scale})` }}>
         {/* A speech bubble's look brings its own position, which stretched it over the whole card. */}
-        <div className={cn("absolute whitespace-pre leading-[1.1]", look.box)} style={{ ...look.text, ...box, ...style, position: "absolute" }}>
+        <div ref={ref} className={cn("absolute whitespace-pre leading-[1.1]", look.box)} style={{ ...look.text, fontSize, ...box, ...style, position: "absolute" }}>
           <div style={{ position: "relative" }}>
             {under && <span style={under} />}
             <span style={{ position: "relative" }}>{body}</span>

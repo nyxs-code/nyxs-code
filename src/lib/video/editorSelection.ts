@@ -1,6 +1,7 @@
 import type { ClipType, Composition, Timeline } from "./timelineSchema";
 import { clipEnd } from "./timelineBasics";
 import { findComment, isResolved } from "./comments";
+import { drawingText, type VideoDrawing } from "./drawing";
 
 /**
  * What the user has selected in the video editor, frozen at one moment: the clips, the spot or
@@ -22,6 +23,8 @@ export interface VideoSelection {
   playhead: number;
   inPoint: number | null;
   outPoint: number | null;
+  /** What the user drew over the video to point at something. Only in a message. */
+  drawing?: VideoDrawing;
 }
 
 export interface SelectionInput {
@@ -37,7 +40,7 @@ export interface SelectionInput {
 
 const LABEL_MAX = 40;
 
-function clipLabel(tl: Timeline, clip: Composition["tracks"][number]["clips"][number]): string | undefined {
+export function clipLabel(tl: Timeline, clip: Composition["tracks"][number]["clips"][number]): string | undefined {
   const raw = clip.name ?? (clip.type === "text" ? clip.text : clip.type === "scene" ? clip.exportName : "assetId" in clip ? tl.assets.find((a) => a.id === clip.assetId)?.name : undefined);
   const one = raw?.replace(/\s+/g, " ").trim();
   if (!one) return undefined;
@@ -78,7 +81,7 @@ export function selectionSpan(sel: VideoSelection): { from: number; to: number |
   return null;
 }
 
-/** The fixed block the agent reads: every line is always there, "none" when empty. */
+/** The fixed block the agent reads: every line is always there, "none" when empty, but for what was drawn. */
 export function selectionText(sel: VideoSelection): string {
   const clips = sel.clips.length
     ? sel.clips.map((c) => `${c.id} ${c.type}${c.label ? ` "${c.label.replace(/"/g, "'")}"` : ""} on track ${c.trackId}, ${c.from}–${c.to}`).join("; ")
@@ -95,6 +98,7 @@ export function selectionText(sel: VideoSelection): string {
     `Comment: ${comment}.`,
     `Playhead: frame ${sel.playhead}.`,
     `In/out: ${inOut}.`,
+    ...(sel.drawing ? [drawingText(sel.drawing, sel.fps)] : []),
   ].join("\n");
 }
 

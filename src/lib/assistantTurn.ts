@@ -377,7 +377,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
   };
   try {
     const mode = env.permissionMode();
-    noteVideoChatTurn(chatId, mode);
+    noteVideoChatTurn(chatId, mode, firstId);
     const pendingTree = env.liveChat(chatId)?.worktreePending?.path;
     // The whole chat, not just the history sent: a summary can hold what Gmail returned before it.
     const turnModel = getModel(turn.modelId, env.settings);

@@ -12,7 +12,7 @@ import { getVideoSettings } from "@/lib/video/videoSettings";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NumberInput, Select, Toggle } from "../inspector/fields";
 import { formatDuration, formatTimecode } from "../timecode";
-import { startRender, startStill } from "./renderJobs";
+import { settingsAfter, startRender, startStill } from "./renderJobs";
 import { buildRenderOptions, CRF, EXT, FORMATS, SCALES, type Quality, type RangeKind, type RenderFormat } from "./renderOptions";
 
 interface Props {
@@ -92,7 +92,7 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
     const label = `${comp.name} · ${t.formats[format]}`;
     // Where it goes and how it's encoded are read now: Settings may have changed meanwhile.
     const now = getVideoSettings();
-    const after = { folder: now.exportFolder, reveal: now.exportReveal };
+    const after = settingsAfter();
     try {
       if (isStill) {
         void startStill(workspace, slug, label, comp.id, playhead, name.trim(), after).catch(() => {});
@@ -264,7 +264,7 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
         </Field>
         {cleans && cleanerMb > 0 && <p className="text-[11.5px] leading-snug text-text-300">{t.soundRenderDownload.replace("{n}", String(cleanerMb))}</p>}
         {silent.length > 0 && <p role="status" className="rounded-[6px] bg-amber-500/10 px-2.5 py-2 text-[12px] leading-snug text-text-200">{unreadableText(silent, t)}</p>}
-        {error && <p className="rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
       </div>
       <DialogFooter>
         <Button variant="ghost" onClick={onClose}>{t.cancel}</Button>

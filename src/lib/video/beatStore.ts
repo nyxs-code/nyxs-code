@@ -89,6 +89,12 @@ export function cancelSearch(workspace: string, slug: string, assetId: string): 
   searches.get(keyOf(workspace, slug, assetId))?.abort.abort();
 }
 
+/** The searches going on in a project. */
+export function songSearches(workspace: string, slug: string): { assetId: string; search: BeatSearch }[] {
+  const mine = keyOf(workspace, slug, "");
+  return [...searches].filter(([key]) => key.startsWith(mine)).map(([key, s]) => ({ assetId: key.slice(mine.length), search: s.search }));
+}
+
 export function useSong(workspace: string, slug: string, assetId: string | null): { song: SongBeats | null; search: BeatSearch | null } {
   const key = assetId ? keyOf(workspace, slug, assetId) : "";
   const song = useSyncExternalStore(subscribe, () => songs.get(key) ?? null, () => null);

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { CaptionActiveStyle, CaptionAnimation, CaptionsClip, Composition, TextStyle, Transform } from "./timelineSchema";
+import type { CaptionActiveStyle, CaptionAnimation, CaptionsClip, Clip, Composition, TextStyle, Timeline, Transform } from "./timelineSchema";
 
 /**
  * Ready-made caption looks, the ones the Subtitles tab shows as cards. One definition drives the
@@ -210,6 +210,19 @@ export function withCaptionStyle(clip: CaptionsClip, def: CaptionStyleDef, comp:
     ...(f.reveal ? { reveal: true } : {}),
     ...(f.tilt ? { tilt: f.tilt } : {}),
     transform: f.transform,
+  };
+}
+
+/** A captions clip that is there already with another ready-made style: the Subtitles tab's cards and
+ *  the agent's `captions` on one. */
+export function restyleCaptions(tl: Timeline, compId: string, clipId: string, def: CaptionStyleDef): Timeline {
+  return {
+    ...tl,
+    compositions: tl.compositions.map((comp) => {
+      if (comp.id !== compId) return comp;
+      const styled = (clip: Clip): Clip => (clip.id === clipId && clip.type === "captions" ? withCaptionStyle(clip, def, comp) : clip);
+      return { ...comp, tracks: comp.tracks.map((track) => (track.clips.some((c) => c.id === clipId) ? { ...track, clips: track.clips.map(styled) } : track)) };
+    }),
   };
 }
 

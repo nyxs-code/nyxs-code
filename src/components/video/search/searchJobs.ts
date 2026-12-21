@@ -79,6 +79,7 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
+export const searchJobsNow = (workspace: string, slug: string): SearchJobs => projectOf(workspace, slug).jobs;
 export const useSearchJobs = (workspace: string, slug: string): SearchJobs => useSyncExternalStore(subscribe, () => projectOf(workspace, slug).jobs, () => IDLE);
 
 const texts = () => getTranslations(getLanguage());

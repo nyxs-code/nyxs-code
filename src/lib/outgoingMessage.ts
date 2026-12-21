@@ -4,6 +4,7 @@ import type { ImageAttachment } from "@/lib/ai";
 import { saveAttachment, toDocumentAttachments, withDocuments, withPasted } from "@/lib/fileAttachments";
 import { toImageAttachments } from "@/lib/imageAttachments";
 import { withElementShots, withPickedElements } from "@/lib/pickedElement";
+import { withDrawingPictures } from "@/lib/video/drawing";
 import { withVideoSelection } from "@/lib/video/editorSelection";
 
 const uid = () => Math.random().toString(36).slice(2, 11);
@@ -28,8 +29,8 @@ export async function outgoingMessage(payload: SendPayload, shown?: string): Pro
   const images = await toImageAttachments(payload.files);
   const documents = await toDocumentAttachments(payload.files, saveAttachment);
   const elements = payload.elements ?? [];
-  if (!combined && !images.length && !documents.length && !elements.length) return null;
   const video = payload.video;
+  if (!combined && !images.length && !documents.length && !elements.length && !video?.drawing) return null;
   const content = shown ?? text;
   return {
     userMessage: {
@@ -44,7 +45,7 @@ export async function outgoingMessage(payload: SendPayload, shown?: string): Pro
       createdAt: Date.now(),
     },
     modelText: withVideoSelection(withDocuments(withPickedElements(combined, elements), documents), video),
-    modelImages: withElementShots(images.length ? images : undefined, elements),
+    modelImages: withDrawingPictures(withElementShots(images.length ? images : undefined, elements), video?.drawing),
     titleText: content || pastedJoined || documents[0]?.name || "",
   };
 }

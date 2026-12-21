@@ -90,7 +90,7 @@ it("makes nothing from a damaged file or a place that isn't there", async () => 
 
 it("deletes one only when the user says yes", async () => {
   templates = [template()];
-  await expect(run({ action: "delete", template: "Trip" })).rejects.toThrow("isn't on screen");
+  await expect(run({ action: "delete", template: "Trip" })).rejects.toThrow("isn't showing this project");
   let answer = false;
   const off = registerVideoConfirmHost((request, done) => done(request.kind === "delete-template" && answer));
   await expect(run({ action: "delete", template: "Trip" })).rejects.toThrow("didn't confirm");

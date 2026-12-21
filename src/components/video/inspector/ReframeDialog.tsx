@@ -282,7 +282,7 @@ export function ReframeDialog({ workspace, slug, comp, clip, onClose }: { worksp
               {t.reframeAnalyzing.replace("{pct}", String(Math.round(progress * 100)))}
             </p>
           ) : error ? (
-            <p className="text-[12px] leading-snug text-danger">{t.reframeFailed.replace("{error}", error)}</p>
+            <p role="alert" className="text-[12px] leading-snug text-danger">{t.reframeFailed.replace("{error}", error)}</p>
           ) : noFace ? (
             <p className="text-[12px] leading-snug text-text-300">{track!.followed === "subject" ? t.reframeNoFace : t.reframeNoSubject}</p>
           ) : (

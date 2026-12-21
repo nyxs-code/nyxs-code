@@ -3,8 +3,9 @@
  * `timelineOps` would silently refuse (an unknown id, a locked track, an overlap) and says so in
  * words the model can act on, then runs the op and tells what changed.
  */
-import type { Clip, Composition, Effect, Keyframe, Marker, Timeline, Track, TrackKind, Transition } from "./timelineSchema";
-import { clipEnd, EFFECT_KINDS, newId, TRACK_KINDS, TRANSITION_KINDS, validateTimeline } from "./timelineSchema";
+import type { Clip, Composition, Easing, Effect, Keyframe, Marker, Timeline, Track, TrackKind, Transition } from "./timelineSchema";
+import { changeFormat } from "./reframe";
+import { clipEnd, defaultTransform, EASINGS, EFFECT_KINDS, newId, TRACK_KINDS, TRANSITION_KINDS, validateTimeline } from "./timelineSchema";
 import { coverPaths, framePaths } from "./frameFields";
 import { insertClips } from "./reorder";
 import * as ops from "./timelineOps";
@@ -80,6 +81,14 @@ function clipIdsOf(input: unknown): string[] {
   return ids;
 }
 
+/** An easing as the model writes it: a name, or four numbers. */
+export function easingInput(v: unknown): Easing {
+  if (typeof v === "string" && (EASINGS as readonly string[]).includes(v)) return v as Easing;
+  const four = Array.isArray(v) ? v : typeof v === "object" && v !== null ? (v as Json).bezier : null;
+  if (Array.isArray(four) && four.length === 4 && four.every((n) => typeof n === "number" && Number.isFinite(n))) return { bezier: four as [number, number, number, number] };
+  throw new VideoToolError(`easing must be one of ${EASINGS.join(", ")}, or {bezier: [x1, y1, x2, y2]} (x from 0 to 1; y may leave it, to go past the end), got ${JSON.stringify(v)}.`);
+}
+
 /** The clip already on `track` that `from..from+duration` would land on, leaving out `ignore`. */
 function collision(track: Track, from: number, duration: number, ignore: ReadonlySet<string> = new Set()): Clip | undefined {
   return track.clips.find((c) => !ignore.has(c.id) && from < clipEnd(c) && c.from < from + duration);
@@ -112,7 +121,9 @@ const CLIP_DEFAULTS: Record<string, (comp: Composition) => Json> = {
 };
 
 /** A clip from what the model gave, filled in like the panel's presets. */
-export function clipFromInput(tl: Timeline, comp: Composition, raw: Json, playhead: number): Clip {
+export function clipFromInput(tl: Timeline, comp: Composition, input: Json, playhead: number): Clip {
+  const raw = withPaths({}, input);
+  if (raw.transform && typeof raw.transform === "object") raw.transform = { ...defaultTransform(comp), ...raw.transform };
   const type = String(raw.type ?? "");
   if (!["video", "image", "audio", "text", "shape", "scene", "captions"].includes(type)) {
     throw new VideoToolError(`clip.type must be one of video, image, audio, text, shape, scene, captions, got ${JSON.stringify(raw.type)}.`);
@@ -169,13 +180,40 @@ export function addClip(tl: Timeline, compId: string, input: { clip?: unknown; t
   };
 }
 
+/** The fields of a clip that are objects, which a patch changes part by part. */
+const MERGED: readonly string[] = ["style", "transform", "animation", "transitionIn", "kenBurns", "crop", "mask", "cutout", "focus", "motion"];
+
+const asObject = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
+
+/** Paths as keys ("motion.loop", "transform.scale"), as `unset` and `keyframe` take them, put in their
+ *  objects: left as they come they'd be saved as fields nothing reads, and the answer would say it was done. */
+function withPaths(base: Json, patch: Json): Json {
+  const out: Json = {};
+  for (const [key, value] of Object.entries(patch)) {
+    const [head, ...rest] = key.split(".");
+    if (rest.length === 0) {
+      out[key] = value;
+      continue;
+    }
+    if (!MERGED.includes(head) || rest.includes("")) throw new VideoToolError(`"${key}" can't be set as a path: pass the whole "${head}". Paths go into ${MERGED.join(", ")}.`);
+    let node: Json = (out[head] = { ...asObject(out[head]) });
+    let now = asObject(base[head]);
+    for (const part of rest.slice(0, -1)) {
+      now = asObject(now[part]);
+      node = (node[part] = { ...now, ...asObject(node[part]) }) as Json;
+    }
+    node[rest[rest.length - 1]] = value;
+  }
+  return out;
+}
+
 /** `patch` over `base`: objects merge a level down, and null removes a value. */
 function mergeClip(base: Json, patch: Json): Json {
   const out: Json = { ...base };
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) delete out[key];
-    else if (["style", "transform", "animation", "transitionIn", "kenBurns", "crop", "mask", "cutout", "focus"].includes(key) && value && typeof value === "object" && !Array.isArray(value) && out[key] && typeof out[key] === "object") {
-      const merged: Json = { ...(out[key] as Json), ...(value as Json) };
+    else if (MERGED.includes(key) && typeof value === "object" && !Array.isArray(value)) {
+      const merged: Json = { ...asObject(out[key]), ...(value as Json) };
       for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
       out[key] = merged;
     } else out[key] = value;
@@ -188,9 +226,13 @@ export function updateClip(tl: Timeline, compId: string, input: { clip_id?: unkn
   const loc = requireClip(comp, input.clip_id);
   requireUnlocked(loc.track);
   if (!input.patch || typeof input.patch !== "object" || Array.isArray(input.patch)) throw new VideoToolError("Pass the fields to change in patch, e.g. {text: \"New title\", style: {color: \"#FF0\"}}.");
-  const patch = input.patch as Json;
+  const patch = withPaths(loc.clip as unknown as Json, input.patch as Json);
   for (const key of ["id", "type"]) if (key in patch) throw new VideoToolError(`A clip's ${key} can't change: add a new clip and delete this one.`);
   const next = mergeClip(loc.clip as unknown as Json, patch) as unknown as Clip;
+  // Only its size, on a clip that had no place of its own: the rest is where it was.
+  if (patch.transform && !loc.clip.transform) next.transform = { ...defaultTransform(comp), ...next.transform };
+  // Its last side taken off leaves none.
+  if (next.motion && Object.keys(next.motion).length === 0) next.motion = undefined;
   const from = requireWhole(next.from, "from");
   const duration = requireWhole(next.durationInFrames, "durationInFrames", 1);
   const other = collision(loc.track, from, duration, new Set([loc.clip.id]));
@@ -392,17 +434,12 @@ export function editKeyframe(tl: Timeline, compId: string, input: Json, playhead
   const frame = input.frame === undefined ? playhead - loc.clip.from : requireWhole(input.frame, "frame");
   if (frame < 0 || frame >= loc.clip.durationInFrames) throw new VideoToolError(`Keyframe frames are relative to the clip's start: "${id}" takes 0 to ${loc.clip.durationInFrames - 1}, got ${frame}.`);
   const atFrame = (a: unknown) => ops.hasKeyframes(a as never) && (a as { keyframes: Keyframe<number>[] }).keyframes.some((k) => k.frame === frame);
+  const easing = input.easing === undefined || input.easing === null ? undefined : easingInput(input.easing);
   if (action === "add") {
     if (!paths) throw new VideoToolError("Pass the path to animate, e.g. \"transform.x\" or \"opacity\".");
     const value = input.value === undefined ? undefined : Number(input.value);
     let timeline = ops.addKeyframe(tl, compId, id, paths[0], frame, value);
-    if (typeof input.easing === "string") {
-      const after = ops.locateClip(ops.getComposition(timeline, compId)!, id)!.clip;
-      const a = ops.getAnimatable(after, paths[0]) as { keyframes: Keyframe<number>[] };
-      const keyframes = a.keyframes.map((k) => (k.frame === frame ? { ...k, easing: input.easing as Keyframe<number>["easing"] } : k));
-      const eased = ops.setAnimatable(after, paths[0], { keyframes }, ops.getComposition(timeline, compId)!);
-      timeline = ops.updateClip(timeline, compId, id, eased);
-    }
+    if (easing) timeline = ops.setKeyframeEasing(timeline, compId, id, frame, easing, paths);
     return { timeline, clipIds: [id], message: `Keyframe on "${id}" ${paths[0]} at clip frame ${frame}${value !== undefined ? ` = ${value}` : ""}.` };
   }
   const keyed = paths ?? ops.keyframedPaths(loc.clip);
@@ -411,12 +448,16 @@ export function editKeyframe(tl: Timeline, compId: string, input: Json, playhead
     throw new VideoToolError(`"${id}" has no keyframe at clip frame ${frame}${paths ? ` for ${paths[0]}` : ""}. It has: ${list(frames)}.`);
   }
   if (action === "remove") return { timeline: ops.removeKeyframes(tl, compId, id, frame, paths), clipIds: [id], message: `Removed the keyframes of "${id}" at clip frame ${frame}.` };
+  if (action === "ease") {
+    if (!easing) throw new VideoToolError(`Pass the easing: ${EASINGS.join(", ")}, or {bezier: [x1, y1, x2, y2]}.`);
+    return { timeline: ops.setKeyframeEasing(tl, compId, id, frame, easing, paths), clipIds: [id], message: `The keyframes of "${id}" at clip frame ${frame}${paths ? ` (${paths[0]})` : ""} now leave with ${typeof easing === "string" ? easing : `the curve ${easing.bezier.join(" ")}`}, up to the next one.` };
+  }
   if (action === "move") {
     const to = requireWhole(input.to_frame, "to_frame");
     if (to >= loc.clip.durationInFrames) throw new VideoToolError(`to_frame must be under ${loc.clip.durationInFrames}.`);
     return { timeline: ops.moveKeyframes(tl, compId, id, frame, to, paths), clipIds: [id], message: `Moved the keyframes of "${id}" from clip frame ${frame} to ${to}.` };
   }
-  throw new VideoToolError(`action must be add, move or remove, got ${JSON.stringify(input.action)}.`);
+  throw new VideoToolError(`action must be add, move, ease or remove, got ${JSON.stringify(input.action)}.`);
 }
 
 export function setTransition(tl: Timeline, compId: string, input: Json): EditResult {
@@ -485,12 +526,25 @@ export function updateComposition(tl: Timeline, compId: string, input: Json): Ed
   if (input.height !== undefined) patch.height = requireWhole(input.height, "height", 1);
   if (input.fps !== undefined) patch.fps = Number(input.fps);
   if (input.durationInFrames !== undefined) patch.durationInFrames = requireWhole(input.durationInFrames, "durationInFrames", 1);
-  if (Object.keys(patch).length === 0) return { timeline: tl, message: "Nothing to change: pass name, width, height, fps, durationInFrames or background." };
+  if (input.motionBlur !== undefined) {
+    if (input.motionBlur !== null && !(typeof input.motionBlur === "number" && input.motionBlur >= 0 && input.motionBlur <= 1)) throw new VideoToolError(`motionBlur goes from 0 to 1, or null for none, got ${JSON.stringify(input.motionBlur)}.`);
+    patch.motionBlur = (input.motionBlur as number | null) || undefined;
+  }
+  if (Object.keys(patch).length === 0) return { timeline: tl, message: "Nothing to change: pass name, width, height, fps, durationInFrames, background or motionBlur." };
   const end = ops.contentEnd(comp);
   if (patch.durationInFrames !== undefined && patch.durationInFrames < end) {
     throw new VideoToolError(`The last clip ends at frame ${end}, so durationInFrames can't be ${patch.durationInFrames}. Trim or delete what is past it first.`);
   }
-  return { timeline: ops.updateComposition(tl, compId, patch), message: `Composition "${comp.id}": ${Object.entries(patch).map(([k, v]) => `${k} ${String(v)}`).join(", ")}.` };
+  // Another size is another format, as in the header's menu: only the numbers would leave the clips where
+  // the old frame had them, cut off by the new one.
+  const { width = comp.width, height = comp.height, ...rest } = patch;
+  const resized = width !== comp.width || height !== comp.height;
+  const moved = resized && comp.tracks.some((t) => t.clips.length > 0);
+  const base = resized ? changeFormat(tl, compId, width, height) : tl;
+  return {
+    timeline: Object.keys(rest).length ? ops.updateComposition(base, compId, rest) : base,
+    message: `Composition "${comp.id}": ${Object.entries(patch).map(([k, v]) => `${k} ${v === undefined ? "none" : String(v)}`).join(", ")}.${moved ? " Its clips moved with it, titles and shapes scaled to fit." : ""}`,
+  };
 }
 
 export function setSpeed(tl: Timeline, compId: string, input: Json): EditResult {

@@ -24,6 +24,9 @@ vi.mock("@/lib/ipc", () => ({
     if (cmd === "video_rename_project") return { ...info, name: args.name, slug: args.slug };
     if (cmd === "video_duplicate_project") return { ...info, slug: "demo-copy", name: args.name };
     if (cmd === "video_install") return { ...info, installed: true };
+    if (cmd === "video_storage_usage") return { projects: 1, mediaBytes: 10, unusedFiles: 2, unusedBytes: 5, historyBytes: 1, cacheBytes: 1 };
+    if (cmd === "video_free_space") return { files: 2, bytes: 5, failed: 0 };
+    if (cmd === "video_recordings_left") return [];
     if (cmd === "video_check_scene") return { ok: true, errors: [] };
     if (cmd === "video_reveal_project" || cmd === "video_convert_to_light" || cmd === "video_delete_project" || cmd === "video_open_output" || cmd === "agent_open_path") return undefined;
     throw new Error(`unexpected command ${cmd}`);
@@ -35,7 +38,7 @@ vi.mock("@/lib/video/videoOpen", () => ({
   takePendingVideoOpen: () => null,
   requestVideoOpen: () => undefined,
 }));
-vi.mock("@/lib/workspace", () => ({ loadWorkspace: () => "/w" }));
+vi.mock("@/lib/workspace", () => ({ loadWorkspace: () => "/w", loadRecentWorkspaces: () => ["/w", "/other"] }));
 
 import { invoke } from "@/lib/ipc";
 import { VIDEO_TOOLS } from "@/lib/videoTools";
@@ -46,6 +49,7 @@ import { emptyTimeline, type Clip, type Timeline } from "../timelineSchema";
 import { resetTimelineStoreForTests, setTimelineIo, timelineActions } from "../timelineStore";
 import { VideoToolError } from "../agentEdits";
 import { resetVideoControlForTests, targetFor } from "../videoControl";
+import { registerWindowShell } from "../windowShell";
 
 const ctx = { chat: "chat-a", workspace: "/w" };
 
@@ -128,18 +132,35 @@ function sampleFor(trackId: string): Record<string, Record<string, unknown>> {
     "view.trackSize": { size: "M" },
     "view.panel": { panel: "inspector", open: true },
     "view.lightCopies": { on: true },
+    "view.tool": { tool: "captions" },
+    "view.adjust": { clip_id: "txt", part: "crop" },
+    "view.scroll": { frame: 10 },
+    "sound.original": { clip_id: null },
     "record.open": { kind: "voice" },
+    "record.stop": {},
+    "record.discard": {},
+    "record.recover": {},
     "layout.get": {},
     "layout.set": { timeline: 220 },
     "layout.reset": {},
     "player.fullscreen": { on: true },
+    "player.retry": {},
     "project.list": {},
     "project.rename": { name: "Demo 2" },
     "project.duplicate": { name: "Demo copy" },
     "project.reveal": {},
     "project.convert": {},
     "project.install": {},
+    "project.repair": {},
     "project.delete": {},
+    "app.state": {},
+    "app.page": { page: "library" },
+    "app.closeProject": {},
+    "app.folder": { path: "/other" },
+    "app.settings": { page: "storage" },
+    "app.stopWork": { kind: "sound" },
+    "storage.read": {},
+    "storage.free": {},
     "render.list": { project: "demo" },
     "render.open": { project: "demo" },
     "render.reveal": { project: "demo" },
@@ -158,6 +179,10 @@ const REFUSES: Record<string, RegExp> = {
   "clip.duplicateSelection": /Nothing is selected/,
   "clip.nudge": /Nothing is selected/,
   "clip.splitAtPlayhead": /Nothing crosses frame 0/,
+  "record.stop": /Nothing is being recorded/,
+  "record.discard": /Nothing is being recorded/,
+  "record.recover": /No recording/,
+  "app.stopWork": /Nothing of that kind/,
   "render.open": /No render was started/,
   "render.reveal": /No render was started/,
 };
@@ -220,6 +245,9 @@ const UI_ONLY = new Set([
   "rippleDeleteRanges",
   "freezeFrame",
   "setClipSpeed",
+  // The tool `undo` and `redo`, with `turn`.
+  "undoReply",
+  "redoReply",
 ]);
 
 beforeEach(() => {
@@ -265,6 +293,7 @@ describe("the editor's command registry", () => {
 
   it("runs every command, or refuses with the reason it declares", async () => {
     const off = registerVideoConfirmHost((_request, done) => done(true));
+    const noWindow = registerWindowShell({ page: () => "home", goTo: () => {}, folder: () => "/w", switchFolder: async () => {}, settings: () => null, openSettings: () => {} });
     try {
       for (const cmd of EDITOR_COMMANDS) {
         // Some commands delete clips or tracks: each starts from the same document.
@@ -300,6 +329,7 @@ describe("the editor's command registry", () => {
         }
       }
     } finally {
+      noWindow();
       off();
     }
   });

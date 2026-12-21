@@ -4,6 +4,8 @@
 
 import type { CutoutUrls } from "./cutoutJobs";
 import type { FrameEdit } from "./frameTarget";
+import type { MarkPoint } from "./marks";
+import type { SoundLevels } from "./motionLook";
 import type { ScenePreviewStatus } from "./scenePreview";
 import type { SoundUrls } from "./soundSources";
 import type { Timeline, Transform } from "./timelineSchema";
@@ -12,6 +14,31 @@ export const PLAYER_MESSAGE_SOURCE = "nyxs-video";
 
 /** The smooth preview of one clip, as the player gets it. */
 export type PlayerScenePreview = Pick<ScenePreviewStatus, "key" | "segments" | "transparent">;
+
+/** Where the composition is in the player's page, in the page's pixels. */
+export interface StageRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** A clip's box as it is drawn, in the composition's pixels: its top-left, top-right and bottom-left corners. */
+export interface ClipQuad {
+  id: string;
+  quad: [MarkPoint, MarkPoint, MarkPoint];
+  /** The box's own size, before it is scaled or turned. */
+  width: number;
+  height: number;
+  /** For a scene, which of the points asked about have nothing of it. */
+  empty?: number[];
+}
+
+/** What the player answers about some points: the frame it was on and the clips drawn in it. */
+export interface UnderAnswer {
+  frame: number;
+  clips: ClipQuad[];
+}
 
 /** Messages Nyxs sends to the player iframe. */
 export type ToPlayerMessage =
@@ -23,6 +50,8 @@ export type ToPlayerMessage =
   | { type: "setLightCopies"; map: Readonly<Record<string, string>> }
   /** The people cut out of the footage that are ready, by asset id: whole each time. */
   | { type: "setCutouts"; map: CutoutUrls }
+  /** How loud the files that move clips with the music are along them, by asset id: whole each time. */
+  | { type: "setLevels"; map: SoundLevels }
   | { type: "play" }
   | { type: "pause" }
   | { type: "toggle" }
@@ -35,6 +64,8 @@ export type ToPlayerMessage =
   | { type: "setMuted"; muted: boolean }
   | { type: "setOverlay"; safeAreas: boolean; grid: boolean; selectedClipId: string | null }
   | { type: "setZoom"; zoom: "fit" | number }
+  /** What is under these points of the video (composition pixels), on the frame on screen: answered with `under`. */
+  | { type: "lookUnder"; request: number; points: MarkPoint[] }
   /** Handles over the video for a clip's crop, mask or covered area; null gives it back its own. */
   | { type: "setFrameEdit"; edit: FrameEdit | null }
   /** Shows one of the project's own compositions (adopted projects); a later `load` goes back to the timeline. */
@@ -84,6 +115,9 @@ export type FromPlayerMessage =
   /** A scene is about to have the graphics card build shaders, or draw with new ones (ms since the epoch). */
   | { type: "shaders"; at: number }
   | { type: "clipClicked"; clipId: string }
+  /** The composition moved or changed size in the page (or it shows none of ours: null). */
+  | { type: "stage"; rect: StageRect | null }
+  | ({ type: "under"; request: number } & UnderAnswer)
   | { type: "transformDrag"; clipId: string; transform: Transform }
   /** A drag of those handles: the numbers it changed, by name. */
   | { type: "frameDrag"; clipId: string; target: FrameEdit["target"] | "focus"; values: Record<string, number>; done: boolean }
@@ -109,6 +143,8 @@ const FROM_PLAYER_TYPES: ReadonlySet<string> = new Set<FromPlayerMessage["type"]
   "buildProblem",
   "shaders",
   "clipClicked",
+  "stage",
+  "under",
   "transformDrag",
   "frameDrag",
   "bundleRebuilt",

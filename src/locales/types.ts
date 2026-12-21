@@ -3992,6 +3992,27 @@ export interface Translations {
     inUse: string;
     tabSpeed: string;
     moreMotion: string;
+    motionLoop: string;
+    moveAll: string;
+    strength: string;
+    followMusic: string;
+    followMusicQuiet: string;
+    keyframes: string;
+    keyframesHint: string;
+    curve: string;
+    curveTitle: string;
+    curveOwn: string;
+    curveHandleStart: string;
+    curveHandleEnd: string;
+    motionBlur: string;
+    byLetter: string;
+    byWord: string;
+    byLine: string;
+    textOrder: string;
+    textSpread: string;
+    textOrders: Record<"start" | "end" | "center" | "random", string>;
+    directionsTo: Record<"toLeft" | "toRight" | "toTop" | "toBottom", string>;
+    curves: Record<"linear" | "ease-in-out" | "ease-in" | "ease-out" | "back-in" | "back-out" | "elastic" | "bounce" | "spring" | "hold", string>;
     lightPreview: string;
     lightMaking: string;
     replace: string;
@@ -4331,6 +4352,7 @@ export interface Translations {
     removeMediaManyUsed: string;
     removeMediaFont: string;
     removeConfirm: string;
+    drawOver: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;
@@ -4556,6 +4578,8 @@ export interface Translations {
     reorderStays: string;
     reorderLostOne: string;
     reorderLostMany: string;
+    selOneDrawing: string;
+    selDrawings: string;
   };
   mods: {
     consentQuestion: string;
@@ -6520,12 +6544,33 @@ export interface Translations {
     searchTexts: string;
     textHint: string;
     noText: string;
+    moveSlide: string;
+    moveFadeOut: string;
+    movePopOut: string;
+    viewMoves: string;
+    viewCamera: string;
+    viewTemplates: string;
+    textMotionsName: string;
+    searchTextMotions: string;
+    moveHint: string;
+    moveNoClip: string;
+    textMotionHint: string;
+    textMotionNoClip: string;
+    sampleWord: string;
+    samplePhrase: string;
+    textMotionGroups: Record<"letter" | "word" | "line" | "whole", string>;
     /** One per template of src/lib/video/textPresets.ts TEXT_TEMPLATES. */
     textTemplates: Record<"big-title" | "neon" | "gradient-title" | "ribbon-title" | "underline-title" | "glitch-title" | "lower-third" | "name-role" | "headline" | "tag" | "word-by-word" | "call-to-action" | "link-in-bio" | "question" | "speech-bubble" | "highlight" | "spoiler" | "big-number" | "count-up" | "countdown" | "price-tag" | "quote" | "big-quote" | "list-3" | "before-after" | "arrow-text" | "typewriter" | "type-erase" | "pop-title" | "fade-up", string>;
     /** The words a dropped template starts with, to be typed over. */
     textSamples: Record<"big-title" | "neon" | "gradient-title" | "ribbon-title" | "underline-title" | "glitch-title" | "lower-third" | "name-role" | "headline" | "tag" | "word-by-word" | "call-to-action" | "link-in-bio" | "question" | "speech-bubble" | "highlight" | "spoiler" | "big-number" | "count-up" | "countdown" | "price-tag" | "quote" | "big-quote" | "list-3" | "before-after" | "arrow-text" | "typewriter" | "type-erase" | "pop-title" | "fade-up", string>;
     /** One per category of src/lib/video/textPresets.ts TEXT_CATEGORIES. */
     textCategories: Record<"titles" | "labels" | "social" | "numbers" | "quotes" | "effects", string>;
+    /** One per style of src/lib/video/textMotions.ts: how a text comes in and leaves by parts. */
+    textMotions: Record<"mist" | "tide" | "breath" | "horizon" | "curtain" | "embers" | "whisper" | "ripple" | "staircase" | "breeze" | "headwind" | "bloom" | "zipper" | "sprint" | "backwards" | "hammer" | "stamp" | "burst" | "press" | "magnet" | "arrival" | "hail" | "springs" | "tumble" | "dominoes" | "popcorn" | "pinwheel" | "marbles", string>;
+    textMotionCategories: Record<"soft" | "lively" | "strong" | "playful", string>;
+    /** How a clip comes in or leaves, and how it moves meanwhile (`motion` in timelineSchema.ts). */
+    motionMoves: Record<"fade" | "slide-up" | "slide-down" | "slide-left" | "slide-right" | "grow" | "shrink" | "spin" | "drop" | "pop" | "blur" | "flicker", string>;
+    motionLoops: Record<"float" | "pulse" | "breathe" | "sway" | "shake" | "spin" | "blink" | "jelly" | "orbit", string>;
     captions: string;
     captionHint: string;
     captionWorking: string;
@@ -6820,6 +6865,8 @@ export interface Translations {
     libCaptionsLine: string;
     libTransitionLine: string;
     libMotionLine: string;
+    libMoveLine: string;
+    libTextMotionLine: string;
     libColorLine: string;
     libModelLine: string;
     libUseIn: string;
@@ -6862,6 +6909,11 @@ export interface Translations {
     chIdeaChosen: string;
     chIdeaMade: string;
     chIdeaRejected: string;
+    undoChanges: string;
+    redoChanges: string;
+    undoChangesTitle: string;
+    undoChangesLaterOne: string;
+    undoChangesLater: string;
   };
   videoSettings: {
     groupVideo: string;

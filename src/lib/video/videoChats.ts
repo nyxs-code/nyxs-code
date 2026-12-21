@@ -24,6 +24,8 @@ const working = new Map<string, WorkingChat>();
 const planChats = new Set<string>();
 const stoppedChats = new Set<string>();
 const turns = new Map<string, number>();
+/** The reply each chat's last turn writes: the id of its first message. */
+const replies = new Map<string, string>();
 const turnListeners = new Set<(chat: string) => void>();
 const changeListeners = new Set<() => void>();
 
@@ -67,19 +69,34 @@ export function videoChatModel(chat = activeChat()): ChatModel | null {
 }
 
 /** A turn starts in `chat`: the user's Stop lasts until they send something, and the MCP path
- *  has no other way to learn the chat's permission mode. */
-export function noteVideoChatTurn(chat: string | undefined, permissionMode: string): void {
+ *  has no other way to learn the chat's permission mode. `reply`: the message the turn answers in, which
+ *  its changes to a video are kept under. */
+export function noteVideoChatTurn(chat: string | undefined, permissionMode: string, reply?: string): void {
   if (!chat) return;
   stoppedChats.delete(chat);
   if (permissionMode === "plan") planChats.add(chat);
   else planChats.delete(chat);
   turns.set(chat, videoChatTurn(chat) + 1);
+  if (reply) replies.set(chat, reply);
+  else replies.delete(chat);
   for (const l of [...turnListeners]) l(chat);
   changed();
 }
 
 /** Which of its turns `chat` is in, counted since the app opened. */
 export const videoChatTurn = (chat: string | undefined): number => turns.get(chat ?? "") ?? 0;
+
+/** What a reply's changes to a video are kept under (`by` in historySteps.ts). */
+export const replyKey = (chat: string, reply: string): string => `${chat}/${reply}`;
+
+/** The key of the reply `chat` is writing, or wrote last. */
+export function currentReply(chat: string | undefined): string | undefined {
+  const reply = chat && replies.get(chat);
+  return reply ? replyKey(chat, reply) : undefined;
+}
+
+/** Whether a reply's key is of this chat. */
+export const isReplyOf = (key: string, chat: string | undefined): boolean => !!chat && key.startsWith(`${chat}/`);
 
 /** The editor, once loaded, wants to know when a turn starts. */
 export function onVideoChatTurn(listener: (chat: string) => void): void {
@@ -117,11 +134,13 @@ export interface VideoChatsState {
   plan: string[];
   stopped: string[];
   turns: [string, number][];
+  /** Not there in a state sent before replies were told apart. */
+  replies?: [string, string][];
   working: [string, WorkingChat][];
 }
 
 export function videoChatsState(): VideoChatsState {
-  return { plan: [...planChats], stopped: [...stoppedChats], turns: [...turns], working: [...working] };
+  return { plan: [...planChats], stopped: [...stoppedChats], turns: [...turns], replies: [...replies], working: [...working] };
 }
 
 /** The main window wants to hear of every change, to pass it on. */
@@ -143,6 +162,8 @@ export function applyVideoChatsState(state: VideoChatsState): void {
   for (const chat of state.stopped) stoppedChats.add(chat);
   turns.clear();
   for (const [chat, n] of state.turns) turns.set(chat, n);
+  replies.clear();
+  for (const [chat, reply] of state.replies ?? []) replies.set(chat, reply);
   working.clear();
   for (const [chat, turn] of state.working) working.set(chat, turn);
   for (const chat of started) for (const l of [...turnListeners]) l(chat);
@@ -153,6 +174,7 @@ export function resetVideoChatsForTests(): void {
   planChats.clear();
   stoppedChats.clear();
   turns.clear();
+  replies.clear();
   working.clear();
   changeListeners.clear();
   mirrored = false;

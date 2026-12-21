@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   applyEasing,
+  EASINGS,
   emptyTimeline,
   newId,
   resolveAnimatable,
@@ -95,7 +96,7 @@ describe("resolveAnimatable", () => {
 });
 
 describe("applyEasing", () => {
-  it.each(["linear", "ease-in", "ease-out", "ease-in-out", "spring"] as const)("%s starts at 0 and ends at 1", (e) => {
+  it.each(EASINGS)("%s starts at 0 and ends at 1", (e) => {
     expect(applyEasing(e, 0)).toBeCloseTo(0, 6);
     expect(applyEasing(e, 1)).toBeCloseTo(1, 6);
   });
@@ -106,6 +107,26 @@ describe("applyEasing", () => {
     expect(applyEasing("ease-in-out", 0.5)).toBeCloseTo(0.5, 3);
     // CSS ease-in at 25% ≈ 0.0934.
     expect(applyEasing("ease-in", 0.25)).toBeCloseTo(0.0934, 2);
+  });
+
+  it("hold jumps at the end, and the new ones go where they say", () => {
+    expect([0, 0.5, 0.999, 1].map((t) => applyEasing("hold", t))).toEqual([0, 0, 0, 1]);
+    const range = (e: Parameters<typeof applyEasing>[0]) => {
+      const all = Array.from({ length: 201 }, (_, i) => applyEasing(e, i / 200));
+      return [Math.min(...all), Math.max(...all)];
+    };
+    expect(range("back-in")[0]).toBeLessThan(-0.05);
+    expect(range("back-out")[1]).toBeGreaterThan(1.05);
+    expect(range("elastic")[1]).toBeGreaterThan(1.1);
+    expect(range("bounce")[0]).toBeGreaterThanOrEqual(0);
+    expect(range("bounce")[1]).toBeLessThanOrEqual(1);
+    // It never leaps from one bounce to the next.
+    for (let i = 1; i <= 1000; i++) expect(Math.abs(applyEasing("bounce", i / 1000) - applyEasing("bounce", (i - 1) / 1000))).toBeLessThan(0.01);
+  });
+
+  it("a curve of its own is CSS's, and may leave 0 to 1", () => {
+    expect(applyEasing({ bezier: [0.42, 0, 1, 1] }, 0.3)).toBeCloseTo(applyEasing("ease-in", 0.3), 6);
+    expect(applyEasing({ bezier: [0.3, 2, 0.6, 1] }, 0.5)).toBeGreaterThan(1);
   });
 
   it("spring overshoots and settles", () => {
@@ -315,5 +336,43 @@ describe("validateTimeline", () => {
     t.compositions[0].tracks[0].clips.push(text({ id: "dup" }));
     t.compositions[0].tracks[1].clips.push(text({ id: "dup" }));
     expect(errorsOf(t)).toContain('compositions[0].tracks[1].clips[0] (id "dup"): duplicate clip id, also used at compositions[0].tracks[0].clips[0]');
+  });
+});
+
+describe("movement in the document", () => {
+  const errorsOf = (over: Record<string, unknown>, comp: Record<string, unknown> = {}) => {
+    const t = baseTimeline();
+    t.compositions[0].tracks[1].clips.push(text(over as Partial<Clip>));
+    Object.assign(t.compositions[0], comp);
+    const r = validateTimeline(t);
+    return r.ok ? [] : r.errors;
+  };
+
+  it("takes ways in and out, loops and blur", () => {
+    expect(errorsOf({ motion: { in: { kind: "pop", durationInFrames: 500 }, loop: { kind: "sway", strength: 0.3, speed: 2, sync: "music", sound: "a", offset: -4 }, out: { kind: "slide-up", durationInFrames: 10, easing: { bezier: [0.2, 1.6, 0.4, 1] } } }, motionBlur: 0.5 }, { motionBlur: 1 })).toEqual([]);
+  });
+
+  it("says what is wrong and where", () => {
+    expect(errorsOf({ motion: { in: { kind: "explode", durationInFrames: 0 } } }).join("\n")).toMatch(/motion\.in\.kind[\s\S]*motion\.in\.durationInFrames/);
+    expect(errorsOf({ motion: { loop: { kind: "float", strength: 2, sync: "beat" } } }).join("\n")).toMatch(/loop\.strength[\s\S]*loop\.sync/);
+    expect(errorsOf({ motionBlur: 2 }).join()).toMatch(/motionBlur/);
+    expect(errorsOf({}, { motionBlur: -1 }).join()).toMatch(/motionBlur/);
+    expect(errorsOf({ opacity: { keyframes: [{ frame: 0, value: 0, easing: { bezier: [2, 0, 1, 1] } }] } }).join()).toMatch(/bezier\[0\]/);
+    expect(errorsOf({ opacity: { keyframes: [{ frame: 0, value: 0, easing: { bezier: [0, 1] } }] } }).join()).toMatch(/x1, y1, x2, y2/);
+  });
+
+  it("an audio clip doesn't move", () => {
+    const t = baseTimeline();
+    t.compositions[0].tracks[2].clips.push({ id: "s", type: "audio", assetId: "a-song", from: 0, durationInFrames: 30, trimStart: 0, motion: { in: { kind: "fade", durationInFrames: 5 } } });
+    const r = validateTimeline(t);
+    expect(r.ok ? "" : r.errors.join()).toMatch(/isn't seen/);
+  });
+
+  it("a text goes by parts with the kinds that can", () => {
+    const by = (a: object) => errorsOf({ animation: { in: { durationInFrames: 10, ...a } } });
+    expect(by({ kind: "slide-up", unit: "letter", order: "center", stagger: 0.8, easing: "elastic", from: { y: 1, spacing: 0.4, opacity: 0 } })).toEqual([]);
+    expect(by({ kind: "typewriter", unit: "word" }).join()).toMatch(/look of its own/);
+    expect(by({ kind: "fade", unit: "syllable" }).join()).toMatch(/unit/);
+    expect(by({ kind: "fade", stagger: 1 }).join()).toMatch(/stagger/);
   });
 });

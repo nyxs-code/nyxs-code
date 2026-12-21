@@ -12,6 +12,7 @@ import {
   Minimize,
   MoreHorizontal,
   Pause,
+  Pencil,
   Play,
   Repeat,
   RotateCcw,
@@ -41,6 +42,9 @@ import { formatClock, formatTimecode, parseTimecode } from "./timecode";
 import { CutoutTrialView } from "./CutoutTrialView";
 import { FrameEditBar } from "./FrameEditBar";
 import { LoadingNotice } from "./LoadingNotice";
+import { DrawBar } from "./marks/DrawBar";
+import { MarksLayer } from "./marks/MarksCanvas";
+import { useDrawing } from "./marks/useDrawing";
 import { usePlayerKeys } from "./playerKeys";
 import { PictureNotice, PictureNotices } from "./PictureNotices";
 import { SceneIssues } from "./SceneIssues";
@@ -118,6 +122,7 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
   const framed = !!comp && !fullscreen && state.zoom === "fit" && !state.sceneError && !state.startError && !state.timedOut;
   const waiting = !state.ready && !state.startError && !state.timedOut && !state.sceneError;
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const drawing = useDrawing(state.ready);
 
   // A press on the stage around the video gives the editor the keys. One on the video lands in its page, which
   // keeps the focus and sends the shortcuts pressed there (`playerKeys.ts`).
@@ -168,6 +173,10 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
           >
             {poster && <img src={poster} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />}
           </div>
+          {/* After "Done" too, until the message goes: they are part of it. */}
+          {comp && drawing.place && state.ready && (
+            <MarksLayer place={drawing.place} composition={comp} tool={drawing.on ? drawing.tool : null} color={drawing.color} onBegin={() => state.playing && actions.pause()} />
+          )}
           <FrameEditBar />
           <CutoutTrialView />
           <PictureNotices comp={comp} zoom={waiting ? "fit" : state.zoom}>
@@ -176,6 +185,7 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
             {state.ready && state.playing && <PreviewNotice comp={comp} />}
           </PictureNotices>
         </div>
+        {comp && drawing.on && <DrawBar drawing={drawing} comp={comp} zoom={state.zoom} />}
         {/* The video's page keeps the mouse to itself: without this, leaving the volume over it isn't seen. */}
         {volumeOpen && <div className="absolute inset-0 z-30" onPointerMove={() => setVolumeOpen(false)} onPointerDown={() => setVolumeOpen(false)} />}
         {!state.ready && !state.startError && state.timedOut && (
@@ -255,6 +265,9 @@ export function PlayerPane({ iframeRef, state, actions, poster, barHeight }: Pro
             className="hidden @[420px]:flex"
           >
             <Columns2 className="h-[15px] w-[15px]" />
+          </IconBtn>
+          <IconBtn label={t.drawOver} active={drawing.on} disabled={!drawing.possible} onClick={drawing.toggle}>
+            <Pencil className="h-[15px] w-[15px]" />
           </IconBtn>
           <PlayerOptions state={state} actions={actions} loopLabel={inPoint !== null && outPoint !== null ? t.loopInOut : t.loop} />
           <IconBtn label={fullscreen ? t.exitFullscreen : t.fullscreen} kbd="F" onClick={toggleFullscreen}>

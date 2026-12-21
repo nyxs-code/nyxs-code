@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyEdits, VideoToolError } from "../agentEdits";
+import { changeFormat } from "../reframe";
 import { emptyTimeline, type Timeline } from "../timelineSchema";
 
 const base = (): Timeline => emptyTimeline({ width: 1000, height: 500, fps: 30, durationInFrames: 100 });
@@ -46,6 +47,26 @@ describe("applyEdits", () => {
     expect(clipsOf(tl).find((c) => c.id === "t")?.from).toBe(15);
     tl = applyEdits(tl, "Main", { changes: [{ where: { ids: ["a"] }, delete: true, ripple: true }] }, 0).timeline;
     expect(clipsOf(tl).find((c) => c.id === "b")?.from).toBe(0);
+  });
+
+  it("takes paths as keys, and never saves one as a field of its own", () => {
+    const set = (tl: Timeline, id: string, patch: Record<string, unknown>) => applyEdits(tl, "Main", { changes: [{ where: { ids: [id] }, set: patch }] }, 0).timeline;
+    const clip = (tl: Timeline, id: string) => clipsOf(tl).find((c) => c.id === id)! as unknown as Record<string, unknown>;
+    let tl = set(built(), "b", { motion: { in: { kind: "pop" }, loop: { kind: "pulse" } } });
+    tl = set(tl, "b", { "motion.loop": { kind: "float", sync: "music" }, "motion.in.strength": 0.3 });
+    expect(clip(tl, "b").motion).toEqual({ in: { kind: "pop", strength: 0.3 }, loop: { kind: "float", sync: "music" } });
+    expect(Object.keys(clip(tl, "b")).filter((k) => k.includes("."))).toEqual([]);
+    expect(clip(set(tl, "b", { "motion.in": null, "motion.loop": null }), "b").motion).toBeUndefined();
+    expect(clip(set(tl, "b", { "transform.scale": 1.4 }), "b").transform).toMatchObject({ x: 500, y: 250, scale: 1.4, rotation: 0 });
+    expect(() => set(tl, "b", { "effects.0.amount": 0.4 })).toThrow(/effects\.0\.amount.*whole "effects"/);
+  });
+
+  it("changes the format as the header's menu does, whichever way it's asked", () => {
+    const before = built();
+    const tl = applyEdits(before, "Main", { composition: { width: 500, height: 1000, background: "#111111" } }, 0).timeline;
+    expect(tl.compositions[0]).toMatchObject({ width: 500, height: 1000, background: "#111111" });
+    expect(tl.compositions[0].tracks).toEqual(changeFormat(before, "Main", 500, 1000).compositions[0].tracks);
+    expect(clipsOf(tl).find((c) => c.id === "a")?.transform).toMatchObject({ x: 250, y: 500 });
   });
 
   it("is all or nothing, and says which part failed", () => {

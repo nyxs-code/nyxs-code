@@ -6,6 +6,9 @@
  * Each save tells the journal (src-tauri/src/video/history/steps.rs) how its stacks differ from what it
  * has. They are compared, not recorded one by one, so a step that went on changing (typing, a drag),
  * one that was undone or a save that failed need nothing special.
+ *
+ * A step says who made it (`by`), so everything one reply of an agent did can be taken back at once, also
+ * after the app closes.
  */
 import { applyPatch, diff, type Patch } from "./timelinePatch";
 import type { Timeline } from "./timelineSchema";
@@ -19,18 +22,39 @@ export interface StepFiles {
   after: string;
 }
 
+/** `by` of what the editor does on its own (a file that appeared in media/): nobody's edit. */
+export const BY_EDITOR = "editor";
+
+/** What the steps have of one reply of an agent. */
+export interface ReplySteps {
+  /** Steps back to the document from before it; 0 when none of its own can be undone. */
+  undo: number;
+  /** Of those, the ones somebody else made after it began: they go with it. */
+  others: number;
+  /** Steps forward to have it again; 0 when none of its own was undone. */
+  redo: number;
+}
+
+/** By reply: the ones done first, the latest before; then the ones undone, the next to redo before. */
+export type Replies = ReadonlyMap<string, ReplySteps>;
+
+export const NO_REPLIES: Replies = new Map();
+
 interface Step {
   /** Null for one read from disk that hasn't been used yet. */
   doc: Timeline | null;
   /** From the document next to it, on the side of the current one; set when it was on disk. */
   patch: Patch | null;
   files?: StepFiles;
+  /** The reply it's from (`replyKey` in videoChats.ts), or BY_EDITOR; the user's have none. */
+  by?: string;
 }
 
 /** A step as the journal keeps it. */
 export interface StoredStep {
   p: Patch;
   f?: [before: string, after: string];
+  b?: string;
 }
 
 export interface StoredHistory {
@@ -65,8 +89,18 @@ export interface StepsNow {
   doc: Timeline | null;
 }
 
-const stored = (s: Step): StoredStep => ({ p: s.patch ?? { o: {} }, ...(s.files ? { f: [s.files.before, s.files.after] } : {}) });
-const unread = (s: StoredStep): Step => ({ doc: null, patch: s.p, ...(s.f ? { files: { before: s.f[0], after: s.f[1] } } : {}) });
+/** Several steps walked at once. */
+export interface Walked {
+  doc: Timeline;
+  /** The restorations among them, in the order they were passed. */
+  files: StepFiles[];
+  steps: number;
+}
+
+const stored = (s: Step): StoredStep => ({ p: s.patch ?? { o: {} }, ...(s.files ? { f: [s.files.before, s.files.after] } : {}), ...(s.by ? { b: s.by } : {}) });
+const unread = (s: StoredStep): Step => ({ doc: null, patch: s.p, ...(s.f ? { files: { before: s.f[0], after: s.f[1] } } : {}), ...(s.b ? { by: s.b } : {}) });
+/** What goes with a step to the other stack. */
+const kind = (s: Step): Pick<Step, "files" | "by"> => ({ ...(s.files ? { files: s.files } : {}), ...(s.by ? { by: s.by } : {}) });
 
 export class StepHistory {
   private past: Step[] = [];
@@ -75,6 +109,9 @@ export class StepHistory {
   private kept: StepsNow & { head: string | null } = { past: [], future: [], doc: null, head: null };
   /** The journal has to be told everything again. */
   private reset = false;
+  private counted: Replies | null = null;
+  /** The last reply taken back, and the furthest step that went with it: having it again is having all of them. */
+  private taken: { by: string; end: Step } | null = null;
 
   get canUndo(): boolean {
     return this.past.length > 0;
@@ -85,15 +122,75 @@ export class StepHistory {
   }
 
   /** An edit: `before` is the document it was made on. */
-  push(before: Timeline, files?: StepFiles): void {
-    this.past.push({ doc: before, patch: null, ...(files ? { files } : {}) });
+  push(before: Timeline, files?: StepFiles, by?: string): void {
+    this.past.push({ doc: before, patch: null, ...(files ? { files } : {}), ...(by ? { by } : {}) });
     this.future = [];
+    this.counted = null;
     this.trim();
   }
 
   /** The last step goes on: there is nothing to redo after it. */
   extend(): void {
+    if (!this.future.length) return;
     this.future = [];
+    this.counted = null;
+  }
+
+  /** Which replies the steps have something of. The same object until the steps change. */
+  get replies(): Replies {
+    return (this.counted ??= this.count());
+  }
+
+  private count(): Replies {
+    const out = new Map<string, ReplySteps>();
+    const theirs = (s: Step) => !!s.by && s.by !== BY_EDITOR;
+    const made = new Map<string, number>();
+    let steps = 0;
+    let edits = 0;
+    for (let i = this.past.length - 1; i >= 0; i--) {
+      const s = this.past[i];
+      steps++;
+      if (s.by !== BY_EDITOR) edits++;
+      if (!theirs(s)) continue;
+      const own = (made.get(s.by!) ?? 0) + 1;
+      made.set(s.by!, own);
+      out.set(s.by!, { undo: steps, others: edits - own, redo: 0 });
+    }
+    for (let i = this.future.length - 1; i >= 0; i--) {
+      const s = this.future[i];
+      if (theirs(s)) out.set(s.by!, { ...(out.get(s.by!) ?? { undo: 0, others: 0 }), redo: this.future.length - i });
+    }
+    const end = this.taken ? this.future.indexOf(this.taken.end) : -1;
+    const taken = end >= 0 ? out.get(this.taken!.by) : undefined;
+    if (taken) out.set(this.taken!.by, { ...taken, redo: this.future.length - end });
+    return out.size ? out : NO_REPLIES;
+  }
+
+  /** Back to the document from before a reply, with what came after it. Null when none of it can be undone. */
+  undoReply(current: Timeline, by: string): Walked | null {
+    const deep = this.future.length;
+    const to = this.walk("undo", current, this.replies.get(by)?.undo ?? 0);
+    if (to) this.taken = { by, end: this.future[deep] };
+    this.counted = null;
+    return to;
+  }
+
+  /** The reply again, with everything that was taken back with it. */
+  redoReply(current: Timeline, by: string): Walked | null {
+    return this.walk("redo", current, this.replies.get(by)?.redo ?? 0);
+  }
+
+  private walk(which: "undo" | "redo", current: Timeline, steps: number): Walked | null {
+    const files: StepFiles[] = [];
+    let doc = current;
+    let done = 0;
+    for (; done < steps; done++) {
+      const to = this[which](doc);
+      if (!to) break;
+      doc = to.doc;
+      if (to.files) files.push(to.files);
+    }
+    return done ? { doc, files, steps: done } : null;
   }
 
   undo(current: Timeline): { doc: Timeline; files?: StepFiles } | null {
@@ -107,6 +204,7 @@ export class StepHistory {
   private move(from: Step[], to: Step[], current: Timeline): { doc: Timeline; files?: StepFiles } | null {
     const step = from.at(-1);
     if (!step) return null;
+    this.counted = null;
     try {
       step.doc ??= applyPatch(current, step.patch!) as Timeline;
     } catch {
@@ -115,13 +213,14 @@ export class StepHistory {
       return null;
     }
     from.pop();
-    to.push({ doc: current, patch: null, ...(step.files ? { files: step.files } : {}) });
+    to.push({ doc: current, patch: null, ...kind(step) });
     return { doc: step.doc, files: step.files };
   }
 
   /** Puts the steps kept on disk under the ones made since `doc` was opened. */
   load(from: StoredHistory, doc: Timeline, parse: (text: string) => Timeline | null): void {
     if (!from.head) return;
+    this.counted = null;
     const outside = from.outside ? parse(from.outside) : null;
     if (from.outside && !outside) {
       this.reset = true;
@@ -144,6 +243,7 @@ export class StepHistory {
   /** Puts the steps of `other`, which led to the document this one started from, under its own. */
   addUnder(other: StepHistory): void {
     this.past = [...other.past, ...this.past];
+    this.counted = null;
     this.trim();
   }
 
@@ -156,6 +256,7 @@ export class StepHistory {
     const extra = this.past.length - MOST_STEPS;
     if (extra <= 0) return;
     const gone = this.past.splice(0, extra);
+    this.counted = null;
     // They are still at the bottom of the journal, which counts from the top and trims itself.
     let same = 0;
     while (same < gone.length && this.kept.past[same] === gone[same]) same++;

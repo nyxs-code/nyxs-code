@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Captions, Crop, Loader2, Move } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Captions, Crop, Loader2 } from "lucide-react";
 import { useTranslations, type Translations } from "@/lib/i18n";
 import { framesPicture } from "@/lib/video/frameFields";
 import {
@@ -10,8 +10,6 @@ import {
   type CaptionActiveStyle,
   type Clip,
   type Composition,
-  type TextAnimation,
-  type TextAnimationKind,
   type TextStyle,
   type Timeline,
   type Transform,
@@ -23,6 +21,7 @@ import { CaptionsError, generateCaptions } from "@/lib/video/captions";
 import { BOX_DEFAULT_BACKGROUND, DEFAULT_TEXT_GRADIENT, parseTextGradient, textGradientCss, type TextGradient } from "@/lib/video/textPresets";
 import { checkExternalChange, flushSave, timelineActions } from "@/lib/video/timelineStore";
 import { Button } from "@/components/ui/button";
+import { AnimateTab } from "./AnimateTab";
 import { AnimRow } from "./AnimRow";
 import { EffectsEditor } from "./EffectsEditor";
 import { FocusRows } from "./FocusRows";
@@ -34,7 +33,6 @@ import { useFramePart } from "./framePart";
 import { PropsForm } from "./PropsForm";
 import { AdjustSection, LooksSection } from "./PictureSections";
 import { ColorInput, NumberInput, Pair, Row, SecondsField, Section, SectionAction, Segmented, Select, SliderField, TextInput, Toggle } from "./fields";
-import { openLibrary } from "../library/openLibrary";
 import { ReplaceRow } from "../replace/ReplaceRow";
 import { ReframeDialog } from "./ReframeDialog";
 import { SoundSection } from "./SoundSection";
@@ -94,21 +92,7 @@ export function ClipInspector({ clip, comp, timeline, workspace, slug }: { clip:
     );
   }
   if (tab === "animate") {
-    return (
-      <>
-        <TextAnimationSection ed={ed} t={t} />
-        {clip.type === "image" && <KenBurnsSection ed={ed} t={t} />}
-        <TransitionSection ed={ed} t={t} />
-        {clip.type !== "scene" && clip.type !== "captions" && (
-          <div className="px-3 pt-3.5">
-            <Button variant="secondary" className="w-full" onClick={() => openLibrary("motion")}>
-              <Move className="h-3.5 w-3.5" />
-              {t.moreMotion}
-            </Button>
-          </div>
-        )}
-      </>
-    );
+    return <AnimateTab ed={ed} t={t} still={clip.type === "image" ? <KenBurnsSection ed={ed} t={t} /> : undefined} transition={<TransitionSection ed={ed} t={t} />} />;
   }
   return (
     <>
@@ -327,23 +311,6 @@ function KenBurnsSection({ ed, t }: { ed: ClipEditor; t: T }) {
   );
 }
 
-const ANIM_LABEL_KEYS: Record<TextAnimationKind, keyof T["animations"]> = {
-  fade: "fade",
-  "slide-up": "slideUp",
-  "slide-down": "slideDown",
-  "slide-left": "slideLeft",
-  "slide-right": "slideRight",
-  scale: "scale",
-  blur: "blur",
-  typewriter: "typewriter",
-  words: "words",
-  underline: "underline",
-  highlight: "highlight",
-  count: "count",
-  countdown: "countdown",
-  spoiler: "spoiler",
-};
-
 function TextSection({ ed, t, projectFonts, behind }: { ed: ClipEditor; t: T; projectFonts: string[]; behind: ReactNode }) {
   const { clip } = ed;
   if (clip.type !== "text") return null;
@@ -352,41 +319,6 @@ function TextSection({ ed, t, projectFonts, behind }: { ed: ClipEditor; t: T; pr
       <TextInput multiline aria-label={t.text} value={clip.text} placeholder={t.textPlaceholder} onCommit={(text) => ed.edit({ text } as Partial<Clip>, "text")} />
       {behind}
       <TextStyleRows style={clip.style} onChange={(style, phase) => ed.edit({ style } as Partial<Clip>, "style", phase)} t={t} projectFonts={projectFonts} withLook />
-    </Section>
-  );
-}
-
-function TextAnimationSection({ ed, t }: { ed: ClipEditor; t: T }) {
-  const { clip } = ed;
-  if (clip.type !== "text") return null;
-  const anim = clip.animation ?? {};
-  const animOptions = [{ value: "none", label: t.none }, ...Object.entries(ANIM_LABEL_KEYS).map(([value, key]) => ({ value, label: t.animations[key] }))];
-  const setAnim = (side: "in" | "out", next: TextAnimation | undefined) => {
-    const merged = { ...anim, [side]: next };
-    if (!merged.in) delete merged.in;
-    if (!merged.out) delete merged.out;
-    ed.edit({ animation: merged.in || merged.out ? merged : undefined } as Partial<Clip>, `animation.${side}`);
-  };
-  const animRow = (side: "in" | "out", label: string) => {
-    const cur = anim[side];
-    return (
-      <Row label={label}>
-        <Select
-          aria-label={`${t.animation} · ${label}`}
-          value={cur?.kind ?? "none"}
-          options={animOptions}
-          onChange={(kind) => setAnim(side, kind === "none" ? undefined : { kind: kind as TextAnimationKind, durationInFrames: cur?.durationInFrames ?? Math.round(ed.comp.fps / 2) })}
-        />
-        {cur && (
-          <SecondsInput label={`${label} · ${t.length}`} frames={cur.durationInFrames} fps={ed.comp.fps} onChange={(v) => setAnim(side, { ...cur, durationInFrames: v })} />
-        )}
-      </Row>
-    );
-  };
-  return (
-    <Section title={t.animation}>
-      {animRow("in", t.animationIn)}
-      {animRow("out", t.animationOut)}
     </Section>
   );
 }
@@ -712,7 +644,7 @@ function AudioSection({ ed, t, workspace, slug }: { ed: ClipEditor; t: T; worksp
         {t.generateCaptions}
       </Button>
       {clip.type === "video" && <DetachAudioButton clip={clip} t={t} />}
-      {error && <p className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
       {result && <p className="text-[11.5px] leading-snug text-text-300">{result}</p>}
     </Section>
   );
@@ -763,9 +695,18 @@ function TransitionSection({ ed, t }: { ed: ClipEditor; t: T }) {
   const apply = (next: Transition | null) =>
     timelineActions.setTransition(clip.id, next, `inspector:${clip.id}:transition`);
   const rowRef = useSectionFocus("transition", clip.id);
+  // Closed until it has one, or something points at it (its badge on the timeline, the clip's menu).
+  const [open, setOpen] = useState(!!tr);
+  const focus = useInspectorFocus();
+  const pointed = focus?.clipId === clip.id && focus.section === "transition" ? focus.at : 0;
+  const [seen, setSeen] = useState(0);
+  if (pointed !== seen) {
+    setSeen(pointed);
+    if (pointed) setOpen(true);
+  }
   const directional = tr && ["slide", "wipe", "flip", "whip", "bounce", "circle"].includes(tr.kind);
   return (
-    <Section title={t.transitionIn}>
+    <Section title={t.transitionIn} open={open} onOpenChange={setOpen} summary={tr ? t.transitions[TRANSITION_LABEL_KEYS[tr.kind as Exclude<TransitionKind, "none">]] : t.maskNone}>
       <div ref={rowRef} data-inspector-section="transition" className="flex gap-1">
         <Select
           aria-label={t.transitionIn}

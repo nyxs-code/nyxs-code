@@ -157,7 +157,7 @@ export function loadedVideoTools(): VideoTools | null {
 }
 
 /** Actions that only read, of tools that also write. */
-const LOOKS: Record<string, string[]> = { versions: ["list", "compare"], template: ["list"] };
+const LOOKS: Record<string, string[]> = { versions: ["list", "compare", "look", "leave"], template: ["list"] };
 
 /** A call that only reads: a tool marked so, a batch of only such tools, or an editor call whose
  *  commands all only read. Which editor commands read is known once the tools have loaded (every

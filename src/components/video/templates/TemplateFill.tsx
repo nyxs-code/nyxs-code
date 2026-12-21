@@ -111,7 +111,7 @@ export function TemplateFill({ template, fill, workspace, name, onName, onSubmit
         />
       </label>
       {template.missing.length > 0 && (
-        <p className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-snug text-warning">
+        <p role="alert" className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-snug text-warning">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
           {t.tplLost.replace("{names}", template.missing.map((f) => f.name).join(", "))}
         </p>

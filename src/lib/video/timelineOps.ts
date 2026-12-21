@@ -19,6 +19,7 @@ import type {
   Clip,
   ClipType,
   Composition,
+  Easing,
   Keyframe,
   Marker,
   Timeline,
@@ -27,6 +28,7 @@ import type {
   Transition,
 } from "./timelineSchema";
 import { captionsFollowSpeed } from "./clipTime";
+import { seedOf } from "./motionLook";
 import { clipEnd, defaultTransform, newId, resolveAnimatable, speedAtFrame, speedCurveFrames, type SpeedCurve } from "./timelineSchema";
 
 export { clipEnd };
@@ -286,7 +288,8 @@ export function addClip(tl: Timeline, compId: string, trackId: string, clip: Cli
 /**
  * Puts a clip where the user dropped it: on `preferredTrackId` when it takes this clip type
  * (shifted right if the spot is busy), else on another compatible track where it fits at that
- * frame, else on a new track added on top.
+ * frame, else on a new track added on top. A text never goes by itself on a track that leaves it
+ * under a picture shown at the same time.
  */
 export function placeClip(
   tl: Timeline,
@@ -304,7 +307,7 @@ export function placeClip(
   }
   const fitting = [...comp.tracks]
     .reverse()
-    .find((t) => !t.locked && trackAccepts(t.kind, clip.type) && fitsInTrack(t, clip.from, clip.durationInFrames));
+    .find((t) => !t.locked && trackAccepts(t.kind, clip.type) && fitsInTrack(t, clip.from, clip.durationInFrames) && !(isText(clip) && coveredOn(comp, t, clip)));
   if (fitting) {
     const r = addClip(tl, compId, fitting.id, clip);
     return { ...r, trackId: fitting.id };
@@ -312,6 +315,15 @@ export function placeClip(
   const added = addTrack(tl, compId, trackKindForClip(clip.type), { name: newTrackName });
   const r = addClip(added.timeline, compId, added.trackId!, clip);
   return { ...r, trackId: added.trackId };
+}
+
+const isText = (clip: Clip) => clip.type === "text" || clip.type === "captions";
+const isPicture = (clip: Clip) => clip.type === "video" || clip.type === "image" || clip.type === "scene";
+
+/** Whether something over `track` shows a picture while `clip` would be on it. */
+function coveredOn(comp: Composition, track: Track, clip: Clip): boolean {
+  const to = clip.from + clip.durationInFrames;
+  return comp.tracks.slice(comp.tracks.indexOf(track) + 1).some((t) => !t.hidden && t.clips.some((c) => isPicture(c) && c.from < to && clipEnd(c) > clip.from));
 }
 
 function movableIds(comp: Composition, ids: Iterable<string>): Set<string> {
@@ -486,6 +498,22 @@ export function trimBounds(tl: Timeline, comp: Composition, loc: ClipLocation, e
   return { min: clip.from + 1, max: Math.max(max, clip.from + 1) };
 }
 
+/** The loop of a clip that now starts `frames` later in it, so that nothing jumps where it was cut. A shake stays
+ *  the same one: it goes by the clip's id, and what is cut off has another. */
+function laterInLoop(clip: Clip, frames: number, seedId: string): Clip {
+  const loop = clip.motion?.loop;
+  if (!loop || frames === 0) return clip;
+  return { ...clip, motion: { ...clip.motion, loop: { ...loop, offset: (loop.offset ?? 0) + frames, ...(loop.kind === "shake" ? { seed: loop.seed ?? seedOf(seedId) } : {}) } } };
+}
+
+/** The movement a part of a clip keeps: it comes in at the start of the whole one, and leaves at its end. */
+function withoutSide(clip: Clip, side: "in" | "out"): Clip {
+  if (!clip.motion?.[side]) return clip;
+  const rest = { ...clip.motion };
+  delete rest[side];
+  return { ...clip, motion: rest.in || rest.loop || rest.out ? rest : undefined };
+}
+
 /** Moves one edge of a clip to `frame`, clamped to `trimBounds`. Trimming the start keeps the
  *  content in place: media `trimStart`, keyframes and captions move with it. */
 export function trimClip(tl: Timeline, compId: string, clipId: string, edge: "start" | "end", frame: number): Timeline {
@@ -521,7 +549,7 @@ export function trimClip(tl: Timeline, compId: string, clipId: string, edge: "st
             : { points: [{ frame: 0, speed: clip.speedCurve.points[0].speed }, ...clip.speedCurve.points.map((p) => ({ frame: p.frame - delta, speed: p.speed }))] },
       };
     }
-    next = shiftClipKeyframes(next, -delta);
+    next = laterInLoop(shiftClipKeyframes(next, -delta), delta, clip.id);
     next = shiftCaptions(next, (delta * 1000) / comp.fps);
     return replaceClip(comp, loc, capTransition(next));
   });
@@ -559,6 +587,8 @@ export function splitClipParts(clip: Clip, frame: number, fps: number, rightId =
     const cutMs = (offset * 1000) / fps;
     left = mapCaptions(left, (c) => (c.startMs < cutMs ? { ...c, endMs: Math.min(c.endMs, cutMs) } : null));
   }
+  left = withoutSide(left, "out");
+  right = laterInLoop(withoutSide(right, "in"), offset, clip.id);
   right = shiftCaptions(shiftClipKeyframes(right, -offset), (offset * 1000) / fps);
   return [capTransition(stripUndefined(left)), stripUndefined(right)];
 }
@@ -1063,6 +1093,21 @@ export function moveKeyframes(tl: Timeline, compId: string, clipId: string, from
   });
 }
 
+/** Changes the curve that leaves the keyframes at `frame` (of `paths`, default all keyed there); undefined goes
+ *  straight, as a keyframe without one. */
+export function setKeyframeEasing(tl: Timeline, compId: string, clipId: string, frame: number, easing: Easing | undefined, paths?: AnimPath[]): Timeline {
+  return withClip(tl, compId, clipId, (clip, comp) => {
+    let next = clip;
+    for (const p of paths ?? keyframedPaths(clip)) {
+      const a = getAnimatable(next, p);
+      if (!hasKeyframes(a) || !a.keyframes.some((k) => k.frame === frame)) continue;
+      const keyframes = a.keyframes.map((k) => (k.frame === frame ? stripUndefined({ ...k, easing }) : k));
+      next = setAnimatable(next, p, { keyframes }, comp);
+    }
+    return next;
+  });
+}
+
 /** Deletes the keyframes at `frame`. A property left with no keyframes keeps the deleted value
  *  as its fixed value. */
 export function removeKeyframes(tl: Timeline, compId: string, clipId: string, frame: number, paths?: AnimPath[]): Timeline {
@@ -1303,6 +1348,8 @@ export function freezeFrame(
     mask: target.mask,
     cutout: target.cutout,
     focus: target.focus,
+    motion: laterInLoop(withoutSide(withoutSide(target, "in"), "out"), rel, target.id).motion,
+    motionBlur: target.motionBlur,
     opacity: resolvedNumber(target.opacity, rel),
     transform: t && {
       ...t,
@@ -1326,7 +1373,7 @@ export function freezeFrame(
         if (x.from >= at) clips.push({ ...x, from: x.from + hold });
         else if (clipEnd(x) > at && (x.id === target.id || inSync(x, target))) {
           const parts = splitClipParts(x, at, c.fps);
-          if (parts) clips.push(parts[0], { ...parts[1], from: parts[1].from + hold });
+          if (parts) clips.push(parts[0], laterInLoop({ ...parts[1], from: parts[1].from + hold }, hold, x.id));
           else clips.push(x);
         } else clips.push(x);
       }

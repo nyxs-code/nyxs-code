@@ -1,5 +1,5 @@
 import { VideoToolError } from "@/lib/video/agentEdits";
-import { editorCommand, editorCommandsText, runVideoCommand, type VideoCommandHost } from "@/lib/video/commands";
+import { COMMAND_GROUPS, editorCommand, editorCommandsText, runVideoCommand, type VideoCommandHost } from "@/lib/video/commands";
 import { newId } from "@/lib/video/timelineSchema";
 import { targetFor, type VideoCallContext } from "@/lib/video/videoControl";
 import { rememberingPublishTools } from "@/lib/video/channelCapture";
@@ -67,11 +67,11 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
   {
     name: "editor",
     description:
-      "The editor's own controls, by id: the same calls its buttons, menus and keys make. action list (every command, its arguments and what it does; group narrows it) or run (command + input, or commands [...] as ONE undo step). Use it for what the other tools don't cover: copy/cut/paste, moving an effect up or down the clip's list, selecting a track or marker or every clip, the editor's layout and panel sizes, the player's fullscreen, the render queue's files, and the project's own actions (list, rename, duplicate, reveal, convert, install, delete — delete asks the user in the editor's own dialog and does nothing unless they accept). Project commands take project (a slug or name) and act on the open one when it is left out. Clips, tracks, markers and comments take the ids snapshot shows; the layout and player ones need the project open in Nyxs Video, on this chat.",
+      `Everything of Nyxs Video that has no tool of its own, by id: the same calls its buttons, menus and keys make. If you think something can't be done here, list first. action list (every command, its arguments and what it does; group narrows it) or run (command + input, or commands [...] as ONE undo step). Groups: ${COMMAND_GROUPS.join(", ")}. Among them: the window's pages, folder and Settings (app), what the user sees (app.state), leaving a tool's panel open for them (view.tool), copy/cut/paste, panel sizes, the recorder, the render queue's files, and a project's own actions. What deletes asks the user in the editor's own dialog and does nothing unless they accept. Project commands act on the open one when project (a slug or name) is left out.`,
     inputSchema: schema(
       {
         action: { type: "string", enum: ["list", "run"] },
-        group: { type: "string", description: "list only: history, selection, timeline, clip, effect, track, marker, comment, view, layout, player, project, render or settings." },
+        group: { type: "string", description: "list only." },
         command: { type: "string", description: "run only: a command id, like clip.paste." },
         input: { type: "object", description: "run only: that command's fields, as list shows them." },
         commands: {

@@ -17,6 +17,7 @@ import { installVideoToolRelay, RELAY_EVENTS, resetVideoToolRelayForTests, runVi
 import {
   applyVideoChatsState,
   chatInPlanMode,
+  currentReply,
   noteVideoChatTurn,
   noteWorkingChat,
   onVideoChatTurn,
@@ -120,6 +121,17 @@ describe("the video window's copy of the chats", () => {
     expect(started).toEqual(["a", "c"]);
     expect(chatInPlanMode("a")).toBe(false);
     expect(videoChatStopped("b")).toBe(false);
+  });
+
+  it("knows which reply each chat is writing, and none from a window that doesn't say", () => {
+    noteVideoChatTurn("a", "default", "r1");
+    const state = videoChatsState();
+    resetVideoChatsForTests();
+    applyVideoChatsState(state);
+    expect(currentReply("a")).toBe("a/r1");
+    applyVideoChatsState({ plan: [], stopped: [], turns: [["a", 2]], working: [] });
+    expect(currentReply("a")).toBeUndefined();
+    expect(currentReply(undefined)).toBeUndefined();
   });
 
   it("says when a working chat starts and ends", () => {

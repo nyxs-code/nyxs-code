@@ -5,6 +5,7 @@ import { loudness, type LoudnessResult } from "@/lib/video/sfxTool";
 import { SoundCancelled } from "@/lib/video/clipSound";
 import { acceptCutoutDownload, CutoutNeedsDownload, cutoutsForRender } from "@/lib/video/cutoutJobs";
 import { soundsForRender } from "@/lib/video/soundSources";
+import { getVideoSettings } from "@/lib/video/videoSettings";
 
 /** `sound`: the clips' own sound is being prepared, before the render itself. */
 export type RenderStage = RenderProgress["stage"] | "queued" | "sound" | "cutout";
@@ -48,6 +49,8 @@ export interface RenderJob {
   after?: ExportAfter;
   /** `after` was carried out (or tried). */
   delivered?: boolean;
+  /** And it's over: `outputPath` is where the file is now. */
+  arrived?: boolean;
   /** Why it stayed in the video's folder instead of the one Settings chose. */
   moveError?: string;
   startedAt: number;
@@ -133,21 +136,34 @@ async function levelRender(id: string) {
   }
 }
 
-/** A finished file goes where Settings › Export says, after its leveling, and is shown if asked. */
+/** What Settings › Export says to do with a finished file, as it is now. */
+export function settingsAfter(): ExportAfter {
+  const { exportFolder, exportReveal } = getVideoSettings();
+  return { folder: exportFolder, reveal: exportReveal };
+}
+
+/** Takes a finished file where it goes, and shows it if asked: where it is now, and why it couldn't move. */
+export async function deliverFile(workspace: string, slug: string, file: string, after: ExportAfter): Promise<{ path: string; error?: string }> {
+  let path = file;
+  let error: string | undefined;
+  if (after.folder) {
+    try {
+      path = await moveExport(workspace, slug, file, after.folder);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  if (after.reveal) void openOutput(path).catch(() => {});
+  return { path, error };
+}
+
+/** A finished file goes where Settings › Export says, after its leveling. */
 async function deliver(id: string) {
   const job = jobs.find((j) => j.id === id);
   if (!job?.after || job.delivered || !job.outputPath) return;
   patch(id, { delivered: true });
-  let path = job.outputPath;
-  if (job.after.folder) {
-    try {
-      path = await moveExport(job.workspace, job.slug, path, job.after.folder);
-      patch(id, { outputPath: path });
-    } catch (e) {
-      patch(id, { moveError: e instanceof Error ? e.message : String(e) });
-    }
-  }
-  if (job.after.reveal) void openOutput(path).catch(() => {});
+  const { path, error } = await deliverFile(job.workspace, job.slug, job.outputPath, job.after);
+  patch(id, { outputPath: path, moveError: error, arrived: true });
 }
 
 async function finishRender(id: string) {

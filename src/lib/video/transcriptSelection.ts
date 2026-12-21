@@ -12,6 +12,8 @@ export function setTranscriptSelectionFrames(next: FrameRange[]): void {
   for (const l of [...listeners]) l();
 }
 
+export const getTranscriptSelectionFrames = (): readonly FrameRange[] => frames;
+
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
   return () => listeners.delete(cb);

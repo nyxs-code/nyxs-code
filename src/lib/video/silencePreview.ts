@@ -13,6 +13,8 @@ export function setSilencePreview(next: FrameRange[]): void {
   for (const l of [...listeners]) l();
 }
 
+export const getSilencePreview = (): readonly FrameRange[] => frames;
+
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
   return () => listeners.delete(cb);

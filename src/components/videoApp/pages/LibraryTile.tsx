@@ -3,6 +3,9 @@ import { AudioWaveform, Box, Loader2, Music, Play, Square } from "lucide-react";
 import { CaptionPicture } from "@/components/video/library/CaptionPicture";
 import { LookPicture } from "@/components/video/library/LookPicture";
 import { MotionPicture } from "@/components/video/library/MotionPicture";
+import type { MoveCard, MoveSide } from "@/components/video/library/moveCards";
+import { MovePicture } from "@/components/video/library/MovePicture";
+import { TextMotionPicture } from "@/components/video/library/TextMotionPicture";
 import { TextPicture } from "@/components/video/library/TextPicture";
 import { TransitionPicture } from "@/components/video/library/TransitionPicture";
 import { musicPreviewUrl, playPreview, recordKind, stopPreview, usePreviewProgress, type Library } from "@/components/video/library/soundActions";
@@ -87,6 +90,12 @@ function Picture({ entry, playing, sample, sounds }: { entry: LibraryEntry; play
       const preset = transitionPreset(card.id);
       return preset ? <TransitionPicture preset={preset} playing={playing} halfway /> : null;
     }
+    case "move": {
+      const [side, move] = card.id.split(":") as [MoveSide, MoveCard];
+      return <MovePicture side={side} card={move} playing={playing} size="page" />;
+    }
+    case "text-motion":
+      return <TextMotionPicture id={card.id} playing={playing} scale={1.6} />;
     case "motion":
       return <MotionPicture preset={card.id} playing={playing} />;
     case "color":

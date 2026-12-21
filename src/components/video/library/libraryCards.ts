@@ -4,7 +4,9 @@ import type { CaptionStyleId } from "@/lib/video/captionStyles";
 import { takesColor, type ColorStyle } from "@/lib/video/colorPresets";
 import { modelScene, writeModelScene } from "@/lib/video/modelScene";
 import { takesMotion, type MotionPreset } from "@/lib/video/motionPresets";
+import { canMove } from "@/lib/video/motionEdits";
 import type { SfxKind } from "@/lib/video/sfxTool";
+import type { TextAnimationId } from "@/lib/video/textMotions";
 import type { TextTemplate } from "@/lib/video/textPresets";
 import { clipEnd, type Clip, type Composition } from "@/lib/video/timelineSchema";
 import { getPlayhead, getTimelineState, timelineActions } from "@/lib/video/timelineStore";
@@ -12,6 +14,8 @@ import { listProjects, type MusicMood } from "@/lib/video/videoApi";
 import { applyCaptionStyle } from "./captionActions";
 import { applyColor } from "./colorActions";
 import { applyMotion } from "./motionActions";
+import { applyMove, applyTextAnimation } from "./moveActions";
+import type { MoveCard, MoveSide } from "./moveCards";
 import { openLibrary } from "./openLibrary";
 import { dropSound } from "./soundActions";
 import { addTextTemplate } from "./textActions";
@@ -25,11 +29,14 @@ export type LibraryCard =
   | { type: "captions"; id: CaptionStyleId }
   | { type: "transition"; id: string }
   | { type: "motion"; id: MotionPreset }
+  /** A way in, a loop or a way out. */
+  | { type: "move"; id: `${MoveSide}:${MoveCard}` }
+  | { type: "text-motion"; id: TextAnimationId }
   | { type: "color"; id: ColorStyle }
   | { type: "model"; id: string; name: string; use: string };
 
 /** These go on a clip: an empty video has nothing for them. */
-export const needsFootage = (card: LibraryCard) => card.type === "captions" || card.type === "transition" || card.type === "motion" || card.type === "color";
+export const needsFootage = (card: LibraryCard) => card.type === "captions" || card.type === "transition" || card.type === "motion" || card.type === "move" || card.type === "color";
 
 /**
  * The clip a card goes on when nobody pointed at one: the selected one, else the topmost under the
@@ -95,7 +102,7 @@ export async function applyLibraryCard(card: LibraryCard): Promise<void> {
       openLibrary("sounds");
       return dropSound({ type: "sfx", kind: card.id }, getPlayhead(), errText);
     case "text":
-      openLibrary("text");
+      openLibrary("text", { text: "templates" });
       addTextTemplate(card.id, getTranslations(getLanguage()).videoLibrary.textSamples[card.id]);
       return;
     case "captions": {
@@ -109,8 +116,24 @@ export async function applyLibraryCard(card: LibraryCard): Promise<void> {
       openLibrary("transitions");
       applyTransition(card.id, on(transitionClip(comp, getPlayhead(), clipIds)));
       return;
+    case "move": {
+      const [side, move] = card.id.split(":") as [MoveSide, MoveCard];
+      openLibrary("motion", { motion: "moves", side });
+      applyMove(side, move, on(cardClip(comp, canMove, getPlayhead(), clipIds)));
+      return;
+    }
+    case "text-motion": {
+      openLibrary("text", { text: "motions" });
+      // It goes on a text: a video without any gets a title to see it on.
+      const isText = (c: Clip) => c.type === "text";
+      if (!comp.tracks.some((t) => !t.locked && t.clips.some(isText))) addTextTemplate("big-title", getTranslations(getLanguage()).videoLibrary.textSamples["big-title"]);
+      const now = getTimelineState();
+      const there = now.timeline?.compositions.find((c) => c.id === now.compositionId);
+      if (there) applyTextAnimation(card.id, on(cardClip(there, isText, getPlayhead(), now.selection.clipIds)));
+      return;
+    }
     case "motion":
-      openLibrary("motion");
+      openLibrary("motion", { motion: "camera" });
       applyMotion(card.id, on(cardClip(comp, (c) => takesMotion(c) && c.type !== "text", getPlayhead(), clipIds) ?? cardClip(comp, takesMotion, getPlayhead(), clipIds)));
       return;
     case "color":

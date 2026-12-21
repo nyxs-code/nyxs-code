@@ -56,6 +56,8 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 export const useCaptionLanguages = () => useSyncExternalStore(subscribe, () => state);
+/** The translation going on in a project, if any. */
+export const translationNow = (workspace: string, slug: string): TranslationJob | null => (state.job?.key.startsWith(`${workspace}|${slug}|`) ? state.job : null);
 export const clearCaptionNote = () => state.note && set({ note: null });
 export const cancelImport = () => set({ pending: null });
 

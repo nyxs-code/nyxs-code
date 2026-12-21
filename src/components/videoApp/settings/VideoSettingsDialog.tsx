@@ -30,9 +30,18 @@ function SharedNote() {
  * as they are. Those save where Nyxs reads them: the providers through this window's copy
  * (windowSettings.ts), the rest through their own stores.
  */
-export function VideoSettingsDialog({ initial = "editor", workspace, onClose }: { initial?: VideoSettingsPage; workspace: string | null; onClose: () => void }) {
+export function VideoSettingsDialog({ initial = "editor", page: shown, onPage, workspace, onClose }: {
+  initial?: VideoSettingsPage;
+  /** The page on screen, when whoever opened it keeps it: the agent reads it and changes it too. */
+  page?: VideoSettingsPage;
+  onPage?: (page: VideoSettingsPage) => void;
+  workspace: string | null;
+  onClose: () => void;
+}) {
   const tr = useTranslations();
-  const [active, setActive] = useState<VideoSettingsPage>(initial);
+  const [own, setOwn] = useState<VideoSettingsPage>(initial);
+  const active = shown ?? own;
+  const setActive = onPage ?? setOwn;
   const [settings, setSettings] = useWindowSettings();
 
   const page = () => {

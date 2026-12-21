@@ -31,6 +31,7 @@ vi.mock("@/lib/fsWatch", () => ({
   },
 }));
 
+import { BY_EDITOR } from "../historySteps";
 import { emptyTimeline, type Clip, type Timeline } from "../timelineSchema";
 import {
   checkExternalChange,
@@ -43,16 +44,19 @@ import {
   historyLoaded,
   openTimeline,
   redo,
+  redoReply,
   resetTimelineStoreForTests,
   serializeTimeline,
   setPlayhead,
   setTimelineIo,
   timelineActions,
   undo,
+  undoReply,
   VERSION_EVERY_MS,
   viewVersion,
 } from "../timelineStore";
 import { inProjectTurn, noteVideoChatTurn, playerOf, resetVideoControlForTests, restoreVersion, runEdit, targetFor } from "../videoControl";
+import { CLIP_TOOLS } from "../tools/clips";
 
 const style = { fontFamily: "Inter", fontSize: 40, fontWeight: 600, color: "#ffffff", align: "center" as const };
 const text = (id: string, from: number): Clip => ({ id, type: "text", from, durationInFrames: 30, text: id, style });
@@ -303,6 +307,105 @@ describe("versions kept by themselves", () => {
     await agentAdds("d", 120);
     expect(calls.filter((c) => c === "version:agent")).toHaveLength(2);
     expect(video.versions.at(-1)!.doc).toContain('"c"');
+  });
+});
+
+describe("everything a reply of the agent did, at once", () => {
+  const says = (reply: string) => noteVideoChatTurn("chat-a", "default", reply);
+  const steps = (reply: string) => getTimelineState().replies.get(`chat-a/${reply}`);
+  const undoTool = CLIP_TOOLS.find((t) => t.name === "undo")!;
+  const redoTool = CLIP_TOOLS.find((t) => t.name === "redo")!;
+
+  it("goes and comes back in one press, and still does after opening the video again", async () => {
+    await open();
+    add("b", 40);
+    says("r1");
+    await agentAdds("c", 80);
+    await agentAdds("d", 120);
+    expect(steps("r1")).toEqual({ undo: 2, others: 0, redo: 0 });
+    await reopen();
+    expect(undoReply("chat-a/r1")).toBe(true);
+    expect(ids()).toBe("a@0 b@40");
+    expect(steps("r1")).toEqual({ undo: 0, others: 0, redo: 2 });
+    await reopen();
+    expect(redoReply("chat-a/r1")).toBe(true);
+    expect(ids()).toBe("a@0 b@40 c@80 d@120");
+    expect(undoReply("chat-a/other")).toBe(false);
+  });
+
+  it("counts what the user did after it, takes it along and gives it back", async () => {
+    await open();
+    says("r1");
+    await agentAdds("c", 80);
+    add("b", 40);
+    await agentAdds("d", 120);
+    add("e", 160);
+    expect(steps("r1")).toEqual({ undo: 4, others: 2, redo: 0 });
+    undoReply("chat-a/r1");
+    expect(ids()).toBe("a@0");
+    expect(steps("r1")).toMatchObject({ redo: 4 });
+    const before = getTimelineState().timeline;
+    redoReply("chat-a/r1");
+    expect(getTimelineState().timeline).not.toBe(before);
+    expect(ids().split(" ").sort()).toEqual(["a@0", "b@40", "c@80", "d@120", "e@160"]);
+  });
+
+  it("tells replies apart, and Ctrl+Z goes on step by step in the middle of one", async () => {
+    await open();
+    says("r1");
+    await agentAdds("c", 80);
+    says("r2");
+    await agentAdds("d", 120);
+    await agentAdds("e", 160);
+    undo();
+    expect(steps("r2")).toEqual({ undo: 1, others: 0, redo: 1 });
+    // To take the first back, what the second did goes too.
+    expect(steps("r1")).toEqual({ undo: 2, others: 1, redo: 0 });
+    undoReply("chat-a/r2");
+    expect(ids()).toBe("a@0 c@80");
+    add("f", 200);
+    expect(steps("r2")).toBeUndefined();
+  });
+
+  it("a file the editor added on its own isn't an edit of the user's", async () => {
+    await open();
+    says("r1");
+    await agentAdds("c", 80);
+    timelineActions.apply((tl) => ({ ...tl, assets: [...tl.assets, { id: "x", kind: "audio", src: "media/x.mp3", name: "x.mp3" }] }), { by: BY_EDITOR });
+    expect(steps("r1")).toEqual({ undo: 2, others: 0, redo: 0 });
+  });
+
+  it("the agent does it with undo, and stops when the user edited after it", async () => {
+    await open();
+    says("r1");
+    await agentAdds("c", 80);
+    await agentAdds("d", 120);
+    // Another turn, which only undoes: it's the one before that goes.
+    says("r2");
+    expect((await undoTool.run({ turn: true }, ctx)).text).toContain("Undid 2 steps");
+    expect(ids()).toBe("a@0");
+    expect((await undoTool.run({ turn: true }, ctx)).text).toContain("Nothing you did");
+    expect((await redoTool.run({ turn: true }, ctx)).text).toContain("Redid 2 steps");
+    add("b", 40);
+    await expect(undoTool.run({ turn: true }, ctx)).rejects.toThrow(/edited once more/);
+    expect(ids()).toContain("b@40");
+    // Another chat's turn isn't this one's to undo.
+    expect((await undoTool.run({ turn: true }, { chat: "chat-b", workspace: "/w" })).text).toContain("Nothing you did");
+    await undoTool.run({ turn: true, with_later: true }, ctx);
+    expect(ids()).toBe("a@0");
+  });
+
+  it("works the same with the video out of sight, and the editor knows it when it opens", async () => {
+    await targetFor(ctx);
+    says("r1");
+    await agentAdds("c", 80);
+    await agentAdds("d", 120);
+    expect((await undoTool.run({ turn: true }, ctx)).text).toContain("Undid 2 steps");
+    expect(onDisk()).toBe("a@0");
+    await redoTool.run({ turn: true }, ctx);
+    restart();
+    await open();
+    expect(steps("r1")).toEqual({ undo: 2, others: 0, redo: 0 });
   });
 });
 

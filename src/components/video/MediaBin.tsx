@@ -201,7 +201,7 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
           )}
         </div>
       )}
-      {error && <p className="mx-3 mb-2 rounded-[6px] bg-red-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="mx-3 mb-2 rounded-[6px] bg-red-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
       {importing > 0 && <p className="mx-3 mb-2 text-[11.5px] text-text-400">{t.importing.replace("{n}", String(importing))}</p>}
       {searching && (
         <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar">

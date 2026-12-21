@@ -101,12 +101,12 @@ export function ProjectPicker({ projects, loading, error, pending, onOpen, onIns
                 <Button variant="ghost" className="h-6 px-1.5 text-[11.5px]" onClick={onDismissPending}>{t.dismiss}</Button>
               )}
             </div>
-            {pending.error && <p className="mt-1 whitespace-pre-wrap break-words text-[11.5px] leading-snug text-red-600 dark:text-red-400">{pending.error}</p>}
+            {pending.error && <p role="alert" className="mt-1 whitespace-pre-wrap break-words text-[11.5px] leading-snug text-red-600 dark:text-red-400">{pending.error}</p>}
           </div>
         )}
-        {error && <p className="mb-2 rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="mb-2 rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>}
         {actions.error && (
-          <p className="mb-2 flex items-start gap-2 rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">
+          <p role="alert" className="mb-2 flex items-start gap-2 rounded-[6px] bg-red-500/10 px-2.5 py-2 text-[12px] text-red-600 dark:text-red-400">
             <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{actions.error}</span>
             <button type="button" onClick={actions.clearError} aria-label={t.dismiss} className="shrink-0 rounded-[4px] p-0.5 hover:bg-red-500/10">
               <X className="h-3.5 w-3.5" />

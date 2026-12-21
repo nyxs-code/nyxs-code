@@ -9,7 +9,7 @@ export function RuntimePreparing({ runtime }: { runtime: RuntimeState }) {
   const t = useTranslations().videoPanel;
   if (runtime.phase === "error") {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
         <AlertTriangle className="h-6 w-6 text-red-500" />
         <p className="text-[13.5px] font-medium text-text-100">{t.runtimeFailed}</p>
         {runtime.error && <p className="max-h-40 max-w-md overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-snug text-text-400 custom-scrollbar">{runtime.error}</p>}

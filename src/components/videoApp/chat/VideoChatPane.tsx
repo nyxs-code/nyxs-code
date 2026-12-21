@@ -4,16 +4,24 @@ import { ScrollToBottom } from "@/components/ScrollToBottom";
 import { TurnPrompts } from "@/components/TurnPrompts";
 import { ClaudeChatInput, type SendPayload } from "@/components/ui/claude-style-chat-input";
 import type { AttachedFile, PastedSnippet } from "@/components/ui/chat-input/types";
+import { ReplyFooter } from "@/components/message/replyFooter";
+import { lastParts } from "@/lib/chatMessages";
 import type { EffortLevel } from "@/lib/effort";
 import { useTranslations } from "@/lib/i18n";
 import { useJsonStable } from "@/lib/stableProps";
 import type { PendingApproval, PendingQuestion } from "@/lib/usePermissionPrompts";
 import { useChatScroll } from "@/lib/useChatScroll";
 import { VIDEO_ASK_EVENT, type VideoAsk } from "@/lib/video/editorSelection";
+import { getBackdrops, getMarks, giveBackMarks, marksPlace, removeMarks } from "@/lib/video/marksStore";
 import { openVideoManageModels, openVideoProviders } from "./modelDialogs";
+import { PendingDrawing } from "./PendingDrawing";
+import { replyChanges } from "./replyFoot";
+import { ReplyChat } from "./replyChat";
 import { useChatModel } from "./useChatModel";
+import { useHasDrawing } from "./useHasDrawing";
 import { useVideoChat, VideoChatSendError } from "./useVideoChat";
 import { videoChatFillRef } from "./videoChatInput";
+import { withDrawing } from "@/lib/video/marksSend";
 
 /** What the start's composer asked for, sent once as the new project's first message. */
 export interface VideoFirstMessage {
@@ -61,9 +69,21 @@ export function VideoChatPane({ workspace, project, chatId: asked, firstMessage,
 
   const send = async (payload: SendPayload, start?: { format?: string; duration?: number }, effort?: EffortLevel) => {
     setError(null);
+    // What is drawn over the video goes with the message: it comes off the video as soon as its picture is taken,
+    // and is drawn again if the message doesn't go.
+    const marks = getMarks();
+    const place = marksPlace();
+    const backdrops = getBackdrops();
+    let gone = false;
     try {
-      await latest.current.chat.send(payload, effort ?? latest.current.model.effort, start);
+      const video = marks.length ? await withDrawing(payload.video) : payload.video;
+      if (video?.drawing) {
+        removeMarks(marks.map((m) => m.id));
+        gone = true;
+      }
+      await latest.current.chat.send({ ...payload, video }, effort ?? latest.current.model.effort, start);
     } catch (e) {
+      if (gone && place) giveBackMarks(place, marks, backdrops);
       setError(e instanceof VideoChatSendError && e.reason === "model" ? t.chatModelUnusable : t.chatSendFailed);
       throw e;
     }
@@ -109,8 +129,15 @@ export function VideoChatPane({ workspace, project, chatId: asked, firstMessage,
   const question: PendingQuestion | null = head?.question ? { ...head.question, chatId: chatId ?? "", resolve: noop } : null;
   const sentHistory = useJsonStable(messages.filter((m) => m.role === "user" && !m.notice && !m.fromSession && m.content.trim()).map((m) => m.content));
   const lastId = messages.at(-1)?.id;
+  const hasDrawing = useHasDrawing();
+  // Which parts of a reply go before its last one: almost always none, so the replies aren't drawn again.
+  const last = new Set(lastParts(messages).values());
+  const earlier = useJsonStable(messages.filter((m) => m.role === "assistant" && !m.notice && !last.has(m.id)).map((m) => m.id));
+  const replyChat = useMemo(() => ({ chatId, earlier }), [chatId, earlier]);
 
   return (
+    <ReplyFooter value={replyChanges}>
+    <ReplyChat value={replyChat}>
     <section aria-label={title || project.name} data-file-drop-zone className="relative flex h-full min-h-0 min-w-0 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scrollRef} onScroll={handleChatScroll} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pt-3">
@@ -176,8 +203,11 @@ export function VideoChatPane({ workspace, project, chatId: asked, firstMessage,
           fillRef={videoChatFillRef}
           history={sentHistory}
           videoChat
+          extra={hasDrawing && <PendingDrawing />}
         />
       </div>
     </section>
+    </ReplyChat>
+    </ReplyFooter>
   );
 }

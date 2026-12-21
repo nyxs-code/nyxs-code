@@ -6,6 +6,8 @@ import {
   interruptedReply,
   shownReply,
   stripToolMarkers,
+  lastParts,
+  replyIdOf,
   withNextSegment,
   withoutEmptyReply,
   withoutRepeated,
@@ -55,6 +57,14 @@ describe("chatMessages", () => {
     expect(next[1].streaming).toBe(false);
     expect(next[3]).toMatchObject({ role: "assistant", content: "", streaming: true, startedAt: 5 });
     expect(withNextSegment([user("u"), reply("a")], "a", [], "b", 5).map((m) => m.id)).toEqual(["u", "b"]);
+  });
+
+  it("knows every part of a reply cut several times as the same one, and which is the last", () => {
+    let chat = withNextSegment([user("u"), reply("a", "x")], "a", [user("q")], "b", 5);
+    chat = withNextSegment(chat.map((m) => (m.id === "b" ? { ...m, content: "y" } : m)), "b", [user("r")], "c", 6);
+    chat = [...chat, user("v"), reply("d", "z")];
+    expect(chat.filter((m) => m.role === "assistant").map(replyIdOf)).toEqual(["a", "a", "a", "d"]);
+    expect([...lastParts(chat)]).toEqual([["a", "c"], ["d", "d"]]);
   });
 
   it("says a reply was stopped in the app's language, old chats' too, without touching what is kept", () => {

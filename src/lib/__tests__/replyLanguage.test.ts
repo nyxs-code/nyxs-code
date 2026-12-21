@@ -97,6 +97,9 @@ describe("what isn't the user's own words", () => {
     expect(detectReplyLanguage(attached)).toBe("Spanish");
     const sel = { slug: "demo", compositionId: "main", fps: 30, clips: [{ id: "c1", type: "text", label: "Open the app and tell me what you see", trackId: "t1", from: 0, to: 30 }], point: null, marker: null, comment: null, playhead: 0, inPoint: null, outPoint: null };
     expect(detectReplyLanguage(withVideoSelection("haz que el texto sea más grande", sel as never))).toBe("Spanish");
+    const under = [{ id: "c1", type: "text", label: "Open the app and tell me what you see", trackId: "t1", share: 1, part: { x: 0, y: 0, width: 1, height: 1 }, covers: 0.9 }];
+    const drawing = { width: 100, height: 100, marks: [1, 2].map((n) => ({ n, tool: "rect", color: "#ff0000", frame: 0, shape: { kind: "zone", box: { x: 0, y: 0, width: 9, height: 9 }, round: false }, clips: under })), pictures: [] };
+    expect(detectReplyLanguage(withVideoSelection("haz que el texto sea más grande", { ...sel, drawing } as never))).toBe("Spanish");
   });
 
   it("leaves out the labels of elements picked before they were in English", () => {

@@ -189,7 +189,7 @@ export function BeatButton({ workspace, slug, comp }: { workspace: string; slug:
     );
   } else if (bad) {
     const asks = "mb" in bad;
-    body = asks ? <p className={TEXT}>{t.beatAsk.replace("{n}", String(bad.mb))}</p> : <p className="mt-1 break-words text-[12px] leading-snug text-danger">{t.beatFailed.replace("{error}", bad.error)}</p>;
+    body = asks ? <p className={TEXT}>{t.beatAsk.replace("{n}", String(bad.mb))}</p> : <p role="alert" className="mt-1 break-words text-[12px] leading-snug text-danger">{t.beatFailed.replace("{error}", bad.error)}</p>;
     actions = (
       <>
         <Button variant="secondary" className={SMALL} onClick={() => look(clip.assetId, clip.id, "ear", false)}>

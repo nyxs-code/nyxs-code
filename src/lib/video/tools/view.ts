@@ -19,7 +19,7 @@ export const VIEW_TOOLS: VideoToolDef[] = [
   {
     name: "library",
     description:
-      "Lists what the editor's media panel offers ready made, by id, with the tool that puts each in the video: sound effects (sfx) and music moods (music), camera moves (keyframe preset), transitions (set_transition), text templates (add_clip template), colour styles (effect style) and caption styles (captions style). Filter by section or a query (an id or a name in English or the user's language). play \"sfx:<kind>\" or \"music:<mood>\" plays it for the user in the editor, as hovering it does; \"stop\" stops it. Use these when they fit; nothing obliges you to.",
+      "Lists what the editor's media panel offers ready made, by id, with the tool that puts each in the video: sound effects (sfx) and music moods (music), camera moves (keyframe preset), transitions (set_transition), text templates (add_clip template), ways a clip or a text comes in, repeats and leaves (effect animate), colour styles (effect style) and caption styles (captions style). Filter by section or a query (an id or a name in English or the user's language). play \"sfx:<kind>\" or \"music:<mood>\" plays it for the user in the editor, as hovering it does; \"stop\" stops it. Use these when they fit; nothing obliges you to.",
     inputSchema: schema({
       section: { type: "string", enum: [...LIBRARY_SECTIONS] },
       category: { type: "string", description: "Only this category of a section, by its id (as the listing shows it)." },

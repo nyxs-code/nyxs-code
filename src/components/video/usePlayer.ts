@@ -7,11 +7,13 @@ import type { ClipFocus } from "@/lib/video/timelineSchema";
 import { useTranslations } from "@/lib/i18n";
 import { logFrontendWarning } from "@/lib/logs";
 import { noteShaderBuild } from "@/lib/perfWatch";
-import { isPlayerMessage, postToPlayer, type FromPlayerMessage, type ToPlayerMessage } from "@/lib/video/playerProtocol";
+import { isPlayerMessage, postToPlayer, type FromPlayerMessage, type ToPlayerMessage, type UnderAnswer } from "@/lib/video/playerProtocol";
+import { setStage } from "@/lib/video/stage";
 import { setPlayerFullscreen } from "@/lib/video/playerView";
 import { useCutouts } from "@/lib/video/cutoutJobs";
 import { useLightCopies } from "@/lib/video/lightCopies";
 import { originalClip, subscribeOriginal } from "@/lib/video/soundJobs";
+import { useSoundLevels } from "@/lib/video/soundLevels";
 import { soundUrls, subscribeSounds, useClipSounds } from "@/lib/video/soundSources";
 import { getPlayhead, getShownState, getTimelineState, isGestureActive, setPlayhead, subscribePlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { notePlayerFrame } from "@/lib/video/recorder";
@@ -27,6 +29,9 @@ const READY_TIMEOUT_MS = 20_000;
 /** Out of sight and unused for this long, the player's page is let go: a 3D project's holds gigabytes of memory, its
  *  own and the graphics card's. Coming back, or the agent asking for it, loads it again where it was. */
 export const SLEEP_AFTER_MS = 5 * 60_000;
+
+/** A page that hasn't said what is under a mark by then won't: it is loading, or a scene has it busy. */
+const UNDER_WAIT_MS = 1500;
 
 export type PlayerZoom = "fit" | number;
 
@@ -120,6 +125,17 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     postToPlayer(iframeRef.current, msg);
   }, []);
 
+  /** Questions about what is under a mark, by number. */
+  const underRef = useRef({ next: 1, asked: new Map<number, (a: UnderAnswer | null) => void>() });
+  useEffect(() => {
+    const { asked } = underRef.current;
+    return () => {
+      setStage(null);
+      for (const answer of asked.values()) answer(null);
+      asked.clear();
+    };
+  }, []);
+
   const previews = useScenePreviews(workspace, slug, { timeline, compositionId, active: state.ready && state.smoothPreviews && visible, playing: state.playing, send });
 
   // The document goes to the player coalesced: a burst of edits (the agent's tools, an undo of one)
@@ -159,6 +175,14 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
   useEffect(() => {
     if (state.ready && !state.playing) send({ type: "setCutouts", map: cutouts });
   }, [state.ready, state.playing, cutouts, send]);
+
+  // How loud the music is, for the clips that move with it. It changes no picture that is loading: sent as it comes.
+  const levels = useSoundLevels(workspace, slug);
+  const levelsRef = useRef(levels);
+  useEffect(() => { levelsRef.current = levels; }, [levels]);
+  useEffect(() => {
+    if (state.ready) send({ type: "setLevels", map: levels });
+  }, [state.ready, levels, send]);
 
   /** Play or pause, shown at once. Before "ready" the player can't take it, so it is remembered until the ready
    *  handler sends it. */
@@ -239,6 +263,7 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
     sendSounds();
     send({ type: "setLightCopies", map: copiesRef.current });
     send({ type: "setCutouts", map: cutoutsRef.current });
+    send({ type: "setLevels", map: levelsRef.current });
     if (s.timeline && s.compositionId) sendLoad(s.timeline, s.compositionId, { now: true });
     send({ type: "setLoop", loop: st.loop });
     send({ type: "setLoopRange", in: s.inPoint, out: s.outPoint });
@@ -335,6 +360,12 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
           break;
         case "keydown":
           if (iframeRef.current) runPlayerKey(iframeRef.current, msg);
+          break;
+        case "stage":
+          setStage(msg.rect);
+          break;
+        case "under":
+          underRef.current.asked.get(msg.request)?.({ frame: msg.frame, clips: msg.clips });
           break;
         case "clipClicked":
           timelineActions.select([msg.clipId]);
@@ -481,6 +512,20 @@ export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visi
         realScenes: (run) => {
           loadsRef.current?.flush();
           return previews.without(run);
+        },
+        lookUnder: (points) => {
+          const { asked } = underRef.current;
+          const request = underRef.current.next++;
+          return new Promise((resolve) => {
+            const done = (answer: UnderAnswer | null) => {
+              clearTimeout(timer);
+              asked.delete(request);
+              resolve(answer);
+            };
+            const timer = setTimeout(() => done(null), UNDER_WAIT_MS);
+            asked.set(request, done);
+            send({ type: "lookUnder", request, points });
+          });
         },
         scenesDrawn: async (clipIds, frame, ms) => {
           const until = Date.now() + ms;

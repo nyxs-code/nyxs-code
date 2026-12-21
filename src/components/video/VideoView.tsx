@@ -368,7 +368,7 @@ export function VideoView({ workspace, chatId, visible = true, home, onProjectCh
   const envNotice = !workspace ? null : envError || (env && !envOk) ? (
     <Centered>
       <AlertTriangle className="h-6 w-6 text-amber-500" />
-      <p className="text-[13.5px] font-medium text-text-100">{t.nodeMissingTitle}</p>
+      <p role="alert" className="text-[13.5px] font-medium text-text-100">{t.nodeMissingTitle}</p>
       <p className="max-w-sm text-[12.5px] leading-relaxed text-text-300">{env?.node && !env.npm ? t.npmMissing : t.nodeMissingBody}</p>
       {envError && <p className="max-w-sm whitespace-pre-wrap font-mono text-[11px] text-text-400">{envError}</p>}
       <div className="mt-1 flex gap-2">

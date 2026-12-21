@@ -62,6 +62,16 @@ const subscribe = (l: () => void) => {
 };
 export const useShorts = () => useSyncExternalStore(subscribe, () => state);
 
+/** What the "Make shorts…" dialog is on, for the agent; empty while it's closed. */
+export function shortsOnScreen(): string {
+  const s = state.open ? state.sessions[state.open] : undefined;
+  if (!s) return "";
+  const picked = s.chosen.map((id) => s.moments.findIndex((m) => m.id === id) + 1).filter(Boolean);
+  const looking = s.moments.findIndex((m) => m.id === s.current) + 1;
+  const list = s.moments.length ? `, ${s.moments.length} proposals (the numbers shorts create takes)${picked.length ? `, ticked: ${picked.join(", ")}` : ""}${looking ? `, looking at ${looking}` : ""}` : "";
+  return `The Make shorts dialog is open on ${s.asset.id} ("${s.asset.name}"): ${s.step}, ${s.length} s${s.about ? `, about "${s.about}"` : ""}${list}.`;
+}
+
 const stops = new Map<string, AbortController>();
 /** Where the faces are in each moment, as they get looked at. */
 const faces = new Map<string, ReframeAnalysis>();
@@ -179,6 +189,12 @@ export async function searchMoments(key: string, more = false): Promise<void> {
   }
 }
 
+/** The work of the dialog that goes on in a project, also with it closed. */
+export const shortsUnderWay = (workspace: string, slug: string): (ShortsSession & { key: string })[] =>
+  [...stops.keys()].flatMap((key) => {
+    const s = state.sessions[key];
+    return s?.workspace === workspace && s.slug === slug ? [{ ...s, key }] : [];
+  });
 export const stopShorts = (key: string) => stops.get(key)?.abort();
 
 export function toggleMoment(key: string, id: string): void {

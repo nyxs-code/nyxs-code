@@ -4,6 +4,8 @@ import { VideoToolError } from "./agentEdits";
 import { MOTION_CATEGORIES, MOTION_PRESET_LIST, type MotionPreset } from "./motionPresets";
 import { MUSIC_MOODS, MUSIC_PREVIEW_SECS, SFX_GROUPS, SFX_LOOPS, isMusicMood, isSfxKind } from "./soundPresets";
 import { TEXT_CATEGORIES, TEXT_TEMPLATE_LIST } from "./textPresets";
+import { TEXT_MOTION_CATEGORIES, TEXT_MOTIONS } from "./textMotions";
+import { MOTION_LOOP_KINDS, MOTION_MOVE_KINDS, TEXT_ANIMATION_KINDS } from "./timelineSchema";
 import { COLOR_STYLES, STYLE_EFFECTS } from "./colorPresets";
 import { TRANSITION_CATEGORIES, TRANSITION_PRESETS } from "./transitionPresets";
 import { CAPTION_STYLE_LABEL_KEY, CAPTION_STYLES, type CaptionStyleId } from "./captionStyles";
@@ -12,7 +14,7 @@ import { CAPTION_STYLE_LABEL_KEY, CAPTION_STYLES, type CaptionStyleId } from "./
 // Transitions, Text and Color tabs offer, listed and searched by id or name, and a sound played for the
 // user as hovering its row does. Each entry says which tool puts it in the video.
 
-export const LIBRARY_SECTIONS = ["sounds", "music", "motion", "transitions", "text", "color", "captions"] as const;
+export const LIBRARY_SECTIONS = ["sounds", "music", "motion", "transitions", "text", "text-styles", "color", "captions"] as const;
 type Section = (typeof LIBRARY_SECTIONS)[number];
 
 const MOTION_NOTES: Record<MotionPreset, string> = {
@@ -116,6 +118,12 @@ export async function libraryListing(input: { section?: unknown; query?: unknown
       if (presets.length) lines.push(`  ${c} (${en.videoLibrary.motionCategories[c]}): ${presets.map((p) => `${p.id} (${MOTION_NOTES[p.id]})`).join(", ")}`);
     }
     if (lines.length) out.push(`Camera moves, put with keyframe {action: "preset", preset}, by category:`, ...lines);
+    if (!category) {
+      const moves = MOTION_MOVE_KINDS.filter((k) => hit(k, en.videoLibrary.motionMoves[k], mine.videoLibrary.motionMoves[k]));
+      const loops = MOTION_LOOP_KINDS.filter((k) => hit(k, en.videoLibrary.motionLoops[k], mine.videoLibrary.motionLoops[k]));
+      if (moves.length) out.push(`Ways in and out without keyframes, on any clip that is seen, put with effect {action: "animate", in, out}: ${moves.join(", ")}.`);
+      if (loops.length) out.push(`Movements that repeat, by the clock or with the music, put with effect {action: "animate", loop}: ${loops.join(", ")}.`);
+    }
   }
   if (want("transitions")) {
     const lines: string[] = [];
@@ -137,6 +145,17 @@ export async function libraryListing(input: { section?: unknown; query?: unknown
     }
     if (lines.length) out.push(`Text templates, put with add_clip {template, clip: {text}}, by category:`, ...lines);
   }
+  if (want("text-styles")) {
+    const lines: string[] = [];
+    for (const c of TEXT_MOTION_CATEGORIES) {
+      if (category && category !== c) continue;
+      const names = [en.videoLibrary.textMotionCategories[c], mine.videoLibrary.textMotionCategories[c], c];
+      const styles = TEXT_MOTIONS.filter((s) => s.category === c && hit(s.id, en.videoLibrary.textMotions[s.id], mine.videoLibrary.textMotions[s.id], ...names));
+      if (styles.length) lines.push(`  ${c}: ${styles.map((s) => `${s.id} (${s.in.unit ? `by ${s.in.unit}` : "whole"}${s.in.order ? `, ${s.in.order}` : ""})`).join(", ")}`);
+    }
+    if (!category && hit("whole", "text")) lines.push(`  whole, or written by itself: ${TEXT_ANIMATION_KINDS.join(", ")}`);
+    if (lines.length) out.push(`How a text comes in and leaves, put on a text clip with effect {action: "animate", text_style}, by mood:`, ...lines);
+  }
   if (want("color")) {
     const styles = COLOR_STYLES.filter((c) => hit(c, en.videoLibrary.colorStyles[c], mine.videoLibrary.colorStyles[c]));
     const what = (c: (typeof COLOR_STYLES)[number]) => STYLE_EFFECTS[c].map((e) => ("amount" in e ? `${e.kind} ${e.amount as number}` : e.kind)).join(", ") || "no colour effects";
@@ -148,7 +167,7 @@ export async function libraryListing(input: { section?: unknown; query?: unknown
     const label = (id: CaptionStyleId) => CAPTION_STYLE_LABEL_KEY[id] as keyof typeof names;
     const styles = CAPTION_STYLES.filter((s) => hit(s.id, names[label(s.id)], mineNames[label(s.id)]));
     if (styles.length) {
-      out.push("Caption styles, made with captions {clip_id, style} (it transcribes and adds the clip) or put on an existing captions clip with update_clip {patch: its style, mode, maxWords, animation, uppercase and transform}:");
+      out.push("Caption styles, made with captions {clip_id, style} (it transcribes a video or audio clip; on a captions clip it only changes its look):");
       for (const s of styles) out.push(`  ${s.id} (${names[label(s.id)]}): ${CAPTION_NOTES[s.id]}`);
     }
   }

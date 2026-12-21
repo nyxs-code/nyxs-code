@@ -53,6 +53,11 @@ Pieces go where both windows can load them: `src/components/ui/` or `src/lib/`, 
 | The account's menu | `AccountMenu` | another one per window |
 | Window buttons | `WindowControls` | own minimize and close |
 | A video project's card | `ProjectCard` | another card |
+| A library tab's cards in the video editor | `PanelHeader`, `PanelSearch`, `CategoryChips`, `PanelCards`, `PanelCard`, `PanelNotice` (`video/library/`) | own grids, hover state or notices |
+| A row of pictures to choose from in the inspector | `PickCards`; a switch with a long name, `ToggleRow` | own radiogroups |
+| A card's picture that plays under the pointer | `useCardClock` (`video/library/cardClock.ts`) | a `requestAnimationFrame` loop of its own |
+| Drawing over a picture, a page or a video | `AnnotationBar` (`inSight` for a few shapes and colors in the bar) | another drawing toolbar |
+| Something else that goes with a message | the composer's `extra`, with a chip like `ElementChip` or `VideoSelectionChip` | a strip over the composer |
 | Icons | `ClaudeIcon`, the editor's own sets, lucide as the file does | a drawn path |
 
 ## Dictation, in short

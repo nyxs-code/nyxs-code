@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Clip, Composition, Timeline } from "@/lib/video/timelineSchema";
+import { textAnimationOf } from "@/lib/video/textMotions";
+import type { Clip, Composition, TextClip, Timeline } from "@/lib/video/timelineSchema";
 
 const files = vi.hoisted(() => ({ there: new Set<string>(), written: [] as { path: string; content: string }[] }));
 const BANANAS = { id: "polyhaven.bananas", kind: "model", name: "Plátanos", tags: [], status: "ready", license: "CC0-1.0", credit: null, use: '<Model src={asset("polyhaven.bananas", "bananas.gltf")} />' };
@@ -101,6 +102,21 @@ describe("a card in the open project", () => {
     expect(clip("a").transform).toBeDefined();
     await applyLibraryCard({ type: "text", id: "neon" });
     expect(clips().filter((c) => c.type === "text")).toHaveLength(1);
+  });
+
+  it("puts a way in, a loop and a text's animation where they go, and leaves their cards on show", async () => {
+    await applyLibraryCard({ type: "move", id: "in:slide" });
+    await applyLibraryCard({ type: "move", id: "loop:pulse" });
+    expect(clip("a").motion).toMatchObject({ in: { kind: "slide-left" }, loop: { kind: "pulse" } });
+    expect(getLibraryTab()).toBe("motion");
+    // A video without any text gets a title to see it on.
+    await applyLibraryCard({ type: "text-motion", id: "ripple" });
+    const titles = clips().filter((c) => c.type === "text");
+    expect(titles).toHaveLength(1);
+    expect(textAnimationOf(titles[0] as TextClip)).toBe("ripple");
+    await applyLibraryCard({ type: "text-motion", id: "typewriter" });
+    expect(clips().filter((c) => c.type === "text")).toHaveLength(1);
+    expect(getLibraryTab()).toBe("text");
   });
 
   it("adds a 3D model as a scene, the same one the agent's add_scene makes, and keeps a scene already changed", async () => {

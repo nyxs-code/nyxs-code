@@ -21,9 +21,10 @@ const ACTIONS = ["transcribe", "stop", "read", "propose", "create"] as const;
 /** A call answers within this: the transcription of a long video goes on without it. */
 const WAIT_MS = 50_000;
 
-function assetOf(t: VideoTarget, id: unknown): Asset {
+/** `heard`: a sound will do, to be transcribed or read; shorts come out of a video. */
+function assetOf(t: VideoTarget, id: unknown, heard: boolean): Asset {
   const { assets, compositions } = t.timeline();
-  const videos = assets.filter((a) => a.kind === "video");
+  const videos = assets.filter((a) => a.kind === "video" || (heard && id !== undefined && a.kind === "audio"));
   const used = new Set(compositions.flatMap((c) => c.tracks.flatMap((tr) => tr.clips.flatMap((clip) => (clip.type === "video" ? [clip.assetId] : [])))));
   const asset = id === undefined ? [...videos].sort((a, b) => Number(used.has(b.id)) - Number(used.has(a.id)) || assetMs(b) - assetMs(a))[0] : videos.find((a) => a.id === id);
   if (!asset) throw new VideoToolError(id === undefined ? "The project has no video: import one first." : `There is no video asset ${JSON.stringify(id)}. Videos: ${videos.map((a) => `${a.id} ("${a.name}")`).join(", ") || "none"}.`);
@@ -109,14 +110,20 @@ async function create(input: Json, ctx: VideoCallContext, t: VideoTarget, asset:
   const sentences = sentencesOf(known.words);
   const saved = (await savedMoments(t.workspace, t.slug, asset.id))?.moments ?? [];
   const moments = list.map((raw) => {
-    const m = (raw ?? {}) as { n?: unknown; first?: unknown; last?: unknown; title?: unknown };
+    const m = (raw ?? {}) as { n?: unknown; first?: unknown; last?: unknown; start?: unknown; end?: unknown; title?: unknown };
     const proposal = m.n === undefined ? null : saved[Number(m.n) - 1];
     if (m.n !== undefined && !proposal) throw new VideoToolError(`There is no proposal ${String(m.n)}: there are ${saved.length}.`);
+    const title = typeof m.title === "string" && m.title.trim() ? m.title.trim() : proposal?.title;
+    if (!title) throw new VideoToolError(`Give a title to ${JSON.stringify(raw)}: it names the short and its file.`);
+    if (m.start !== undefined || m.end !== undefined) {
+      const startMs = Math.round(Number(m.start ?? (proposal ? proposal.startMs / 1000 : NaN)) * 1000);
+      const endMs = Math.round(Number(m.end ?? (proposal ? proposal.endMs / 1000 : NaN)) * 1000);
+      if (!(startMs >= 0 && endMs >= startMs + 1000 && endMs <= assetMs(asset) + 50)) throw new VideoToolError(`start and end are seconds of the video, a second apart at least and up to ${(assetMs(asset) / 1000).toFixed(1)}, got ${JSON.stringify(raw)}.`);
+      return { title, startMs, endMs };
+    }
     const [first, last] = [Number(m.first), Number(m.last)];
     const given = m.first !== undefined || m.last !== undefined;
     if (given && !(Number.isInteger(first) && Number.isInteger(last) && first >= 1 && last >= first && last <= sentences.length)) throw new VideoToolError(`first and last must be sentences from 1 to ${sentences.length}, got ${JSON.stringify(raw)}.`);
-    const title = typeof m.title === "string" && m.title.trim() ? m.title.trim() : proposal?.title;
-    if (!title) throw new VideoToolError(`Give a title to ${JSON.stringify(raw)}: it names the short and its file.`);
     if (!given && !proposal) throw new VideoToolError(`${JSON.stringify(raw)} needs n, or first and last.`);
     return { title, ...(given ? momentTimes(sentences, first - 1, last - 1, assetMs(asset)) : { startMs: proposal!.startMs, endMs: proposal!.endMs }) };
   });
@@ -154,7 +161,7 @@ export const SHORTS_TOOLS: VideoToolDef[] = [
     inputSchema: schema(
       {
         action: { type: "string", enum: [...ACTIONS] },
-        asset_id: { type: "string", description: "The video; the longest one in use by default." },
+        asset_id: { type: "string", description: "The video; the longest one in use by default. transcribe and read take a sound too." },
         from_sentence: { type: "integer", description: "read: start there." },
         length: { type: "string", enum: [...SHORT_LENGTHS], description: "propose: seconds, 30-60 by default. A moment may come out a little longer or shorter." },
         about: { type: "string", description: 'propose: what the user is after ("tips", "funny moments").' },
@@ -162,8 +169,8 @@ export const SHORTS_TOOLS: VideoToolDef[] = [
         more: { type: "boolean", description: "propose: others, besides the ones proposed before." },
         moments: {
           type: "array",
-          description: "create: {n} takes a proposal; first and last (sentences from read) choose or change its ends; title names it.",
-          items: { type: "object", properties: { n: { type: "integer" }, first: { type: "integer" }, last: { type: "integer" }, title: { type: "string" } }, additionalProperties: false },
+          description: "create: {n} takes a proposal; first and last (sentences from read), or start and end (seconds), choose or change its ends; title names it.",
+          items: { type: "object", properties: { n: { type: "integer" }, first: { type: "integer" }, last: { type: "integer" }, start: { type: "number" }, end: { type: "number" }, title: { type: "string" } }, additionalProperties: false },
         },
         style: { type: "string", enum: [...CAPTION_STYLE_IDS, "none"], description: "create: the captions' look, shorts by default; none leaves them out." },
         follow: { type: "boolean", description: "create: false keeps the middle of the picture instead of following the face." },
@@ -174,7 +181,7 @@ export const SHORTS_TOOLS: VideoToolDef[] = [
     run: async (input, ctx) => {
       const t = await targetFor(ctx);
       try {
-        const asset = await withLength(t.workspace, t.slug, assetOf(t, input.asset_id));
+        const asset = await withLength(t.workspace, t.slug, assetOf(t, input.asset_id, input.action !== "propose" && input.action !== "create"));
         switch (input.action) {
           case "stop":
             stopTranscription(t.workspace, t.slug, asset.id);

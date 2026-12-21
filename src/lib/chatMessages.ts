@@ -134,7 +134,18 @@ export function withNextSegment(
   now: number,
 ): ChatMessage[] {
   const kept = withoutEmptyReply(messages, prevId).map((m) => (m.id === prevId ? { ...m, streaming: false } : m));
-  return [...kept, ...delivered, { id: nextId, role: "assistant", content: "", streaming: true, startedAt: now, createdAt: now }];
+  const partOf = messages.find((m) => m.id === prevId)?.partOf ?? prevId;
+  return [...kept, ...delivered, { id: nextId, role: "assistant", content: "", streaming: true, startedAt: now, createdAt: now, partOf }];
+}
+
+/** The reply a message is of: its own id, or its first part's when the reply was split. */
+export const replyIdOf = (m: Pick<ChatMessage, "id" | "partOf">): string => m.partOf ?? m.id;
+
+/** The last part of each reply, by reply: what goes under a whole reply (taking back its changes) goes there. */
+export function lastParts(messages: readonly ChatMessage[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of messages) if (m.role === "assistant" && !m.notice) out.set(replyIdOf(m), m.id);
+  return out;
 }
 
 /** Claude Code compacted in the middle of a reply: the reply so far ends there, with the divider

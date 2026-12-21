@@ -24,7 +24,7 @@ import type { Asset, Clip, Composition, Timeline, TrackKind, Transition } from "
 import { validateTimeline } from "./timelineSchema";
 import { repairOldReframes } from "./reframe";
 import * as ops from "./timelineOps";
-import { StepHistory, type StepFiles, type StepsDelta, type StepsNow, type StepsWritten, type StoredHistory } from "./historySteps";
+import { BY_EDITOR, NO_REPLIES, StepHistory, type Replies, type StepFiles, type StepsDelta, type StepsNow, type StepsWritten, type StoredHistory } from "./historySteps";
 import { DEFAULT_TRACK_VIEW, clampTrackHeight, sanitizeTrackView, type TrackSize } from "./trackHeights";
 import { appendSteps, openSteps, saveVersion, versionFiles, writeWithSteps } from "./videoHistory";
 
@@ -56,6 +56,8 @@ export interface TimelineEditorState {
   snapping: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  /** The agent's replies whose changes can be taken back or had again, as a whole. */
+  replies: Replies;
   hasClipboard: boolean;
   /** The loaded file had unsorted or overlapping clips; they were fixed (and the fix saved). */
   repaired: boolean;
@@ -147,6 +149,7 @@ const INITIAL: TimelineEditorState = {
   snapping: true,
   canUndo: false,
   canRedo: false,
+  replies: NO_REPLIES,
   hasClipboard: false,
   repaired: false,
   ...DEFAULT_TRACK_VIEW,
@@ -207,7 +210,7 @@ function shownOf(s: TimelineEditorState): TimelineEditorState {
   if (!s.viewing) return s;
   const { timeline } = s.viewing;
   const compositionId = timeline.compositions.some((c) => c.id === s.compositionId) ? s.compositionId : timeline.compositions[0]?.id ?? null;
-  return { ...s, timeline, compositionId, selection: EMPTY_SELECTION, inPoint: null, outPoint: null, canUndo: false, canRedo: false };
+  return { ...s, timeline, compositionId, selection: EMPTY_SELECTION, inPoint: null, outPoint: null, canUndo: false, canRedo: false, replies: NO_REPLIES };
 }
 
 /** The project's document and the state around it, whatever is on screen. */
@@ -297,8 +300,8 @@ function pruneSelection(timeline: Timeline, compositionId: string | null, sel: T
   return { clipIds, trackId, markerId };
 }
 
-function historyFlags(): Pick<TimelineEditorState, "canUndo" | "canRedo"> {
-  return { canUndo: history.canUndo, canRedo: history.canRedo };
+function historyFlags(): Pick<TimelineEditorState, "canUndo" | "canRedo" | "replies"> {
+  return { canUndo: history.canUndo, canRedo: history.canRedo, replies: history.replies };
 }
 
 function setDocument(timeline: Timeline, extra: Partial<TimelineEditorState> = {}): void {
@@ -314,9 +317,9 @@ function setDocument(timeline: Timeline, extra: Partial<TimelineEditorState> = {
  * Makes `next` the document as one undo step. Edits passing the same `coalesce` key within a
  * second merge into one step (typing in a field). During a gesture the document follows `next`
  * without history; `endGesture` records the whole gesture as one step. `files`: the versions a
- * restoration went between, so its undo takes the scenes back too.
+ * restoration went between, so its undo takes the scenes back too. `by`: the agent's reply it's from.
  */
-export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: boolean; selection?: TimelineSelection; files?: StepFiles } = {}): boolean {
+export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: boolean; selection?: TimelineSelection; files?: StepFiles; by?: string } = {}): boolean {
   // Edits from outside timelineOps (panel, captions) can't leave a broken track behind.
   const next = ops.repairTimeline(proposed);
   const cur = state.timeline;
@@ -329,7 +332,7 @@ export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: b
     // `sticky` (the agent's batch) merges at any distance; anything in between ends the step, so
     // an undo in the middle of a batch never takes the user's own edit with it.
     const merge = !!opts.coalesce && lastCoalesce?.key === opts.coalesce && (!!opts.sticky || now - lastCoalesce.at < COALESCE_MS);
-    if (!merge) history.push(cur, opts.files);
+    if (!merge) history.push(cur, opts.files, opts.by);
     else history.extend();
     lastCoalesce = opts.coalesce ? { key: opts.coalesce, at: now } : null;
   }
@@ -339,7 +342,7 @@ export function commit(proposed: Timeline, opts: { coalesce?: string; sticky?: b
 }
 
 /** Runs an op against the current document and composition and commits its result. */
-export function apply(fn: (tl: Timeline, compId: string) => Timeline, opts?: { coalesce?: string; sticky?: boolean; selection?: TimelineSelection }): boolean {
+export function apply(fn: (tl: Timeline, compId: string) => Timeline, opts?: { coalesce?: string; sticky?: boolean; selection?: TimelineSelection; by?: string }): boolean {
   const { timeline, compositionId } = state;
   if (!timeline || !compositionId) return false;
   return commit(fn(timeline, compositionId), opts);
@@ -413,6 +416,34 @@ export function undo(): void {
 
 export function redo(): void {
   step("redo");
+}
+
+/** Takes back everything a reply of an agent did, and what came after it (`replies` says how much), as one
+ *  press of undo. False when there is nothing of it to undo. */
+export function undoReply(by: string): boolean {
+  return walk("undo", by);
+}
+
+/** The reply's changes again, with all that went when they were taken back. */
+export function redoReply(by: string): boolean {
+  return walk("redo", by);
+}
+
+/** What an agent's reply did and can be taken back or had again; undefined when there is nothing. */
+export const useReplySteps = (by: string | null) => useTimelineStore((s) => (by ? s.replies.get(by) : undefined));
+
+function walk(which: "undo" | "redo", by: string): boolean {
+  if (gesture || !state.timeline) return false;
+  const to = which === "undo" ? history.undoReply(state.timeline, by) : history.redoReply(state.timeline, by);
+  lastCoalesce = null;
+  if (!to) {
+    setState(historyFlags());
+    return false;
+  }
+  setDocument(to.doc, { filesLeft: null });
+  scheduleSave();
+  for (const f of to.files) putFilesBack(which === "undo" ? f.before : f.after, which === "undo" ? f.after : f.before);
+  return true;
 }
 
 function step(which: "undo" | "redo"): void {
@@ -745,7 +776,7 @@ export async function openTimeline(workspace: string, slug: string, opts: { comp
   const right = repairOldReframes(timeline);
   if (right !== timeline) {
     // A step of its own over the ones there were, saved now so an export has it too.
-    history.push(timeline);
+    history.push(timeline, undefined, BY_EDITOR);
     setDocument(right);
     scheduleSave();
   }
@@ -804,6 +835,8 @@ export function setClipboard(board: ops.TimelineClipboard | null): void {
 export const timelineActions = {
   undo,
   redo,
+  undoReply,
+  redoReply,
   apply,
   commit,
   beginGesture,

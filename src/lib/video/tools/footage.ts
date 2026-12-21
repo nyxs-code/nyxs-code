@@ -11,9 +11,10 @@ import { lookForFaces } from "@/lib/video/reframeApi";
 import { cutTranscriptWords, DEFAULT_WORD_PADDING_MS, phraseWordRanges, wordRangesText, type WordRange } from "@/lib/video/transcript";
 import * as ops from "@/lib/video/timelineOps";
 import { type Clip, clipEnd } from "@/lib/video/timelineSchema";
-import { assetFrame, detectSilences, importMedia, onToolProgress, still } from "@/lib/video/videoApi";
+import { heldPicture } from "@/lib/video/holdFrame";
+import { detectSilences, onToolProgress } from "@/lib/video/videoApi";
 import { targetFor, type VideoCallContext } from "@/lib/video/videoControl";
-import { CAPTION_STYLE_IDS, captionStyleById, withCaptionStyle } from "@/lib/video/captionStyles";
+import { CAPTION_STYLE_IDS, captionStyleById, restyleCaptions, withCaptionStyle } from "@/lib/video/captionStyles";
 import { getVideoSettings } from "@/lib/video/videoSettings";
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
 import { compOf, frameArg, edit, transcriptFor } from "./shared";
@@ -27,14 +28,8 @@ async function freezeFrame(input: Json, ctx: VideoCallContext): Promise<VideoToo
   if (loc.clip.type !== "video") throw new VideoToolError(`Only a video clip can freeze; "${loc.clip.id}" is ${loc.clip.type}.`);
   const frame = frameArg(input, comp, t.playhead());
   if (frame < loc.clip.from || frame >= clipEnd(loc.clip)) throw new VideoToolError(`Frame ${frame} isn't inside "${loc.clip.id}" (${loc.clip.from}–${clipEnd(loc.clip)}). Seek there or pass a frame inside it.`);
-  const rate = loc.clip.playbackRate ?? 1;
-  const secs = (loc.clip.trimStart + (frame - loc.clip.from) * rate) / comp.fps;
   await ensureRuntime(ctx.toolCallId);
-  const path = await assetFrame(t.workspace, t.slug, loc.clip.assetId, secs).catch(async () => {
-    await t.flush();
-    return still(t.workspace, t.slug, comp.id, frame, `${loc.clip.id}-hold-${frame}`);
-  });
-  const [image] = await importMedia(t.workspace, t.slug, [path]);
+  const image = await heldPicture(t.workspace, t.slug, comp, loc.clip, frame, t.flush);
   if (!image) throw new VideoToolError("The frozen frame couldn't be imported.");
   const hold = input.hold_frames === undefined ? Math.round(comp.fps * 2) : Math.max(1, Math.round(Number(input.hold_frames)));
   return edit(ctx, (tl, compId) => {
@@ -178,14 +173,19 @@ function cutByTranscript(input: Json, ctx: VideoCallContext): Promise<VideoToolR
 async function addCaptions(input: Json, ctx: VideoCallContext): Promise<VideoToolResult> {
   const t = await targetFor(ctx);
   const comp = compOf(t);
-  const source = edits.requireClip(comp, input.clip_id).clip;
-  await ensureRuntime(ctx.toolCallId);
-  reportToolProgress(ctx.toolCallId, "Transcribing…");
+  const { clip: source, track } = edits.requireClip(comp, input.clip_id);
   // The same style module the Subtitles tab uses, so both build exactly the same clip.
   const def = typeof input.style === "string" && input.style ? captionStyleById(input.style) : undefined;
   if (typeof input.style === "string" && input.style && !def) {
     throw new VideoToolError(`Unknown caption style "${input.style}". List them with library {section: "captions"}; the ids are ${CAPTION_STYLE_IDS.join(", ")}.`);
   }
+  if (source.type === "captions") {
+    if (!def) throw new VideoToolError(`"${source.id}" is captions already: pass style to give them another look, or the video or audio clip to transcribe.`);
+    if (track.locked) throw new VideoToolError(`Track "${track.name}" (${track.id}) is locked.`);
+    return edit(ctx, (tl, compId) => ({ timeline: restyleCaptions(tl, compId, source.id, def), clipIds: [source.id], message: `"${source.id}" has the ${def.id} style now; its words and times are the same.` }));
+  }
+  await ensureRuntime(ctx.toolCallId);
+  reportToolProgress(ctx.toolCallId, "Transcribing…");
   // Neither a style nor a mode: the one Settings › Subtitles gives new captions, as the tab's button does.
   const style = def ?? (typeof input.mode === "string" && input.mode ? undefined : captionStyleById(getVideoSettings().captionStyle));
   const res = await captionsClipFor(t.timeline(), {
@@ -311,7 +311,7 @@ export const FOOTAGE_TOOLS: VideoToolDef[] = [
   {
     name: "captions",
     description:
-      "Transcribes a video or audio clip's speech and adds a captions clip over it. style: a ready-made look from the editor's Subtitles tab (library {section: \"captions\"} lists them with what each fits); it sets the fonts, colours and mode, so mode is then ignored. Without style or mode, the style the user chose in Settings › Subtitles (classic unless changed). Without style, mode word-highlight, karaoke or line gives plain captions; language: a code like \"es\", detected by default. Returns the transcript. Any field, including animation and uppercase, changes later with update_clip {patch}.",
+      "Transcribes a video or audio clip's speech and adds a captions clip over it. style: a ready-made look from the editor's Subtitles tab (library {section: \"captions\"} lists them with what each fits); it sets the fonts, colours and mode. On a captions clip, style only changes its look. Without style or mode, the style the user chose in Settings (classic unless changed); mode alone gives plain captions. language: a code like \"es\", detected by default. Returns the transcript. Any field changes later with update_clip.",
     inputSchema: schema(
       { clip_id: { type: "string" }, language: { type: "string" }, mode: { type: "string", enum: ["word-highlight", "karaoke", "line"] }, style: { type: "string", enum: [...CAPTION_STYLE_IDS] } },
       ["clip_id"],

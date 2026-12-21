@@ -237,7 +237,7 @@ export function SilenceButton({ workspace, slug, comp }: { workspace: string; sl
                 {t.silencesDetecting}
               </p>
             ) : error ? (
-              <p className="mt-1 text-[12px] leading-snug text-danger">{t.silencesFailed.replace("{error}", error)}</p>
+              <p role="alert" className="mt-1 text-[12px] leading-snug text-danger">{t.silencesFailed.replace("{error}", error)}</p>
             ) : count > 0 ? (
               <>
                 <p className="mt-1 text-[12px] text-text-300">{(count === 1 ? t.silencesCountOne : t.silencesCount).replace("{n}", String(count)).replace("{secs}", secs(total * 1000))}</p>

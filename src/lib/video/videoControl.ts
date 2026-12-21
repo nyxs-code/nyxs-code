@@ -18,9 +18,11 @@ import { useSyncExternalStore } from "react";
 import type { Bounds } from "@/lib/previewWebview";
 import { loadWorkspace } from "@/lib/workspace";
 import { timelineError, VideoToolError, type EditResult } from "./agentEdits";
-import { StepHistory, type StepFiles } from "./historySteps";
+import { BY_EDITOR, StepHistory, type Replies, type StepFiles } from "./historySteps";
 import { requestVideoOpen } from "./videoOpen";
 import { repairOldReframes } from "./reframe";
+import type { MarkPoint } from "./marks";
+import type { UnderAnswer } from "./playerProtocol";
 import * as ops from "./timelineOps";
 import { validateTimeline, type Timeline } from "./timelineSchema";
 import {
@@ -33,15 +35,17 @@ import {
   isGestureActive,
   parseDocument,
   redo as storeRedo,
+  redoReply as storeRedoReply,
   seedHistory,
   serializeTimeline,
   setPlayhead,
   timelineActions,
   undo as storeUndo,
+  undoReply as storeUndoReply,
   type FilesLeft,
 } from "./timelineStore";
 import { listProjects, readTimeline, writeTimeline, type VideoProjectInfo } from "./videoApi";
-import { isVideoChatOnScreen, onVideoChatTurn, resetVideoChatsForTests, stopVideoChat, videoChatStopped, videoChatTurn, workspaceOfVideoChat } from "./videoChats";
+import { currentReply, isVideoChatOnScreen, onVideoChatTurn, resetVideoChatsForTests, stopVideoChat, videoChatStopped, videoChatTurn, workspaceOfVideoChat } from "./videoChats";
 import { appendSteps, openSteps, putVersionBack, saveVersion, versionDocument, versionFiles, writeWithSteps } from "./videoHistory";
 import { videoToolsRelayed } from "./toolRelay";
 
@@ -99,11 +103,16 @@ export interface LivePlayer {
     setSafeAreas(on: boolean): void;
     setGrid(on: boolean): void;
     setFullscreen(on: boolean): void;
+    /** Starts its page and its server again, after a failure. */
+    retry(): void;
   };
   /** Hides the selection box, the grid and the safe areas in the picture while `run` captures. */
   cleanOverlay<T>(run: () => Promise<T>): Promise<T>;
   /** Draws every scene itself while `run` looks at the picture, never its smooth preview. */
   realScenes<T>(run: () => Promise<T>): Promise<T>;
+  /** The clips drawn now and which of these points (composition pixels) each scene leaves empty; null when the page
+   *  doesn't answer. */
+  lookUnder(points: MarkPoint[]): Promise<UnderAnswer | null>;
   /** Paused at `frame`, waits until these scene clips have drawn it. False when they haven't in `ms`. */
   scenesDrawn(clipIds: string[], frame: number, ms: number): Promise<boolean>;
 }
@@ -252,15 +261,21 @@ class HeadlessDoc {
     }
   }
 
-  async step(which: "undo" | "redo"): Promise<boolean> {
-    const to = which === "undo" ? this.history.undo(this.timeline) : this.history.redo(this.timeline);
+  async step(which: "undo" | "redo", reply?: string): Promise<boolean> {
+    const { history, timeline } = this;
+    let to: { doc: Timeline; files: StepFiles[] } | null;
+    if (reply) to = which === "undo" ? history.undoReply(timeline, reply) : history.redoReply(timeline, reply);
+    else {
+      const one = which === "undo" ? history.undo(timeline) : history.redo(timeline);
+      to = one && { doc: one.doc, files: one.files ? [one.files] : [] };
+    }
     if (!to) return false;
     this.timeline = to.doc;
     this.coalesce = null;
     this.filesLeft = null;
     await this.write();
-    if (to.files) {
-      const [target, expect] = which === "undo" ? [to.files.before, to.files.after] : [to.files.after, to.files.before];
+    for (const files of to.files) {
+      const [target, expect] = which === "undo" ? [files.before, files.after] : [files.after, files.before];
       const r = await versionFiles(this.workspace, this.slug, target, expect).catch(() => null);
       this.filesLeft = !r ? { skipped: [] } : r.skipped.length ? r : null;
     }
@@ -310,10 +325,12 @@ export interface VideoTarget {
   timeline(): Timeline;
   compositionId(): string;
   setComposition(id: string): void;
-  /** `files`: the versions a restoration went between. */
-  commit(next: Timeline, opts: { txn?: string; select?: string[]; files?: StepFiles }): Promise<boolean>;
-  undo(): Promise<boolean>;
-  redo(): Promise<boolean>;
+  /** `files`: the versions a restoration went between. `by`: the agent's reply it's from. */
+  commit(next: Timeline, opts: { txn?: string; select?: string[]; files?: StepFiles; by?: string }): Promise<boolean>;
+  /** One step, or everything a reply did (`replies`) with what came after it. */
+  undo(reply?: string): Promise<boolean>;
+  redo(reply?: string): Promise<boolean>;
+  replies(): Replies;
   canUndo(): boolean;
   canRedo(): boolean;
   /** Scenes that the last undo or redo of a restoration left as they were, as they changed since. */
@@ -339,26 +356,32 @@ function liveTarget(workspace: string, slug: string): VideoTarget {
     timeline: () => state().timeline as Timeline,
     compositionId: () => state().compositionId as string,
     setComposition: (id) => timelineActions.setComposition(id),
-    commit: async (next, { txn, select, files }) =>
+    commit: async (next, { txn, select, files, by }) =>
       timelineActions.commit(next, {
         ...(files ? { files } : {}),
+        ...(by ? { by } : {}),
         ...(txn ? { coalesce: txn, sticky: true } : {}),
         ...(select ? { selection: { clipIds: select, trackId: null, markerId: null } } : {}),
       }),
-    undo: async () => {
+    undo: async (reply) => {
       if (!state().canUndo) return false;
-      storeUndo();
+      if (reply) {
+        if (!storeUndoReply(reply)) return false;
+      } else storeUndo();
       await filesPutBack();
       return true;
     },
-    redo: async () => {
+    redo: async (reply) => {
       if (!state().canRedo) return false;
-      storeRedo();
+      if (reply) {
+        if (!storeRedoReply(reply)) return false;
+      } else storeRedo();
       await filesPutBack();
       return true;
     },
     canUndo: () => state().canUndo,
     canRedo: () => state().canRedo,
+    replies: () => state().replies,
     filesLeft: () => state().filesLeft,
     playhead: getPlayhead,
     // While the user looks at an old version the playhead is that one's.
@@ -391,19 +414,20 @@ function headlessTarget(doc: HeadlessDoc): VideoTarget {
       doc.inPoint = doc.outPoint = null;
       doc.playhead = 0;
     },
-    commit: async (proposed, { txn, select, files }) => {
+    commit: async (proposed, { txn, select, files, by }) => {
       const next = ops.repairTimeline(proposed);
       if (select) doc.selection = select;
       if (next === doc.timeline) return false;
-      if (!txn || doc.coalesce !== txn) doc.history.push(doc.timeline, files);
+      if (!txn || doc.coalesce !== txn) doc.history.push(doc.timeline, files, by);
       else doc.history.extend();
       doc.coalesce = txn ?? null;
       doc.timeline = next;
       await doc.write();
       return true;
     },
-    undo: () => doc.step("undo"),
-    redo: () => doc.step("redo"),
+    undo: (reply) => doc.step("undo", reply),
+    redo: (reply) => doc.step("redo", reply),
+    replies: () => doc.history.replies,
     canUndo: () => doc.history.canUndo,
     canRedo: () => doc.history.canRedo,
     filesLeft: () => doc.filesLeft,
@@ -475,7 +499,7 @@ async function targetOf(b: Binding): Promise<VideoTarget> {
     await doc.loadHistory();
     const right = repairOldReframes(timeline);
     if (right !== timeline) {
-      doc.history.push(timeline);
+      doc.history.push(timeline, undefined, BY_EDITOR);
       doc.timeline = right;
     }
     headless.set(key, doc);
@@ -611,7 +635,7 @@ export async function runEdit(ctx: VideoCallContext, fn: (timeline: Timeline, co
     const problem = timelineError(ops.repairTimeline(result.timeline));
     if (problem) throw new VideoToolError(problem);
     if (result.timeline !== base) await ctx.trackEdit?.(`${target.workspace.replace(/[\\/]+$/, "")}/videos/${target.slug}/timeline.json`);
-    await target.commit(result.timeline, { txn: ctx.txn, select: result.select });
+    await target.commit(result.timeline, { txn: ctx.txn, select: result.select, by: currentReply(ctx.chat) });
     noteActivity(ctx.chat, target, result.clipIds ?? []);
     noteSeen(ctx, target);
     return `${note}${result.message}`;
@@ -657,14 +681,14 @@ export function inProjectTurn<T>(workspace: string, slug: string, fn: (target: V
 }
 
 /** Makes an old version the video's again, scenes included, as one step to undo. What there was is
- *  kept as a version too. */
-export async function restoreVersion(target: VideoTarget, id: string): Promise<void> {
+ *  kept as a version too. `by`: the agent's reply that does it. */
+export async function restoreVersion(target: VideoTarget, id: string, by?: string): Promise<void> {
   const { workspace, slug } = target;
   const next = parseTimeline(await versionDocument(workspace, slug, id));
   await target.flush();
   if (target.unsaved()) throw new VideoToolError(`The video couldn't be saved first: ${target.saveError() ?? "timeline.json is being written"}`);
   const { before, after, files } = await putVersionBack(workspace, slug, id);
-  await target.commit(next, files ? { files: { before, after } } : {});
+  await target.commit(next, { ...(files ? { files: { before, after } } : {}), ...(by ? { by } : {}) });
   await target.flush();
 }
 

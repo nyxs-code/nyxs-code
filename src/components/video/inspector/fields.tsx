@@ -6,7 +6,7 @@ export const INPUT =
   "h-7 w-full min-w-0 rounded-[6px] border border-[var(--studio-line,var(--bg-300))] bg-[var(--studio-well,var(--bg-0))] px-2 text-[12px] text-text-100 tabular-nums outline-none transition-colors focus:border-accent/70 hover:border-text-400/50";
 
 /** A collapsible group of the inspector. Remembers whether it was open per title. */
-export function Section({ title, children, actions, defaultOpen = true, open: held, onOpenChange }: { title: string; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean; /** Held open or closed from outside: one of a set that takes turns. */ open?: boolean; onOpenChange?: (open: boolean) => void }) {
+export function Section({ title, children, actions, summary, defaultOpen = true, open: held, onOpenChange }: { title: string; children: ReactNode; actions?: ReactNode; /** What it's set to, shown in the actions' place while it's closed. */ summary?: string; defaultOpen?: boolean; /** Held open or closed from outside: one of a set that takes turns. */ open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const [own, setOpen] = useState(() => sectionOpen.get(title) ?? defaultOpen);
   const open = held ?? own;
   const ref = useRef<HTMLElement>(null);
@@ -37,7 +37,7 @@ export function Section({ title, children, actions, defaultOpen = true, open: he
             )}
           />
         </button>
-        {actions}
+        {!open && summary !== undefined ? <span className="min-w-0 shrink truncate text-[11.5px] tabular-nums text-text-400">{summary}</span> : actions}
       </div>
       {open && <div className="space-y-1.5 pb-3.5">{children}</div>}
     </section>
@@ -251,8 +251,9 @@ export function SecondsField({ value, fps, onChange, min = 0, ...rest }: { label
 }
 
 /** Two fields side by side. */
-export function Pair({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-1.5">{children}</div>;
+/** Two fields on a row. `second` gives a longer name on the right the room it needs. */
+export function Pair({ children, second }: { children: ReactNode; second?: "wide" }) {
+  return <div className={cn("grid gap-1.5", second ? "grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)]" : "grid-cols-2")}>{children}</div>;
 }
 
 function formatNum(v: number, precision: number) {
@@ -409,6 +410,16 @@ export function KeyframeControls({ keyed, animated, onToggle, prev, next, onJump
       <button type="button" className={nav} disabled={next === null} onClick={() => next !== null && onJump(next)} aria-label={labels.next} data-tooltip={labels.next}>
         <ChevronRight className="h-3 w-3" />
       </button>
+    </div>
+  );
+}
+
+/** A switch at the end of its row, for a name longer than the others' column. */
+export function ToggleRow({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex h-7 items-center justify-between gap-2">
+      <span className="min-w-0 truncate text-[12px] text-text-300">{label}</span>
+      <Toggle on={on} label={label} onChange={onChange} />
     </div>
   );
 }

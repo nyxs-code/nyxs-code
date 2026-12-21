@@ -5,6 +5,7 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@/lib/ipc";
 import type { SongBeats } from "./beats";
+import type { SoundLevel } from "./motionLook";
 import type { TemplateContent, TemplateSlot, TemplateText } from "./templates";
 import type { Asset, Timeline } from "./timelineSchema";
 
@@ -308,6 +309,9 @@ export const measureSound = (workspace: string, slug: string, assetId: string, s
  *  `onlyKept` it answers null instead of listening. Progress arrives as `video-tool-progress`, stage "beats". */
 export const findBeats = (workspace: string, slug: string, assetId: string, opts: { by: "network" | "ear" | "any"; jobId: string; download?: boolean; onlyKept?: boolean }) =>
   invoke<SongBeats | null>("video_beats", { workspace, slug, assetId, by: opts.by, download: opts.download ?? false, onlyKept: opts.onlyKept ?? false, jobId: opts.jobId });
+
+/** How loud a file is along it, found once and kept: what moves a clip with the music. */
+export const soundLevel = (workspace: string, slug: string, assetId: string, jobId: string) => invoke<SoundLevel>("video_sound_level", { workspace, slug, assetId, jobId });
 
 /** The megabytes the beat finder downloads the first time; 0 once they are here. */
 export const beatFinderMb = () => invoke<number>("video_beat_finder_mb");

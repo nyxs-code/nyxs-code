@@ -149,7 +149,7 @@ function JobRow({ job, onPublish }: { job: RenderJob; onPublish: (videoPath: str
         <p className="mt-1 text-[11px] leading-snug text-text-400">{soundLine(job, t)}</p>
       )}
       {job.moveError && (
-        <p className="mt-1 text-[11px] leading-snug text-amber-700 dark:text-amber-400">{all.videoSettings.moveFailed.replace("{error}", job.moveError)}</p>
+        <p role="alert" className="mt-1 text-[11px] leading-snug text-amber-700 dark:text-amber-400">{all.videoSettings.moveFailed.replace("{error}", job.moveError)}</p>
       )}
       {job.notices?.map((code) => (
         <p key={code} className={cn("mt-1 text-[11px] leading-snug", code === "graphicsPlain" || code === "graphicsFailed" || code === "encoderFailed" ? "text-amber-700 dark:text-amber-400" : "text-text-400")}>{t.renderNotices[code]}</p>
@@ -164,7 +164,7 @@ function JobRow({ job, onPublish }: { job: RenderJob; onPublish: (videoPath: str
         </div>
       )}
       {job.stage === "error" && job.error && job.downloadMb === undefined && (
-        <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-[11.5px] leading-snug text-red-600 dark:text-red-400">{job.error}</p>
+        <p role="alert" className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-[11.5px] leading-snug text-red-600 dark:text-red-400">{job.error}</p>
       )}
       {job.stage === "done" && job.outputPath && (
         <div className="mt-1 flex flex-wrap items-center gap-1">

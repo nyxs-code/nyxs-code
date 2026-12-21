@@ -37,10 +37,10 @@ export function resetEditorOpeningForTests(): void {
   asked.clear();
 }
 
-// ---- The timeline's own panels (beats, silences) and the search box keep their state inside: they
-// are asked to open, and do it as their button would, once they're on screen.
+// ---- The timeline's own panels (beats, silences), the search box and the header's export keep their
+// state inside: they are asked to open, and do it as their button would, once they're on screen.
 
-export type EditorPanel = "beat" | "silence" | "search";
+export type EditorPanel = "beat" | "silence" | "search" | "export" | "renders";
 const asked = new Set<EditorPanel>();
 const panelListeners = new Set<() => void>();
 
@@ -78,42 +78,54 @@ function clipsNow(): Clip[] {
 
 const isPicture = (c: Clip) => c.type === "video" || c.type === "image";
 
-/** Leaves a tool ready on the project's first clip that can use it, as the editor's own menus and
- *  buttons do. Nothing that costs time or money starts by itself: each tool still asks. */
-export function readyTool(tool: EditorTool): void {
-  const clips = clipsNow();
+/** Leaves a tool ready on `clipId`, or on the project's first clip that can use it, as the editor's own
+ *  menus and buttons do. Nothing that costs time or money starts by itself: each tool still asks. False
+ *  when there is no clip for it. */
+export function readyTool(tool: EditorTool, clipId?: string): boolean {
+  const all = clipsNow();
+  const clips = clipId ? all.filter((c) => c.id === clipId) : all;
   const video = clips.find((c) => c.type === "video");
   const picture = clips.find(isPicture);
   switch (tool) {
     case "record":
-      return openRecordPanel();
+      openRecordPanel();
+      return true;
     case "captions":
       // Its first box transcribes, and then offers the second language.
-      return openLibrary("captions");
+      openLibrary("captions");
+      return true;
     case "search":
       openLibrary("media");
-      return askEditorPanel("search");
+      askEditorPanel("search");
+      return true;
     case "beat":
-      return askEditorPanel("beat");
+      if (clipId) timelineActions.select([clipId]);
+      askEditorPanel("beat");
+      return true;
     case "shorts":
       if (video?.type === "video") void openShorts(video.assetId);
-      return;
-    case "silence":
-      if (video) timelineActions.select([video.id]);
-      return askEditorPanel("silence");
+      return !!video;
+    case "silence": {
+      const heard = video ?? clips.find((c) => c.type === "audio");
+      if (heard) timelineActions.select([heard.id]);
+      askEditorPanel("silence");
+      return true;
+    }
     case "shots":
-      if (!video) return;
+      if (!video) return false;
       timelineActions.select([video.id]);
-      return openShots(video.id, window.innerWidth / 2, window.innerHeight / 2);
+      openShots(video.id, window.innerWidth / 2, window.innerHeight / 2);
+      return true;
     case "voice": {
       const voice = clips.find(canImprove);
-      if (!voice) return;
+      if (!voice) return false;
       setInspectorTab("audio");
-      return timelineActions.showProperties(voice.id);
+      timelineActions.showProperties(voice.id);
+      return true;
     }
     case "cutout":
     case "cover":
-      if (!picture) return;
+      if (!picture) return false;
       setInspectorTab("look");
       revealFramePart(tool);
       timelineActions.showProperties(picture.id);
@@ -122,6 +134,7 @@ export function readyTool(tool: EditorTool): void {
         timelineActions.apply((tl, c) => editFrame(tl, c, { action: "cover", clip_id: picture.id }).timeline);
         setFrameEdit({ clipId: picture.id, target: { cover: picture.effects?.length ?? 0 } });
       }
+      return true;
   }
 }
 

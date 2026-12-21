@@ -109,6 +109,9 @@ interface ClaudeChatInputProps {
     /** Nyxs Video's chat: the same box with its attachments, without what belongs to a coding
      *  session (folder, permission mode, slash commands, context meter). */
     videoChat?: boolean;
+    /** What goes with the next message and lives outside the box (Nyxs Video's drawings): shown with the
+     *  attachments, and enough to send without a word. */
+    extra?: React.ReactNode;
     /** The messages sent in this chat, oldest first: ↑ in the empty box brings them back. */
     history?: readonly string[];
     /** The chat a voice call with claude.ai would talk in; set only on a Claude plan's chats. */
@@ -159,6 +162,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     primary = true,
     sideChat = false,
     videoChat = false,
+    extra,
     history,
     voiceChatId,
     cloud,
@@ -247,6 +251,8 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const streamingRef = useRef(isStreaming);
     useEffect(() => { streamingRef.current = isStreaming; }, [isStreaming]);
 
+    const nothingAttached = files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0 && !extra;
+
     const inCloud = lockWorkspace ? isCloudPath(workspace) : !!cloud?.chosen;
     const dictation = useDictation({
         textareaRef,
@@ -254,7 +260,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         onChange: setMessage,
         // `send` (Enter while listening) sends the draft plus the transcript once it arrives.
         onSend: (draft, send) => {
-            if (!draft.trim() && files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0) return;
+            if (!draft.trim() && nothingAttached) return;
             const payload = { message: draft, files, pastedContent, model: selectedModel, isThinkingEnabled, elements: attachedElements.length ? attachedElements : undefined };
             if (!streamingRef.current) sendNow(payload);
             else if (onSteer && (send === "steer" || !onQueue)) onSteer(payload);
@@ -273,7 +279,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const handleSend = () => {
         if (isStreaming) return;
         if (voiceState === "recording") { void stopVoice("send"); return; }
-        if (!message.trim() && files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0) return;
+        if (!message.trim() && nothingAttached) return;
         sendNow({ message, files, pastedContent, model: selectedModel, isThinkingEnabled, elements: attachedElements.length ? attachedElements : undefined });
         clearAfterSend();
     };
@@ -281,7 +287,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const handleSteer = () => {
         if (!onSteer) return;
         if (voiceState === "recording") { void stopVoice("steer"); return; }
-        if (!message.trim() && files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0) return;
+        if (!message.trim() && nothingAttached) return;
         onSteer({ message, files, pastedContent, model: selectedModel, isThinkingEnabled, elements: attachedElements.length ? attachedElements : undefined });
         clearAfterSend();
     };
@@ -289,7 +295,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const handleQueue = () => {
         if (!onQueue) return handleSteer();
         if (voiceState === "recording") { void stopVoice("send"); return; }
-        if (!message.trim() && files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0) return;
+        if (!message.trim() && nothingAttached) return;
         onQueue({ message, files, pastedContent, model: selectedModel, isThinkingEnabled, elements: attachedElements.length ? attachedElements : undefined });
         clearAfterSend();
     };
@@ -300,7 +306,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         message,
         setMessage,
         pendingCursorRef,
-        hasAttachments: files.length > 0 || pastedContent.length > 0 || attachedElements.length > 0,
+        hasAttachments: !nothingAttached,
     });
 
     // The suggestion is only the placeholder: Tab or its "Tab" button writes it into the box.
@@ -353,7 +359,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const rowRef = useRef<HTMLDivElement>(null);
     useFoldingLabels(rowRef);
 
-    const hasContent = Boolean(message.trim() || files.length > 0 || pastedContent.length > 0 || attachedElements.length > 0);
+    const hasContent = Boolean(message.trim()) || !nothingAttached;
     // A message that starts with a slash command shows the command in the link color, as it will in the chat.
     const commandMatch = /^\/([A-Za-z0-9_:-]+)/.exec(message);
     const typedCommand = commandMatch ? { name: commandMatch[1] } : null;
@@ -377,6 +383,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                     <MentionMenu mentionItems={mentionItems} mentionIndex={mentionIndex} setMentionIndex={setMentionIndex} selectMention={selectMention} />
                 )}
                 <div className="flex flex-col px-3 py-[7px] gap-1.5">
+                    {extra}
                     <ComposerAttachments
                         attachedElements={attachedElements}
                         setAttachedElements={setAttachedElements}

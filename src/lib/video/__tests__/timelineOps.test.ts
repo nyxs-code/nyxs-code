@@ -118,6 +118,16 @@ describe("adding clips", () => {
     expect(r.clipId).toBe("x");
   });
 
+  it("never leaves a text by itself under a picture shown at the same time", () => {
+    const photo = { id: "p", type: "image", assetId: "a", from: 0, durationInFrames: 50 } as Clip;
+    const tl = make([track("low", "overlay", []), track("v", "video", [photo])]);
+    // Under the photo it wouldn't be seen: a new track on top.
+    const over = comp(placeClip(tl, "Main", text("x", 10, 10), null).timeline).tracks;
+    expect(over.map((t) => t.clips.map((c) => c.id))).toEqual([[], ["p"], ["x"]]);
+    // Once the photo is gone, the free track is as good.
+    expect(placeClip(tl, "Main", text("x", 60, 10), null).trackId).toBe("low");
+  });
+
   it("builds a clip from an asset with its duration", () => {
     const tl = make([]);
     const c = clipFromAsset(tl.assets[0], comp(tl), 12)!;

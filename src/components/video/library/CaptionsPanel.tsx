@@ -93,7 +93,7 @@ export function CaptionsPanel({ workspace, slug }: { workspace: string; slug: st
         </div>
       )}
       {error && (
-        <div className="mx-2 mb-2 flex items-start gap-1 rounded-[6px] bg-red-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-red-600 dark:text-red-400">
+        <div role="alert" className="mx-2 mb-2 flex items-start gap-1 rounded-[6px] bg-red-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-red-600 dark:text-red-400">
           <span className="min-w-0 flex-1 break-words">{error}</span>
           <button type="button" onClick={clearCaptionStyleNotice} aria-label={t.dismiss} className="shrink-0 rounded-[4px] p-0.5 hover:bg-red-500/10">
             <X className="h-3 w-3" />

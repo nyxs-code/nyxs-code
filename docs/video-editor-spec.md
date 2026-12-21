@@ -314,6 +314,12 @@ Player → Nyxs:
 - `{ type: "ended" }`
 - `{ type: "error", message: string, stack?: string }` (scene compile/runtime errors)
 - `{ type: "clipClicked", clipId: string }` (click on canvas selects the clip)
+- `{ type: "setLevels", map }`: how loud the files that move clips with the music are along them, by asset id
+  (`{ rate, data }`, a byte for each value in base64), whole each time.
+- `{ type: "stage", rect }` (where the composition is in the page, in its pixels; only when it changes, null when
+  it shows none of ours) and `{ type: "under", request, frame, clips }`, the answer to
+  `{ type: "lookUnder", request, points }`: each drawn clip's three corners in composition pixels, its own size
+  and, for a scene, which of the points it leaves empty. For what the user draws over the video.
 - `{ type: "transformDrag", clipId: string, transform: Transform }` (drag/resize/rotate
   handles on the canvas for the selected clip; Nyxs writes it into timeline.json)
 - `{ type: "shaders", at: number }` (a scene is about to have the graphics card build shaders, or

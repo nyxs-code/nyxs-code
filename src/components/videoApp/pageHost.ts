@@ -1,11 +1,10 @@
 import type { EditorOpening } from "@/components/video/editorOpening";
 import type { ThumbUpdates } from "@/components/video/ProjectPicker";
 import type { VideoProjectInfo } from "@/lib/video/videoApi";
+import type { WindowPage as VideoPage } from "@/lib/video/windowShell";
 import type { IdeaId } from "./home/types";
 
-/** The window's pages, in the sidebar's order. */
-export const VIDEO_PAGES = ["home", "videos", "templates", "library", "channel"] as const;
-export type VideoPage = (typeof VIDEO_PAGES)[number];
+export type { VideoPage };
 
 export interface NewProject {
   /** Shown while it's made; an unnamed one gets the usual name. */

@@ -1,32 +1,19 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Camera, Loader2, Scissors, Snowflake, Unlink } from "lucide-react";
 import type { Translations } from "@/lib/i18n";
-import { cutRanges, silencesInClip, type FrameRange } from "@/lib/video/cutRanges";
+import type { FrameRange } from "@/lib/video/cutRanges";
+import { heldPicture } from "@/lib/video/holdFrame";
+import { cutSilences, type SilenceCut } from "@/lib/video/silences";
 import { isUnreadable } from "@/lib/video/soundFormat";
 import { clipEnd, type Clip, type Composition, type Timeline } from "@/lib/video/timelineSchema";
-import { getPlayhead, subscribePlayhead, timelineActions } from "@/lib/video/timelineStore";
+import { flushSave, getPlayhead, subscribePlayhead, timelineActions } from "@/lib/video/timelineStore";
 import * as videoApi from "@/lib/video/videoApi";
 import { Button } from "@/components/ui/button";
-import { withAssets } from "../media";
 import { startStill } from "../render/renderJobs";
-import { detachAudio, insertHold } from "./footageOps";
 import { NumberInput, Section, SliderField } from "./fields";
 
 type T = Translations["videoPanel"];
 type Media = Extract<Clip, { type: "video" | "audio" }>;
-
-/** The exact frame of the clip's asset (not the composition, whose other tracks would be baked
- *  into the hold); the composition's still at that frame if that fails. */
-async function frameImage(workspace: string, slug: string, comp: Composition, clip: Media, playhead: number, name: string): Promise<string> {
-  const rate = clip.type === "video" ? clip.playbackRate ?? 1 : 1;
-  const secs = (clip.trimStart + (playhead - clip.from) * rate) / comp.fps;
-  try {
-    return await videoApi.assetFrame(workspace, slug, clip.assetId, secs);
-  } catch {
-    // An asset the backend can't take a frame from: the composition's still instead.
-  }
-  return videoApi.still(workspace, slug, comp.id, playhead, name);
-}
 
 /** Whether the playhead sits inside the clip. Follows it without repainting on every frame: it
  *  only re-renders when the answer flips. */
@@ -41,7 +28,7 @@ export function DetachAudioButton({ clip, t }: { clip: Extract<Clip, { type: "vi
   const sped = (clip.playbackRate ?? 1) !== 1;
   return (
     <span className="block [&>button]:disabled:pointer-events-none" data-tooltip={sped ? t.detachAudioSpeed : undefined}>
-      <Button variant="secondary" className="h-7 w-full text-[12px]" disabled={sped} onClick={() => timelineActions.apply((tl, c) => detachAudio(tl, c, clip.id)?.timeline ?? tl)}>
+      <Button variant="secondary" className="h-7 w-full text-[12px]" disabled={sped} onClick={() => timelineActions.detachAudio(clip.id)}>
         <Unlink className="h-3.5 w-3.5" />
         <span className="truncate">{t.detachAudio}</span>
       </Button>
@@ -77,13 +64,9 @@ export function FootageSection({ part, clip, comp, timeline, workspace, slug, t 
   const freeze = () =>
     run("freeze", async () => {
       const frame = getPlayhead();
-      const path = await frameImage(workspace, slug, comp, clip, frame, `${base}-hold-${frame}`);
-      const [image] = await videoApi.importMedia(workspace, slug, [path]);
-      if (!image) return null;
-      timelineActions.apply((tl, c) => {
-        const r = insertHold(withAssets(tl, [image]), c, clip.id, frame, image, holdSecs * comp.fps);
-        return r?.timeline ?? tl;
-      });
+      if (clip.type !== "video") return null;
+      const image = await heldPicture(workspace, slug, comp, clip, frame, flushSave);
+      if (image) timelineActions.freezeFrame(clip.id, frame, image, Math.round(holdSecs * comp.fps));
       return null;
     });
 
@@ -98,15 +81,11 @@ export function FootageSection({ part, clip, comp, timeline, workspace, slug, t 
     run("silences", async () => {
       const silences = (await videoApi.detectSilences(workspace, slug, clip.assetId, thresholdDb, minSilenceMs)) as FrameRange[];
       const asset = timeline.assets.find((a) => a.id === clip.assetId);
-      const ranges = silencesInClip(clip, comp.fps, asset?.fps || comp.fps, silences, Math.round((paddingMs * comp.fps) / 1000));
-      if (!ranges.length) return t.noSilences;
-      let removed = 0;
-      timelineActions.apply((tl, c) => {
-        const r = cutRanges(tl, c, ranges);
-        removed = r.removedFrames;
-        return r.timeline;
-      });
-      return t.silencesRemoved.replace("{n}", String(ranges.length)).replace("{secs}", (removed / comp.fps).toFixed(1));
+      let done: SilenceCut | null = null;
+      timelineActions.apply((tl, c) => (done = cutSilences(tl, c, clip.id, asset?.fps || comp.fps, silences, paddingMs))?.timeline ?? tl);
+      const cut = done as SilenceCut | null;
+      if (!cut?.ranges.length) return t.noSilences;
+      return t.silencesRemoved.replace("{n}", String(cut.ranges.length)).replace("{secs}", (cut.removedFrames / comp.fps).toFixed(1));
     });
 
   const action = (key: string, icon: ReactNode, label: string, onClick: () => void, disabled = false, hint?: string) => (
@@ -135,7 +114,7 @@ export function FootageSection({ part, clip, comp, timeline, workspace, slug, t 
           {action("silences", <Scissors className="h-3.5 w-3.5" />, t.removeSilences, () => void removeSilences())}
         </>
       )}
-      {note && <p className={note.error ? "text-[11.5px] leading-snug text-red-600 dark:text-red-400" : "text-[11.5px] leading-snug text-text-300"}>{note.text}</p>}
+      {note && <p role={note.error ? "alert" : "status"} className={note.error ? "text-[11.5px] leading-snug text-red-600 dark:text-red-400" : "text-[11.5px] leading-snug text-text-300"}>{note.text}</p>}
     </Section>
   );
 }

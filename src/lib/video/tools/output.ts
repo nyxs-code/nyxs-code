@@ -1,7 +1,7 @@
 // Rendering and exporting.
 
 import { reportToolProgress } from "@/lib/toolProgress";
-import { cancelRender, getRenderJobs, isRenderActive, startRender, type RenderJob } from "@/components/video/render/renderJobs";
+import { cancelRender, deliverFile, getRenderJobs, isRenderActive, settingsAfter, startRender, type RenderJob } from "@/components/video/render/renderJobs";
 import { buildRenderOptions, CRF, FORMATS, type Quality, type RenderFormat } from "@/components/video/render/renderOptions";
 import { getVideoSettings } from "@/lib/video/videoSettings";
 import * as edits from "@/lib/video/agentEdits";
@@ -44,6 +44,16 @@ async function loudnessLine(id: string): Promise<string> {
     await new Promise((r) => setTimeout(r, 250));
   }
   return " Leveling it is still running: follow it with render_status.";
+}
+
+/** The render once its file is where Settings › Export sends it: another disk can take a while. */
+async function arrivedAt(id: string): Promise<Pick<RenderJob, "outputPath" | "moveError">> {
+  const until = Date.now() + 5 * 60_000;
+  for (;;) {
+    const j = getRenderJobs().find((x) => x.id === id);
+    if (!j || j.arrived || Date.now() > until) return j ?? {};
+    await wait(250);
+  }
 }
 
 async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<VideoToolResult> {
@@ -98,7 +108,8 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
     const j = getRenderJobs().find((x) => x.slug === t.slug && x.workspace === t.workspace && x.label === label && x.id.startsWith("local-") && isRenderActive(x));
     if (j) reportToolProgress(ctx.toolCallId, `${j.stage === "cutout" ? "Taking out the background" : j.stage} ${Math.round(j.progress * 100)}%${j.etaSecs ? ` · ${j.etaSecs} s left` : ""}`);
   }, 500);
-  const id = await startRender(t.workspace, t.slug, label, opts, ctx.signal).finally(() => clearInterval(getting));
+  const after = input.export_folder === true ? settingsAfter() : undefined;
+  const id = await startRender(t.workspace, t.slug, label, opts, ctx.signal, after).finally(() => clearInterval(getting));
   if (id.startsWith("local-")) return { text: "The render was cancelled before it started." };
   const started = `Render ${id} started (${comp.id}, ${format}${frameRange ? `, frames ${frameRange[0]}–${frameRange[1]}` : ""}), in the editor's queue.${crfNote}${silent}`;
   const leveled = normalize ? ", leveled to -14 LUFS when it ends" : "";
@@ -120,7 +131,8 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
     const [a, b] = frameRange ?? [0, comp.durationInFrames - 1];
     const thumbnail = await still(t.workspace, t.slug, comp.id, Math.round(a + (b - a) / 3)).catch(() => undefined);
     const sound = normalize ? await loudnessLine(id) : "";
-    return { text: `Rendered "${comp.id}" (${end.totalFrames || comp.durationInFrames} frames, ${format}) in ${Math.round((Date.now() - startedAt) / 1000)} s: ${end.outputPath}${sound}.${crfNote}${silent}`, thumbnail };
+    const there = after ? await arrivedAt(id) : end;
+    return { text: `Rendered "${comp.id}" (${end.totalFrames || comp.durationInFrames} frames, ${format}) in ${Math.round((Date.now() - startedAt) / 1000)} s: ${there.outputPath}${there.moveError ? ` (it couldn't go to the user's export folder: ${there.moveError})` : ""}${sound}.${crfNote}${silent}`, thumbnail };
   } finally {
     clearInterval(progress);
   }
@@ -143,6 +155,7 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
       normalize_lufs: { type: "boolean", description: "Bring the finished mix to -14 LUFS after the render, the level video platforms use; the answer says what was measured before and after. Works for out/ and drafts/." },
       gif_fps: { type: "number" },
       output_name: { type: "string", description: "File name in out/, without extension. A draft or a test starts with \"drafts/\" (drafts/draft-1): it goes to the project's drafts/ folder, which is emptied when the video goes to YouTube. out/ is for finished files." },
+      export_folder: { type: "boolean", description: "Then take the file where Settings › Export says and show it if it says so, as the user's Export button does. Only for the video they asked to export." },
       wait: { type: "boolean" },
     }),
     readOnly: false,
@@ -167,7 +180,7 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
   {
     name: "still",
     description: "Saves one frame as out/<output_name>.png, and shows it to you. A picture to compare or decide (an opening, a test) goes to drafts/: output_name \"drafts/<name>\".",
-    inputSchema: schema({ frame: { type: "number" }, timecode: { type: "string" }, composition: { type: "string" }, output_name: { type: "string" } }, ["output_name"]),
+    inputSchema: schema({ frame: { type: "number" }, timecode: { type: "string" }, composition: { type: "string" }, output_name: { type: "string" }, export_folder: { type: "boolean", description: "As in render." } }, ["output_name"]),
     readOnly: false,
     run: async (input, ctx) => {
       const t = await targetFor(ctx);
@@ -176,9 +189,10 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
       await ensureRuntime(ctx.toolCallId);
       await t.flush();
       await cutoutsForRender(t.workspace, t.slug, comp.id, ctx.signal, (p) => reportToolProgress(ctx.toolCallId, `Taking out the background ${Math.round(p * 100)}%`));
-      const path = await still(t.workspace, t.slug, comp.id, frame, String(input.output_name));
-      const img = await readPicture(path).catch(() => null);
-      return { text: `Saved frame ${frame} of "${comp.id}": ${path}`, thumbnail: path, ...(img ? { image: img } : {}) };
+      const made = await still(t.workspace, t.slug, comp.id, frame, String(input.output_name));
+      const img = await readPicture(made).catch(() => null);
+      const { path, error } = input.export_folder === true ? await deliverFile(t.workspace, t.slug, made, settingsAfter()) : { path: made, error: undefined };
+      return { text: `Saved frame ${frame} of "${comp.id}": ${path}${error ? ` (it couldn't go to the user's export folder: ${error})` : ""}`, thumbnail: path, ...(img ? { image: img } : {}) };
     },
   },
   {

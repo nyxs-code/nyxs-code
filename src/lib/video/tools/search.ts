@@ -46,7 +46,7 @@ async function saidText(t: VideoTarget, comp: Composition, query: string, most: 
     }),
     names.length ? `Files with it in their name: ${names.map(({ asset }) => `${asset.id} ("${asset.name}")`).join(", ")}.` : "",
     unheard.length
-      ? `Not transcribed yet, so nothing said there was searched: ${unheard.map((a) => `${a.id} ("${a.name}", ${clock(secondsOf(a))})`).join(", ")}. shorts with action transcribe does it for a video; its sound goes to Nyxs' service, so only when the user wants it.`
+      ? `Not transcribed yet, so nothing said there was searched: ${unheard.map((a) => `${a.id} ("${a.name}", ${clock(secondsOf(a))})`).join(", ")}. shorts with action transcribe and the asset_id does it; its sound goes to Nyxs' service, so only when the user wants it.`
       : "",
   ]
     .filter(Boolean)

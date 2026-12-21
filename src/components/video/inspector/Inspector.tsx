@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Crop, MousePointer2 } from "lucide-react";
 import { useTranslations, type Translations } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import { setMotionBlur } from "@/lib/video/motionEdits";
+import { MOTION_STRENGTH } from "@/lib/video/motionLook";
 import { locateClip } from "@/lib/video/timelineOps";
 import { timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import type { Composition } from "@/lib/video/timelineSchema";
@@ -9,7 +11,7 @@ import { framesPicture } from "@/lib/video/frameFields";
 import { ClipInspector } from "./ClipInspector";
 import { PlacePair } from "./FrameSections";
 import { ReframeDialog } from "./ReframeDialog";
-import { ColorInput, NumberInput, Row, SecondsField, Section, Select, TextInput } from "./fields";
+import { ColorInput, NumberInput, Row, SecondsField, Section, Select, SliderField, TextInput, ToggleRow } from "./fields";
 
 const FPS_OPTIONS = [23.976, 24, 25, 29.97, 30, 50, 60];
 
@@ -53,6 +55,8 @@ function CompositionInspector({ comp, t, workspace, slug }: { comp: Composition;
   const video = comp.tracks.flatMap((tr) => tr.clips).find((c) => c.type === "video");
   const set = (patch: Partial<Omit<Composition, "id" | "tracks" | "markers">>, key: string) =>
     timelineActions.updateComposition(patch, `inspector:comp:${comp.id}:${key}`);
+  const blur = comp.motionBlur ?? 0;
+  const setBlur = (amount: number | null, key: string) => void timelineActions.apply((tl, compId) => setMotionBlur(tl, compId, null, amount), { coalesce: `inspector:comp:${comp.id}:blur.${key}` });
   const fpsOptions = FPS_OPTIONS.includes(comp.fps) ? FPS_OPTIONS : [...FPS_OPTIONS, comp.fps].sort((a, b) => a - b);
   return (
     <Section title={t.compositionSettings}>
@@ -70,6 +74,8 @@ function CompositionInspector({ comp, t, workspace, slug }: { comp: Composition;
       <Row label={t.background}>
         <ColorInput aria-label={t.background} value={comp.background} onChange={(c) => c && set({ background: c }, "background")} />
       </Row>
+      <ToggleRow label={t.motionBlur} on={blur > 0} onChange={(on) => setBlur(on ? MOTION_STRENGTH : null, "on")} />
+      {blur > 0 && <SliderField label={t.amount} value={blur * 100} range={[0, 100]} min={1} max={100} suffix="%" onChange={(v) => setBlur(v / 100, "amount")} />}
       {video && video.type === "video" && (
         <Button variant="secondary" className="mt-1 w-full" onClick={() => setReframe(true)}>
           <Crop className="h-3.5 w-3.5" />

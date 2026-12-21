@@ -56,6 +56,7 @@ export function subscribeOriginal(l: () => void): () => void {
   });
 }
 
+export const soundJobsNow = (): readonly ImproveJob[] => state.jobs;
 export const useSoundJobs = (): State => useSyncExternalStore(subscribeSoundJobs, () => state, () => state);
 
 /** The clip the player plays as it came, if any. */

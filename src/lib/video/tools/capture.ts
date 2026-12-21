@@ -6,7 +6,7 @@ import { formatTimecode } from "@/components/video/timecode";
 import { VideoToolError } from "@/lib/video/agentEdits";
 import { type Composition, clipEnd } from "@/lib/video/timelineSchema";
 import { still } from "@/lib/video/videoApi";
-import { boundsOf, logVideoEvent, playerOf, shellOnScreen, type VideoCallContext, type VideoTarget } from "@/lib/video/videoControl";
+import { boundsOf, logVideoEvent, playerOf, shellOnScreen, type LivePlayer, type VideoCallContext, type VideoTarget } from "@/lib/video/videoControl";
 import type { VideoToolResult } from "./toolDef";
 import { errText, wait } from "./shared";
 import { ensureRuntime } from "./jobs";
@@ -48,6 +48,19 @@ const SCENE_WAIT_MS = 8_000;
 /** A capture from the player past this waited for something. */
 export const SLOW_CAPTURE_MS = 2_500;
 
+/** Takes the player to a frame, paused, and waits until it's drawn. */
+export async function showFrame(t: VideoTarget, player: LivePlayer, comp: Composition, frame: number): Promise<void> {
+  if (player.state().playing) player.actions().pause();
+  t.setPlayhead(frame);
+  // The player paints the frame after the seek; footage takes longer to decode than the rest.
+  const footage = comp.tracks.some((tr) => !tr.hidden && tr.clips.some((c) => (c.type === "video" || c.type === "scene") && c.from <= frame && frame < clipEnd(c)));
+  await frames(2);
+  await wait(footage ? 900 : 300);
+  // A 3D scene that wasn't at this moment yet can take seconds to load and draw it.
+  const scenes = comp.tracks.flatMap((tr) => (tr.hidden ? [] : tr.clips.filter((c) => c.type === "scene" && c.from <= frame && frame < clipEnd(c)).map((c) => c.id)));
+  await player.scenesDrawn(scenes, frame, SCENE_WAIT_MS);
+}
+
 /** The frame as the on-screen player shows it, or null when it can't be taken from there. */
 export async function capturePlayer(t: VideoTarget, comp: Composition, frame: number): Promise<VideoToolResult | null> {
   if (!shellOnScreen(t)) return null;
@@ -66,15 +79,7 @@ export async function capturePlayer(t: VideoTarget, comp: Composition, frame: nu
   }
   // The scene itself, also if the user was watching its smooth preview.
   return player.realScenes(async () => {
-    if (player.state().playing) player.actions().pause();
-    t.setPlayhead(frame);
-    // The player paints the frame after the seek; footage takes longer to decode than the rest.
-    const footage = comp.tracks.some((tr) => !tr.hidden && tr.clips.some((c) => (c.type === "video" || c.type === "scene") && c.from <= frame && frame < clipEnd(c)));
-    await frames(2);
-    await wait(footage ? 900 : 300);
-    // A 3D scene that wasn't at this moment yet can take seconds to load and draw it.
-    const scenes = comp.tracks.flatMap((tr) => (tr.hidden ? [] : tr.clips.filter((c) => c.type === "scene" && c.from <= frame && frame < clipEnd(c)).map((c) => c.id)));
-    await player.scenesDrawn(scenes, frame, SCENE_WAIT_MS);
+    await showFrame(t, player, comp, frame);
     const iframe = player.iframe();
     const area = iframe && compositionArea(iframe, comp, player.state().zoom);
     // In a narrow panel the picture is too small to judge text: the render has every pixel.

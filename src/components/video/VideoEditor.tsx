@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { runVideoCommandHere } from "@/lib/video/commands";
 import { checkExternalChange, closeTimeline, getTimelineState, openTimeline, SHOW_CLIP_PROPERTIES_EVENT, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { getVideoSettings } from "@/lib/video/videoSettings";
-import { readTimeline, writeTimeline, type VideoProjectInfo } from "@/lib/video/videoApi";
+import type { VideoProjectInfo } from "@/lib/video/videoApi";
 import { registerEditorShell, stopVideoAgent, useVideoAgentActivity } from "@/lib/video/videoControl";
 import { shortcutAction, type ShortcutAction } from "@/lib/video/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,8 @@ import { InspectorColumn } from "./inspector/InspectorColumn";
 import { LibraryPanel, LibraryRail } from "./library/LibraryPanel";
 import { LIBRARY_TABS } from "./library/libraryTab";
 import { useNewMedia } from "./useNewMedia";
-import { useEditorOpening } from "./editorOpening";
-import { repairTimelineJson } from "./timelineRepair";
+import { useAskedPanel, useEditorOpening } from "./editorOpening";
+import { repairProject } from "./repairProject";
 import { FormatMenu } from "./FormatMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { thumbnailUrl } from "./media";
@@ -87,20 +87,12 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
   const [repairing, setRepairing] = useState(false);
   const [repairError, setRepairError] = useState<string | null>(null);
 
-  /** "Repair": sorts clips and moves overlapping ones to new tracks in timeline.json (on disk),
-   *  then opens it again ("open") or takes it as the outside change it was ("external"). */
-  const repair = async (mode: "open" | "external") => {
+  /** "Repair": sorts clips and moves overlapping ones to new tracks in timeline.json (on disk). */
+  const repair = async () => {
     setRepairing(true);
     setRepairError(null);
     try {
-      const r = repairTimelineJson(await readTimeline(workspace, slug));
-      if (!r.ok) {
-        setRepairError(t.repairFailed.replace("{error}", r.errors.slice(0, 4).join("\n")));
-        return;
-      }
-      await writeTimeline(workspace, slug, r.json);
-      if (mode === "open") await openTimeline(workspace, slug);
-      else await checkExternalChange();
+      await repairProject(workspace, slug);
     } catch (e) {
       setRepairError(t.repairFailed.replace("{error}", e instanceof Error ? e.message : String(e)));
     } finally {
@@ -108,6 +100,8 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
     }
   };
   const [queueOpen, setQueueOpen] = useState(false);
+  useAskedPanel("export", () => setRenderOpen(true));
+  useAskedPanel("renders", () => setQueueOpen(true));
   const queueBtnRef = useRef<HTMLButtonElement>(null);
 
   const status = useTimelineStore((s) => s.status);
@@ -364,7 +358,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <RecordChip />
           {agent && (
-            <span role="status" className="mr-1 flex shrink-0 items-center gap-1 rounded-[6px] bg-accent/10 py-0.5 pl-1.5 pr-0.5 text-[11.5px] text-text-200">
+            <span role="status" data-agent-knows className="mr-1 flex shrink-0 items-center gap-1 rounded-[6px] bg-accent/10 py-0.5 pl-1.5 pr-0.5 text-[11.5px] text-text-200">
               <Loader2 className="h-3 w-3 animate-spin text-accent" />
               <span>{t.agentEditing}</span>
               <button type="button" onClick={() => stopVideoAgent(agent.chat)} aria-label={t.agentStop} data-tooltip={t.agentStop} className="flex h-5 w-5 items-center justify-center rounded-[4px] text-text-300 hover:bg-bg-200 hover:text-text-100">
@@ -410,7 +404,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
       </div>
 
       {status === "error" || (status !== "ready" && !timeline) ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+        <div role={status === "error" ? "alert" : undefined} className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
           {status === "error" ? (
             <>
               <AlertTriangle className="h-5 w-5 text-red-500" />
@@ -418,7 +412,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
               <pre className="max-h-48 max-w-lg overflow-auto whitespace-pre-wrap break-words rounded-[6px] bg-bg-200/60 px-2.5 py-2 text-left font-mono text-[11.5px] leading-snug text-text-200 custom-scrollbar">{loadError}</pre>
               {repairError && <p className="max-w-md whitespace-pre-wrap text-[12px] text-red-600 dark:text-red-400">{repairError}</p>}
               <div className="flex gap-2">
-                <Button variant="primary" onClick={() => void repair("open")} disabled={repairing}>
+                <Button variant="primary" onClick={() => void repair()} disabled={repairing}>
                   {repairing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wrench className="h-3.5 w-3.5" />}
                   {t.repair}
                 </Button>
@@ -436,7 +430,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
           <MadeNotice workspace={workspace} slug={slug} />
           <SilentNotice workspace={workspace} slug={slug} />
           {menuError && (
-            <div className="flex shrink-0 items-start gap-2 border-b border-red-500/30 bg-red-500/10 px-3 py-1.5">
+            <div role="alert" className="flex shrink-0 items-start gap-2 border-b border-red-500/30 bg-red-500/10 px-3 py-1.5">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-500" />
               <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[11.5px] leading-snug text-text-200">{menuError}</p>
               <button type="button" onClick={() => setMenuError(null)} aria-label={t.dismiss} className="rounded-[6px] p-0.5 text-text-400 hover:bg-bg-200 hover:text-text-100">
@@ -445,14 +439,14 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
             </div>
           )}
           {externalError && (
-            <div className="flex shrink-0 items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5">
+            <div role="alert" className="flex shrink-0 items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
               <div className="min-w-0 flex-1">
                 <p className="text-[11.5px] font-medium text-text-100">{t.timelineInvalidExternal}</p>
                 <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-snug text-text-300">{externalError}</p>
                 {repairError && <p className="whitespace-pre-wrap text-[11.5px] text-red-600 dark:text-red-400">{repairError}</p>}
               </div>
-              <Button variant="secondary" className="h-6 px-2 text-[11.5px]" onClick={() => void repair("external")} disabled={repairing}>
+              <Button variant="secondary" className="h-6 px-2 text-[11.5px]" onClick={() => void repair()} disabled={repairing}>
                 {repairing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wrench className="h-3 w-3" />}
                 {t.repair}
               </Button>
@@ -534,5 +528,5 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
 function SavedNote() {
   const t = useTranslations().videoPanel;
   const saved = useTimelineStore((s) => s.saved);
-  return <span role="status" className="ml-1 shrink-0 text-[12px] text-text-400">{saved ? t.saved : t.saving}</span>;
+  return <span role="status" data-agent-knows className="ml-1 shrink-0 text-[12px] text-text-400">{saved ? t.saved : t.saving}</span>;
 }

@@ -5,7 +5,8 @@ import type { VideoVersion } from "./videoHistory";
 export type VideoConfirmRequest =
   | { kind: "delete-project"; project: VideoProjectInfo }
   | { kind: "delete-template"; template: TemplateInfo }
-  | { kind: "delete-version"; version: VideoVersion };
+  | { kind: "delete-version"; version: VideoVersion }
+  | { kind: "free-space"; files: number; bytes: number };
 
 type Host = (request: VideoConfirmRequest, done: (accepted: boolean) => void) => void;
 

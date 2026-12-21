@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, useId, useRef, useMemo, memo, type ReactNode } from "react";
+import { Suspense, useContext, useState, useEffect, useId, useRef, useMemo, memo, type ReactNode } from "react";
 import {
   Copy,
   Check,
@@ -58,6 +58,7 @@ import { LiveStatus } from "./message/LiveStatus";
 import { livePhaseOf, tokensLabel, withTurnStatus, type ReasoningTimes, type WorkItem } from "./message/liveFormat";
 import { averageGenSpeed, speedLabel } from "@/lib/genSpeed";
 import { TurnChanges } from "./message/TurnChanges";
+import { ReplyFooter } from "./message/replyFooter";
 import { CreatedSessionsCard, SessionMessageCard } from "./message/SessionCards";
 import { ArtifactChatCard } from "./artifacts/ArtifactChatCard";
 import { lazyRetry } from "@/lib/lazyRetry";
@@ -89,6 +90,9 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   streaming?: boolean;
+
+  /** A reply cut in two (a message the user sent meanwhile, a compaction): its first part's id. */
+  partOf?: string;
 
   toolData?: Record<string, ToolDetail>;
 
@@ -892,6 +896,7 @@ function MessageBody({
   const tBg = useTranslations().commandBackground;
   const voiceReplyLabel = useTranslations().chatInput.voiceReply;
   const bgKeys = useShortcutLabel("moveToBackground");
+  const footer = useContext(ReplyFooter);
 
   return (
     <ReplyFiles value={message.cloudFiles}>
@@ -999,6 +1004,7 @@ function MessageBody({
         {!isUser && !streaming && chatId && message.changedFiles && message.changedFiles.length > 0 && (
           <TurnChanges files={message.changedFiles} toolData={toolData} endMap={endMap} subagentEdits={message.subagentEdits} onReview={onReviewChanges} />
         )}
+        {!isUser && !streaming && footer?.(message)}
         {movable && (
           <div className="mt-1 flex items-center gap-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
             <button

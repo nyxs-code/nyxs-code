@@ -20,6 +20,7 @@ import type { ContextBreakdown } from "@/lib/claudeCodeUsage";
 import type { DiffLine, ToolDetail } from "@/lib/toolDetail";
 import type { ImageAttachment } from "@/lib/turnInput";
 import type { TurnSide } from "@/lib/useStreamingChats";
+import type { VideoSelection } from "@/lib/video/editorSelection";
 
 export type SessionStatus = "queued" | "working" | "needs_input" | "done" | "failed" | "stopped";
 
@@ -228,12 +229,19 @@ function slimImage<T extends ImageAttachment & CloudAttachment>(image: T): T {
   return image.fid || image.dataUrl.length > MAX_INLINE_IMAGE ? { ...image, dataUrl: "" } : image;
 }
 
+/** What was selected in the video editor, without the pictures of what was drawn that don't fit in an event. */
+function slimDrawing(video: VideoSelection): VideoSelection {
+  const { drawing } = video;
+  if (!drawing?.pictures.some((p) => p.dataUrl.length > MAX_INLINE_IMAGE)) return video;
+  return { ...video, drawing: { ...drawing, pictures: drawing.pictures.map((p) => (p.dataUrl.length > MAX_INLINE_IMAGE ? { ...p, dataUrl: "" } : p)) } };
+}
+
 /**
  * A message as it leaves the computer. Without `responseMessages`: they are the model's own copy
  * of the turn (its tool results whole), which only the host needs to go on.
  */
 function publicMessage(message: ChatMessage, redact: Redactor): ChatMessage {
-  const { responseMessages: _own, content, reasoningData, images, documents, elements, element, ...rest } = message;
+  const { responseMessages: _own, content, reasoningData, images, documents, elements, element, video, ...rest } = message;
   const open = message.streaming === true;
   const written = (text: string) => {
     const shown = redact.text(text, open);
@@ -248,6 +256,7 @@ function publicMessage(message: ChatMessage, redact: Redactor): ChatMessage {
     e.screenshot && e.screenshot.length > MAX_INLINE_IMAGE ? { ...e, screenshot: undefined } : e;
   if (elements) out.elements = clean(elements.map(slimElement), redact);
   if (element) out.element = clean(slimElement(element), redact);
+  if (video) out.video = clean(slimDrawing(video), redact);
   return out;
 }
 

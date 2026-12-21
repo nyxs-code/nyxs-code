@@ -11,6 +11,7 @@ const set = (next: typeof state) => {
   for (const l of [...listeners]) l();
 };
 
+export const getRecordPanel = () => state;
 export const useRecordPanel = () =>
   useSyncExternalStore(
     (l) => {

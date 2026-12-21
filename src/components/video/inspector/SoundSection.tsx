@@ -31,7 +31,7 @@ function progressText(p: SoundProgress, t: T): string {
 function Failed({ error, t, onRetry }: { error: string; t: T; onRetry?: () => void }) {
   return (
     <div className="flex items-start gap-2">
-      <p className="min-w-0 flex-1 break-words text-[11.5px] leading-snug text-danger">{t.soundFailed.replace("{error}", error)}</p>
+      <p role="alert" className="min-w-0 flex-1 break-words text-[11.5px] leading-snug text-danger">{t.soundFailed.replace("{error}", error)}</p>
       {onRetry && (
         <button type="button" onClick={onRetry} className="shrink-0 rounded-[6px] px-1.5 py-0.5 text-[11.5px] font-medium text-text-200 hover:bg-bg-200">
           {t.soundRetry}

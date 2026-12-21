@@ -45,6 +45,22 @@ export function setMotionDragData(dt: DataTransfer, preset: string): void {
   dt.effectAllowed = "copy";
 }
 
+/** Drag data type for a way in, a loop or a way out, dropped on a clip. Payload: JSON `{ "side", "card" }`. */
+export const VIDEO_MOVE_MIME = "application/x-nyxs-video-move";
+
+export function setMoveDragData(dt: DataTransfer, side: string, card: string): void {
+  dt.setData(VIDEO_MOVE_MIME, JSON.stringify({ side, card }));
+  dt.effectAllowed = "copy";
+}
+
+/** Drag data type for a text's animation, dropped on a text clip. Payload: JSON `{ "id" }`. */
+export const VIDEO_TEXT_MOTION_MIME = "application/x-nyxs-video-text-motion";
+
+export function setTextMotionDragData(dt: DataTransfer, id: string): void {
+  dt.setData(VIDEO_TEXT_MOTION_MIME, JSON.stringify({ id }));
+  dt.effectAllowed = "copy";
+}
+
 /** Drag data type for a Transitions tab card, dropped on the clip coming in. Payload: JSON `{ "kind" }`, the card id. */
 export const VIDEO_TRANSITION_MIME = "application/x-nyxs-video-transition";
 
@@ -75,6 +91,8 @@ export function hasTimelineDragData(dt: DataTransfer): boolean {
     dt.types.includes(VIDEO_CLIP_MIME) ||
     dt.types.includes(VIDEO_SOUND_MIME) ||
     dt.types.includes(VIDEO_MOTION_MIME) ||
+    dt.types.includes(VIDEO_MOVE_MIME) ||
+    dt.types.includes(VIDEO_TEXT_MOTION_MIME) ||
     dt.types.includes(VIDEO_TRANSITION_MIME) ||
     dt.types.includes(VIDEO_CAPTION_STYLE_MIME) ||
     dt.types.includes(VIDEO_COLOR_MIME)

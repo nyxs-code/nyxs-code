@@ -2,11 +2,13 @@
 
 import { getRenderJobs, type RenderJob } from "@/components/video/render/renderJobs";
 import { type Clip, type Composition, clipEnd } from "@/lib/video/timelineSchema";
+import { motionText } from "@/lib/video/motionEdits";
 import { selectionOf, selectionText } from "@/lib/video/editorSelection";
 import { scenePreviewText } from "@/lib/video/scenePreviewFeed";
 import { commentsText } from "@/lib/video/comments";
-import { playerOf, shellOf, shellOnScreen, type VideoTarget } from "@/lib/video/videoControl";
+import { playerOf, shellOf, shellOnScreen, type LivePlayer, type VideoTarget } from "@/lib/video/videoControl";
 import { getTimelineState } from "@/lib/video/timelineStore";
+import { editorText, windowText } from "./screen";
 import { clip, compOf, atTime, noticeLine } from "./shared";
 
 export function clipLine(c: Clip): string {
@@ -17,7 +19,7 @@ export function clipLine(c: Clip): string {
     : c.type === "shape" ? c.shape
     : `asset ${c.assetId}${"trimStart" in c && c.trimStart ? `, trim ${c.trimStart}` : ""}${c.type === "video" && c.playbackRate ? `, ${c.playbackRate}×` : ""}`;
   const sound = c.type === "video" || c.type === "audio" ? c.sound : undefined;
-  const extras = [c.name ? `name "${c.name}"` : "", sound?.clean ? `voice cleaned ${Math.round(sound.clean * 100)}%` : "", sound?.gainDb !== undefined ? `leveled ${sound.gainDb > 0 ? "+" : ""}${sound.gainDb} dB` : "", c.transitionIn ? `transition ${c.transitionIn.kind}` : "", c.crop ? "cropped" : "", (c.type === "video" || c.type === "image") && c.focus ? "follows a point of its picture (focus)" : "", c.mask ? `mask ${c.mask.shape}` : "", (c.type === "video" || c.type === "image") && c.cutout ? `background out, ${c.cutout.behind === "none" ? "nothing" : c.cutout.behind} behind` : "", c.type === "text" && c.behindPeople ? "behind the people" : "", c.effects?.length ? `effects ${c.effects.map((e) => e.kind).join("+")}` : ""].filter(Boolean);
+  const extras = [c.name ? `name "${c.name}"` : "", sound?.clean ? `voice cleaned ${Math.round(sound.clean * 100)}%` : "", sound?.gainDb !== undefined ? `leveled ${sound.gainDb > 0 ? "+" : ""}${sound.gainDb} dB` : "", c.transitionIn ? `transition ${c.transitionIn.kind}` : "", c.crop ? "cropped" : "", (c.type === "video" || c.type === "image") && c.focus ? "follows a point of its picture (focus)" : "", c.mask ? `mask ${c.mask.shape}` : "", (c.type === "video" || c.type === "image") && c.cutout ? `background out, ${c.cutout.behind === "none" ? "nothing" : c.cutout.behind} behind` : "", c.type === "text" && c.behindPeople ? "behind the people" : "", motionText(c), c.effects?.length ? `effects ${c.effects.map((e) => e.kind).join("+")}` : ""].filter(Boolean);
   return `${c.id} ${c.type} ${c.from}–${clipEnd(c)} ${what}${extras.length ? ` (${extras.join(", ")})` : ""}`;
 }
 
@@ -47,20 +49,25 @@ export function snapshotText(t: VideoTarget): string {
     : onScreen ? "open in Nyxs Video, on screen" : "open in Nyxs Video, out of sight (it shows another chat)";
   lines.push(`Project videos/${t.slug}: ${where}.`);
   lines.push(`Saved: ${t.saveError() ? `no, the last save failed: ${t.saveError()}` : t.unsaved() ? "edits pending" : "yes"}. Undo ${t.canUndo() ? "available" : "empty"}, redo ${t.canRedo() ? "available" : "empty"}.`);
-  lines.push(`Compositions: ${tl.compositions.map((c) => `${c.id === comp.id ? "*" : ""}${c.id} ${c.width}×${c.height} ${c.fps}fps ${c.durationInFrames}f bg ${c.background}`).join("; ")}`);
+  lines.push(`Compositions: ${tl.compositions.map((c) => `${c.id === comp.id ? "*" : ""}${c.id} ${c.width}×${c.height} ${c.fps}fps ${c.durationInFrames}f bg ${c.background}${c.motionBlur ? ` motion blur ${c.motionBlur}` : ""}`).join("; ")}`);
   if (tl.assets.length) lines.push(`Assets: ${tl.assets.map((a) => `${a.id} ${a.kind} "${a.name}"${a.durationInFrames ? ` ${a.durationInFrames}f@${a.fps ?? comp.fps}` : ""}${a.width ? ` ${a.width}×${a.height}` : ""}`).join("; ")}`);
   lines.push(`Playhead ${atTime(t.playhead(), comp.fps)}.`);
-  lines.push(selectionText(selectionOf(tl, comp, { slug: t.slug, clipIds: t.selection(), playhead: t.playhead(), inPoint, outPoint })));
+  const markerId = t.kind === "live" ? getTimelineState().selection.markerId : null;
+  lines.push(selectionText(selectionOf(tl, comp, { slug: t.slug, clipIds: t.selection(), playhead: t.playhead(), inPoint, outPoint, markerId })));
   lines.push(commentsText(comp));
   if (t.kind === "live") {
     const s = getTimelineState();
     lines.push(`Timeline zoom ${Math.round(s.zoom * 100) / 100} px/frame, snapping ${s.snapping ? "on" : "off"}, track size ${s.trackSize}.`);
-    if (live) {
-      const p = live.panels();
-      lines.push(`Panels: media ${p.bin ? "shown" : "hidden"}, inspector ${p.inspector ? "shown" : "hidden"}.`);
-    }
+    let player: LivePlayer | null = null;
     try {
-      const st = playerOf(t).state();
+      player = playerOf(t);
+    } catch {
+      // Not loaded, or showing an old version: said below.
+    }
+    if (live) lines.push(...editorText(t, comp, player), ...windowText());
+    if (!player) lines.push(s.viewing ? "Player: on the old version." : "Player: not loaded.");
+    else {
+      const st = player.state();
       const status = st.startError ? `failed to start: ${st.startError}` : st.ready ? (st.playing ? "playing" : "paused") : st.timedOut ? "didn't start" : "starting";
       lines.push(`Player: ${status}, loop ${st.loop ? "on" : "off"}, rate ${st.rate}, volume ${st.volume}${st.muted ? " muted" : ""}, zoom ${st.zoom}${st.sceneError ? `. Scene error: ${st.sceneError.message}` : ""}.`);
       if (st.sceneIssues.length) {
@@ -74,8 +81,6 @@ export function snapshotText(t: VideoTarget): string {
             .join("\n")}`,
         );
       }
-    } catch {
-      lines.push("Player: not loaded.");
     }
     const smooth = scenePreviewText(comp);
     if (smooth) lines.push(smooth);

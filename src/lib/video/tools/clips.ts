@@ -4,10 +4,13 @@ import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
 import { updateComment } from "@/lib/video/commands";
 import * as ops from "@/lib/video/timelineOps";
-import { TRANSITION_KINDS } from "@/lib/video/timelineSchema";
+import { EASINGS, MOTION_LOOP_KINDS, MOTION_MOVE_KINDS, TRANSITION_KINDS } from "@/lib/video/timelineSchema";
 import { addCommentTo, findComment, openComments, removeCommentIn, reopenCommentIn, resolveCommentIn } from "@/lib/video/comments";
-import { runEdit, targetFor, type VideoCallContext } from "@/lib/video/videoControl";
+import { isReplyOf } from "@/lib/video/videoChats";
+import { runEdit, targetFor, type VideoCallContext, type VideoTarget } from "@/lib/video/videoControl";
 import { applyMotionPreset, MOTION_PRESETS } from "@/lib/video/motionPresets";
+import { animateClips } from "@/lib/video/motionEdits";
+import { TEXT_ANIMATION_LIST } from "@/lib/video/textMotions";
 import { applyColorStyle, COLOR_STYLES } from "@/lib/video/colorPresets";
 import { presetTransition, transitionPreset, TRANSITION_PRESET_IDS } from "@/lib/video/transitionPresets";
 import { isTextTemplate, templateClipInput, TEXT_TEMPLATES } from "@/lib/video/textPresets";
@@ -15,12 +18,29 @@ import { getTimelineState, timelineActions } from "@/lib/video/timelineStore";
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
 import { compOf, frameArg, edit } from "./shared";
 
+/** Everything the latest reply of this chat that changed the video did: its key and the steps it takes. */
+function wholeReply(which: "undo" | "redo", t: VideoTarget, ctx: VideoCallContext, withOthers: boolean): { reply: string; steps: number } | null {
+  const own = [...t.replies()].find(([key, r]) => isReplyOf(key, ctx.chat) && r[which] > 0);
+  if (!own) return null;
+  const [reply, { undo, redo, others }] = own;
+  if (which === "undo" && others && !withOthers) {
+    throw new VideoToolError(
+      `After those changes the video was edited ${others === 1 ? "once more" : `${others} more times`} by the user or another session, and going back to before them would lose that too. Nothing was changed. Tell the user and, if they agree, call undo with turn: true and with_later: true; or put back only what they mean with the other tools.`,
+    );
+  }
+  return { reply, steps: which === "undo" ? undo : redo };
+}
+
 async function historyStep(which: "undo" | "redo", input: Json, ctx: VideoCallContext): Promise<VideoToolResult> {
   const steps = Math.max(1, Math.min(50, Math.round(Number(input.steps) || 1)));
   let done = 0;
   const text = await runEdit(ctx, async (tl, _c, t) => {
-    for (; done < steps; done++) {
-      if (!(which === "undo" ? await t.undo() : await t.redo())) break;
+    if (input.turn === true) {
+      const whole = wholeReply(which, t, ctx, input.with_later === true);
+      if (!whole) return { timeline: tl, message: which === "undo" ? "Nothing you did in this chat is left to undo in this video." : "There is nothing of yours to redo in this video." };
+      if (await t[which](whole.reply)) done = whole.steps;
+    } else {
+      while (done < steps && (await t[which]())) done++;
     }
     const comp = ops.getComposition(t.timeline(), t.compositionId());
     const left = t.filesLeft();
@@ -61,7 +81,7 @@ export const CLIP_TOOLS: VideoToolDef[] = [
   {
     name: "update_clip",
     description:
-      "Changes a clip's fields: text, style, transform, opacity, animation, volume, fit, kenBurns, fadeIn, name, from, durationInFrames, captions, highlightColor… style, transform and animation merge with what's there; null removes a field. Any of them can be { keyframes: [...] } where the schema allows.",
+      "Changes a clip's fields: text, style, transform, opacity, animation, motion, motionBlur, volume, fit, kenBurns, fadeIn, name, from, durationInFrames, captions, highlightColor… style, transform, animation and motion merge with what's there; null removes a field. Any of them can be { keyframes: [...] } where the schema allows.",
     inputSchema: schema({ clip_id: { type: "string" }, patch: { type: "object", description: "The fields to change." } }, ["clip_id", "patch"]),
     readOnly: false,
     run: (input, ctx) => edit(ctx, (tl, c) => edits.updateClip(tl, c, input)),
@@ -191,10 +211,10 @@ export const CLIP_TOOLS: VideoToolDef[] = [
   {
     name: "keyframe",
     description:
-      "Keyframes of a clip, with frames RELATIVE to its start. action add (path: transform.x, transform.y, transform.scale, transform.rotation, opacity, volume, effects.0.amount; frame, the playhead by default; value, the current one by default; easing), move (frame, to_frame), remove (frame), preset (a ready camera move on a video, image, text or shape clip, the same as the editor's Motion tab; library lists the 26 by category; amount scales it, 1 by default; frame is where a punch-zoom lands or a shake starts, 0 by default; seconds is how long a shake lasts, 2 by default; point {x, y} is what zoom-point zooms to, in composition px; it replaces the keyframes of the transform values it moves, and the opacity for zoom-exit).",
+      "Keyframes of a clip, with frames RELATIVE to its start. action add (path: transform.x, transform.y, transform.scale, transform.rotation, opacity, volume, effects.0.amount; frame, the playhead by default; value, the current one by default; easing), move (frame, to_frame), ease (frame, easing: changes the curve from the keyframes there to the next ones, of path or of all), remove (frame), preset (a ready camera move on a video, image, text or shape clip, the same as the editor's Motion tab; library lists the 26 by category; amount scales it, 1 by default; frame is where a punch-zoom lands or a shake starts, 0 by default; seconds is how long a shake lasts, 2 by default; point {x, y} is what zoom-point zooms to, in composition px; it replaces the keyframes of the transform values it moves, and the opacity for zoom-exit).",
     inputSchema: schema(
       {
-        action: { type: "string", enum: ["add", "move", "remove", "preset"] },
+        action: { type: "string", enum: ["add", "move", "ease", "remove", "preset"] },
         clip_id: { type: "string" },
         path: { type: "string" },
         preset: { type: "string", enum: [...MOTION_PRESETS] },
@@ -204,7 +224,7 @@ export const CLIP_TOOLS: VideoToolDef[] = [
         frame: { type: "number" },
         to_frame: { type: "number" },
         value: { type: "number" },
-        easing: { type: "string", enum: ["linear", "ease-in", "ease-out", "ease-in-out", "spring"] },
+        easing: { description: `How it goes from this keyframe to the next: ${EASINGS.join(", ")}, or a curve of your own, {bezier: [x1, y1, x2, y2]}.` },
       },
       ["action", "clip_id"],
     ),
@@ -237,18 +257,18 @@ export const CLIP_TOOLS: VideoToolDef[] = [
   },
   {
     name: "effect",
-    description: "A clip's effects. action add (effect), update (index, effect), remove (index), style (a ready colour look on a video or image clip, the same as the editor's Color tab: original removes it, vivid, warm, cinematic, faded, black-white, noir, vintage, cold, teal-orange, sunset, night; it replaces only the colour effects, tints included). effect: {kind: blur|brightness|contrast|saturate|grayscale|sepia|invert, amount}, {kind: hue-rotate, degrees}, {kind: drop-shadow, x, y, blur, color}, {kind: chroma-key, color, tolerance}, {kind: vignette, amount}, {kind: tint, color, amount 0..1, blend: color|soft-light|overlay|multiply|screen|lighten|darken} (a colour mixed into the picture, soft-light by default).",
+    description: "A clip's effects, and how it moves. action animate gives clips a movement without keyframes, which stays right when they're trimmed: in, loop and out (a kind, {kind, strength 0..1, durationInFrames, easing}, or null to take it off, a text's own animation too; loop takes speed and sync: \"music\" to follow the sound), text_style (how a text comes in and leaves by letters or words; library lists them) and motion_blur (0..1, null for the composition's; without clips, the whole composition's). action add (effect), update (index, effect), remove (index), style (a ready colour look on a video or image clip, the same as the editor's Color tab: original removes it, vivid, warm, cinematic, faded, black-white, noir, vintage, cold, teal-orange, sunset, night; it replaces only the colour effects, tints included). effect: {kind: blur|brightness|contrast|saturate|grayscale|sepia|invert, amount}, {kind: hue-rotate, degrees}, {kind: drop-shadow, x, y, blur, color}, {kind: chroma-key, color, tolerance}, {kind: vignette, amount}, {kind: tint, color, amount 0..1, blend: color|soft-light|overlay|multiply|screen|lighten|darken} (a colour mixed into the picture, soft-light by default).",
     inputSchema: schema(
-      { action: { type: "string", enum: ["add", "update", "remove", "style"] }, clip_id: { type: "string" }, index: { type: "number" }, effect: { type: "object" }, style: { type: "string", enum: [...COLOR_STYLES] } },
-      ["action", "clip_id"],
+      { action: { type: "string", enum: ["add", "update", "remove", "style", "animate"] }, clip_id: { type: "string" }, clip_ids: { type: "array", items: { type: "string" }, description: "animate: several at once." }, in: { description: `animate: ${MOTION_MOVE_KINDS.join(", ")}.` }, loop: { description: `animate: ${MOTION_LOOP_KINDS.join(", ")}.` }, out: { description: "animate: the kinds of in." }, text_style: { description: `animate, on text clips: one of ${TEXT_ANIMATION_LIST.map((a) => a.id).join(", ")}, or {in, out} with one of them to change only that side.` }, motion_blur: { description: "animate: 0 to 1, or null." }, index: { type: "number" }, effect: { type: "object" }, style: { type: "string", enum: [...COLOR_STYLES] } },
+      ["action"],
     ),
     readOnly: false,
-    run: (input, ctx) => edit(ctx, (tl, c) => (input.action === "style" ? applyColorStyle(tl, c, input) : edits.editEffect(tl, c, input))),
+    run: (input, ctx) => edit(ctx, (tl, c) => (input.action === "style" ? applyColorStyle(tl, c, input) : input.action === "animate" ? animateClips(tl, c, input) : edits.editEffect(tl, c, input))),
   },
   {
     name: "update_composition",
-    description: "Changes the composition's settings: name, width, height, fps, durationInFrames, background.",
-    inputSchema: schema({ name: { type: "string" }, width: { type: "number" }, height: { type: "number" }, fps: { type: "number" }, durationInFrames: { type: "number" }, background: { type: "string" } }),
+    description: "Changes the composition's settings: name, width, height, fps, durationInFrames, background, motionBlur (0..1 on everything that moves, null for none). Another width or height is another format, the same as the header's menu: every clip keeps its place in the frame, and titles and shapes scale to fit.",
+    inputSchema: schema({ motionBlur: { description: "0 to 1, or null." }, name: { type: "string" }, width: { type: "number" }, height: { type: "number" }, fps: { type: "number" }, durationInFrames: { type: "number" }, background: { type: "string" } }),
     readOnly: false,
     run: (input, ctx) => edit(ctx, (tl, c) => edits.updateComposition(tl, c, input)),
   },
@@ -268,15 +288,20 @@ export const CLIP_TOOLS: VideoToolDef[] = [
   },
   {
     name: "undo",
-    description: "Undoes the latest step of the editor's history (the same one the user's Ctrl+Z walks, so it may be an edit of theirs: snapshot if unsure). A batch is one step.",
-    inputSchema: schema({ steps: { type: "number", description: "How many; default 1." } }),
+    description:
+      "Undoes the latest step of the editor's history (the same one the user's Ctrl+Z walks, so it may be an edit of theirs: snapshot if unsure). A batch is one step. turn: true takes back everything your latest turn that changed this video did, at once, as \"Undo these changes\" under your reply does: for \"undo what you did\". Call it again for the turn before. When somebody edited after it, it changes nothing and says so; with_later: true goes on and takes those edits back too, only after the user agrees.",
+    inputSchema: schema({
+      steps: { type: "number", description: "How many; default 1." },
+      turn: { type: "boolean", description: "Everything your latest turn that changed the video did, instead of steps." },
+      with_later: { type: "boolean", description: "With turn: also take back the edits made after it." },
+    }),
     readOnly: false,
     run: (input, ctx) => historyStep("undo", input, ctx),
   },
   {
     name: "redo",
-    description: "Redoes what undo took back.",
-    inputSchema: schema({ steps: { type: "number" } }),
+    description: "Redoes what undo took back. turn: true brings back a whole turn of yours that was undone, by you or by the user, with the edits that went with it.",
+    inputSchema: schema({ steps: { type: "number" }, turn: { type: "boolean" } }),
     readOnly: false,
     run: (input, ctx) => historyStep("redo", input, ctx),
   },

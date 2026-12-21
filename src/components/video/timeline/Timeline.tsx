@@ -50,17 +50,19 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
-import { invoke } from "@/lib/ipc";
 import { runVideoCommandHere } from "@/lib/video/commands";
 import { cn } from "@/lib/utils";
-import type { Asset, Clip, TimelineComment, Track, TrackKind } from "@/lib/video/timelineSchema";
+import type { Clip, TimelineComment, Track, TrackKind } from "@/lib/video/timelineSchema";
 import { addCommentTo, commentsOf, removeCommentIn, reopenCommentIn, resolveCommentIn } from "@/lib/video/comments";
 import { TRACK_KINDS, newId } from "@/lib/video/timelineSchema";
 import * as ops from "@/lib/video/timelineOps";
+import { heldPicture } from "@/lib/video/holdFrame";
+import { registerTimelineScroll } from "@/lib/video/timelineScroll";
 import { isMediaClip } from "@/lib/video/replaceClip";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
+  flushSave,
   getPlayhead,
   getTimelineState,
   subscribePlayhead,
@@ -98,7 +100,9 @@ import {
   VIDEO_CLIP_MIME,
   VIDEO_COLOR_MIME,
   VIDEO_MOTION_MIME,
+  VIDEO_MOVE_MIME,
   VIDEO_SOUND_MIME,
+  VIDEO_TEXT_MOTION_MIME,
   VIDEO_TRANSITION_MIME,
   assetBeingDragged,
   hasTimelineDragData,
@@ -119,6 +123,8 @@ import type { Stretch } from "@/lib/video/footageSearch";
 import { droppedSubtitles, importSubtitles } from "../library/captionLanguageActions";
 import { dropSound, type SoundDrag } from "../library/soundActions";
 import { applyMotion } from "../library/motionActions";
+import { applyMove, applyTextAnimation } from "../library/moveActions";
+import type { MoveCard, MoveSide } from "../library/moveCards";
 import { applyTransition } from "../library/transitionActions";
 import { applyColor } from "../library/colorActions";
 import { applyCaptionStyle } from "../library/captionActions";
@@ -257,6 +263,22 @@ export function Timeline({ className }: TimelineProps) {
     timelineActions.setZoom(fitZoom(comp.durationInFrames, el.clientWidth - HEADER_WIDTH), true);
     el.scrollLeft = 0;
   }, []);
+
+  useEffect(
+    () =>
+      registerTimelineScroll({
+        to: (frame) => {
+          const el = scrollerRef.current;
+          if (el) el.scrollLeft = Math.max(0, frame * getTimelineState().zoom - 32);
+        },
+        shown: () => {
+          const el = scrollerRef.current;
+          const { zoom } = getTimelineState();
+          return el ? [Math.floor(el.scrollLeft / zoom), Math.floor((el.scrollLeft + el.clientWidth - HEADER_WIDTH) / zoom)] : [0, 0];
+        },
+      }),
+    [],
+  );
 
   // Fit the whole composition when a project or composition opens.
   useEffect(() => {
@@ -555,6 +577,16 @@ export function Timeline({ className }: TimelineProps) {
         if (target) applyMotion((JSON.parse(motionData) as { preset: string }).preset, [target.id], frame);
         return;
       }
+      const moveData = e.dataTransfer.getData(VIDEO_MOVE_MIME);
+      const textMotionData = e.dataTransfer.getData(VIDEO_TEXT_MOTION_MIME);
+      if (moveData || textMotionData) {
+        // On the clip under the pointer, as effect {action: "animate"} does; selected, so its settings are at hand.
+        const target = row?.track.clips.find((c) => frame >= c.from && frame < c.from + c.durationInFrames);
+        const ids = target ? [target.id] : [];
+        const { side, card } = JSON.parse(moveData || "{}") as { side: MoveSide; card: MoveCard };
+        if (moveData ? applyMove(side, card, ids) : applyTextAnimation((JSON.parse(textMotionData) as { id: string }).id, ids)) timelineActions.select(ids);
+        return;
+      }
       const transitionData = e.dataTransfer.getData(VIDEO_TRANSITION_MIME);
       if (transitionData) {
         // Into the clip under the pointer, as set_transition does.
@@ -589,15 +621,14 @@ export function Timeline({ className }: TimelineProps) {
     }
   };
 
-  /** Renders the composition at the playhead, imports it as a still and holds it for 2 s. */
+  /** Holds the clip's picture at the playhead for 2 s. */
   const freezeAtPlayhead = async (clipId: string) => {
-    const s = getTimelineState();
-    if (!s.project || !s.compositionId) return;
+    const { project: open } = getTimelineState();
+    const clip = comp && ops.locateClip(comp, clipId)?.clip;
+    if (!open || !comp || clip?.type !== "video") return;
     const frame = getPlayhead();
-    const { workspace, slug } = s.project;
     try {
-      const path = await invoke<string>("video_still", { workspace, slug, compositionId: s.compositionId, frame });
-      const [still] = await invoke<Asset[]>("video_import_media", { workspace, slug, paths: [path] });
+      const still = await heldPicture(open.workspace, open.slug, comp, clip, frame, flushSave);
       if (still) timelineActions.freezeFrame(clipId, frame, still, Math.round(fps * 2));
       setActionError(null);
     } catch (e) {
@@ -776,7 +807,7 @@ export function Timeline({ className }: TimelineProps) {
     return (
       <div className={cn("flex h-full items-center justify-center bg-bg-100 text-[12px] text-text-400", className)}>
         {status === "error" ? (
-          <span className="flex max-w-[480px] items-start gap-2 whitespace-pre-wrap text-danger">
+          <span role="alert" className="flex max-w-[480px] items-start gap-2 whitespace-pre-wrap text-danger">
             <AlertTriangle className="mt-px h-4 w-4 shrink-0" />
             {t.loadError.replace("{error}", loadError ?? "")}
           </span>
@@ -821,13 +852,14 @@ export function Timeline({ className }: TimelineProps) {
         />
         <DropStatus />
         {actionError && !externalError && !saveError && (
-          <span className="ml-2 flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-danger" data-tooltip={actionError}>
+          <span role="alert" className="ml-2 flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-danger" data-tooltip={actionError}>
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{actionError}</span>
           </span>
         )}
         {(externalError || saveError) && (
           <span
+            role="alert"
             className="ml-2 flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-warning"
             data-tooltip={externalError ?? saveError ?? undefined}
           >

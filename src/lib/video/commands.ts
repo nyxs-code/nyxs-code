@@ -1,30 +1,36 @@
+import { getLanguage, getTranslations } from "@/lib/i18n";
 import { invoke } from "@/lib/ipc";
 import { clearFinished, getRenderJobs, type RenderJob } from "@/components/video/render/renderJobs";
 import { HEADER_WIDTH, fitZoom } from "@/components/video/timeline/geometry";
 import { openRecordPanel } from "@/components/video/record/recordPanelState";
+import { listExports } from "./publishApi";
 import { revalidatePlayer } from "@/components/video/playerClient";
+import { RepairFailed, repairProject } from "@/components/video/repairProject";
 import * as edits from "./agentEdits";
+import { APP_COMMANDS, closeOpenProject } from "./appCommands";
 import { compositionUser, removalProblem, removeComposition, renameComposition, showAfterRemoval } from "./compositions";
 import { VideoToolError, type EditResult } from "./agentEdits";
 import * as comments from "./comments";
 import { revealClipSection } from "./inspectorFocus";
 import { setLightCopiesEnabled } from "./lightCopies";
 import { SETTINGS_COMMANDS } from "./settingsCommands";
-import { canRecord } from "./recorder";
+import { canRecord, stopRecording } from "./recorder";
 import { changeFormat } from "./reframe";
 import { isPlayerFullscreen } from "./playerView";
 import { askVideoConfirm, videoConfirmAvailable } from "./confirm";
 import { flushSave, getClipboard, getTimelineState, setClipboard, timelineActions } from "./timelineStore";
 import * as ops from "./timelineOps";
-import type { Composition, Timeline } from "./timelineSchema";
+import { TRACK_KINDS, type Composition, type Timeline } from "./timelineSchema";
 import type { TrackSize } from "./trackHeights";
 import { convertToLight, deleteProject, duplicateProject, install, listProjects, openOutput, renameProject, revealProject, type VideoProjectInfo } from "./videoApi";
 import { requestVideoOpen } from "./videoOpen";
-import { currentLiveTarget, editorShellFor, playerOf, runEdit, shellOf, shellOnScreen, workspaceFor, type EditorShell, type LivePlayer, type VideoCallContext, type VideoTarget } from "./videoControl";
+import { currentLiveTarget, playerOf, runEdit, shellOf, shellOnScreen, workspaceFor, type EditorShell, type LivePlayer, type VideoCallContext, type VideoTarget } from "./videoControl";
 
 type Input = Record<string, unknown>;
 
-export type CommandGroup = "history" | "selection" | "timeline" | "clip" | "effect" | "track" | "marker" | "comment" | "view" | "layout" | "player" | "project" | "render" | "settings";
+/** In the order `editor list` shows them. */
+export const COMMAND_GROUPS = ["history", "selection", "timeline", "clip", "effect", "track", "marker", "comment", "view", "layout", "player", "record", "project", "render", "app", "settings"] as const;
+export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 
 /** Where a command can run: the document itself, the editor on screen, its live player, or the
  *  project folder without opening anything. */
@@ -147,8 +153,8 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
   {
     id: "history.undo",
     group: "history",
-    title: "Undo the last edit (or several).",
-    args: "{steps?: number}",
+    title: "Undo the last edit (or several), or everything your latest turn did.",
+    args: "{steps?: number, turn?: true, with_later?: true}",
     readOnly: false,
     needs: "workspace",
     run: ({ input, host, ctx }) => host.runTool("undo", input, ctx),
@@ -157,7 +163,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
     id: "history.redo",
     group: "history",
     title: "Redo what undo took back.",
-    args: "{steps?: number}",
+    args: "{steps?: number, turn?: true}",
     readOnly: false,
     needs: "workspace",
     run: ({ input, host, ctx }) => host.runTool("redo", input, ctx),
@@ -507,7 +513,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
   {
     id: "clip.update",
     group: "clip",
-    title: "Change a clip's fields (style, transform, animation, transitionIn, kenBurns…; null deletes).",
+    title: "Change a clip's fields (style, transform, animation, motion, transitionIn, kenBurns…; null deletes).",
     args: "{clip_id: string, patch: object}",
     readOnly: false,
     edit: (tl, compId, input) => edits.updateClip(tl, compId, input),
@@ -524,7 +530,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
     id: "composition.update",
     group: "timeline",
     title: "Change the composition's name, size, fps, length or background.",
-    args: "{name?, width?, height?, fps?, durationInFrames?, background?}",
+    args: "{name?, width?, height?, fps?, durationInFrames?, background?, motionBlur?}",
     readOnly: false,
     edit: (tl, compId, input) => edits.updateComposition(tl, compId, input),
   },
@@ -561,7 +567,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
     id: "track.add",
     group: "track",
     title: "Add a track of a kind, named and at a layer.",
-    args: "{kind: \"video\"|\"audio\"|\"text\"|\"shape\"|\"captions\", name?: string, index?: number}",
+    args: `{kind: ${TRACK_KINDS.map((k) => `"${k}"`).join("|")}, name?: string, index?: number}`,
     readOnly: false,
     edit: (tl, compId, input) => edits.editTrack(tl, compId, { ...input, action: "add" }),
   },
@@ -745,7 +751,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
 
   {
     id: "record.open",
-    group: "view",
+    group: "record",
     title: "Open the recorder (the user's voice over the video, the screen or the camera). It only opens it: the user presses Record.",
     args: "{kind?: \"voice\"|\"screen\"|\"camera\"}",
     readOnly: true,
@@ -857,7 +863,11 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       if (!name) throw new VideoToolError("Pass name, the project's new name.");
       if (name === p.name) return `"${p.name}" is already its name.`;
       const live = getTimelineState().project;
-      if (live?.slug === p.slug) await flushSave();
+      if (live?.slug === p.slug) {
+        // Written now: a save or a recording still going would land in the folder's old name.
+        await stopRecording();
+        await flushSave();
+      }
       const info = await renameProject(workspace, p.slug, name);
       if (live?.slug === p.slug) {
         await revalidatePlayer(workspace, p.slug);
@@ -876,7 +886,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
     run: async (env) => {
       const workspace = workspaceFor(env.ctx);
       const p = await projectOf(workspace, env.input.project);
-      const name = argString(env.input.name) ?? `${p.name} (copy)`;
+      const name = argString(env.input.name) ?? getTranslations(getLanguage()).videoPanel.duplicateName.replace("{name}", p.name);
       const info = await duplicateProject(workspace, p.slug, name);
       return `Duplicated "${p.name}" as "${info.name}" (videos/${info.slug}); it is a separate project from now on.`;
     },
@@ -931,6 +941,25 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
     },
   },
   {
+    id: "project.repair",
+    group: "project",
+    title: "Put right a project whose timeline.json can't be opened or was broken from outside (the editor's Repair button): clips sorted, overlapping ones moved to new tracks, those past the end of their file shortened.",
+    args: "{project?: string}",
+    readOnly: false,
+    needs: "workspace",
+    run: async (env) => {
+      const workspace = workspaceFor(env.ctx);
+      const p = await projectOf(workspace, env.input.project);
+      try {
+        await repairProject(workspace, p.slug);
+      } catch (e) {
+        if (e instanceof RepairFailed) throw new VideoToolError(`"${p.name}" can't be put right without guessing, and nothing was changed:\n${e.errors.slice(0, 12).join("\n")}\nversions may have it as it was.`);
+        throw e;
+      }
+      return `videos/${p.slug}/timeline.json is in order.`;
+    },
+  },
+  {
     id: "project.delete",
     group: "project",
     title: "Delete a project and its folder after the user confirms in the editor's dialog.",
@@ -944,13 +973,8 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       const accepted = await askVideoConfirm({ kind: "delete-project", project: p });
       if (!accepted) throw new VideoToolError(`The user didn't confirm: "${p.name}" was not deleted.`);
       const live = getTimelineState().project;
-      if (live?.slug === p.slug) {
-        await flushSave();
-        editorShellFor(workspace, p.slug)?.back();
-        const until = Date.now() + 5000;
-        while (getTimelineState().project?.slug === p.slug && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
-        if (getTimelineState().project?.slug === p.slug) throw new VideoToolError(`"${p.name}" is still open in the editor, so its folder is in use. Ask the user to go back to the project list and run this again.`);
-      }
+      // Its player server and its watcher hold the folder on Windows.
+      if (live?.slug === p.slug && samePath(live.workspace, workspace)) await closeOpenProject();
       await deleteProject(workspace, p.slug);
       return `Deleted "${p.name}" (videos/${p.slug}) and everything in it.`;
     },
@@ -960,7 +984,7 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
   {
     id: "render.list",
     group: "render",
-    title: "List this run's renders of a project.",
+    title: "List this run's renders of a project, and the finished videos its out/ folder has from before (what Publish offers).",
     args: "{project?: string}",
     readOnly: true,
     needs: "workspace",
@@ -968,8 +992,11 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       const workspace = workspaceFor(env.ctx);
       const slug = renderSlug(env.input);
       const jobs = getRenderJobs().filter((j) => j.slug === slug && samePath(j.workspace, workspace));
-      if (!jobs.length) return `No render was started this run of the app for "${slug}". Start one with render; the queue only keeps this run's.`;
-      return jobs.map((j) => `${j.id} · ${j.outputName} · ${j.stage}${j.stage === "rendering" ? ` ${Math.round(j.progress * 100)}%` : ""}${j.outputPath ? ` · ${j.outputPath}` : ""}`).join("\n");
+      const files = await listExports(workspace, slug).catch(() => []);
+      return [
+        jobs.length ? jobs.map((j) => `${j.id} · ${j.outputName} · ${j.stage}${j.stage === "rendering" ? ` ${Math.round(j.progress * 100)}%` : ""}${j.outputPath ? ` · ${j.outputPath}` : ""}`).join("\n") : `No render was started this run of the app for "${slug}". Start one with render; the queue only keeps this run's.`,
+        files.length ? `In out/, newest first:\n${files.map((f) => `${f.path} · ${new Date(f.modifiedAt).toLocaleString("sv-SE").slice(0, 16)}`).join("\n")}` : "",
+      ].filter(Boolean).join("\n");
     },
   },
   {
@@ -1012,6 +1039,9 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       return after === before ? "The queue has only renders in progress: nothing to clear." : `Cleared ${before - after} finished render${before - after === 1 ? "" : "s"} from the queue.`;
     },
   },
+
+  // The window around the editor, its tools' panels, the recorder and the disk.
+  ...APP_COMMANDS,
 
   // Settings › Nyxs Video.
   ...SETTINGS_COMMANDS,
@@ -1118,9 +1148,8 @@ export async function runVideoCommand(ctx: VideoCallContext, id: string, input: 
 
 /** The catalog `editor {action: "list"}` returns: ids, arguments and what each one does. */
 export function editorCommandsText(group?: string): string {
-  const groups: CommandGroup[] = ["history", "selection", "timeline", "clip", "effect", "track", "marker", "comment", "view", "layout", "player", "project", "render", "settings"];
-  const wanted = group ? groups.filter((g) => g === group) : groups;
-  if (group && !wanted.length) return `There is no group "${group}". Groups: ${groups.join(", ")}.`;
+  const wanted = group ? COMMAND_GROUPS.filter((g) => g === group) : COMMAND_GROUPS;
+  if (group && !wanted.length) return `There is no group "${group}". Groups: ${COMMAND_GROUPS.join(", ")}.`;
   const shown = group ? EDITOR_COMMANDS.filter((c) => c.group === group) : EDITOR_COMMANDS;
   const lines = [
     `The editor's own commands (${shown.length}). Run one with editor {"action":"run","command":"<id>","input":{…}}, or several in {"commands":[{…}]} as one undo step. Clips, tracks, markers and comments take the ids that snapshot shows; the project commands take project (a slug or name) and act on the open one when it is left out.`,

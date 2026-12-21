@@ -13,7 +13,7 @@ interface Pending {
 /** The dialog the Video view uses for a deletion the agent asked for: the agent's call waits
  *  here, and nothing is deleted unless the user accepts. It is the picker's own dialog. */
 export function VideoConfirmHost() {
-  const t = useTranslations().videoPanel;
+  const { videoPanel: t, videoSettings: ts } = useTranslations();
   const [pending, setPending] = useState<Pending | null>(null);
   const pendingRef = useRef<Pending | null>(null);
   useEffect(() => {
@@ -24,8 +24,10 @@ export function VideoConfirmHost() {
   useEffect(() => () => pendingRef.current?.done(false), []);
   if (!pending) return null;
   const { request } = pending;
-  const words =
-    request.kind === "delete-template"
+  const words: { title: string; message: string; confirm?: string } =
+    request.kind === "free-space"
+      ? { title: ts.freeConfirmTitle.replace("{n}", String(request.files)).replace("{size}", sizeText(request.bytes)), message: ts.freeConfirmMessage, confirm: ts.freeConfirm }
+      : request.kind === "delete-template"
       ? { title: t.tplDeleteTitle.replace("{name}", request.template.name), message: t.tplDeleteMessage.replace("{size}", sizeText(request.template.bytes)) }
       : request.kind === "delete-version"
         ? { title: t.verDeleteTitle, message: t.verDeleteMessage.replace("{name}", `${titleOf(request.version, t)}, ${timeText(request.version.at)}`) }
@@ -39,7 +41,7 @@ export function VideoConfirmHost() {
     <ConfirmDialog
       title={words.title}
       message={words.message}
-      confirmLabel={t.deleteProject}
+      confirmLabel={words.confirm ?? t.deleteProject}
       cancelLabel={t.cancel}
       danger
       focusCancel

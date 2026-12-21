@@ -74,7 +74,7 @@ export function SoundsPanel() {
         </div>
       </div>
       {error && (
-        <div className="mx-2 mb-2 flex items-start gap-1 rounded-[6px] bg-red-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-red-600 dark:text-red-400">
+        <div role="alert" className="mx-2 mb-2 flex items-start gap-1 rounded-[6px] bg-red-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-red-600 dark:text-red-400">
           <span className="min-w-0 flex-1 break-words">{error}</span>
           {!loadError && (
             <button type="button" onClick={clearSoundError} aria-label={t.dismiss} className="shrink-0 rounded-[4px] p-0.5 hover:bg-red-500/10">
@@ -214,7 +214,7 @@ function EffectRow({ kind, library, busy, onRecorded }: { kind: SfxKind; library
           </>
         )}
       </div>
-      {recordError && <p className="mx-1.5 mb-1 text-[11px] leading-snug text-red-600 dark:text-red-400">{recordError}</p>}
+      {recordError && <p role="alert" className="mx-1.5 mb-1 text-[11px] leading-snug text-red-600 dark:text-red-400">{recordError}</p>}
     </>
   );
 }

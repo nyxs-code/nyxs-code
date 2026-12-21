@@ -4,6 +4,7 @@ import { shownReply, stripToolMarkers } from "@/lib/chatMessages";
 import { getContinuationMessage } from "@/lib/compact";
 import { withDocuments, withPasted } from "@/lib/fileAttachments";
 import { pickedElementsOf, withElementShots, withPickedElements } from "@/lib/pickedElement";
+import { withDrawingPictures } from "@/lib/video/drawing";
 import { withVideoSelection } from "@/lib/video/editorSelection";
 import { modelHistoryImageKeep, withoutOldToolImages } from "@/lib/toolImageHistory";
 import { VOICE_REQUEST_NOTE, VOICE_TURN_NOTE } from "@/lib/claudeVoice/speech";
@@ -51,7 +52,7 @@ export function chatHistory(messages: ChatMessage[], summary = "", compactedUpTo
       if (m.role === "user" && m.voice && m === latest) content += VOICE_TURN_NOTE;
       // Handed over by Claude's voice in a call: the voice tells the user the reply.
       if (m.role === "user" && m.voiceRequest && m === latest) content += VOICE_REQUEST_NOTE;
-      history.push({ role: m.role, content, images: m.role === "user" ? withElementShots(m.images, elements) : m.images });
+      history.push({ role: m.role, content, images: m.role === "user" ? withDrawingPictures(withElementShots(m.images, elements), m.video?.drawing) : m.images });
     }
   }
   return { history, compaction: { upTo: compactedUpTo, hadSummary: Boolean(summary) }, summaryDropped };

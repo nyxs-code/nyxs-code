@@ -1,6 +1,5 @@
 import type { Translations } from "@/lib/i18n";
 import { useTranslations } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { colorStyleOf, IMAGE_ADJUSTMENTS, withAdjustment, type ColorStyle, type ImageAdjustment } from "@/lib/video/colorPresets";
 import type { Animatable, Asset, Clip } from "@/lib/video/timelineSchema";
 import { applyColor } from "../library/colorActions";
@@ -11,6 +10,7 @@ import { AnimRow } from "./AnimRow";
 import { keyLabels } from "./animatable";
 import { Section, SectionAction } from "./fields";
 import type { ClipEditor } from "./ClipInspector";
+import { PickCards } from "./PickCards";
 
 type T = Translations["videoPanel"];
 
@@ -26,28 +26,13 @@ export function LooksSection({ clip, asset, workspace, slug, t }: { clip: Clip; 
   const looks = current && !QUICK_LOOKS.includes(current) ? [...QUICK_LOOKS.slice(0, 3), current] : QUICK_LOOKS;
   return (
     <Section title={t.look} actions={<SectionAction label={t.lookAll} onClick={() => openLibrary("color")} />}>
-      <div role="radiogroup" aria-label={t.look} className="grid grid-cols-4 gap-1.5">
-        {looks.map((style) => (
-          <button
-            key={style}
-            type="button"
-            role="radio"
-            aria-checked={current === style}
-            onClick={() => applyColor(style, [clip.id])}
-            className={cn("group min-w-0 text-[11px] outline-none", current === style ? "text-text-100" : "text-text-300 hover:text-text-100")}
-          >
-            <span
-              className={cn(
-                "relative mb-1.5 block aspect-square overflow-hidden rounded-[6px] group-focus-visible:ring-2 group-focus-visible:ring-accent",
-                current === style && "outline-2 outline-offset-1 outline-accent",
-              )}
-            >
-              <LookPicture style={style} image={image} />
-            </span>
-            <span className="block truncate">{names[style]}</span>
-          </button>
-        ))}
-      </div>
+      <PickCards
+        label={t.look}
+        value={current}
+        cards={looks.map((style) => ({ id: style, name: names[style], picture: () => <LookPicture style={style} image={image} /> }))}
+        onPick={(style) => applyColor(style, [clip.id])}
+        box="aspect-square"
+      />
     </Section>
   );
 }

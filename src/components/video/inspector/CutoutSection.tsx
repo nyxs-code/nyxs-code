@@ -119,7 +119,7 @@ function Trial({ clip, comp, timeline, workspace, slug, t }: { clip: PersonClip;
         <span className="truncate">{busy?.download != null ? t.cutoutDownloading.replace("{percent}", String(Math.round(busy.download * 100))) : trial ? t.cutoutTryAgain : t.cutoutTry}</span>
       </Button>
       {!!mb && !busy && <p className="text-[11.5px] text-text-400">{t.cutoutFirst.replace("{mb}", String(mb))}</p>}
-      {error && <p className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
     </>
   );
 }
@@ -137,7 +137,7 @@ export function CutoutProgress({ state, onCancel, t }: { state: CutoutState; onC
   if (state.state === "failed") {
     return (
       <>
-        <p className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{t.cutoutFailed.replace("{error}", state.error)}</p>
+        <p role="alert" className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{t.cutoutFailed.replace("{error}", state.error)}</p>
         <Button variant="secondary" className="w-full" onClick={retryCutouts}>
           <RotateCcw className="h-3.5 w-3.5" />
           {t.retry}
@@ -226,7 +226,7 @@ function Behind({ ed, clip, cutout, asset, workspace, slug, t }: { ed: ClipEdito
           <ColorInput aria-label={`${t.cutout} · ${t.color}`} value={cutout.color ?? DEFAULT_BEHIND_COLOR} onChange={(color) => color && ed.edit({ cutout: { ...cutout, color } }, "cutout.color")} />
         </Row>
       )}
-      {error && <p className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">{error}</p>}
       <Button variant="secondary" className="mt-0.5 w-full" onClick={addText}>
         <Type className="h-3.5 w-3.5" />
         {t.cutoutText}
