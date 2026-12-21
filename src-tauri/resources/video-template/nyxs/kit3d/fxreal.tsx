@@ -25,7 +25,7 @@ function canvasTexture(key: string, w: number, h: number, draw: (g: CanvasRender
 }
 
 /** A puff of smoke: many soft blobs in a round cloud, lighter on top where the sky lights it. */
-function puffTexture(variant: number) {
+export function puffTexture(variant: number) {
   return canvasTexture(`puff${variant}`, 256, 256, (g) => {
     for (let i = 0; i < 70; i++) {
       const a = rnd("pa", variant, i) * Math.PI * 2;
@@ -85,13 +85,22 @@ function streakTexture() {
   });
 }
 
-type Soft = { pos: Vec3; size: number; spin: number; alpha: number; color?: string };
+export type Soft = { pos: Vec3; size: number; spin: number; alpha: number; color?: string };
 
 /**
  * Soft cards that face the camera, each with its own opacity and colour, drawn back to front so smoke in
  * front covers smoke behind. `glow` adds light instead of covering.
  */
-const SoftBits: React.FC<{ texture: THREE.Texture; color: string; bits: readonly Soft[]; max: number; glow?: boolean; lit?: boolean }> = ({ texture, color, bits, max, glow, lit = true }) => {
+export const SoftBits: React.FC<{
+  texture: THREE.Texture;
+  color: string;
+  bits: readonly Soft[];
+  max: number;
+  glow?: boolean;
+  lit?: boolean;
+  /** `true`: the bits' places and sizes are in the space of the group they are drawn in (a head), and still face the camera. */
+  inParent?: boolean;
+}> = ({ texture, color, bits, max, glow, lit = true, inParent = false }) => {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const { light } = useWorld();
   const geometry = useMemo(() => {
@@ -111,18 +120,27 @@ const SoftBits: React.FC<{ texture: THREE.Texture; color: string; bits: readonly
     geometry.dispose();
     material.dispose();
   }, [geometry, material]);
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), z: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), axis: new THREE.Vector3(0, 0, 1), c: new THREE.Color(), sky: new THREE.Color() }), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), z: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), axis: new THREE.Vector3(0, 0, 1), c: new THREE.Color(), sky: new THREE.Color(), space: new THREE.Matrix4() }), []);
   useFrame(({ camera }) => {
     const im = mesh.current;
     if (!im) return;
     // Smoke takes the light it is in: the sky's tint, as bright as the sun and sky together.
     const k = lit ? clamp((light.sunIntensity + light.ambientIntensity) / 2.6, 0.35, 1.15) : 1;
     tmp.sky.set(light.ambientSky);
-    const order = bits.slice(0, max).map((b, i) => ({ b, i, d: camera.position.distanceToSquared(tmp.p.set(b.pos[0], b.pos[1], b.pos[2])) })).sort((a, b) => b.d - a.d);
+    // In a parent's space the mesh itself stays at the world's origin, and each bit is carried out of the parent here,
+    // so the cards keep facing the camera however the parent turns.
+    let grow = 1;
+    if (inParent && im.parent) {
+      im.parent.updateWorldMatrix(true, false);
+      tmp.space.copy(im.parent.matrixWorld);
+      grow = tmp.space.getMaxScaleOnAxis();
+    } else tmp.space.identity();
+    const at = (b: Soft) => tmp.p.set(b.pos[0], b.pos[1], b.pos[2]).applyMatrix4(tmp.space);
+    const order = bits.slice(0, max).map((b, i) => ({ b, i, d: camera.position.distanceToSquared(at(b)) })).sort((a, b) => b.d - a.d);
     const alpha = geometry.getAttribute("aAlpha") as THREE.InstancedBufferAttribute;
     order.forEach(({ b }, n) => {
       tmp.q.copy(camera.quaternion).multiply(tmp.z.setFromAxisAngle(tmp.axis, b.spin));
-      tmp.m.compose(tmp.p.set(b.pos[0], b.pos[1], b.pos[2]), tmp.q, tmp.s.setScalar(Math.max(0.0001, b.size)));
+      tmp.m.compose(at(b), tmp.q, tmp.s.setScalar(Math.max(0.0001, b.size * grow)));
       im.setMatrixAt(n, tmp.m);
       tmp.c.set(b.color ?? color);
       if (lit) tmp.c.lerp(tmp.sky, 0.08).multiplyScalar(k);
@@ -134,7 +152,17 @@ const SoftBits: React.FC<{ texture: THREE.Texture; color: string; bits: readonly
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     alpha.needsUpdate = true;
   }, -4);
-  return <instancedMesh ref={mesh} args={[geometry, material, max]} layers={NO_INK} frustumCulled={false} renderOrder={glow ? 7 : 5} />;
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, material, max]}
+      layers={NO_INK}
+      frustumCulled={false}
+      renderOrder={glow ? 7 : 5}
+      matrixAutoUpdate={!inParent}
+      matrixWorldAutoUpdate={!inParent}
+    />
+  );
 };
 
 type Hot = { head: Vec3; tail: Vec3; width: number; alpha: number; color: string };

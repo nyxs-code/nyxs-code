@@ -7,7 +7,7 @@ import { newSetShadow, type SetShadow } from "./card";
 import { cameraAt, type CameraKey, type CameraState, type Shake } from "./camera";
 import { lightAt, sunDirection, type Light, type LightPlan } from "./light";
 import { clamp, rad, type Vec3 } from "./math";
-import { NO_INK, Pipeline, type InkOptions } from "./pipeline";
+import { NO_INK, PICTURE_FINISH, Pipeline, type PictureFinish, type FrameFinish, type InkOptions } from "./pipeline";
 import { flashAt, flashed, type Strike } from "./lightning";
 import { Bolts } from "./storm";
 import { BREEZE, windOf, type Wind, type WindPlan } from "./wind";
@@ -15,7 +15,7 @@ import { asset, DEFAULT_SKY } from "./library";
 import { Environment } from "./realism";
 
 export type WorldState = { frame: number; light: Light; sun: Vec3; camera: CameraState; wind: Wind; /** 0..1 the light of a lightning. */ flash: number };
-type WorldInside = WorldState & { setShadow: SetShadow; characterShadows: CharacterShadows; look: WorldLook };
+type WorldInside = WorldState & { setShadow: SetShadow; characterShadows: CharacterShadows; look: WorldLook; /** Breath shows as vapour (`World cold`). */ cold: boolean };
 /** "toon": painted, with ink (default). "real": physical materials lit by the sky, no ink on the set. */
 export type WorldLook = "toon" | "real";
 /** "everything": characters also shade each other. */
@@ -59,6 +59,14 @@ export type WorldProps = {
   characterShadows?: CharacterShadows;
   /** "real" draws the set with physical materials lit by the sky and no ink; characters keep theirs. */
   look?: WorldLook;
+  /**
+   * The picture's finish: shade in creases and contacts, film grain, the camera's motion blur, rays of a low sun and
+   * bokeh. Each part is a strength (0 off, 1 default); `false` turns all of it off. Default: all on, the shade only
+   * in "real".
+   */
+  finish?: PictureFinish | false;
+  /** Cold air: everyone's breath shows as vapour, in the rhythm they breathe and more while they talk (`Figure breath`). */
+  cold?: boolean;
   children?: React.ReactNode;
 };
 
@@ -142,14 +150,24 @@ export const World: React.FC<WorldProps> = (props) => {
   );
 };
 
-const WorldContents: React.FC<WorldProps & InPreview> = ({ onPreviewDpr, onDrawn, screen, camera: keys, light: plan = "day", shakes, wind = BREEZE, windTo = 0, lightning, ink, shadowRange = 22, characterShadows = true, look = "real", children }) => {
+const WorldContents: React.FC<WorldProps & InPreview> = ({ onPreviewDpr, onDrawn, screen, camera: keys, light: plan = "day", shakes, wind = BREEZE, windTo = 0, lightning, ink, shadowRange = 22, characterShadows = true, look = "real", finish, cold = false, children }) => {
   const frame = useCurrentFrame();
   const setShadow = useMemo(newSetShadow, []);
   const state = useMemo<WorldInside>(() => {
     const flash = flashAt(lightning, frame);
     const light = flashed(lightAt(plan, frame), flash);
-    return { frame, flash, light, sun: sunDirection(light), camera: cameraAt(keys, frame, shakes), wind: windOf(wind, windTo, frame), setShadow, characterShadows, look };
-  }, [frame, plan, keys, shakes, wind, windTo, lightning, setShadow, characterShadows, look]);
+    return { frame, flash, light, sun: sunDirection(light), camera: cameraAt(keys, frame, shakes), wind: windOf(wind, windTo, frame), setShadow, characterShadows, look, cold };
+  }, [frame, plan, keys, shakes, wind, windTo, lightning, setShadow, characterShadows, look, cold]);
+  const finished = useMemo<FrameFinish>(() => {
+    const base = PICTURE_FINISH[look];
+    const own = { ...base };
+    for (const k of Object.keys(own) as (keyof PictureFinish)[]) {
+      const v = finish === false ? 0 : finish?.[k];
+      if (typeof v === "number" && Number.isFinite(v)) own[k] = Math.max(0, v);
+    }
+    // The cameras of the frames around this one, for the motion blur: only when the shutter is open.
+    return own.shutter > 0 ? { finish: own, frame, prev: cameraAt(keys, frame - 1, shakes), next: cameraAt(keys, frame + 1, shakes) } : { finish: own, frame };
+  }, [finish, look, frame, keys, shakes]);
   return (
     <WorldContext.Provider value={state}>
       <Rig />
@@ -158,7 +176,7 @@ const WorldContents: React.FC<WorldProps & InPreview> = ({ onPreviewDpr, onDrawn
       {lightning?.length ? <Bolts strikes={lightning} cameraOf={(f) => cameraAt(keys, f, shakes)} /> : null}
       {children}
       {look === "real" ? <Environment src={asset(DEFAULT_SKY.id, DEFAULT_SKY.file)} intensity={0.8} background backgroundIntensity={1} saturation={1.5} deepen={0.4} fallback /> : null}
-      <Draw ink={look === "real" ? { width: 0, ...ink } : ink} onPreviewDpr={onPreviewDpr} onDrawn={onDrawn} screen={screen} />
+      <Draw ink={look === "real" ? { width: 0, ...ink } : ink} finish={finished} onPreviewDpr={onPreviewDpr} onDrawn={onDrawn} screen={screen} />
     </WorldContext.Provider>
   );
 };
@@ -338,7 +356,7 @@ const Sun: React.FC<{ range: number }> = ({ range }) => {
   );
 };
 
-const Draw: React.FC<{ ink?: InkOptions } & InPreview> = ({ ink, onPreviewDpr, onDrawn, screen }) => {
+const Draw: React.FC<{ ink?: InkOptions; finish: FrameFinish } & InPreview> = ({ ink, finish, onPreviewDpr, onDrawn, screen }) => {
   const { light, camera: shot, frame, setShadow } = useWorldInside();
   const { isRendering } = useRemotionEnvironment();
   // Premounted (hidden, a second or two before its cut) a world only gets ready; on screen it always draws.
@@ -380,7 +398,7 @@ const Draw: React.FC<{ ink?: InkOptions } & InPreview> = ({ ink, onPreviewDpr, o
     // of the shot still on screen doubled the card's work.
     if (premounting && drewHidden.current) return;
     drewHidden.current = premounting;
-    const draw = () => pipeline.render(s.gl, s.scene, s.camera as THREE.PerspectiveCamera, shot, light, ink ?? {}, setShadow);
+    const draw = () => pipeline.render(s.gl, s.scene, s.camera as THREE.PerspectiveCamera, shot, light, ink ?? {}, setShadow, finish);
     try {
       draw();
       if (!isRendering && shown) {
