@@ -1319,7 +1319,7 @@ export const Figure: React.FC<FigureProps> = ({
   const s = { ...DEFAULT_DESIGN, ...design } as Look;
   const fullHeight = (s.height ?? 1.7) * scale;
   const unit = fullHeight / 900;
-  useFigureSteps({ name, id: noteId(design, seed), walk, path, runFrom, height: fullHeight, worldFrame, camera: worldCamera });
+  useFigureSteps({ name, id: noteId(design, seed), walk, path, turn, position, runFrom, height: fullHeight, worldFrame, camera: worldCamera });
 
   const basePose = resolvePoseAt(pose, frame);
   const sit = clamp(basePose.sit ?? 0);

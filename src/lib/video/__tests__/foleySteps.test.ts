@@ -135,6 +135,7 @@ describe("the steps of a directed scene", () => {
     // The same path on every frame it walks, as direct() gives it.
     actor: (_name: string, f: number) => (f >= 10 && f <= 100 ? { name: "Ada", seed: 1, path, face: 0 as const, pose: [], expression: [], gaze: [0, 0] as const } : null),
     lens: () => ({ pos: [2, 1.6, 6] as Vec3, look: [2, 1, 0] as Vec3, focus: [2, 1, 0] as Vec3, fov: 40, roll: 0, blur: 0 }),
+    where: (_name: string, f: number): Vec3 | null => (f >= 10 && f <= 100 ? [(3.6 * (f - 10)) / 90, 0, 0] : null),
   };
 
   it("lands each foot in turn while it walks, across the picture", () => {
@@ -150,6 +151,21 @@ describe("the steps of a directed scene", () => {
     expect(steps.at(-1)!.side).toBeGreaterThan(0);
     expect(steps[0].d).toBeGreaterThan(5);
     expect(steps[0].d).toBeLessThan(8);
+  });
+
+  it("steps round where it turns standing, and only then", () => {
+    // Facing the camera, then turned to its right from frame 30: it steps round, standing.
+    const turning = {
+      length: 90,
+      actor: (_name: string, f: number) => ({ name: "Ada", seed: 1, position: [0, 0, 0] as Vec3, face: 0 as const, yaw: f < 30 ? 0 : 120, pose: [], expression: [], gaze: [0, 0] as const }),
+      lens: () => ({ pos: [0, 1.6, 5] as Vec3, look: [0, 1, 0] as Vec3, focus: [0, 1, 0] as Vec3, fov: 40, roll: 0, blur: 0 }),
+      where: (): Vec3 => [0, 0, 0],
+    };
+    const steps = sceneSteps(turning, "Ada", { fps: 30, height: 1.7, aspect: 9 / 16 });
+    expect(steps.length).toBeGreaterThanOrEqual(2);
+    expect(steps.every((s) => s.frame >= 30 && s.frame < 90)).toBe(true);
+    const still = sceneSteps({ ...turning, actor: (n: string, f: number) => ({ ...turning.actor(n, f), yaw: 0 }) }, "Ada", { fps: 30, height: 1.7, aspect: 9 / 16 });
+    expect(still).toEqual([]);
   });
 
   it("a taller figure takes fewer steps over the same way", () => {

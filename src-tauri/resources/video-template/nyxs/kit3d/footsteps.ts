@@ -3,8 +3,9 @@
 // composition's steps (its `steps` task), and the app makes one sound per landing.
 import type { CameraState } from "./camera";
 import type { ActorState } from "./direct";
-import type { PathKey } from "./math";
+import type { PathKey, Vec3 } from "./math";
 import { footfalls } from "./stride3d";
+import { actorTurn } from "./turnSteps";
 
 /** How the steps start in the page's logs: nyxs/review.mjs reads them from there. */
 export const STEPS_MARK = "[nyxs-steps]";
@@ -23,7 +24,7 @@ export type SceneStep = {
   side: number;
 };
 
-type Directed = { length: number; actor(name: string, frame: number): ActorState | null; lens(frame: number): CameraState };
+type Directed = { length: number; actor(name: string, frame: number): ActorState | null; lens(frame: number): CameraState; where(name: string, frame: number): Vec3 | null };
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -45,21 +46,26 @@ export function stepView(at: readonly [number, number], cam: Pick<CameraState, "
 }
 
 /**
- * Every landing of `name` in the scene. A walk is the path the scene gives it on each frame, and only the frames it
- * has that path count, so two legs never give the same step twice. `aspect` is the picture's width over its height.
+ * Every landing of `name` in the scene: its walks, and its steps round where it turns standing (`turnSteps.ts`). A walk
+ * is the path the scene gives it on each frame, and only the frames it has that path count, so two legs never give the
+ * same step twice. `aspect` is the picture's width over its height.
  */
 export function sceneSteps(scene: Directed, name: string, o: { fps: number; height?: number; runFrom?: number; aspect: number }): SceneStep[] {
-  const spans = new Map<readonly PathKey[], [number, number]>();
+  // Its stretches: one per path it walks, and the frames it stands, where it may step round as it turns.
+  const spans: { path: readonly PathKey[] | null; a: number; b: number }[] = [];
   for (let f = 0; f < scene.length; f++) {
-    const path = scene.actor(name, f)?.path;
-    if (!path?.length) continue;
-    const span = spans.get(path);
-    if (span && span[1] === f - 1) span[1] = f;
-    else if (!span) spans.set(path, [f, f]);
+    const now = scene.actor(name, f);
+    if (!now) continue;
+    const path = now.path?.length ? now.path : null;
+    const last = spans.at(-1);
+    if (last && last.path === path && last.b === f - 1) last.b = f;
+    else if (!path || !spans.some((s) => s.path === path)) spans.push({ path, a: f, b: f });
   }
+  const turn = actorTurn(scene, name);
+  const where = (f: number) => scene.where(name, f);
   const out: SceneStep[] = [];
-  for (const [path, [a, b]] of spans) {
-    for (const s of footfalls({ path, fps: o.fps, height: o.height, runFrom: o.runFrom, from: a, to: b })) {
+  for (const { path, a, b } of spans) {
+    for (const s of footfalls({ ...(path ? { path } : {}), turn, where, fps: o.fps, height: o.height, runFrom: o.runFrom, from: a, to: b })) {
       if (s.frame < a || s.frame > b) continue;
       out.push({ frame: s.frame, foot: s.foot, at: s.at, speed: s.speed, ...stepView(s.at, scene.lens(s.frame), o.aspect) });
     }
