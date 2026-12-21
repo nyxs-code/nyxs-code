@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dragFrame, dragTransform } from "@/lib/video/frameEdits";
+import { getVideoSettings } from "@/lib/video/videoSettings";
 import { focusOf } from "@/lib/video/frameFields";
 import { useFrameEdit } from "@/lib/video/frameTarget";
 import type { ClipFocus } from "@/lib/video/timelineSchema";
@@ -89,7 +90,8 @@ const INITIAL: PlayerState = {
  *  composition, playhead, selection) and turns its messages into store changes. */
 export function usePlayer(workspace: string, slug: string, serverEpoch = 0, visible = true) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [state, setState] = useState<PlayerState>(INITIAL);
+  // Settings › Editor says whether the safe areas show from the start.
+  const [state, setState] = useState<PlayerState>(() => ({ ...INITIAL, safeAreas: getVideoSettings().safeAreas }));
   const sceneUnavailable = useTranslations().videoPanel.sceneUnavailable;
   const [attempt, setAttempt] = useState(0);
   const stateRef = useRef(state);

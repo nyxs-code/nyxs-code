@@ -396,6 +396,25 @@ pub fn video_app_is_open<R: Runtime>(app: AppHandle<R>) -> bool {
     app.get_window(VIDEO_LABEL).is_some()
 }
 
+/// The account menu's "Open Nyxs Code": Nyxs' own window to the front, as from the tray.
+#[tauri::command]
+pub fn video_app_show_main<R: Runtime>(app: AppHandle<R>) {
+    crate::tray::show_main(&app);
+}
+
+/// The account was signed out from Nyxs Video: Nyxs starts again on its sign-in page, on screen,
+/// and the video window goes, since nothing in it works without an account.
+#[tauri::command]
+pub fn video_app_signed_out<R: Runtime>(app: AppHandle<R>) {
+    crate::tray::show_main(&app);
+    if let Some(main) = app.get_webview("main") {
+        let _ = main.reload();
+    }
+    if let Some(w) = app.get_window(VIDEO_LABEL) {
+        let _ = w.close();
+    }
+}
+
 #[cfg(windows)]
 mod taskbar {
     use windows::core::PWSTR;
@@ -435,7 +454,9 @@ mod taskbar {
         unsafe {
             let ptr = CoTaskMemAlloc(wide.len() * 2) as *mut u16;
             if ptr.is_null() {
-                return Err(windows::core::Error::from(windows::Win32::Foundation::E_OUTOFMEMORY));
+                return Err(windows::core::Error::from(
+                    windows::Win32::Foundation::E_OUTOFMEMORY,
+                ));
             }
             std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
             let mut var = PROPVARIANT::default();

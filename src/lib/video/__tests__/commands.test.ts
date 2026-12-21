@@ -144,6 +144,8 @@ function sampleFor(trackId: string): Record<string, Record<string, unknown>> {
     "render.open": { project: "demo" },
     "render.reveal": { project: "demo" },
     "render.clearFinished": {},
+    "settings.read": {},
+    "settings.set": { export_quality: "medium" },
   };
 }
 

@@ -39,6 +39,7 @@ mod sfx_library;
 mod sound;
 mod sound_format;
 mod sources;
+mod storage;
 mod strip;
 mod subtitles;
 mod sweep;
@@ -122,6 +123,30 @@ pub async fn video_list_projects(
 #[tauri::command(async)]
 pub async fn video_delete_project(workspace: String, slug: String) -> Result<(), CmdError> {
     blocking(move || manage::delete(&workspace, &slug)).await
+}
+
+/// What the folder's videos keep on disk, and how much of their media no video uses (Settings ›
+/// Storage).
+#[tauri::command(async)]
+pub async fn video_storage_usage(workspace: String) -> Result<storage::StorageUsage, String> {
+    blocking(move || storage::usage(&workspace)).await
+}
+
+/// Deletes the media files inside the folder's videos that none of them uses any more.
+#[tauri::command(async)]
+pub async fn video_free_space(workspace: String) -> Result<storage::Freed, String> {
+    blocking(move || storage::free_space(&workspace)).await
+}
+
+/// Moves a finished export to the folder Settings › Export chose; answers its new path.
+#[tauri::command(async)]
+pub async fn video_export_move(
+    workspace: String,
+    slug: String,
+    path: String,
+    folder: String,
+) -> Result<String, String> {
+    blocking(move || storage::move_export(&workspace, &slug, &path, &folder)).await
 }
 
 /// New display name; the folder follows it when that slug is free.

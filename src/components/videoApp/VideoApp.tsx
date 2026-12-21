@@ -4,11 +4,13 @@ import { pathsOfDroppedFiles } from "@/components/video/media";
 import { PublishHost } from "@/components/video/publish/PublishHost";
 import { VideoView, type VideoHomeHost } from "@/components/video/VideoView";
 import { useTranslations } from "@/lib/i18n";
+import { lazyDialog } from "@/lib/lazyRetry";
 import { getActiveModels, getModel } from "@/lib/models";
 import { loadSelectedModel, loadSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { createFromMedia, createProject, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { setVideoModelSource } from "@/lib/video/videoChats";
+import { AccountButton } from "./AccountButton";
 import { ChatColumn } from "./ChatColumn";
 import { VideoModelDialogs } from "./chat/VideoModelDialogs";
 import { VideoChatPane, type VideoFirstMessage } from "./chat/VideoChatPane";
@@ -19,7 +21,11 @@ import { useFolder } from "./useFolder";
 import { useToolHost } from "./useToolHost";
 import { useVideoAppOpen } from "./useVideoAppOpen";
 import { VideoHome, type AskOptions, type NewVideoSpec } from "./VideoHome";
+import type { VideoSettingsPage } from "./settings/videoSettingsNav";
 import "./videoApp.css";
+
+/** Loaded on the first open: it brings Nyxs' own Settings pages along. */
+const VideoSettingsDialog = lazyDialog(() => import("./settings/VideoSettingsDialog"));
 
 /** macOS draws its own window buttons over the bar's left end (video_window.rs). */
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
@@ -47,6 +53,8 @@ export function VideoApp() {
   const [session, setSession] = useState<ShownSession | null>(null);
   /** What the start's composer asked for, waiting for the project it makes to open. */
   const [firstMessage, setFirstMessage] = useState<VideoFirstMessage | null>(null);
+  /** The Settings page shown, while Settings is open. */
+  const [settingsAt, setSettingsAt] = useState<VideoSettingsPage | null>(null);
   const open = workspace && project ? project : null;
   const chatId = open && session?.slug === open.slug ? session.id : undefined;
 
@@ -146,7 +154,10 @@ export function VideoApp() {
             </span>
           )}
         </div>
-        <WindowControls />
+        <div className="flex shrink-0 items-center">
+          <AccountButton onOpenSettings={(page) => setSettingsAt(page ?? "editor")} />
+          <WindowControls />
+        </div>
       </div>
       {/* data-side-chat-area: the themes style the composer only inside it (night.css, ink.css). */}
       <main data-side-chat-area className="flex min-h-0 flex-1 overflow-hidden">
@@ -179,6 +190,7 @@ export function VideoApp() {
       </main>
       <PublishHost />
       <VideoModelDialogs />
+      {settingsAt && <VideoSettingsDialog initial={settingsAt} workspace={workspace} onClose={() => setSettingsAt(null)} />}
     </div>
   );
 }

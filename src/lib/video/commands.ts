@@ -9,6 +9,7 @@ import { VideoToolError, type EditResult } from "./agentEdits";
 import * as comments from "./comments";
 import { revealClipSection } from "./inspectorFocus";
 import { setLightCopiesEnabled } from "./lightCopies";
+import { SETTINGS_COMMANDS } from "./settingsCommands";
 import { canRecord } from "./recorder";
 import { changeFormat } from "./reframe";
 import { isPlayerFullscreen } from "./playerView";
@@ -23,7 +24,7 @@ import { currentLiveTarget, editorShellFor, playerOf, runEdit, shellOf, shellOnS
 
 type Input = Record<string, unknown>;
 
-export type CommandGroup = "history" | "selection" | "timeline" | "clip" | "effect" | "track" | "marker" | "comment" | "view" | "layout" | "player" | "project" | "render";
+export type CommandGroup = "history" | "selection" | "timeline" | "clip" | "effect" | "track" | "marker" | "comment" | "view" | "layout" | "player" | "project" | "render" | "settings";
 
 /** Where a command can run: the document itself, the editor on screen, its live player, or the
  *  project folder without opening anything. */
@@ -1011,6 +1012,9 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
       return after === before ? "The queue has only renders in progress: nothing to clear." : `Cleared ${before - after} finished render${before - after === 1 ? "" : "s"} from the queue.`;
     },
   },
+
+  // Settings › Nyxs Video.
+  ...SETTINGS_COMMANDS,
 ];
 
 const BY_ID = new Map(EDITOR_COMMANDS.map((c) => [c.id, c]));
@@ -1114,7 +1118,7 @@ export async function runVideoCommand(ctx: VideoCallContext, id: string, input: 
 
 /** The catalog `editor {action: "list"}` returns: ids, arguments and what each one does. */
 export function editorCommandsText(group?: string): string {
-  const groups: CommandGroup[] = ["history", "selection", "timeline", "clip", "effect", "track", "marker", "comment", "view", "layout", "player", "project", "render"];
+  const groups: CommandGroup[] = ["history", "selection", "timeline", "clip", "effect", "track", "marker", "comment", "view", "layout", "player", "project", "render", "settings"];
   const wanted = group ? groups.filter((g) => g === group) : groups;
   if (group && !wanted.length) return `There is no group "${group}". Groups: ${groups.join(", ")}.`;
   const shown = group ? EDITOR_COMMANDS.filter((c) => c.group === group) : EDITOR_COMMANDS;

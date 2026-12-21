@@ -3,6 +3,7 @@
 import { reportToolProgress } from "@/lib/toolProgress";
 import { cancelRender, getRenderJobs, isRenderActive, startRender, type RenderJob } from "@/components/video/render/renderJobs";
 import { buildRenderOptions, CRF, FORMATS, type Quality, type RenderFormat } from "@/components/video/render/renderOptions";
+import { getVideoSettings } from "@/lib/video/videoSettings";
 import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
 import { cutoutsForRender } from "@/lib/video/cutoutJobs";
@@ -49,9 +50,11 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
   await ensureRuntime(ctx.toolCallId);
   const t = await targetFor(ctx);
   const comp = input.composition !== undefined ? edits.requireComp(t.timeline(), String(input.composition)) : compOf(t);
-  const format = String(input.format ?? "h264") as RenderFormat;
+  // What isn't asked for comes from Settings › Export, as the export dialog's choices do.
+  const defaults = getVideoSettings();
+  const format = String(input.format ?? defaults.exportFormat) as RenderFormat;
   if (!FORMATS.includes(format) || format === "png") throw new VideoToolError(`format must be one of ${FORMATS.filter((f) => f !== "png").join(", ")} (use still for one PNG), got ${JSON.stringify(input.format)}.`);
-  const quality = String(input.quality ?? "high") as Quality;
+  const quality = String(input.quality ?? defaults.exportQuality) as Quality;
   if (!["high", "medium", "low"].includes(quality)) throw new VideoToolError(`quality must be high, medium or low, got ${JSON.stringify(input.quality)}.`);
   const { inPoint, outPoint } = t.inOut();
   let frameRange: [number, number] | null = null;
@@ -67,16 +70,19 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
     if (marks.length < 2) throw new VideoToolError("That takes two markers: the first and last mark the range.");
     frameRange = [marks[0], marks[marks.length - 1]];
   }
-  const scale = input.scale === undefined ? 1 : Number(input.scale);
+  const scale = input.scale === undefined ? defaults.exportScale : Number(input.scale);
   if (!(scale >= 0.1 && scale <= 4)) throw new VideoToolError(`scale must be between 0.1 and 4, got ${JSON.stringify(input.scale)}.`);
   const outputName = typeof input.output_name === "string" && input.output_name.trim() ? input.output_name.trim() : comp.id;
+  const includeAudio = typeof input.include_audio === "boolean" ? input.include_audio : defaults.exportAudio;
+  const normalize = includeAudio && (typeof input.normalize_lufs === "boolean" ? input.normalize_lufs : defaults.exportNormalize);
   const opts = buildRenderOptions({
     format: format as Exclude<RenderFormat, "png">,
     quality,
     scale,
     range: frameRange,
-    includeAudio: input.include_audio !== false,
-    normalize: input.normalize_lufs === true,
+    includeAudio,
+    normalize,
+    gpuEncoder: defaults.exportGpu,
     compositionId: comp.id,
     outputName,
     gifFps: typeof input.gif_fps === "number" ? input.gif_fps : undefined,
@@ -85,7 +91,7 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
   const crfIgnored = typeof input.crf === "number" && !CRF[format];
   const crfNote = crfIgnored ? ` crf was ignored: only ${Object.keys(CRF).join(", ")} use it.` : "";
   await t.flush();
-  const silent = input.include_audio !== false && format !== "gif" ? await silentInLine(t, comp) : "";
+  const silent = includeAudio && format !== "gif" ? await silentInLine(t, comp) : "";
   const label = `${comp.name || comp.id} · ${format}`;
   // Its clips' backgrounds and sound come first, and can take longer than the render.
   const getting = setInterval(() => {
@@ -95,7 +101,7 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
   const id = await startRender(t.workspace, t.slug, label, opts, ctx.signal).finally(() => clearInterval(getting));
   if (id.startsWith("local-")) return { text: "The render was cancelled before it started." };
   const started = `Render ${id} started (${comp.id}, ${format}${frameRange ? `, frames ${frameRange[0]}–${frameRange[1]}` : ""}), in the editor's queue.${crfNote}${silent}`;
-  const leveled = input.normalize_lufs === true ? ", leveled to -14 LUFS when it ends" : "";
+  const leveled = normalize ? ", leveled to -14 LUFS when it ends" : "";
   if (input.wait === false) return { text: `${started}${leveled} Follow it with render_status.` };
   const startedAt = Date.now();
   const progress = setInterval(() => {
@@ -113,7 +119,7 @@ async function startRenderTool(input: Json, ctx: VideoCallContext): Promise<Vide
     // The chip's thumbnail: a third of the way in (frame 0 is often black).
     const [a, b] = frameRange ?? [0, comp.durationInFrames - 1];
     const thumbnail = await still(t.workspace, t.slug, comp.id, Math.round(a + (b - a) / 3)).catch(() => undefined);
-    const sound = input.normalize_lufs === true ? await loudnessLine(id) : "";
+    const sound = normalize ? await loudnessLine(id) : "";
     return { text: `Rendered "${comp.id}" (${end.totalFrames || comp.durationInFrames} frames, ${format}) in ${Math.round((Date.now() - startedAt) / 1000)} s: ${end.outputPath}${sound}.${crfNote}${silent}`, thumbnail };
   } finally {
     clearInterval(progress);
@@ -124,7 +130,7 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
   {
     name: "render",
     description:
-      "Renders the composition to a file in out/, through the editor's queue, with the render dialog's options, and waits for it (wait: false returns at once; follow it with render_status). Only when the user wants the file: screenshots check frames for free.",
+      "Renders the composition to a file in out/, through the editor's queue, with the render dialog's options (what is left out takes the user's Settings › Export defaults, read them with editor settings.read), and waits for it (wait: false returns at once; follow it with render_status). Only when the user wants the file: screenshots check frames for free.",
     inputSchema: schema({
       composition: { type: "string", description: "The one shown by default." },
       format: { type: "string", enum: ["h264", "h265", "webm", "prores", "gif"], description: "h264 (.mp4) by default." },

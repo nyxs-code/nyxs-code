@@ -8,12 +8,12 @@ import { acceptSoundDownload, soundWants } from "@/lib/video/soundSources";
 import { silentIn, unreadableText, useUnreadableSounds } from "@/lib/video/soundFormat";
 import { voiceCleanerMb } from "@/lib/video/videoApi";
 import { usePlayhead, useTimeline } from "@/lib/video/timelineStore";
+import { getVideoSettings } from "@/lib/video/videoSettings";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NumberInput, Select, Toggle } from "../inspector/fields";
 import { formatDuration, formatTimecode } from "../timecode";
 import { startRender, startStill } from "./renderJobs";
 import { buildRenderOptions, CRF, EXT, FORMATS, SCALES, type Quality, type RangeKind, type RenderFormat } from "./renderOptions";
-
 
 interface Props {
   open: boolean;
@@ -33,19 +33,22 @@ export function RenderDialog(props: Props) {
 }
 
 function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, onStarted }: Props) {
-  const t = useTranslations().videoPanel;
+  const tr = useTranslations();
+  const t = tr.videoPanel;
   // Only mounted while open: the dialog follows the playhead for the still's frame.
   const playhead = usePlayhead();
-  const [format, setFormat] = useState<RenderFormat>("h264");
-  const [quality, setQuality] = useState<Quality>("high");
-  const [scale, setScale] = useState(1);
+  // It opens with Settings › Export's choices; a change here counts for this export only.
+  const [defaults] = useState(getVideoSettings);
+  const [format, setFormat] = useState<RenderFormat>(defaults.exportFormat);
+  const [quality, setQuality] = useState<Quality>(defaults.exportQuality);
+  const [scale, setScale] = useState(defaults.exportScale);
   const markers = [...comp.markers].sort((a, b) => a.frame - b.frame);
   const hasInOut = inPoint !== null || outPoint !== null;
   const [range, setRange] = useState<RangeKind>(hasInOut ? "inout" : "all");
   const [markerFrom, setMarkerFrom] = useState(markers[0]?.id ?? "");
   const [markerTo, setMarkerTo] = useState(markers[1]?.id ?? markers[0]?.id ?? "");
-  const [includeAudio, setIncludeAudio] = useState(true);
-  const [normalize, setNormalize] = useState(false);
+  const [includeAudio, setIncludeAudio] = useState(defaults.exportAudio);
+  const [normalize, setNormalize] = useState(defaults.exportNormalize);
   const [gifFps, setGifFps] = useState(Math.min(15, comp.fps));
   const [name, setName] = useState(slugName(comp.name));
   const [error, setError] = useState<string | null>(null);
@@ -87,9 +90,12 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
     setBusy(true);
     setError(null);
     const label = `${comp.name} · ${t.formats[format]}`;
+    // Where it goes and how it's encoded are read now: Settings may have changed meanwhile.
+    const now = getVideoSettings();
+    const after = { folder: now.exportFolder, reveal: now.exportReveal };
     try {
       if (isStill) {
-        void startStill(workspace, slug, label, comp.id, playhead, name.trim()).catch(() => {});
+        void startStill(workspace, slug, label, comp.id, playhead, name.trim(), after).catch(() => {});
       } else {
         const opts = buildRenderOptions({
           format,
@@ -98,11 +104,12 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
           range: frameRange === "invalid" ? null : frameRange,
           includeAudio,
           normalize: normalize && includeAudio,
+          gpuEncoder: now.exportGpu,
           compositionId: comp.id,
           outputName: name.trim(),
           gifFps,
         });
-        await startRender(workspace, slug, label, opts);
+        await startRender(workspace, slug, label, opts, undefined, after);
       }
       onStarted();
       onClose();
@@ -240,7 +247,7 @@ function RenderDialogBody({ onClose, workspace, slug, comp, inPoint, outPoint, o
           </>
         )}
 
-        <Field label={t.outputName} hint={t.outputHint}>
+        <Field label={t.outputName} hint={defaults.exportFolder ? tr.videoSettings.outputHintFolder.replace("{folder}", defaults.exportFolder) : t.outputHint}>
           <div className="flex h-7 items-center rounded-[6px] border border-bg-300 bg-bg-0 focus-within:border-accent/70">
             <input
               value={name}

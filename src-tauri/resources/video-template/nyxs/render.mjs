@@ -172,7 +172,8 @@ async function main() {
         }),
     });
   const firstGraphics = await graphicsFor(request);
-  const plan = await pickEncoder({
+  // Settings › Export can keep the encoding on the CPU.
+  const plan = opts.gpuEncoder === false ? null : await pickEncoder({
     renderer,
     drawn: light && firstGraphics.webgl,
     runtimeDir,
@@ -208,7 +209,7 @@ async function main() {
   let encoder = plan;
   let graphics = firstGraphics;
   if (!graphics.hardware) notice("graphicsCpu");
-  if (!encoder && hardwareEncoder(opts.codec)) notice("encoderCpu");
+  if (!encoder && hardwareEncoder(opts.codec) && opts.gpuEncoder !== false) notice("encoderCpu");
   for (;;) {
     try {
       await guardedEncode(encoder, graphics);

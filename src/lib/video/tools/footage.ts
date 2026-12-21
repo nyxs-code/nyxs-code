@@ -14,6 +14,7 @@ import { type Clip, clipEnd } from "@/lib/video/timelineSchema";
 import { assetFrame, detectSilences, importMedia, onToolProgress, still } from "@/lib/video/videoApi";
 import { targetFor, type VideoCallContext } from "@/lib/video/videoControl";
 import { CAPTION_STYLE_IDS, captionStyleById, withCaptionStyle } from "@/lib/video/captionStyles";
+import { getVideoSettings } from "@/lib/video/videoSettings";
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
 import { compOf, frameArg, edit, transcriptFor } from "./shared";
 import { ensureRuntime } from "./jobs";
@@ -185,16 +186,18 @@ async function addCaptions(input: Json, ctx: VideoCallContext): Promise<VideoToo
   if (typeof input.style === "string" && input.style && !def) {
     throw new VideoToolError(`Unknown caption style "${input.style}". List them with library {section: "captions"}; the ids are ${CAPTION_STYLE_IDS.join(", ")}.`);
   }
+  // Neither a style nor a mode: the one Settings › Subtitles gives new captions, as the tab's button does.
+  const style = def ?? (typeof input.mode === "string" && input.mode ? undefined : captionStyleById(getVideoSettings().captionStyle));
   const res = await captionsClipFor(t.timeline(), {
     workspace: t.workspace,
     slug: t.slug,
     compositionId: comp.id,
     clipId: source.id,
     language: typeof input.language === "string" && input.language ? input.language : "multi",
-    mode: def ? undefined : typeof input.mode === "string" ? (input.mode as CaptionsMode) : undefined,
+    mode: style ? undefined : typeof input.mode === "string" ? (input.mode as CaptionsMode) : undefined,
     signal: ctx.signal,
   });
-  const built = def ? withCaptionStyle(res.clip, def, comp) : res.clip;
+  const built = style ? withCaptionStyle(res.clip, style, comp) : res.clip;
   return edit(ctx, (tl, compId) => {
     const text = built.captions.map((c) => c.text).join("").trim();
     return {
@@ -308,7 +311,7 @@ export const FOOTAGE_TOOLS: VideoToolDef[] = [
   {
     name: "captions",
     description:
-      "Transcribes a video or audio clip's speech and adds a captions clip over it. style: a ready-made look from the editor's Subtitles tab (library {section: \"captions\"} lists them with what each fits); it sets the fonts, colours and mode, so mode is then ignored. Without style: mode word-highlight (default), karaoke or line; language: a code like \"es\", detected by default. Returns the transcript. Any field, including animation and uppercase, changes later with update_clip {patch}.",
+      "Transcribes a video or audio clip's speech and adds a captions clip over it. style: a ready-made look from the editor's Subtitles tab (library {section: \"captions\"} lists them with what each fits); it sets the fonts, colours and mode, so mode is then ignored. Without style or mode, the style the user chose in Settings › Subtitles (classic unless changed). Without style, mode word-highlight, karaoke or line gives plain captions; language: a code like \"es\", detected by default. Returns the transcript. Any field, including animation and uppercase, changes later with update_clip {patch}.",
     inputSchema: schema(
       { clip_id: { type: "string" }, language: { type: "string" }, mode: { type: "string", enum: ["word-highlight", "karaoke", "line"] }, style: { type: "string", enum: [...CAPTION_STYLE_IDS] } },
       ["clip_id"],

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { onRenderProgress, render, renderCancel, still, type RenderNotice, type RenderOptions, type RenderProgress } from "@/lib/video/videoApi";
+import { onRenderProgress, openOutput, render, renderCancel, still, type RenderNotice, type RenderOptions, type RenderProgress } from "@/lib/video/videoApi";
+import { moveExport } from "@/lib/video/videoStorage";
 import { loudness, type LoudnessResult } from "@/lib/video/sfxTool";
 import { SoundCancelled } from "@/lib/video/clipSound";
 import { acceptCutoutDownload, CutoutNeedsDownload, cutoutsForRender } from "@/lib/video/cutoutJobs";
@@ -7,6 +8,14 @@ import { soundsForRender } from "@/lib/video/soundSources";
 
 /** `sound`: the clips' own sound is being prepared, before the render itself. */
 export type RenderStage = RenderProgress["stage"] | "queued" | "sound" | "cutout";
+
+/** What Settings › Export asks of a finished export of the dialog: where it goes and whether the
+ *  file manager shows it. */
+export interface ExportAfter {
+  /** A folder outside the video: the file moves there once it's done (and leveled). */
+  folder?: string | null;
+  reveal?: boolean;
+}
 
 /** One render in the queue, as the panel shows it. */
 export interface RenderJob {
@@ -36,6 +45,11 @@ export interface RenderJob {
   error?: string;
   /** It stopped because what finds the people isn't here: what it weighs, for the user to say yes. */
   downloadMb?: number;
+  after?: ExportAfter;
+  /** `after` was carried out (or tried). */
+  delivered?: boolean;
+  /** Why it stayed in the video's folder instead of the one Settings chose. */
+  moveError?: string;
   startedAt: number;
 }
 
@@ -81,7 +95,7 @@ function ensureListening() {
     };
     if (jobs.some((j) => j.id === e.renderId)) {
       patch(e.renderId, p);
-      if (e.stage === "done") void levelRender(e.renderId);
+      if (e.stage === "done") void finishRender(e.renderId);
     } else early.set(e.renderId, { ...early.get(e.renderId), ...p });
   }).catch(() => {
     listening = false;
@@ -117,6 +131,28 @@ async function levelRender(id: string) {
   } catch (e) {
     patch(id, { leveling: false, loudnessError: e instanceof Error ? e.message : String(e) });
   }
+}
+
+/** A finished file goes where Settings › Export says, after its leveling, and is shown if asked. */
+async function deliver(id: string) {
+  const job = jobs.find((j) => j.id === id);
+  if (!job?.after || job.delivered || !job.outputPath) return;
+  patch(id, { delivered: true });
+  let path = job.outputPath;
+  if (job.after.folder) {
+    try {
+      path = await moveExport(job.workspace, job.slug, path, job.after.folder);
+      patch(id, { outputPath: path });
+    } catch (e) {
+      patch(id, { moveError: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  if (job.after.reveal) void openOutput(path).catch(() => {});
+}
+
+async function finishRender(id: string) {
+  await levelRender(id);
+  await deliver(id);
 }
 
 /** The renders of this run of the app, for a caller outside React. */
@@ -165,36 +201,38 @@ export function downloadAndRender(id: string): void {
 
 /** Resolves with the render's id (the backend's) once it started; with the local one, its job
  *  cancelled, when the user (or `signal`, the agent's turn) stopped it while its clips were being prepared. */
-export async function startRender(workspace: string, slug: string, label: string, opts: RenderOptions, signal?: AbortSignal): Promise<string> {
+export async function startRender(workspace: string, slug: string, label: string, opts: RenderOptions, signal?: AbortSignal, after?: ExportAfter): Promise<string> {
   ensureListening();
   const localId = `local-${Date.now().toString(36)}`;
   jobs = [
-    { id: localId, workspace, slug, label, outputName: opts.outputName, normalize: opts.normalize, stage: "queued", progress: 0, renderedFrames: 0, totalFrames: 0, startedAt: Date.now() },
+    { id: localId, workspace, slug, label, outputName: opts.outputName, normalize: opts.normalize, after, stage: "queued", progress: 0, renderedFrames: 0, totalFrames: 0, startedAt: Date.now() },
     ...jobs,
   ];
   emit();
   try {
     await prepareClips(localId, workspace, slug, opts.compositionId, !!opts.muted, signal);
     const renderId = await render(workspace, slug, opts);
-    // Progress may have arrived for the real id before this answer.
-    patch(localId, { id: renderId, ...early.get(renderId) });
+    // Progress may have arrived for the real id before this answer, its end too.
+    const before = early.get(renderId);
+    patch(localId, { id: renderId, ...before });
     early.delete(renderId);
+    if (before?.stage === "done") void finishRender(renderId);
     return renderId;
   } catch (e) {
     if (e instanceof SoundCancelled) {
       patch(localId, { stage: "cancelled" });
       return localId;
     }
-    failed(localId, e, () => startRender(workspace, slug, label, opts, signal));
+    failed(localId, e, () => startRender(workspace, slug, label, opts, signal, after));
     throw e;
   }
 }
 
 /** A single PNG of one frame: the "PNG frame" format of the render dialog. */
-export async function startStill(workspace: string, slug: string, label: string, compositionId: string, frame: number, outputName: string): Promise<void> {
+export async function startStill(workspace: string, slug: string, label: string, compositionId: string, frame: number, outputName: string, after?: ExportAfter): Promise<void> {
   const localId = `still-${Date.now().toString(36)}`;
   jobs = [
-    { id: localId, workspace, slug, label, outputName, stage: "rendering", progress: 0, renderedFrames: 0, totalFrames: 1, startedAt: Date.now() },
+    { id: localId, workspace, slug, label, outputName, after, stage: "rendering", progress: 0, renderedFrames: 0, totalFrames: 1, startedAt: Date.now() },
     ...jobs,
   ];
   emit();
@@ -203,9 +241,10 @@ export async function startStill(workspace: string, slug: string, label: string,
     patch(localId, { stage: "rendering", progress: 0 });
     const path = await still(workspace, slug, compositionId, frame, outputName);
     patch(localId, { stage: "done", progress: 1, renderedFrames: 1, outputPath: path });
+    await deliver(localId);
   } catch (e) {
     if (e instanceof SoundCancelled) return patch(localId, { stage: "cancelled" });
-    failed(localId, e, () => startStill(workspace, slug, label, compositionId, frame, outputName));
+    failed(localId, e, () => startStill(workspace, slug, label, compositionId, frame, outputName, after));
     throw e;
   }
 }

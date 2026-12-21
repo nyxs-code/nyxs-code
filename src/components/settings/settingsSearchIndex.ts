@@ -5,8 +5,8 @@ import { NAV, SECTION_LABEL_KEY, fold, type SectionId } from "./settingsNav";
 import { cloudSyncState } from "@/lib/cloud/keySync";
 
 /** One row (or group heading) of a Settings page that the search box can find. */
-export interface SettingsSearchEntry {
-  section: SectionId;
+export interface SettingsSearchEntry<S extends string = SectionId> {
+  section: S;
   /** The row's title, read from the same translation the row shows, so both stay in step. */
   label: (t: Translations) => string;
   /** Other texts that find it without being shown (usually its description). */
@@ -234,8 +234,8 @@ export interface SettingsSearchRow {
   near?: string;
 }
 
-export interface SettingsSearchGroup {
-  section: SectionId;
+export interface SettingsSearchGroup<S extends string = SectionId> {
+  section: S;
   page: Highlighted;
   /** True when the query is in the page's own name. */
   pageMatches: boolean;
@@ -275,16 +275,35 @@ function startsWord(text: string, query: string): boolean {
   return false;
 }
 
+/** What a search box looks through: the pages in menu order, each page's name, and the rows. */
+export interface SettingsSearchSource<S extends string> {
+  pages: S[];
+  pageName: (section: S, t: Translations) => string;
+  index: SettingsSearchEntry<S>[];
+}
+
+/** Nyxs' own Settings. */
+export const MAIN_SEARCH: SettingsSearchSource<SectionId> = {
+  pages: NAV.flatMap((g) => g.items.map((it) => it.id)),
+  pageName: (section, t) => t.settings[SECTION_LABEL_KEY[section]] as string,
+  index: SETTINGS_SEARCH_INDEX,
+};
+
 /** The pages and rows that match `query`, grouped by page: pages whose name matches first, then
  *  pages with a row whose title matches, then the rest, each set in menu order. Within a page,
  *  rows whose title matches come before rows found by their description. */
 export function searchSettings(query: string, t: Translations, index: SettingsSearchEntry[] = SETTINGS_SEARCH_INDEX): SettingsSearchGroup[] {
+  return searchIn(query, t, { ...MAIN_SEARCH, index });
+}
+
+/** `searchSettings` over any Settings' pages (Nyxs Video's has its own). */
+export function searchIn<S extends string>(query: string, t: Translations, source: SettingsSearchSource<S>): SettingsSearchGroup<S>[] {
   const q = fold(query.trim());
   if (!q) return [];
-  const order = NAV.flatMap((g) => g.items.map((it) => it.id));
-  const groups: (SettingsSearchGroup & { rank: number; pos: number })[] = [];
+  const { pages: order, pageName: nameOf, index } = source;
+  const groups: (SettingsSearchGroup<S> & { rank: number; pos: number })[] = [];
   for (const section of order) {
-    const pageName = t.settings[SECTION_LABEL_KEY[section]] as string;
+    const pageName = nameOf(section, t);
     const pageMatch = findFolded(pageName, q);
     const byTitle: SettingsSearchRow[] = [];
     const byHint: SettingsSearchRow[] = [];
@@ -326,18 +345,18 @@ export function searchSettings(query: string, t: Translations, index: SettingsSe
 /** One choice of the results list. A page with a single matching row (and a name that doesn't
  *  match) is one choice showing the page and the row under it; otherwise the page is a choice of
  *  its own followed by one per row. */
-export type SettingsSearchOption =
-  | { kind: "page"; section: SectionId; page: Highlighted }
-  | { kind: "row"; section: SectionId; page: Highlighted; label: Highlighted; single: boolean; near?: string };
+export type SettingsSearchOption<S extends string = SectionId> =
+  | { kind: "page"; section: S; page: Highlighted }
+  | { kind: "row"; section: S; page: Highlighted; label: Highlighted; single: boolean; near?: string };
 
-export function searchOptions(groups: SettingsSearchGroup[]): SettingsSearchOption[] {
-  return groups.flatMap((g): SettingsSearchOption[] => {
+export function searchOptions<S extends string = SectionId>(groups: SettingsSearchGroup<S>[]): SettingsSearchOption<S>[] {
+  return groups.flatMap((g): SettingsSearchOption<S>[] => {
     if (g.rows.length === 1 && !g.pageMatches) {
       return [{ kind: "row", section: g.section, page: g.page, label: g.rows[0].label, single: true, near: g.rows[0].near }];
     }
     return [
       { kind: "page", section: g.section, page: g.page },
-      ...g.rows.map((r): SettingsSearchOption => ({ kind: "row", section: g.section, page: g.page, label: r.label, single: false, near: r.near })),
+      ...g.rows.map((r): SettingsSearchOption<S> => ({ kind: "row", section: g.section, page: g.page, label: r.label, single: false, near: r.near })),
     ];
   });
 }

@@ -71,7 +71,7 @@ export const VIDEO_TOOLS: VideoToolDef[] = [
     inputSchema: schema(
       {
         action: { type: "string", enum: ["list", "run"] },
-        group: { type: "string", description: "list only: history, selection, timeline, clip, effect, track, marker, comment, view, layout, player, project or render." },
+        group: { type: "string", description: "list only: history, selection, timeline, clip, effect, track, marker, comment, view, layout, player, project, render or settings." },
         command: { type: "string", description: "run only: a command id, like clip.paste." },
         input: { type: "object", description: "run only: that command's fields, as list shows them." },
         commands: {

@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { MENU_AT, SUBMENU_AT, type AccountMenuSide } from "@/components/sidebar/accountMenuSide";
 import { HelpMenu } from "@/components/sidebar/HelpMenu";
 import { useHoverSubmenu } from "@/components/sidebar/useHoverSubmenu";
 import { ClaudeIcon, type ClaudeIconName } from "@/components/ui/ClaudeIcon";
@@ -32,10 +33,12 @@ function MenuItem({
 }
 
 /**
- * The account menu over the sidebar's account row. Its own component so that hovering its
- * submenus (Language, Help) re-renders only the menu, not the whole sidebar and its sessions.
+ * The account menu over the sidebar's account row, and under Nyxs Video's account button. Its own
+ * component so that hovering its submenus (Language, Help) re-renders only the menu, not the whole
+ * sidebar and its sessions.
  */
 export function AccountMenu({
+  side = "sidebar",
   email,
   language,
   onSelectLanguage,
@@ -47,8 +50,10 @@ export function AccountMenu({
   onOpenChangelog,
   onOpenPrivacy,
   onSendFeedback,
+  onOpenNyxsCode,
   onSignOut,
 }: {
+  side?: AccountMenuSide;
   email: string;
   language: string;
   onSelectLanguage: (code: string) => void;
@@ -60,6 +65,8 @@ export function AccountMenu({
   onOpenChangelog: () => void;
   onOpenPrivacy?: () => void;
   onSendFeedback: () => void;
+  /** Nyxs Video's: brings Nyxs' own window to the front. */
+  onOpenNyxsCode?: () => void;
   onSignOut: () => void;
 }) {
   const t = useTranslations().sidebar;
@@ -69,7 +76,7 @@ export function AccountMenu({
   const languageOpen = submenu.open === "language";
 
   return (
-    <div data-mod-menu className="absolute bottom-full left-2 mb-2 w-72 bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-[70] p-1.5">
+    <div data-mod-menu className={cn("absolute w-72 bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-[70] p-1.5", MENU_AT[side])}>
       <div className="px-2 py-1.5 text-[12px] text-text-400 truncate" data-tooltip={email}>
         {email}
       </div>
@@ -86,7 +93,7 @@ export function AccountMenu({
           <div
             data-mod-menu
             data-submenu
-            className="absolute left-full bottom-0 ml-1 w-56 max-h-[70vh] overflow-y-auto custom-scrollbar bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-[70] p-1.5"
+            className={cn("absolute w-56 max-h-[70vh] overflow-y-auto custom-scrollbar bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-[70] p-1.5", SUBMENU_AT[side])}
           >
             {LANGUAGES.map((l) => (
               <button
@@ -106,6 +113,7 @@ export function AccountMenu({
       </div>
 
       <HelpMenu
+        side={side}
         language={language}
         open={submenu.open === "help"}
         onShow={() => submenu.show("help")}
@@ -117,6 +125,12 @@ export function AccountMenu({
         onOpenPrivacy={onOpenPrivacy}
       />
       <MenuItem glyph="Comment" label={t.sendFeedback} onClick={onSendFeedback} close={close} />
+      {onOpenNyxsCode && (
+        <>
+          <div className="h-px bg-bg-300 my-1" />
+          <MenuItem glyph="Code" label={t.openNyxsCode} onClick={onOpenNyxsCode} close={close} />
+        </>
+      )}
       <div className="h-px bg-bg-300 my-1" />
       <MenuItem glyph="Logout" label={t.logOut} onClick={onSignOut} close={close} />
     </div>

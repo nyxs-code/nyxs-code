@@ -4,6 +4,7 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { runVideoCommandHere } from "@/lib/video/commands";
 import { checkExternalChange, closeTimeline, getTimelineState, openTimeline, SHOW_CLIP_PROPERTIES_EVENT, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
+import { getVideoSettings } from "@/lib/video/videoSettings";
 import { readTimeline, writeTimeline, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { registerEditorShell, stopVideoAgent, useVideoAgentActivity } from "@/lib/video/videoControl";
 import { shortcutAction, type ShortcutAction } from "@/lib/video/shortcuts";
@@ -146,7 +147,10 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
       if (!alive) return;
       const frame = at?.frame ?? (at?.compositionId ? undefined : saved?.frame);
       if (frame !== undefined) timelineActions.setPlayhead(frame);
-      if (saved) timelineActions.restoreView(saved);
+      // Settings › Editor: the magnet as each video opens, and the tracks' size of one never opened.
+      const defaults = getVideoSettings();
+      timelineActions.setSnapping(defaults.snapping);
+      timelineActions.restoreView({ trackSize: defaults.trackSize, ...saved });
       stopResume = trackResume(workspace, slug);
     });
     return () => {

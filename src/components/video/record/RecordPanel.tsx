@@ -22,6 +22,7 @@ import {
 import { getPlayhead, subscribePlayhead, timelineActions, useTimelineStore } from "@/lib/video/timelineStore";
 import { isUserPress } from "@/lib/video/userPress";
 import { recordDiscard, recordingsLeft, type RecordingLeft } from "@/lib/video/videoApi";
+import { setVideoSettings, useVideoSettings } from "@/lib/video/videoSettings";
 import { SettingSelect } from "@/components/settings/SettingSelect";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "../inspector/fields";
@@ -40,17 +41,6 @@ const KINDS: { id: RecordKind; icon: LucideIcon }[] = [
 const WELL = "rounded-[6px] bg-[var(--studio-well,var(--bg-0))]";
 const NOTE = "text-[11.5px] leading-[16px] text-text-300";
 const NO_MIC = "none";
-
-const OPTIONS_KEY = "nyxs.video.record";
-const USUAL: RecordOptions = { silence: true, countdown: true, mic: true, system: false };
-
-function keptOptions(): RecordOptions {
-  try {
-    return { ...USUAL, ...(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}") as Partial<RecordOptions>) };
-  } catch {
-    return USUAL;
-  }
-}
 
 /** The playhead's second, as a clock: it only draws again when that changes. */
 function usePlayheadClock(fps: number): string {
@@ -90,19 +80,12 @@ export function RecordPanel({ workspace, slug }: { workspace: string; slug: stri
   const elapsed = useElapsed();
   const mics = useAudioDevices("audioinput");
   const { refresh } = mics;
-  const [options, setOptions] = useState(keptOptions);
+  // The same switches as Settings › Record.
+  const options = useVideoSettings().record;
   const [left, setLeft] = useState<RecordingLeft[]>([]);
   const [asks, setAsks] = useState(false);
 
-  const change = (patch: Partial<RecordOptions>) => {
-    const next = { ...options, ...patch };
-    setOptions(next);
-    try {
-      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
-    } catch {
-      // Without storage they last until the panel closes.
-    }
-  };
+  const change = (patch: Partial<RecordOptions>) => setVideoSettings({ record: { ...options, ...patch } });
 
   const wantsMic = kind === "voice" || options.mic;
   // The level shows before recording once the microphone is allowed; opening the panel asks for nothing.

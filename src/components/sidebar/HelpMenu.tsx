@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import { SUBMENU_AT, type AccountMenuSide } from "@/components/sidebar/accountMenuSide";
 import { ClaudeIcon } from "@/components/ui/ClaudeIcon";
 import { useHoverSubmenu } from "@/components/sidebar/useHoverSubmenu";
 import { useTranslations } from "@/lib/i18n";
@@ -8,7 +9,7 @@ import { GITHUB_REPO_URL, siteUrl } from "@/lib/siteLinks";
 import { cn } from "@/lib/utils";
 
 const ROW = "w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[5px] text-[13px] text-text-100 transition-colors";
-const PANEL = "absolute left-full bottom-0 ml-1 bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-[70] p-1.5";
+const PANEL = "absolute bg-bg-100 border border-bg-300 rounded-[5px] shadow-2xl z-[70] p-1.5";
 
 /** A text-only row of the submenu; an external link shows the out-of-app arrow on the right. */
 function Row({ label, hint, external, onSelect }: { label: string; hint?: ReactNode; external?: boolean; onSelect: () => void }) {
@@ -30,6 +31,7 @@ const Separator = () => <div className="h-px bg-bg-300 my-1" />;
  * to the account menu, which keeps a single submenu open at a time.
  */
 export function HelpMenu({
+  side = "sidebar",
   language,
   open,
   onShow,
@@ -40,6 +42,7 @@ export function HelpMenu({
   onOpenChangelog,
   onOpenPrivacy,
 }: {
+  side?: AccountMenuSide;
   language: string;
   open: boolean;
   onShow: () => void;
@@ -76,7 +79,7 @@ export function HelpMenu({
         <ClaudeIcon name="CaretRight" className="w-3.5 h-3.5 text-text-400" />
       </button>
       {open && (
-        <div data-mod-menu data-submenu role="menu" className={cn(PANEL, "w-60")}>
+        <div data-mod-menu data-submenu role="menu" className={cn(PANEL, SUBMENU_AT[side], "w-60")}>
           {onOpenHelp && <Row label={t.getHelp} onSelect={() => run(onOpenHelp)} />}
           {onOpenShortcuts && <Row label={t.linkShortcuts} hint={shortcutsKeys} onSelect={() => run(onOpenShortcuts)} />}
           <Row label={t.viewChangelog} onSelect={() => run(onOpenChangelog)} />
@@ -100,7 +103,7 @@ export function HelpMenu({
               <ClaudeIcon name="CaretRight" className="w-3.5 h-3.5 text-text-400" />
             </button>
             {legalOpen && (
-              <div data-mod-menu data-submenu role="menu" className={cn(PANEL, "w-56")}>
+              <div data-mod-menu data-submenu role="menu" className={cn(PANEL, SUBMENU_AT[side], "w-56")}>
                 <Row label={t.linkPrivacy} external onSelect={() => go(siteUrl("privacy", language))} />
                 <Row label={t.linkTerms} external onSelect={() => go(siteUrl("terms", language))} />
               </div>

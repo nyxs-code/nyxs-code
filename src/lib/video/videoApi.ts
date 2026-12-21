@@ -94,6 +94,8 @@ export interface RenderOptions {
   muted?: boolean;
   /** Bring the finished mix to -14 LUFS once the render ends (the app's loudness task). */
   normalize?: boolean;
+  /** `false`: encode on the CPU even when the graphics card could (Settings › Export). */
+  gpuEncoder?: boolean;
   /** File name in the project's `out/`; the codec's extension is added. */
   outputName: string;
 }

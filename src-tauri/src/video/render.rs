@@ -38,6 +38,10 @@ pub struct RenderOpts {
     pub fps: Option<f64>,
     pub audio_codec: Option<String>,
     pub muted: Option<bool>,
+    /// `false` keeps the encoding on the CPU (Settings › Export); by default the graphics card
+    /// encodes when it can.
+    #[serde(default)]
+    pub gpu_encoder: Option<bool>,
     pub output_name: String,
 }
 
@@ -167,6 +171,7 @@ pub fn script_opts(
         "everyNthFrame": every_nth,
         "audioCodec": opts.audio_codec,
         "muted": opts.muted.unwrap_or(false),
+        "gpuEncoder": opts.gpu_encoder.unwrap_or(true),
         "output": output.to_string_lossy(),
         "bundleDir": bundle_dir.to_string_lossy(),
     })
@@ -783,6 +788,7 @@ mod tests {
             fps: Some(15.0),
             audio_codec: None,
             muted: Some(true),
+            gpu_encoder: None,
             output_name: "launch".into(),
         }
     }
@@ -846,6 +852,14 @@ mod tests {
         assert_eq!(v["crf"], 18);
         assert_eq!(v["everyNthFrame"], Value::Null);
         assert_eq!(v["muted"], true);
+        // The graphics card encodes unless Settings turned it off.
+        assert_eq!(v["gpuEncoder"], true);
+        let cpu = RenderOpts {
+            gpu_encoder: Some(false),
+            ..opts("h264")
+        };
+        let v = script_opts(&cpu, Path::new("/o.mp4"), Path::new("/b"), Some(60.0));
+        assert_eq!(v["gpuEncoder"], false);
     }
 
     #[test]

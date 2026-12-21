@@ -11,6 +11,7 @@ import { LEGACY_ENCODINGS, type SubtitleFormat } from "@/lib/video/subtitleFile"
 import { SUBTITLE_LANGUAGES, subtitleLanguageName } from "@/lib/video/subtitleLanguages";
 import { useTimelineStore } from "@/lib/video/timelineStore";
 import type { Composition } from "@/lib/video/timelineSchema";
+import { getVideoSettings, setVideoSettings } from "@/lib/video/videoSettings";
 import { Segmented, SliderField } from "../inspector/fields";
 import { ContextMenu, type MenuItem } from "../timeline/TimelineMenus";
 import { applyCaptionStyle } from "./captionActions";
@@ -33,12 +34,11 @@ const ENCODING_NAMES: Record<(typeof LEGACY_ENCODINGS)[number], string> = {
   "euc-kr": "한국어",
 };
 
-const LAST_LANGUAGE = "nyxs.video.subtitleLanguage";
-
 /** The language to offer first: the last one picked, or English, or the interface's for an English video. */
 function firstLanguage(from: string | undefined): string {
   const same = (a: string, b: string | undefined) => a.split("-")[0] === b?.split("-")[0];
-  const saved = localStorage.getItem(LAST_LANGUAGE);
+  // Settings › Subtitles, which also keeps the last one picked here.
+  const saved = getVideoSettings().subtitleLanguage;
   if (saved && !same(saved, from)) return saved;
   if (!same("en", from)) return "en";
   const own = getLanguage();
@@ -97,7 +97,7 @@ function EmptyBox({ t, comp, placing }: { t: T; comp: Composition; placing: bool
       ) : (
         <>
           {speech && (
-            <Button variant="primary" className="w-full text-[12.5px]" onClick={() => void applyCaptionStyle("classic")}>
+            <Button variant="primary" className="w-full text-[12.5px]" onClick={() => void applyCaptionStyle(getVideoSettings().captionStyle)}>
               {t.subsTranscribe}
             </Button>
           )}
@@ -261,7 +261,7 @@ function Translate({ t, comp, trackId, from, choice, onChoice }: { t: T; comp: C
   const start = () => {
     if (started.current) return;
     started.current = true;
-    localStorage.setItem(LAST_LANGUAGE, choice);
+    setVideoSettings({ subtitleLanguage: choice });
     void translateCaptions(trackId, choice);
     onChoice(null);
   };

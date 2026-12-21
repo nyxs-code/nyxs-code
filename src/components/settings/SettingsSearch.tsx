@@ -1,8 +1,8 @@
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslations } from "@/lib/i18n";
 import { Search } from "@/components/artifacts/design/claudeIcons";
 import { SettingsNavIcon } from "./settingsNavIcons";
-import { searchOptions, searchSettings, type Highlighted, type SettingsSearchOption } from "./settingsSearchIndex";
+import { MAIN_SEARCH, searchIn, searchOptions, type Highlighted, type SettingsSearchOption, type SettingsSearchSource } from "./settingsSearchIndex";
 import { type SectionId } from "./settingsNav";
 
 /** A text with the part that matched the query in the accent colour. */
@@ -20,8 +20,17 @@ function Marked({ value }: { value: Highlighted }) {
 
 /** The search box over the Settings menu. Typing lists the pages and rows that match, grouped by
  *  page, in a panel under the box; ↑ ↓ move through them, Enter or a click opens one, Escape
- *  clears the box (and, when it's already empty, closes Settings as usual). */
-export function SettingsSearch({ onPick }: { onPick: (section: SectionId, row?: string, near?: string) => void }) {
+ *  clears the box (and, when it's already empty, closes Settings as usual). `source` and `icon`
+ *  are another Settings' pages (Nyxs Video's); Nyxs' own by default. */
+export function SettingsSearch<S extends string = SectionId>({
+  onPick,
+  source = MAIN_SEARCH as unknown as SettingsSearchSource<S>,
+  icon = (section) => <SettingsNavIcon section={section as unknown as SectionId} className="size-5 shrink-0" />,
+}: {
+  onPick: (section: S, row?: string, near?: string) => void;
+  source?: SettingsSearchSource<S>;
+  icon?: (section: S) => ReactNode;
+}) {
   const tr = useTranslations();
   const t = tr.settings;
   const [query, setQuery] = useState("");
@@ -30,12 +39,12 @@ export function SettingsSearch({ onPick }: { onPick: (section: SectionId, row?: 
   const [active, setActive] = useState(0);
   const listId = useId();
 
-  const options = useMemo(() => searchOptions(searchSettings(query, tr)), [query, tr]);
+  const options = useMemo(() => searchOptions(searchIn(query, tr, source)), [query, tr, source]);
   const open = !hidden && query.trim().length > 0;
   const current = Math.min(active, Math.max(0, options.length - 1));
   const optionId = (i: number) => `${listId}-${i}`;
 
-  const pick = (o: SettingsSearchOption) => {
+  const pick = (o: SettingsSearchOption<S>) => {
     setQuery("");
     setActive(0);
     onPick(o.section, o.kind === "row" ? o.label.text : undefined, o.kind === "row" ? o.near : undefined);
@@ -141,7 +150,7 @@ export function SettingsSearch({ onPick }: { onPick: (section: SectionId, row?: 
                     ) : (
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex items-center gap-2">
-                          <SettingsNavIcon section={o.section} className="size-5 shrink-0" />
+                          {icon(o.section)}
                           <span className="min-w-0 flex-1 truncate"><Marked value={o.page} /></span>
                         </span>
                         {o.kind === "row" && (

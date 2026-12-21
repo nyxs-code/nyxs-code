@@ -25,6 +25,8 @@ export function buildRenderOptions(p: {
   includeAudio: boolean;
   /** With sound: bring the finished mix to -14 LUFS (no effect on a silent render). */
   normalize?: boolean;
+  /** `false` keeps the encoding on the CPU; the graphics card is used when it can by default. */
+  gpuEncoder?: boolean;
   compositionId: string;
   outputName: string;
   gifFps?: number;
@@ -41,6 +43,7 @@ export function buildRenderOptions(p: {
     ...(p.format === "gif" && p.gifFps ? { fps: p.gifFps } : {}),
     ...(silent ? { muted: true } : {}),
     ...(p.normalize && !silent ? { normalize: true } : {}),
+    ...(p.gpuEncoder === false ? { gpuEncoder: false } : {}),
     outputName: p.outputName,
   };
 }
