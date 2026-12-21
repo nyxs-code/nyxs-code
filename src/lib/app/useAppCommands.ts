@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { useArtifactOnScreen } from "@/components/artifacts/useArtifactStart";
 import { BUILTIN_COMMANDS, BUILTIN_PROMPT_COMMANDS, localizeCommandDescription, type SlashCommand } from "@/lib/slashCommand";
 import { useMods } from "@/lib/mods/useMods";
 import type { AppScope } from "./appScope";
@@ -32,9 +31,9 @@ export function useAppCommands({ activeChat, t, skillCommands, fileCommands, act
     });
   }, [skillCommands, fileCommands, t, hasMessages]);
   const appCommandNames = useMemo(() => [...BUILTIN_COMMANDS.map((c) => c.name), ...appCommands.map((c) => c.name)], [appCommands]);
-  // An artifact on screen takes the plugin theme off the whole window, as the full pages do.
-  const artifactOnScreen = useArtifactOnScreen();
-  const { modKey, modCommands } = useMods({ activeId, workspace, chats, reservedCommands: appCommandNames, themed: section === "code" && !artifactOnScreen });
+  // An artifact open beside the chat keeps the session's theme (the user asked for it): only the
+  // artifact's own surface (ArtifactSurface) is drawn on the plain palette.
+  const { modKey, modCommands } = useMods({ activeId, workspace, chats, reservedCommands: appCommandNames, themed: section === "code" });
   const allCommands = useMemo<SlashCommand[]>(() => [...appCommands, ...modCommands], [appCommands, modCommands]);
-  return { artifactOnScreen, modKey, allCommands };
+  return { modKey, allCommands };
 }
