@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Diamond } from "lucide-react";
+import { SettingSelect } from "@/components/settings/SettingSelect";
 import { cn } from "@/lib/utils";
 import { runVideoCommandHere } from "@/lib/video/commands";
 import { shortcutAction } from "@/lib/video/shortcuts";
@@ -336,19 +337,16 @@ function toHex(c: string | undefined): string | null {
 
 export function Select<T extends string>({ value, options, onChange, className, "aria-label": ariaLabel }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string; "aria-label"?: string }) {
   return (
-    <div className={cn("relative min-w-0 flex-1", className)}>
-      <select
-        aria-label={ariaLabel}
+    <div className={cn("min-w-0 flex-1", className)}>
+      <SettingSelect
+        ariaLabel={ariaLabel}
         value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        onKeyDown={(e) => e.stopPropagation()}
-        className={cn(INPUT, "appearance-none pr-6")}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-400" />
+        options={options.map((o) => ({ id: o.value, label: o.label }))}
+        onChange={onChange}
+        align="left"
+        compact
+        field={cn(INPUT, "flex items-center justify-between gap-1.5 pr-1.5")}
+      />
     </div>
   );
 }

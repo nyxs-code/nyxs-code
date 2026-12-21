@@ -35,14 +35,17 @@ Title on the left (`text-sm font-medium text-text-100`), a line under it (`text-
 - Don't write `<select>` / `<option>` in app UI. `fieldSelectClass` was removed so nobody builds one again.
 - Don't write a new dropdown component. If `SettingSelect` lacks something (grouping, search), add it there, so every menu changes together.
 
-## Still native (to move)
+## In a denser panel
 
-These native `<select>` are outside Settings and still need moving to `SettingSelect`:
+None is native any more (2026-12-20). The video editor's inspector and player use it too, with:
 
-- `src/components/PluginsModal.tsx`: a plugin's boolean option.
-- `src/components/video/PlayerPane.tsx`, `video/inspector/fields.tsx` and `video/inspector/EffectsEditor.tsx`: the video editor's compact inspector. The inspector is denser than Settings, so check the button's size there.
+- `field`: the button's whole classes, as wide as its place (`Select` in `video/inspector/fields.tsx` is that, in the inspector's `INPUT` look). `compact` makes the options 28 px.
+- `face`: what the button shows in place of the value, for a plus that adds one of the options.
+- `tooltip`: for a button with no visible name.
+
+The keyboard is the piece's: arrows, Home, End, the first letters, Enter, Escape; it opens on the chosen option. Its keys don't reach the editor's shortcuts.
 
 ## Checking a change
 
-- `rg -n "<select" src` should list only the files above, and fewer each time.
+- `src/components/ui/__tests__/ownControls.test.ts` fails on any `<select` in `src/`.
 - Open the menu in light and dark: rounded corners, ✓ on the current value, closes with Esc and with a click outside.

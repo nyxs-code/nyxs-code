@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { ChevronDown as CaretDown } from "@/components/artifacts/design/claudeIconsBasic";
@@ -46,6 +46,9 @@ export function SettingSelect<T extends string>({
   filled = false,
   compact = false,
   placeholder,
+  field,
+  face,
+  tooltip,
   trailing,
   onOpenChange,
 }: {
@@ -64,6 +67,12 @@ export function SettingSelect<T extends string>({
   compact?: boolean;
   /** Shown dimmed while `value` matches no option. */
   placeholder?: string;
+  /** The button's whole look, in place of a row's: a field of a denser panel (the video editor's inspector),
+   *  as wide as its place. The menu is at least as wide. */
+  field?: string;
+  /** Drawn on the button in place of the value and its caret: a plus that adds one of the options. */
+  face?: ReactNode;
+  tooltip?: string;
   /** Something at the right of an option, before its check (a voice's play button). The row is a
    *  `group`, so it can show only on hover. */
   trailing?: (option: SettingSelectOption<T>) => ReactNode;
@@ -98,14 +107,47 @@ export function SettingSelect<T extends string>({
     const menu = menuRef.current;
     if (!button || !menu) return;
     setOverSettings(!!button.closest("[data-settings-pane]"));
-    setPlace(menuPlacement(button.getBoundingClientRect(), Math.min(menu.scrollHeight, MENU_MAX), align));
-  }, [open, align, options.length]);
+    const at = button.getBoundingClientRect();
+    setPlace({ ...menuPlacement(at, Math.min(menu.scrollHeight, MENU_MAX), align), ...(field && !face ? { minWidth: at.width } : {}) });
+  }, [open, align, options.length, field, face]);
+
+  // The chosen option has the focus, in sight, once the menu shows: the arrows go on from there.
+  const shown = open && !!place;
+  useEffect(() => {
+    if (!shown) return;
+    const items = menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]");
+    (Array.from(items ?? []).find((el) => el.getAttribute("aria-checked") === "true") ?? items?.[0])?.focus();
+  }, [shown]);
+
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus({ preventScroll: true });
+  };
+  const typed = useRef({ text: "", at: 0 });
+  /** The keys of a list: arrows, Home, End and the first letters of an option. */
+  const onMenuKey = (e: ReactKeyboardEvent) => {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]") ?? []);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    let to = -1;
+    if (e.key === "ArrowDown") to = Math.min(items.length - 1, at + 1);
+    else if (e.key === "ArrowUp") to = Math.max(0, at - 1);
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = items.length - 1;
+    else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = Date.now();
+      typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : "") + e.key.toLowerCase(), at: now };
+      to = options.findIndex((o) => o.label.toLowerCase().startsWith(typed.current.text));
+    } else return;
+    e.preventDefault();
+    items[to]?.focus();
+  };
 
   useEffect(() => {
     if (!open) return;
     // Scrolling what holds the button, or resizing the window, would leave the menu behind.
     const onScroll = (e: Event) => {
-      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
+      // Something else scrolling (a timeline that follows its playhead) leaves the button where it was.
+      if ((e.target as Node).contains(buttonRef.current)) setOpen(false);
     };
     const onResize = () => setOpen(false);
     window.addEventListener("scroll", onScroll, true);
@@ -140,14 +182,25 @@ export function SettingSelect<T extends string>({
 
   return (
     <div
-      className={`relative ${pane && filled ? "w-full" : "w-fit"}`}
+      className={`relative ${(pane && filled) || (field && !face) ? "w-full min-w-0" : "w-fit"}`}
       ref={ref}
       onKeyDown={(e) => {
-        // Inside a dialog, Escape closes the menu first; the dialog, with the next one.
-        if (!open || e.key !== "Escape") return;
-        e.preventDefault();
+        // Its keys are its own: Space opens it, it doesn't play the video it is an option of.
+        if (!open) {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
+          } else if (e.key !== "Enter" && e.key !== " ") return;
+          e.stopPropagation();
+          return;
+        }
+        if (e.key === "Tab") return setOpen(false);
         e.stopPropagation();
-        setOpen(false);
+        // Inside a dialog, Escape closes the menu first; the dialog, with the next one.
+        if (e.key === "Escape") {
+          e.preventDefault();
+          close();
+        } else onMenuKey(e);
       }}
     >
       <button
@@ -157,8 +210,11 @@ export function SettingSelect<T extends string>({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
+        data-tooltip={open ? undefined : tooltip}
         className={
-          pane
+          field
+            ? field
+            : pane
             ? filled
               ? `flex w-full items-center justify-between gap-1.5 h-7 pl-2 pr-1.5 rounded-[8px] text-[14px] whitespace-nowrap text-text-100 transition-colors ${open ? "bg-text-100/10" : "bg-text-100/[0.06] hover:bg-text-100/10"}`
               : `inline-flex max-w-[26rem] items-center gap-1.5 h-[27px] pl-2 pr-1 rounded-[8px] text-[14px] whitespace-nowrap transition-colors ${current ? "text-text-100" : "text-text-300"} ${open ? "bg-text-100/[0.05]" : "hover:bg-text-100/[0.05]"}`
@@ -168,8 +224,8 @@ export function SettingSelect<T extends string>({
         }
       >
         {/* A long name (a microphone's) is cut, not let past the row. */}
-        <span className="min-w-0 truncate" style={current?.font ? { fontFamily: current.font } : undefined}>{current?.label ?? placeholder}</span>
-        {pane ? (
+        {face ?? <span className="min-w-0 truncate" style={current?.font ? { fontFamily: current.font } : undefined}>{current?.label ?? placeholder}</span>}
+        {face ? null : pane ? (
           <CaretDown className="size-4 shrink-0 text-text-300" />
         ) : (
           <ChevronDown className={`w-3.5 h-3.5 text-text-400 transition-transform ${open ? "rotate-180" : ""}`} />
@@ -197,9 +253,9 @@ export function SettingSelect<T extends string>({
                 onClick={() => {
                   if (o.disabledNote) return;
                   onChange(o.id);
-                  setOpen(false);
+                  close();
                 }}
-                className={`group w-full text-left px-2.5 ${compact ? "py-1" : "py-2"} rounded-md flex items-start justify-between gap-3 transition-colors ${o.disabledNote ? "cursor-default" : "hover:bg-bg-200"} ${active && wide ? "bg-bg-200/60" : ""}`}
+                className={`group w-full text-left px-2.5 ${compact ? "py-1" : "py-2"} rounded-md flex items-start justify-between gap-3 outline-none transition-colors focus-visible:bg-bg-200 ${o.disabledNote ? "cursor-default" : "hover:bg-bg-200"} ${active && wide ? "bg-bg-200/60" : ""}`}
               >
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className={`text-[13px] ${o.disabledNote ? "text-text-400" : "text-text-100"}`} style={o.font ? { fontFamily: o.font } : undefined}>

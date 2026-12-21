@@ -21,6 +21,13 @@ const clip = (id: string) => getTimelineState().timeline!.compositions[0].tracks
 const group = (name: string) => within(screen.getByRole("radiogroup", { name }));
 const pick = (section: string, name: string) => fireEvent.click(group(section).getByRole("radio", { name }));
 
+/** The app's own dropdown: its button, not a section with the same name. */
+const dropdown = (name: string) => screen.queryAllByRole("button", { name }).find((b) => b.getAttribute("aria-haspopup") === "menu");
+function choose(name: string, option: string) {
+  fireEvent.click(dropdown(name)!);
+  fireEvent.click(screen.getByRole("menuitemradio", { name: option }));
+}
+
 async function show(id: string) {
   await act(async () => {
     timelineActions.select([id]);
@@ -49,7 +56,7 @@ describe("the Animate tab", () => {
     const before = getTimelineState().timeline!;
     pick(t.animationIn, tl.moveSlide);
     expect(getTimelineState().timeline).toEqual(setMotion(before, "Main", ["photo"], { in: { kind: "slide-left" } }));
-    fireEvent.change(screen.getByRole("combobox", { name: t.direction }), { target: { value: "bottom" } });
+    choose(t.direction, t.directions.fromBottom);
     expect(clip("photo").motion?.in).toMatchObject({ kind: "slide-up", durationInFrames: 18 });
     pick(t.animationIn, t.maskNone);
     expect(clip("photo").motion).toBeUndefined();
@@ -76,7 +83,7 @@ describe("the Animate tab", () => {
     pick(t.animationIn, tl.textMotions.ripple);
     expect(getTimelineState().timeline).toEqual(setTextMotion(before, "Main", ["title"], "ripple", "in"));
     fireEvent.click(screen.getByRole("radio", { name: t.byWord }));
-    fireEvent.change(screen.getByRole("combobox", { name: t.textOrder }), { target: { value: "end" } });
+    choose(t.textOrder, t.textOrders.end);
     expect((clip("title") as TextClip).animation?.in).toMatchObject({ unit: "word", order: "end" });
     // It goes on being the same one, and one word has nothing to wait for.
     expect(group(t.animationIn).getByRole("radio", { name: tl.textMotions.ripple }).getAttribute("aria-checked")).toBe("true");
@@ -113,9 +120,9 @@ describe("the Animate tab", () => {
 
   it("opens the transition when something points at it", async () => {
     await show("photo");
-    expect(screen.queryByRole("combobox", { name: t.transitionIn })).toBeNull();
+    expect(dropdown(t.transitionIn)).toBeUndefined();
     act(() => revealClipSection("photo", "transition"));
-    expect(screen.getByRole("combobox", { name: t.transitionIn })).toBeTruthy();
+    expect(dropdown(t.transitionIn)).toBeTruthy();
   });
 
   it("nothing plays until a card is pointed at", async () => {

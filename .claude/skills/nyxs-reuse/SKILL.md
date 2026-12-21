@@ -46,6 +46,7 @@ Pieces go where both windows can load them: `src/components/ui/` or `src/lib/`, 
 | Messages, permissions, questions | `Message`, `TurnPrompts` | own bubbles or cards |
 | Following a conversation | `useChatScroll`, `ScrollToBottom` | own scroll logic |
 | A choice among options | `SettingSelect` (skill nyxs-setting-select) | `<select>` |
+| Anything that scrolls | `overflow-auto` alone: the bar is the app's by itself (skill nyxs-scrollbars) | `scrollbar-width: thin`, own `::-webkit-scrollbar` rules |
 | Settings pages and rows | `SettingsShell`, `PaneGroup`, `PaneRow`, `SettingsToggle` | own rows or switches |
 | Menus | skill nyxs-menus; in the editors `CascadeMenu` | a new popover |
 | Dialogs and buttons | `ConfirmDialog`, `Button` (skill nyxs-dialogs) | `fixed inset-0` by hand |

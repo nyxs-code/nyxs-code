@@ -673,20 +673,25 @@ input::-ms-clear {
   white-space: nowrap;
 }
 
-/* Scrollbar fino para artefactos y listas */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--bg-300);
-  border-radius: 9999px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--text-400);
+/* Every scrollbar of the app, with no class to remember (skill nyxs-scrollbars): thin, round, without
+   the system's arrows. In `base`, so a list that hides its own with a utility still does. An element with
+   `scrollbar-width: thin` or `scrollbar-color` gets the system's bar instead: never set them. */
+@layer base {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--bg-300);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-400);
+  }
 }
 /* The terminal draws its own scrollbar (sized in TerminalView); round it like the ones above. */
 .xterm .xterm-scrollable-element > .scrollbar > .slider {

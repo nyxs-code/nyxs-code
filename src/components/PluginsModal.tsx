@@ -1,3 +1,4 @@
+import { SettingSelect } from "./settings/SettingSelect";
 import { useCallback, useEffect, useState } from "react";
 import { localizedError, useTranslations } from "@/lib/i18n";
 import {
@@ -370,15 +371,14 @@ export function UserConfigDialog({
             </span>
             {opt.description && <span className="text-zinc-500">{opt.description}</span>}
             {opt.type === "boolean" ? (
-              <select
+              <SettingSelect
+                ariaLabel={opt.title || key}
                 value={values[key] ?? ""}
-                onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                className="rounded-[6px] border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-sm"
-              >
-                <option value="">—</option>
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
+                options={[{ id: "", label: "—" }, { id: "true", label: "true" }, { id: "false", label: "false" }]}
+                onChange={(id) => setValues((v) => ({ ...v, [key]: id }))}
+                align="left"
+                field="flex h-[34px] w-full items-center justify-between rounded-[6px] border border-zinc-700 bg-zinc-800 px-2 text-sm"
+              />
             ) : (
               <input
                 type={opt.sensitive ? "password" : opt.type === "number" ? "number" : "text"}

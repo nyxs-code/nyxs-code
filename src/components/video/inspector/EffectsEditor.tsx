@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { SettingSelect } from "@/components/settings/SettingSelect";
 import type { Translations } from "@/lib/i18n";
 import { EFFECT_KINDS, type Animatable, type Effect, type EffectKind } from "@/lib/video/timelineSchema";
 import { AnimRow } from "./AnimRow";
@@ -59,24 +60,16 @@ export function EffectsEditor({ effects, onChange, from, durationInFrames, t }: 
   const iconBtn = "flex h-6 w-6 items-center justify-center rounded-[6px] text-text-400 hover:bg-bg-200 hover:text-text-100 disabled:opacity-30 disabled:hover:bg-transparent";
 
   const addMenu = (
-    <label className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-[6px] text-text-300 hover:bg-bg-200 hover:text-text-100" data-tooltip={t.addEffect}>
-      <Plus className="h-3.5 w-3.5" />
-      <select
-        aria-label={t.addEffect}
-        value=""
-        onChange={(e) => {
-          const kind = e.target.value as EffectKind;
-          if (kind) onChange([...effects, defaultEffect(kind)], "commit");
-        }}
-        onKeyDown={(e) => e.stopPropagation()}
-        className="absolute inset-0 cursor-pointer opacity-0"
-      >
-        <option value="" disabled>{t.addEffect}</option>
-        {EFFECT_KINDS.filter((k): k is ListedKind => k !== "cover").map((k) => (
-          <option key={k} value={k}>{t.effectKinds[LABEL_KEYS[k]]}</option>
-        ))}
-      </select>
-    </label>
+    <SettingSelect<ListedKind | "">
+      ariaLabel={t.addEffect}
+      tooltip={t.addEffect}
+      value=""
+      options={EFFECT_KINDS.filter((k): k is ListedKind => k !== "cover").map((k) => ({ id: k, label: t.effectKinds[LABEL_KEYS[k]] }))}
+      onChange={(kind) => kind && onChange([...effects, defaultEffect(kind)], "commit")}
+      compact
+      field="flex h-6 w-6 items-center justify-center rounded-[6px] text-text-300 hover:bg-bg-200 hover:text-text-100"
+      face={<Plus className="h-3.5 w-3.5" />}
+    />
   );
 
   return (

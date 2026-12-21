@@ -60,4 +60,31 @@ describe("a settings dropdown's menu", () => {
     fireEvent.mouseDown(document.body);
     expect(view.queryByRole("menu")).toBeNull();
   });
+
+  it("goes by the keyboard like a list, from the chosen option, and keeps its keys to itself", () => {
+    const onChange = vi.fn();
+    const editor = vi.fn();
+    const three = [...options, { id: "c", label: "Desenfoque" }];
+    const view = render(<div onKeyDown={editor}><SettingSelect field="w-full" value="b" options={three} onChange={onChange} ariaLabel="Sonido" /></div>);
+    const button = view.getByRole("button", { name: "Sonido" });
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    button.focus();
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("Dos");
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("Desenfoque");
+    press("Home");
+    expect(document.activeElement?.textContent).toBe("Uno");
+    press("d");
+    press("e");
+    expect(document.activeElement?.textContent).toBe("Desenfoque");
+    fireEvent.click(document.activeElement!);
+    expect(onChange).toHaveBeenCalledWith("c");
+    expect(view.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    press("ArrowDown");
+    press("Escape");
+    expect(view.queryByRole("menu")).toBeNull();
+    expect(editor).not.toHaveBeenCalled();
+  });
 });

@@ -900,7 +900,7 @@ export function Timeline({ className }: TimelineProps) {
         </div>
       </div>
 
-      <div ref={scrollerRef} className="relative min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
+      <div ref={scrollerRef} className="relative min-h-0 flex-1 overflow-auto">
         <div className="relative" style={{ width: HEADER_WIDTH + laneWidth, minHeight: RULER_HEIGHT + lanesHeight }}>
           {/* An old version is only looked at: anywhere on it moves the playhead. */}
           {looking && <div className="absolute inset-0 z-40 cursor-default" onPointerDown={act.rulerPointerDown} onContextMenu={(e) => e.preventDefault()} />}

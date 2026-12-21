@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   AlertTriangle,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Columns2,
@@ -27,6 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
+import { SettingSelect } from "@/components/settings/SettingSelect";
 import { cn } from "@/lib/utils";
 import { ACTIVE_TOOL } from "@/lib/uiClasses";
 import { usePlayhead, useSelection, useTimeline, useTimelineStore } from "@/lib/video/timelineStore";
@@ -532,23 +532,19 @@ export function IconBtn({ label, quiet, kbd, active, pressed, onClick, children,
 }
 
 function MiniSelect({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
-  const current = options.find((o) => o.value === value)?.label ?? value;
   return (
-    <label data-tooltip={label} className="relative flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12.5px] font-medium tabular-nums text-text-200 hover:bg-bg-200">
-      <span>{current}</span>
-      <ChevronDown className="h-3 w-3 text-text-400" />
-      <select
-        aria-label={label}
+    <div className="shrink-0">
+      <SettingSelect
+        ariaLabel={label}
+        tooltip={label}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.stopPropagation()}
-        className="absolute inset-0 cursor-pointer opacity-0"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-    </label>
+        options={options.map((o) => ({ id: o.value, label: o.label }))}
+        onChange={onChange}
+        align="left"
+        compact
+        field="flex h-7 items-center gap-1 whitespace-nowrap rounded-[6px] px-2 text-[12.5px] font-medium tabular-nums text-text-200 hover:bg-bg-200"
+      />
+    </div>
   );
 }
 

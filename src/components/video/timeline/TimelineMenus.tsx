@@ -171,7 +171,7 @@ export function ShortcutsPopover({ t, anchorRef: buttonRef, open, onOpenChange }
             data-mod-menu
             data-webview-hole
             style={{ right: anchor.right, bottom: anchor.bottom }}
-            className="fixed z-[91] max-h-[70vh] w-[360px] overflow-auto rounded-[8px] border border-bg-300 bg-bg-100 p-2 shadow-lg [scrollbar-width:thin]"
+            className="fixed z-[91] max-h-[70vh] w-[360px] overflow-auto rounded-[8px] border border-bg-300 bg-bg-100 p-2 shadow-lg"
           >
             <p className="px-1 pb-1.5 text-[12px] font-medium text-text-200">{t.shortcutsTitle}</p>
             <div className="grid grid-cols-2 gap-x-3.5">
