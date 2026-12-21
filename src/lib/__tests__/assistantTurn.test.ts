@@ -457,17 +457,17 @@ describe("runAssistantTurn in a project", () => {
     expect(chat().usageTotals).toEqual({ input: 200, output: 100, cacheRead: 1600, cacheWrite: 200 });
   });
 
-  it("reports a turn's cost and cache split, and leaves out a cost it doesn't know", async () => {
+  it("reports a turn's real model, cost and cache split, and leaves out a cost it doesn't know", async () => {
     const { env, turn } = setup();
     fake.reported = [];
     const tokens = { inputTokens: 1000, outputTokens: 50, readTokens: 800, creationTokens: 100 };
     const sent = { inputTokens: 1000, outputTokens: 50, cacheReadTokens: 800, cacheWriteTokens: 100 };
-    fake.run = async (o) => o.onCacheStats({ ...tokens, costUsd: 0.25 });
+    fake.run = async (o) => o.onCacheStats({ ...tokens, costUsd: 0.25, servedModel: "claude-code:claude-opus-5-5" });
     await runAssistantTurn(turn, env);
     fake.run = async (o) => o.onCacheStats(tokens);
     await runAssistantTurn(turn, env);
     expect(fake.reported).toEqual([
-      [turn.modelId, { ...sent, costUsd: 0.25 }],
+      ["claude-code:claude-opus-5-5", { ...sent, costUsd: 0.25 }],
       [turn.modelId, { ...sent, costUsd: undefined }],
     ]);
   });

@@ -269,6 +269,7 @@ async function runTurn(t: ClaudeCodeTurn, proc: LiveProcess, content: Json[] | n
     inputTokens: turnInput,
     outputTokens: turnOutput,
     costUsd: costUsd || undefined,
+    servedModel: st.servedModel ? `claude-code:${st.servedModel}` : undefined,
   });
 
   if (st.sessionId && !t.ephemeral && t.onMessages) {

@@ -20,6 +20,8 @@ export interface CacheStats {
   inputTokens: number;
   outputTokens: number;
   costUsd?: number;
+  /** The model that answered, as a model id, when the turn's own is only an alias ("claude-code:opus"). */
+  servedModel?: string;
 }
 
 export interface ChatTurn {

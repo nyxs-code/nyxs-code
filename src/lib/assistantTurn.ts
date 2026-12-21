@@ -616,7 +616,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
         /* the page misses this turn */
       }
       if (!controller.signal.aborted) {
-        void reportUsage(turn.modelId, {
+        void reportUsage(usage.servedModel ?? turn.modelId, {
           inputTokens: usage.inputTokens ?? 0,
           outputTokens: usage.outputTokens ?? 0,
           cacheReadTokens: usage.readTokens,

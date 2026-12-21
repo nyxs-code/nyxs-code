@@ -1199,6 +1199,7 @@ describe("streamClaudeCode", () => {
     expect(onCacheStats).toHaveBeenCalledWith(expect.objectContaining({ readTokens: 900, creationTokens: 5, inputTokens: 915, outputTokens: 42 }));
     // Priced at the API rates of the model behind the alias, so the session panel can show it.
     expect(onCacheStats.mock.calls[0][0].costUsd).toBeGreaterThan(0);
+    expect(onCacheStats.mock.calls[0][0].servedModel).toBe("claude-code:claude-opus");
     const saved = onMessages.mock.calls[0][0][0] as ModelMessage & { providerOptions: Json };
     expect(saved.role).toBe("assistant");
     expect(saved.providerOptions).toEqual({ claudeCode: { sessionId: "sess-1" } });
