@@ -6605,6 +6605,8 @@ const t: Translations = {
     transitionToDownload: "Diunduh saat dipakai",
     transitionDownloading: "Mengunduh…",
     transitionsBuiltIn: "Bawaan",
+    transitionsPrev: "Kategori sebelumnya",
+    transitionsNext: "Kategori lainnya",
     newBadge: "baru",
     texts: "Teks",
     searchTexts: "Cari teks",

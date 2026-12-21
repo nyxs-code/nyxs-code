@@ -6605,6 +6605,8 @@ const t: Translations = {
     transitionToDownload: "Downloads when used",
     transitionDownloading: "Downloading…",
     transitionsBuiltIn: "Built in",
+    transitionsPrev: "Previous categories",
+    transitionsNext: "More categories",
     newBadge: "new",
     texts: "Text",
     searchTexts: "Search text",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { useSideScroll } from "@/components/ui/useSideScroll";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { describeError } from "@/lib/ipc";
 import { getTranslations } from "@/lib/i18n";
@@ -22,6 +23,9 @@ interface Section {
   started: boolean;
   loading: boolean;
 }
+
+/** The arrows over the ends of the categories' strip, on the panel's own colour so the chips fade under them. */
+const CHIP_ARROW = "absolute top-0 flex h-[26px] w-[22px] items-center justify-center rounded-[6px] bg-bg-100 text-text-300 hover:bg-bg-200 hover:text-text-100";
 
 /** How long typing rests before a search goes out. */
 const TYPING_MS = 300;
@@ -60,7 +64,7 @@ export function TransitionsPanel() {
   const notice = useTransitionNotice();
   const project = useTimelineStore((s) => s.project);
   const listRef = useRef<HTMLDivElement>(null);
-  const chipsRef = useRef<HTMLDivElement>(null);
+  const chips = useSideScroll<HTMLDivElement>({ step: 120, fadePx: 36 });
   const sectionsRef = useRef(sections);
   const keyRef = useRef(listKey);
   useEffect(() => {
@@ -90,14 +94,8 @@ export function TransitionsPanel() {
   }, [lang, asked]);
 
   // The chip of the section on screen stays in sight in its strip.
-  useEffect(() => {
-    const strip = chipsRef.current;
-    const chip = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!strip || !chip) return;
-    const left = chip.offsetLeft - strip.offsetLeft;
-    if (left < strip.scrollLeft) strip.scrollLeft = left - 8;
-    else if (left + chip.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + chip.offsetWidth - strip.clientWidth + 24;
-  }, [active]);
+  const reveal = chips.reveal;
+  useEffect(() => reveal('[aria-pressed="true"]'), [active, reveal]);
 
   // A new list starts at its top.
   useEffect(() => {
@@ -163,9 +161,9 @@ export function TransitionsPanel() {
       <div className="shrink-0 px-3 pb-2.5">
         <PanelSearch value={query} onChange={setQuery} placeholder={t.searchTransitions} clearLabel={t.dismiss} />
         {categories && !words && (
-          // The chips scroll sideways; the strip hides its bar under the panel's edge.
-          <div className="mt-1.5 overflow-hidden [mask-image:linear-gradient(90deg,#000_85%,transparent)]">
-            <div ref={chipsRef} className="-mb-3 flex gap-1 overflow-x-auto pb-3" onWheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}>
+          // The chips scroll sideways, by the wheel or by the arrows that show where there are more.
+          <div className="relative mt-1.5">
+            <div ref={chips.ref} className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ maskImage: chips.fade }}>
               <span className="shrink-0">
                 <FilterChip on={active === null} label={t.allCategories} onClick={() => jump(null)} />
               </span>
@@ -175,6 +173,16 @@ export function TransitionsPanel() {
                 </span>
               ))}
             </div>
+            {chips.more.left && (
+              <button type="button" aria-label={t.transitionsPrev} onClick={() => chips.move(-1)} className={cn(CHIP_ARROW, "left-0")}>
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {chips.more.right && (
+              <button type="button" aria-label={t.transitionsNext} onClick={() => chips.move(1)} className={cn(CHIP_ARROW, "right-0")}>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -215,6 +223,9 @@ export function TransitionsPanel() {
 function SectionView({ section, first, emptyLabel, onEnd }: { section: Section; first: boolean; emptyLabel: string; onEnd: () => void }) {
   const endRef = useRef<HTMLDivElement>(null);
   const onEndRef = useRef(onEnd);
+  // Whether its end is on screen: the observer only says when that changes, so a page that comes back while
+  // it still is would otherwise leave the list waiting there.
+  const inView = useRef(false);
   useEffect(() => {
     onEndRef.current = onEnd;
   });
@@ -222,10 +233,19 @@ function SectionView({ section, first, emptyLabel, onEnd }: { section: Section; 
     const el = endRef.current;
     // Without an observer (tests), only the first page shows.
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onEndRef.current(), { rootMargin: "240px 0px" });
+    const seen = new IntersectionObserver(
+      (entries) => {
+        inView.current = entries.some((e) => e.isIntersecting);
+        if (inView.current) onEndRef.current();
+      },
+      { rootMargin: "240px 0px" },
+    );
     seen.observe(el);
     return () => seen.disconnect();
   }, []);
+  useEffect(() => {
+    if (inView.current && !section.loading) onEndRef.current();
+  }, [section.loading, section.next, section.started]);
   const waiting = section.loading || (!section.started && section.next !== null);
   return (
     <div data-section={section.id}>

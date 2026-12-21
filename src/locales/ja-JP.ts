@@ -6605,6 +6605,8 @@ const t: Translations = {
     transitionToDownload: "使うときにダウンロード",
     transitionDownloading: "ダウンロード中…",
     transitionsBuiltIn: "内蔵",
+    transitionsPrev: "前のカテゴリ",
+    transitionsNext: "ほかのカテゴリ",
     newBadge: "新規",
     texts: "テキスト",
     searchTexts: "テキストを検索",

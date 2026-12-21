@@ -6546,6 +6546,8 @@ export interface Translations {
     transitionToDownload: string;
     transitionDownloading: string;
     transitionsBuiltIn: string;
+    transitionsPrev: string;
+    transitionsNext: string;
     /** The badge on the transitions added in this version. */
     newBadge: string;
     texts: string;

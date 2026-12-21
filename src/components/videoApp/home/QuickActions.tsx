@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useSideScroll } from "@/components/ui/useSideScroll";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n";
@@ -84,31 +85,9 @@ function Over({ kind }: { kind: NonNullable<QuickAction["over"]> }) {
 /** "Quick actions": one row that scrolls sideways, each card a tool of the editor. */
 export function QuickActions({ onAction }: { onAction: (action: QuickAction) => void }) {
   const t = useTranslations().videoApp;
-  const row = useRef<HTMLUListElement>(null);
   const [fresh] = useState(() => actionsAreNew());
-  const [more, setMore] = useState({ left: false, right: true });
-  useEffect(() => {
-    const el = row.current;
-    if (!el) return;
-    const measure = () => {
-      const left = el.scrollLeft > 1;
-      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
-    };
-    el.addEventListener("scroll", measure, { passive: true });
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => {
-      el.removeEventListener("scroll", measure);
-      ro.disconnect();
-    };
-  }, []);
-  const move = (dir: 1 | -1) => {
-    const el = row.current;
-    el?.scrollBy({ left: dir * Math.max(212, el.clientWidth - 212), behavior: "smooth" });
-  };
   // The cards fade where there are more of them.
-  const fade = `linear-gradient(90deg, ${more.left ? "transparent, #000 72px" : "#000 0"}, ${more.right ? "#000 calc(100% - 72px), transparent" : "#000 100%"})`;
+  const { ref: row, more, move, fade } = useSideScroll<HTMLUListElement>();
   return (
     <section aria-labelledby="video-home-quick" className="mt-9">
       <SectionHead

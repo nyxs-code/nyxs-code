@@ -6605,6 +6605,8 @@ const t: Translations = {
     transitionToDownload: "इस्तेमाल करने पर डाउनलोड होगा",
     transitionDownloading: "डाउनलोड हो रहा है…",
     transitionsBuiltIn: "शामिल",
+    transitionsPrev: "पिछली श्रेणियाँ",
+    transitionsNext: "और श्रेणियाँ",
     newBadge: "नया",
     texts: "टेक्स्ट",
     searchTexts: "टेक्स्ट खोजें",
