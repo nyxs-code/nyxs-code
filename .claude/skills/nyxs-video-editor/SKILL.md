@@ -553,6 +553,20 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   `--mute-audio` and the player muted. Count draws, shader links and `texSubImage2D` per 250 ms and rAF stalls;
   a CDP CPU profile names the rest. Another session rendering (`review.mjs`) skews every number: wait for it.
 
+## Shader transitions (December 2026)
+
+- **A transition can be a program**: `transitionIn: { kind: "shader", program: "<id>" }`, its file at the project's
+  `transitions/<id>.json` (pictures in `transitions/<id>/`). Plain data: GLSL passes, inputs (`from`, `to`, an
+  earlier pass, a picture) and values on bezier curves. `engine/shaderTransition/program.ts` validates it and is
+  byte-identical to `src/lib/video/transitionProgram.ts`.
+- **Both clips hand their frames to one canvas** (`pair.ts`, by the id of the clip coming in), with
+  `DrawnElsewhere.keepShown`: the clip still shows outside the transition. The clip coming in draws it. Wrap the
+  clip for its whole life, never only during the transition, or the video mounts again and flashes.
+- Only video and image clips have a picture to hand over; a text, a scene or a cutout crossfades (`cssOf`), and so
+  does a program that can't load or compile.
+- `transitions/` is published like `media/`: a junction in the render bundle (`bundle.mjs` `linkMedia`) and
+  `/transitions/` in `serve.mjs`. Seen frame-exact in stills and in the served player.
+
 ## Putting a clip between others (December 2026)
 
 - **`reorder.ts` (`insertClips`) is the only place that does it**: the drag over other clips and the agent's `move_clips`
@@ -603,6 +617,7 @@ too. That page runs the project's code: only the keys of the list, only with the
 
 ## Testing
 
+- The app's types: `npx tsc --noEmit -p tsconfig.app.json`. `-p .` checks nothing (the root config only has references).
 - Logic: vitest next to the file (`src/lib/video/__tests__`). Engine and kit: `tsc -p tsconfig.json` in a folder
   that has the template and the runtime's `node_modules` (the template itself has none, so every package is
   "not found" there). It must report no errors at all: fix any you meet, old ones too.
