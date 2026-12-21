@@ -150,6 +150,17 @@ export function freezeIsOurs(cause: string, load: PcLoad | null | undefined, fro
 /** Native faults that aren't the app's: its main thread waited while other programs had the PC. */
 const NOT_OURS = new Set(["main-thread:pc-busy"]);
 
+/** One group of Nyxs' processes holding this much, in MB, may be what left the PC without memory. The
+ *  whole app, open and hidden, holds some 500. */
+const HEAVY_MB = 2_000;
+
+/** The window's thread waited for its memory to come back from the disk with the window out of sight
+ *  and no work under way: a PC other programs left without memory does that to whatever sleeps, and
+ *  nobody saw it. One PC sent 700 of them in a day. */
+function asleepWithoutMemory(cause: string, load: PcLoad | null, now: Partial<ReportContext>): boolean {
+  return cause === "main-thread:disk" && now.window === "hidden" && !now.working && !load?.work.some((w) => (w.mb ?? 0) >= HEAVY_MB);
+}
+
 // ---- Waiting to be sent
 
 const pending = new Map<string, Pending>();
@@ -278,7 +289,8 @@ async function takeNative(): Promise<void> {
     if (NOT_OURS.has(f.cause)) continue;
     const { stack, ...clues } = f.clues;
     // What's on screen now says nothing of a run that ended.
-    const now = f.cause.startsWith("never-back:") ? {} : reportContext();
+    const now: Partial<ReportContext> = f.cause.startsWith("never-back:") ? {} : reportContext();
+    if (asleepWithoutMemory(f.cause, f.load, now)) continue;
     queueReport(
       {
         kind: f.kind,

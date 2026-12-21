@@ -9,14 +9,20 @@
 //!
 //! Each goes with what tells its cause: the job the app was on and what it was asked before
 //! (`trail.rs`), where the main thread was (`stack.rs`), and whether the PC was short of CPU, of
-//! memory or waiting for the disk (`paging.rs`).
+//! memory or waiting for the disk (`paging.rs`, and `linux.rs` there).
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(windows)]
 mod paging;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod stack;
 pub(crate) mod trail;
 
+#[cfg(target_os = "linux")]
+use linux::{process_usage, processes, read_since_last};
+#[cfg(windows)]
+use paging::since_last as read_since_last;
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -196,7 +202,7 @@ fn cpu_over(samples: &VecDeque<CpuTimes>, window: Duration) -> Option<u32> {
     Some((last.busy.saturating_sub(first.busy) * 100 / total).min(100) as u32)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 struct Process {
     pid: u32,
     parent: u32,
@@ -240,7 +246,7 @@ fn processes() -> Vec<Process> {
 
 /// `root` and everything it started. Only these are named in the log: which other programs the
 /// user has open is none of its business.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn tree_of(root: u32, all: Vec<Process>) -> Vec<Process> {
     let mut pids = std::collections::HashSet::from([root]);
     loop {
@@ -295,16 +301,16 @@ fn process_usage(pid: u32) -> Option<(u64, u64)> {
 
 /// What Nyxs' own processes use between its start and `finish`.
 struct Meter {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     tree: Vec<(Process, Option<u64>)>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     started: Instant,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 impl Meter {
     fn start() -> Meter {
-        paging::since_last();
+        read_since_last();
         let tree = tree_of(std::process::id(), processes());
         Meter {
             tree: tree
@@ -337,13 +343,13 @@ impl Meter {
         Load {
             own: Some(share(own, capacity)),
             work: busiest(used, capacity),
-            read_mbs: paging::since_last().map(|r| r.round() as u32),
+            read_mbs: read_since_last().map(|r| r.round() as u32),
             ..pc_load(window)
         }
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 impl Meter {
     fn start() -> Meter {
         Meter {}
@@ -402,6 +408,10 @@ fn pc_load(window: Duration) -> Load {
             load.free_mb = Some((m.ullAvailPhys / 1_000_000) as u32);
             load.commit = Some(share(promised, u128::from(m.ullTotalPageFile.max(1))));
         }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        load.free_mb = crate::system_memory::available_mb();
     }
     load
 }
@@ -469,6 +479,13 @@ struct Clues {
     stack: Vec<String>,
     seen: Option<(u32, u32)>,
     trail: Vec<Past>,
+    /// How many pages of its memory the main thread waited for, when that's what the block went to
+    /// (`paged`). Only for the cause and the log: the service doesn't take it.
+    #[serde(skip)]
+    paged: Option<u64>,
+    /// A command seen on the main thread for too little of the block to be its cause.
+    #[serde(skip)]
+    passing: Option<String>,
 }
 
 static VERSION: OnceLock<String> = OnceLock::new();
@@ -707,9 +724,21 @@ struct Watch {
     since: Instant,
     last_tick: Instant,
     told: bool,
-    /// The command seen running longest while waiting.
-    command: Option<(String, Duration)>,
+    /// How many times the main thread was looked at while waiting, and the commands it was on.
+    looks: u32,
+    seen: Vec<Seen>,
 }
+
+/// A command the main thread was on during a block.
+struct Seen {
+    command: String,
+    /// The longest it had been running at a look.
+    longest: Duration,
+    looks: u32,
+}
+
+/// A command in this many looks was there by more than chance, though each time it ran was short.
+const OFTEN: u32 = 3;
 
 impl Watch {
     fn new(now: Instant) -> Self {
@@ -718,7 +747,8 @@ impl Watch {
             since: now,
             last_tick: now,
             told: false,
-            command: None,
+            looks: 0,
+            seen: Vec::new(),
         }
     }
 
@@ -748,10 +778,19 @@ impl Watch {
             self.since = now;
             return Step::Wait;
         }
-        if let Some((name, since)) = running {
+        self.looks += 1;
+        if let Some((command, since)) = running {
             let been = now.saturating_duration_since(since);
-            if self.command.as_ref().is_none_or(|(_, d)| been > *d) {
-                self.command = Some((name, been));
+            match self.seen.iter_mut().find(|s| s.command == command) {
+                Some(s) => {
+                    s.longest = s.longest.max(been);
+                    s.looks += 1;
+                }
+                None => self.seen.push(Seen {
+                    command,
+                    longest: been,
+                    looks: 1,
+                }),
             }
         }
         let waited = now.duration_since(asked);
@@ -766,22 +805,54 @@ impl Watch {
         self.asked = Some(now);
         self.since = now;
         self.told = false;
-        self.command = None;
+        self.looks = 0;
+        self.seen.clear();
         Step::Ask
     }
 
-    fn command(&self) -> Option<String> {
-        self.command.as_ref().map(|(name, _)| name.clone())
+    /// The command a block of `took` is down to: one that ran for at least half of it, or that was
+    /// there in half of the looks, run over and over. Any other only happened to be there: with the
+    /// PC out of memory, an async command was blamed for a block that caught it being handed to its
+    /// own thread.
+    fn command(&self, took: Duration) -> Option<String> {
+        self.longest(|s| s.longest * 2 >= took || (s.looks >= OFTEN && s.looks * 2 >= self.looks))
     }
+
+    /// The command seen running longest, whatever its part in the block.
+    fn passing(&self) -> Option<String> {
+        self.longest(|_| true)
+    }
+
+    fn longest(&self, which: impl Fn(&Seen) -> bool) -> Option<String> {
+        self.seen
+            .iter()
+            .filter(|s| which(s))
+            .max_by_key(|s| s.longest)
+            .map(|s| s.command.clone())
+    }
+}
+
+/// What a thread has used since it started.
+#[derive(Clone, Copy)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+struct Usage {
+    /// CPU time, in 100 ns units.
+    cpu: u64,
+    /// The times it waited for a page to come from the disk; only Linux tells it of a thread.
+    faults: Option<u64>,
 }
 
 /// What is measured while the main thread doesn't answer.
 struct Look {
     #[cfg(all(windows, target_arch = "x86_64"))]
     main: Option<(stack::Thread, stack::Camera)>,
+    #[cfg(target_os = "linux")]
+    main: Option<linux::Thread>,
+    /// In how many of the looks the main thread was stopped at a page of its memory.
+    starved: (u32, u32),
     meter: Option<Meter>,
-    /// The main thread's CPU time when it was asked.
-    cpu_then: Option<u64>,
+    /// What the main thread had used when it was asked.
+    used_then: Option<Usage>,
     shots: Vec<Vec<u64>>,
     task: Option<&'static str>,
 }
@@ -792,17 +863,27 @@ impl Look {
         Look {
             #[cfg(all(windows, target_arch = "x86_64"))]
             main: stack::Thread::current().map(|t| (t, stack::Camera::new())),
+            #[cfg(target_os = "linux")]
+            main: linux::Thread::current(),
+            starved: (0, 0),
             meter: None,
-            cpu_then: None,
+            used_then: None,
             shots: Vec::new(),
             task: None,
         }
     }
 
-    fn cpu_now(&self) -> Option<u64> {
+    fn used_now(&self) -> Option<Usage> {
         #[cfg(all(windows, target_arch = "x86_64"))]
-        return self.main.as_ref()?.0.cpu_time();
-        #[cfg(not(all(windows, target_arch = "x86_64")))]
+        return self
+            .main
+            .as_ref()?
+            .0
+            .cpu_time()
+            .map(|cpu| Usage { cpu, faults: None });
+        #[cfg(target_os = "linux")]
+        return self.main.as_ref()?.usage();
+        #[cfg(not(any(all(windows, target_arch = "x86_64"), target_os = "linux")))]
         None
     }
 
@@ -822,11 +903,17 @@ impl Look {
         self.meter = None;
         self.shots.clear();
         self.task = None;
-        self.cpu_then = self.cpu_now();
+        self.starved = (0, 0);
+        self.used_then = self.used_now();
     }
 
     fn take(&mut self) {
         self.task = self.task.or_else(current_job);
+        #[cfg(target_os = "linux")]
+        if let Some(thread) = &self.main {
+            self.starved.0 += u32::from(thread.is_starved());
+            self.starved.1 += 1;
+        }
         #[cfg(all(windows, target_arch = "x86_64"))]
         if self.shots.len() < LOOKS {
             if let Some((thread, camera)) = &mut self.main {
@@ -847,12 +934,19 @@ impl Look {
 
     fn clues(&self, took: Duration, since: Instant) -> Clues {
         let (calls, seen) = most_seen(&self.shots);
+        let used = self.used_then.zip(self.used_now());
+        let main_cpu = used.map(|(then, now)| {
+            share(
+                now.cpu.saturating_sub(then.cpu),
+                (took.as_nanos() / 100).max(1),
+            )
+        });
+        let faults = used.and_then(|(then, now)| Some(now.faults?.saturating_sub(then.faults?)));
         Clues {
             task: self.task.map(Into::into),
-            main_cpu: self
-                .cpu_then
-                .zip(self.cpu_now())
-                .map(|(then, now)| share(now.saturating_sub(then), (took.as_nanos() / 100).max(1))),
+            main_cpu,
+            paged: paged(main_cpu, faults, self.starved, took),
+            passing: None,
             #[cfg(all(windows, target_arch = "x86_64"))]
             stack: stack::names(calls),
             #[cfg(not(all(windows, target_arch = "x86_64")))]
@@ -892,11 +986,18 @@ fn describe_block(
         (None, Some(task)) => format!(", during `{task}`"),
         (None, None) => String::new(),
     };
-    let ran = clues
+    let passing = clues
+        .passing
+        .as_ref()
+        .map_or(String::new(), |c| format!(", `{c}` only passed by"));
+    let mut ran = clues
         .main_cpu
         .map_or(String::new(), |c| format!("running {c}% of it, "));
+    if let Some(pages) = clues.paged {
+        ran += &format!("it waited for its memory {pages} times, ");
+    }
     format!(
-        "[native-block] the main thread {state} {} ms{doing} ({ran}{})",
+        "[native-block] the main thread {state} {} ms{doing}{passing} ({ran}{})",
         took.as_millis(),
         describe_load(load)
     )
@@ -919,22 +1020,53 @@ const PC_BUSY: u32 = 90;
 /// MB/s read from the disk from which a waiting main thread is taken to be paging back in: after
 /// hours behind other windows Windows had trimmed its memory, and it came back from the disk.
 const PAGING_MBS: u32 = 20;
+/// Waiting for a page of its memory this often or more, that's what a waiting main thread was at,
+/// though no look caught it: from a fast disk each one is short, and one follows another.
+const PAGE_EVERY: Duration = Duration::from_millis(100);
+/// And it ran less than this share of the block. Not `IDLE_CPU`: Linux counts the serving of each
+/// page as the thread's own time, 24 to 27% measured with all its memory in the swap of a fast disk.
+const MOSTLY_WAITING_CPU: u32 = 50;
+
+/// How many pages of its memory the main thread waited for, when a block of `took` went to that:
+/// it was stopped at one in half of the looks (`starved`: how many, of how many), or it waited for
+/// them all along. From a slow disk that's a few long ones: 3 in 24 s, measured.
+fn paged(
+    main_cpu: Option<u32>,
+    faults: Option<u64>,
+    starved: (u32, u32),
+    took: Duration,
+) -> Option<u64> {
+    let stopped = starved.0 > 0 && starved.0 * 2 >= starved.1;
+    faults.filter(|n| {
+        let often = u128::from(*n) * PAGE_EVERY.as_millis() >= took.as_millis();
+        (stopped || often) && main_cpu.is_some_and(|c| c < MOSTLY_WAITING_CPU)
+    })
+}
 
 /// What a block was down to, as the dashboard groups it. One with no command or job behind it is
 /// told apart by what the main thread waited for: a PC saturated by other programs or memory
 /// coming back from the disk aren't the app's to fix, and joined with the rest (118 of them, from
-/// one PC at 100% CPU) they hid the blocks that are.
+/// one PC at 100% CPU) they hid the blocks that are. A thread seen waiting for its own memory was
+/// at that whatever it was on: any command would have stopped there.
 fn cause_of(command: Option<&str>, clues: &Clues, load: &Load) -> String {
+    if clues.paged.is_some() {
+        return "main-thread:disk".into();
+    }
     match (command, &clues.task) {
         (Some(c), _) => format!("command:{c}"),
         (None, Some(task)) => format!("task:{task}"),
         (None, None) => {
             let waiting = clues.main_cpu.is_some_and(|c| c < IDLE_CPU);
+            // Where Nyxs' own share isn't measured, there's no saying it was the others.
             let others = load
                 .cpu
-                .is_some_and(|cpu| cpu >= PC_BUSY && load.own.unwrap_or(0) < cpu / 2);
+                .zip(load.own)
+                .is_some_and(|(cpu, own)| cpu >= PC_BUSY && own < cpu / 2);
             if waiting && others {
                 "main-thread:pc-busy".into()
+            } else if waiting && clues.stack.iter().any(|c| c.ends_with("!NtUserSetFocus")) {
+                // Handing the focus to a page waits for WebView2's own process to take it.
+                "main-thread:focus".into()
             } else if waiting && load.read_mbs.is_some_and(|mbs| mbs >= PAGING_MBS) {
                 "main-thread:disk".into()
             } else {
@@ -1030,7 +1162,11 @@ fn watch_main_thread(app: &tauri::AppHandle, mut look: Look) {
                 left = None;
                 forget_left();
                 *lock(&ANSWER) = None;
-                let asked = app.run_on_main_thread(|| *lock(&ANSWER) = Some(Instant::now()));
+                let window = app.clone();
+                let asked = app.run_on_main_thread(move || {
+                    *lock(&ANSWER) = Some(Instant::now());
+                    crate::webview_idle::look_at_main(&window);
+                });
                 if asked.is_err() {
                     return; // The app is closing.
                 }
@@ -1050,8 +1186,11 @@ fn watch_main_thread(app: &tauri::AppHandle, mut look: Look) {
             }
             Step::Stuck(waited) => {
                 let load = load_over(waited);
-                let command = watch.command();
-                let clues = look.clues(waited, watch.since);
+                let command = watch.command(waited);
+                let mut clues = look.clues(waited, watch.since);
+                if command.is_none() {
+                    clues.passing = watch.passing();
+                }
                 let line = describe_block(waited, command.as_deref(), &clues, &load, false);
                 log::warn!("{line}");
                 log_stack(&clues);
@@ -1067,8 +1206,11 @@ fn watch_main_thread(app: &tauri::AppHandle, mut look: Look) {
             }
             Step::Blocked(took) => {
                 let load = look.load(took);
-                let command = watch.command();
-                let clues = look.clues(took, watch.since);
+                let command = watch.command(took);
+                let mut clues = look.clues(took, watch.since);
+                if command.is_none() {
+                    clues.passing = watch.passing();
+                }
                 let line = describe_block(took, command.as_deref(), &clues, &load, true);
                 log::warn!("{line}");
                 log_stack(&clues);
@@ -1349,10 +1491,42 @@ mod tests {
             w.tick(t + ms(1_750), Some(t + ms(1_600)), None),
             Step::Blocked(ms(1_600))
         );
-        assert_eq!(w.command().as_deref(), Some("rag_index"));
+        assert_eq!(w.command(ms(1_600)).as_deref(), Some("rag_index"));
         // The next question starts clean.
         assert_eq!(w.tick(t + ms(2_000), Some(t + ms(1_600)), None), Step::Ask);
-        assert_eq!(w.command(), None);
+        assert_eq!((w.command(ms(0)), w.passing()), (None, None));
+    }
+
+    #[test]
+    fn a_command_that_only_passed_by_is_not_blamed() {
+        let t = Instant::now();
+        let mut w = Watch::new(t);
+        w.tick(t, None, None);
+        for i in 1..=8 {
+            // Seen once, 125 ms after it was handed over.
+            let running = (i == 8).then(|| ("device_info".to_string(), t + ms(1_875)));
+            assert_eq!(w.tick(t + ms(250 * i), None, running), Step::Wait);
+        }
+        let took = ms(2_125);
+        assert_eq!(
+            w.tick(t + ms(2_250), Some(t + took), None),
+            Step::Blocked(took)
+        );
+        assert_eq!(w.command(took), None);
+        assert_eq!(w.passing().as_deref(), Some("device_info"));
+    }
+
+    #[test]
+    fn a_command_run_over_and_over_is_blamed() {
+        let t = Instant::now();
+        let mut w = Watch::new(t);
+        w.tick(t, None, None);
+        for i in 1..=8 {
+            // Each one is short, and it's a new one at every other look.
+            let running = (i % 2 == 0).then(|| ("git_status".to_string(), t + ms(250 * i - 80)));
+            w.tick(t + ms(250 * i), None, running);
+        }
+        assert_eq!(w.command(ms(2_100)).as_deref(), Some("git_status"));
     }
 
     #[test]
@@ -1562,12 +1736,90 @@ mod tests {
             "main-thread:disk"
         );
         assert_eq!(cause_of(None, &waiting, &load(32, 0, 2)), "main-thread");
+        // It waited for WebView2 to take the focus, whatever slowed WebView2 down.
+        let focus = Clues {
+            stack: vec![
+                "win32u!NtUserSetFocus".into(),
+                "EmbeddedBrowserWebView!DllCanUnloadNow".into(),
+            ],
+            ..waiting.clone()
+        };
+        assert_eq!(cause_of(None, &focus, &load(23, 0, 3)), "main-thread:focus");
+        assert_eq!(
+            cause_of(None, &focus, &load(60, 2, 66)),
+            "main-thread:focus"
+        );
+        assert_eq!(
+            cause_of(None, &focus, &load(100, 6, 0)),
+            "main-thread:pc-busy"
+        );
         // Working all along: whatever the PC did, the time went to the app's own code.
         let working = Clues {
             main_cpu: Some(90),
             ..Clues::default()
         };
         assert_eq!(cause_of(None, &working, &load(100, 6, 50)), "main-thread");
+        // Where Nyxs' share isn't measured, the block isn't put down to the others.
+        let unknown = Load {
+            cpu: Some(100),
+            ..Load::default()
+        };
+        assert_eq!(cause_of(None, &waiting, &unknown), "main-thread");
+    }
+
+    #[test]
+    fn a_main_thread_without_its_memory_is_told_from_a_slow_command() {
+        let took = ms(2_125);
+        let unseen = (0, 7);
+        assert_eq!(paged(Some(2), Some(140), unseen, took), Some(140));
+        // From a fast disk, serving so many pages takes CPU too.
+        assert_eq!(
+            paged(Some(27), Some(22_500), (1, 10), ms(3_000)),
+            Some(22_500)
+        );
+        // From a slow one, a few last the whole block.
+        assert_eq!(paged(Some(0), Some(3), (90, 94), ms(24_000)), Some(3));
+        // A handful is what any wait has.
+        assert_eq!(paged(Some(2), Some(6), (1, 7), took), None);
+        // It worked, and its memory came along.
+        assert_eq!(paged(Some(80), Some(140), unseen, took), None);
+        // Not measured there.
+        assert_eq!(paged(Some(2), None, (0, 0), took), None);
+        assert_eq!(paged(None, Some(140), unseen, took), None);
+
+        let load = Load {
+            cpu: Some(27),
+            memory: Some(96),
+            ..Load::default()
+        };
+        let starved = Clues {
+            main_cpu: Some(2),
+            paged: Some(140),
+            passing: Some("device_info".into()),
+            ..Clues::default()
+        };
+        assert_eq!(cause_of(None, &starved, &load), "main-thread:disk");
+        assert_eq!(
+            describe_block(took, None, &starved, &load, true),
+            "[native-block] the main thread didn't answer for 2125 ms, `device_info` only passed by (running 2% of it, it waited for its memory 140 times, CPU 27%, memory 96%)"
+        );
+        // Even one that held it the whole block: any other would have stopped there too.
+        assert_eq!(
+            cause_of(Some("device_info"), &starved, &load),
+            "main-thread:disk"
+        );
+        // One that waited for something else keeps its name.
+        let waiting = Clues {
+            main_cpu: Some(2),
+            ..Clues::default()
+        };
+        assert_eq!(
+            cause_of(Some("rag_index"), &waiting, &load),
+            "command:rag_index"
+        );
+        // The service gets the fields it knows.
+        let sent = serde_json::to_value(&starved).unwrap();
+        assert!(sent.get("paged").is_none() && sent.get("passing").is_none());
     }
 
     #[test]
@@ -1608,7 +1860,7 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn only_what_the_app_started_is_looked_at() {
         let p = |pid, parent| Process {
@@ -1620,7 +1872,11 @@ mod tests {
         let all = vec![p(30, 20), p(20, 10), p(10, 1), p(99, 1)];
         let pids: Vec<u32> = tree_of(10, all).iter().map(|p| p.pid).collect();
         assert_eq!(pids, [30, 20, 10]);
-        assert!(process_usage(std::process::id()).is_some_and(|(_, memory)| memory > 0));
+        let me = std::process::id();
+        assert!(processes()
+            .iter()
+            .any(|p| p.pid == me && !p.name.is_empty()));
+        assert!(process_usage(me).is_some_and(|(_, memory)| memory > 0));
         assert!(cpu_times().is_some_and(|(busy, total)| busy <= total && total > 0));
     }
 }

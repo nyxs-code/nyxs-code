@@ -237,6 +237,32 @@ describe("sending", () => {
     ]);
   });
 
+  it("leaves out a hidden app's wait for its memory, unless Nyxs holds the memory or it was in use", async () => {
+    const short: PcLoad = { cpu: 18, memory: 98, work: [] };
+    const heavy: PcLoad = { ...short, work: [{ name: "WebKitWebProces", count: 2, cpu: 0, mb: 6_000 }] };
+    const clues = { task: null, mainCpu: 0, stack: [], seen: null, trail: [] };
+    const fault = (cause: string, message: string, load: PcLoad) =>
+      ({ kind: "freeze" as const, cause, message, duration: 20_000, load, clues, version: "0.9.21" });
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    fake.faults = [
+      fault("main-thread:disk", "asleep", short),
+      fault("main-thread", "something else", short),
+      fault("never-back:main-thread:disk", "never came back", short),
+    ];
+    await start();
+    fake.faults = [fault("main-thread:disk", "Nyxs holds it", heavy)];
+    fake.onFault!();
+    await pass(5_000);
+    expect(fake.sent.map((s) => s.message)).toEqual(["something else", "never came back", "Nyxs holds it"]);
+
+    hidden.mockReturnValue(false);
+    fake.faults = [fault("main-thread:disk", "in use", short)];
+    fake.onFault!();
+    await pass(700_000);
+    expect(fake.sent.at(-1)?.message).toBe("in use");
+    hidden.mockRestore();
+  });
+
   it("leaves out freezes that weren't the app's: a frame waiting behind other windows, a PC other programs had", async () => {
     const others: PcLoad = { cpu: 100, memory: 70, own: 3, work: [] };
     const ours: PcLoad = { cpu: 100, memory: 70, own: 80, work: [] };

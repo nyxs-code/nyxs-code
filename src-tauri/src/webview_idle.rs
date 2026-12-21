@@ -17,6 +17,8 @@
 //! - The quick window and the computer-use frames, while hidden (`set_memory_low`,
 //!   `set_page_visible`).
 
+#[cfg(not(windows))]
+use std::sync::atomic::Ordering;
 use tauri::{Runtime, Webview};
 
 /// Asks a page for little memory (`low`) or for the normal amount again.
@@ -68,8 +70,33 @@ pub fn main_window_idle() -> bool {
     }
     #[cfg(not(windows))]
     {
-        false
+        elsewhere::OUT_OF_SIGHT.load(Ordering::Relaxed)
+            && !elsewhere::WORKING.load(Ordering::Relaxed)
     }
+}
+
+/// Notes whether the main window is out of sight, where no message of the system says so. On the
+/// main thread: from any other, asking the window would wait for it. Under Wayland a minimized
+/// window can't be told from one on screen; one closed to the tray can.
+pub fn look_at_main(app: &tauri::AppHandle) {
+    #[cfg(not(windows))]
+    {
+        use tauri::Manager;
+        let hidden = app
+            .get_window(crate::MAIN_LABEL)
+            .is_some_and(|w| !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false));
+        elsewhere::OUT_OF_SIGHT.store(hidden, Ordering::Relaxed);
+    }
+    #[cfg(windows)]
+    let _ = app;
+}
+
+#[cfg(not(windows))]
+mod elsewhere {
+    use std::sync::atomic::AtomicBool;
+
+    pub(super) static OUT_OF_SIGHT: AtomicBool = AtomicBool::new(false);
+    pub(super) static WORKING: AtomicBool = AtomicBool::new(false);
 }
 
 /// Turns or routines are running (`true`) or none is: while they run the main window's page
@@ -79,7 +106,10 @@ pub fn webview_idle_working(app: tauri::AppHandle, on: bool) {
     #[cfg(windows)]
     main_window::set_working(&app, on);
     #[cfg(not(windows))]
-    let _ = (app, on);
+    {
+        let _ = app;
+        elsewhere::WORKING.store(on, Ordering::Relaxed);
+    }
 }
 
 #[cfg(windows)]
@@ -232,6 +262,9 @@ mod main_window {
             if idle { "out of sight" } else { "back" },
             if idle { "idle" } else { "drawing again" }
         );
+        // Named in the reports: whether the freezes on coming back to the window are down to this
+        // rest, which lets WebView2's memory go, or happen without it too.
+        let _job = (!idle).then(|| crate::stall_watch::doing("wake-window"));
         if let Some(main) = MAIN.with(|m| m.borrow().clone()) {
             let _ = main.SetIsVisible(!idle);
             super::native::set_memory_low(&main, idle);
