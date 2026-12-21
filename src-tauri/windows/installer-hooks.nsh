@@ -77,6 +77,13 @@
 ; at once when Windows won't let it close that process ("Insufficient permissions to close
 ; Nyxs"); the user had to cancel and update again. Waits until no process uses the executable and
 ; it can be written, up to 10 s: past that, Tauri's check decides as before.
+;
+; Tauri's check finds the app with the Restart Manager, which can't always name what holds the
+; file (an antivirus, a drive it can't look into). Then the check passes and the copy fails with
+; "Error opening file for writing ...\app.exe" (a user's update from 0.9.14, installed in F:\).
+; Windows lets a running program's file be renamed, though: when the file still can't be written
+; and the Restart Manager names nobody, it is moved aside as app.exe.old<n>, so the new one can be
+; copied. Whatever still runs keeps using the old file; the next install deletes it.
 !macro NYXS_WAIT_FOR_EXIT exe
   Push $0
   Push $1
@@ -84,35 +91,55 @@
   Push $3
   Push $4
   Push $5
+  Push $6
+  ; Left by an earlier update; any still in use stays until the next one.
+  Delete "${exe}.old*"
   ${If} ${FileExists} "${exe}"
     ${For} $4 1 50
+      ; $5: the file is in use; $6: the Restart Manager names who uses it.
       StrCpy $5 0
+      StrCpy $6 0
       ClearErrors
       FileOpen $0 "${exe}" a
-      ${IfNot} ${Errors}
-        FileClose $0
-        !insertmacro RestartManager_StartSession $1
-        ${If} $1 != ""
-          !insertmacro RestartManager_RegisterFile $1 "${exe}"
-          ${If} $0 = 0
-            System::Call 'RSTRTMGR::RmGetList(i r1, *i .r2, *i 0, p 0, *i .r3) i .r0'
-            ; 234 is ERROR_MORE_DATA: some process still uses it.
-            ${If} $0 = 234
-              StrCpy $5 1
-            ${EndIf}
-          ${EndIf}
-          !insertmacro RestartManager_EndSession $1
-        ${EndIf}
-      ${Else}
+      ${If} ${Errors}
         StrCpy $5 1
+      ${Else}
+        FileClose $0
+      ${EndIf}
+      !insertmacro RestartManager_StartSession $1
+      ${If} $1 != ""
+        !insertmacro RestartManager_RegisterFile $1 "${exe}"
+        ${If} $0 = 0
+          System::Call 'RSTRTMGR::RmGetList(i r1, *i .r2, *i 0, p 0, *i .r3) i .r0'
+          ; 234 is ERROR_MORE_DATA: some process still uses it.
+          ${If} $0 = 234
+            StrCpy $5 1
+            StrCpy $6 1
+          ${EndIf}
+        ${EndIf}
+        !insertmacro RestartManager_EndSession $1
       ${EndIf}
       ${If} $5 = 0
         ${ExitFor}
       ${EndIf}
       Sleep 200
     ${Next}
+    ; When the Restart Manager names the process, Tauri's check right after closes it.
+    ${If} $5 = 1
+    ${AndIf} $6 = 0
+      ${For} $4 1 9
+        ${IfNot} ${FileExists} "${exe}.old$4"
+          ClearErrors
+          Rename "${exe}" "${exe}.old$4"
+          ${IfNot} ${Errors}
+            ${ExitFor}
+          ${EndIf}
+        ${EndIf}
+      ${Next}
+    ${EndIf}
     ClearErrors
   ${EndIf}
+  Pop $6
   Pop $5
   Pop $4
   Pop $3
@@ -176,6 +203,8 @@
 
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$INSTDIR\${NYXS_VIDEO_ICON}"
+  ; Moved aside by an update while something held it (NYXS_WAIT_FOR_EXIT).
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe.old*"
   ; Tauri tried to remove the folder before this hook, while the icon was still in it.
   RMDir "$INSTDIR"
   ; An update keeps the shortcuts, as Tauri keeps Nyxs'.
