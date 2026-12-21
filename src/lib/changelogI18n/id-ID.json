@@ -1,4 +1,35 @@
 {
+ "0.9.21": {
+  "added": [
+   "Nyxs Video kini aplikasi sendiri dalam penginstal yang sama: buka dari papan klip di sebelah pemutar musik, atau dari pintasannya sendiri. Tampilan Video keluar dari Nyxs.",
+   "Beranda baru di Nyxs Video, dengan menu samping, aksi cepat, template, pustakamu dan kanal YouTube-mu, serta pengaturan sendiri.",
+   "Foto, video, dan judul masuk, melayang, dan keluar sekali klik dari tab Animasi yang baru, mengikuti ketukan lagu, dan judul bisa beranimasi per huruf, per kata, atau per baris.",
+   "Gambar di atas video untuk menunjuk sesuatu, dengan lingkaran, panah, dan garis bebas, dan agen melihat persis apa yang kamu tandai.",
+   "Batalkan atau ulangi dengan sekali klik semua yang diubah satu jawaban agen di video.",
+   "Pilih beberapa sesi sekaligus di halaman Sesi untuk mengarsipkan, membatalkan arsip, atau menghapusnya.",
+   "Hapus media dari pustaka sebuah proyek."
+  ],
+  "improved": [
+   "Agen di Nyxs Video bisa memakai semua alat editor, dengan hasil yang sama seperti dikerjakan manual.",
+   "Buram gerak pada semua yang bergerak, juga di video hasil ekspor.",
+   "Hubungkan penyedia dan kelola model langsung dari Nyxs Video.",
+   "Bilah gulir dan menu tarik-turun tampak sama di seluruh aplikasi, tanpa panah bawaan sistem.",
+   "Setiap kotak yang menerima dikte memakai mikrofon yang sama, dengan kata langsung dan pintasan yang sama.",
+   "Penggunaan kini mencatat model persis yang menjawab."
+  ],
+  "fixed": [
+   "Chat tidak lagi berhenti merespons roda mouse setelah berjam-jam dipakai.",
+   "Pembaruan tidak lagi gagal saat sesuatu yang tak bisa dinamai Windows menahan program.",
+   "Ctrl+Z berfungsi di Nyxs Video tepat setelah menambah judul, atau saat fokus ada di bilah jendela.",
+   "Judul dari template menampilkan teksnya di linimasa, bukan nama templatenya.",
+   "Judul yang ditambahkan dari pustaka tidak lagi berada di bawah foto yang tampil bersamaan.",
+   "Mengubah format lewat agen menjaga tiap klip di tempatnya, seperti menu format.",
+   "Video tidak lagi tersendat saat sebuah klip di-zoom.",
+   "Tidak ada bilah gulir di linimasa saat seluruh video muat.",
+   "Tombol yang masuk saat peramban mengisi kolom tidak lagi memicu kesalahan.",
+   "Laporan macet menyebut penyebab sebenarnya, juga di Linux."
+  ]
+ },
  "0.9.20": {
   "added": [
    "Buat short vertikal dari video panjang. Nyxs mentranskripsi hingga 3 jam, model Anda memilih momen terbaik, dan setiap momen yang Anda pilih punya subtitle serta mengikuti wajah di layar.",

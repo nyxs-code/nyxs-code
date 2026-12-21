@@ -1,4 +1,35 @@
 {
+ "0.9.21": {
+  "added": [
+   "Nyxs Video devient une app à part dans le même installateur : ouvrez-la avec le clap à côté du lecteur de musique ou par son propre raccourci. La vue Vidéo quitte Nyxs.",
+   "Un nouvel accueil dans Nyxs Video, avec menu latéral, actions rapides, modèles, votre bibliothèque et votre chaîne YouTube, et ses propres réglages.",
+   "Photos, vidéos et titres entrent, flottent et sortent en un clic depuis le nouvel onglet Animer, suivent le rythme de la chanson, et les titres s'animent lettre par lettre, mot par mot ou ligne par ligne.",
+   "Dessinez sur la vidéo pour montrer quelque chose, avec cercles, flèches et traits libres : l'agent voit exactement ce que vous avez marqué.",
+   "Annulez ou rétablissez en un clic tout ce qu'une réponse de l'agent a changé dans la vidéo.",
+   "Sélectionnez plusieurs sessions à la fois dans la page Sessions pour les archiver, les désarchiver ou les supprimer.",
+   "Retirez des médias de la bibliothèque d'un projet."
+  ],
+  "improved": [
+   "L'agent de Nyxs Video peut utiliser tous les outils de l'éditeur, avec le même résultat qu'à la main.",
+   "Flou de mouvement sur tout ce qui bouge, aussi dans la vidéo exportée.",
+   "Connectez des fournisseurs et gérez les modèles directement depuis Nyxs Video.",
+   "Les barres de défilement et les menus déroulants sont les mêmes partout dans l'app, sans les flèches du système.",
+   "Toutes les zones qui acceptent la dictée utilisent le même micro, avec les mots en direct et le même raccourci.",
+   "L'utilisation enregistre désormais le modèle exact qui a répondu."
+  ],
+  "fixed": [
+   "Le chat ne cesse plus de répondre à la molette après des heures d'utilisation.",
+   "Les mises à jour n'échouent plus quand quelque chose que Windows ne sait pas nommer retient le programme.",
+   "Ctrl+Z fonctionne dans Nyxs Video juste après l'ajout d'un titre, ou avec le focus sur la barre de la fenêtre.",
+   "Les titres d'un modèle affichent leur texte dans la timeline, pas le nom du modèle.",
+   "Un titre ajouté depuis la bibliothèque ne se retrouve plus sous une photo affichée au même moment.",
+   "Changer le format via l'agent garde chaque clip à sa place, comme le menu de format.",
+   "La vidéo ne saccade plus pendant le zoom d'un clip.",
+   "Plus de barre de défilement dans la timeline quand toute la vidéo tient.",
+   "Les touches reçues pendant que le navigateur remplit un champ ne provoquent plus d'erreur.",
+   "Les rapports de blocage disent ce qui les a vraiment causés, sur Linux aussi."
+  ]
+ },
  "0.9.20": {
   "added": [
    "Extrais des shorts verticaux d'une longue vidéo. Nyxs transcrit jusqu'à 3 heures, ton modèle choisit les meilleurs moments, et chacun de ceux que tu gardes a ses sous-titres et suit le visage à l'écran.",

@@ -13,6 +13,271 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.21",
+    "date": "December 21, 2026",
+    "added": [
+      "Nyxs Video is now an app of its own in the same installer: open it from the clapperboard next to the music player, or from its own shortcut. The Video view left Nyxs.",
+      "A new start in Nyxs Video, with a side menu, quick actions, templates, your library and your YouTube channel, and Settings of its own.",
+      "Photos, videos and titles can come in, float and leave with one click from the new Animate tab, follow the song's beat, and titles can animate letter by letter, word by word or line by line.",
+      "Draw over the video to point at something, with circles, arrows and free lines, and the agent sees exactly what you marked.",
+      "Undo or redo everything an agent's reply changed in the video, in one click.",
+      "Select several sessions at once on the Sessions page to archive, unarchive or delete them.",
+      "Remove media from a project's library."
+    ],
+    "improved": [
+      "The agent in Nyxs Video can use every tool of the editor, with the same result as doing it by hand.",
+      "Motion blur on everything that moves, also in the exported video.",
+      "Connect providers and manage models right from Nyxs Video.",
+      "Scrollbars and dropdowns look the same everywhere in the app, with no system arrows.",
+      "Every box that takes dictation uses the same microphone, with live words and the same shortcut.",
+      "Usage now records the exact model that answered."
+    ],
+    "fixed": [
+      "The chat no longer stops responding to the mouse wheel after hours of use.",
+      "Updates no longer fail when something Windows can't name holds the program.",
+      "Ctrl+Z works in Nyxs Video right after adding a title, or with the focus on the window's bar.",
+      "Titles from a template show what they say on the timeline, not the template's name.",
+      "A title added from the library no longer lands under a photo shown at the same time.",
+      "Changing the format from the agent keeps every clip in its place, as the format menu does.",
+      "The video no longer stutters while a clip zooms.",
+      "No timeline scroll bar when the whole video fits.",
+      "Keys typed while the browser fills in a field no longer cause an error.",
+      "Freeze reports say what they were really down to, on Linux too."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Nyxs Video, its own app",
+            "es-ES": "Nyxs Video, su propia app",
+            "fr-FR": "Nyxs Video, une app à part",
+            "de-DE": "Nyxs Video, eigene App",
+            "it-IT": "Nyxs Video, un'app a sé",
+            "pt-BR": "Nyxs Video, app própria",
+            "id-ID": "Nyxs Video, app sendiri",
+            "ja-JP": "Nyxs Video が独立アプリに",
+            "ko-KR": "Nyxs Video, 별도 앱으로",
+            "hi-IN": "Nyxs Video, अलग ऐप"
+          },
+          "desc": {
+            "en-US": "Open it from the clapperboard next to the music, or from its own shortcut. Same installer.",
+            "es-ES": "Ábrela desde la claqueta, junto a la música, o con su acceso directo. Mismo instalador.",
+            "fr-FR": "Ouvrez-la avec le clap, à côté de la musique, ou par son raccourci. Même installateur.",
+            "de-DE": "Öffne sie über die Klappe neben der Musik oder per Verknüpfung. Gleicher Installer.",
+            "it-IT": "Aprila dal ciak accanto alla musica o dal suo collegamento. Stesso installer.",
+            "pt-BR": "Abra pela claquete, ao lado da música, ou pelo atalho dela. Mesmo instalador.",
+            "id-ID": "Buka dari papan klip di sebelah musik, atau dari pintasannya. Satu penginstal.",
+            "ja-JP": "音楽の隣のカチンコか専用ショートカットから開けます。インストーラーは共通です。",
+            "ko-KR": "음악 옆 클래퍼보드나 전용 바로가기로 여세요. 설치 프로그램은 하나예요.",
+            "hi-IN": "संगीत के पास वाले क्लैपरबोर्ड या इसके शॉर्टकट से खोलें। इंस्टॉलर वही है।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "placeholder": {
+              "en-US": "What video will you make?",
+              "es-ES": "¿Qué vídeo quieres hacer?",
+              "fr-FR": "Quelle vidéo faire ?",
+              "de-DE": "Welches Video machst du?",
+              "it-IT": "Che video vuoi fare?",
+              "pt-BR": "Que vídeo você quer fazer?",
+              "id-ID": "Mau buat video apa?",
+              "ja-JP": "どんな動画を作りますか？",
+              "ko-KR": "어떤 영상을 만들고 싶나요?",
+              "hi-IN": "कौन-सा वीडियो बनाएँ?"
+            },
+            "steps": [
+              {
+                "pose": "intro",
+                "label": {
+                  "en-US": "Nyxs Video",
+                  "es-ES": "Nyxs Video",
+                  "fr-FR": "Nyxs Video",
+                  "de-DE": "Nyxs Video",
+                  "it-IT": "Nyxs Video",
+                  "pt-BR": "Nyxs Video",
+                  "id-ID": "Nyxs Video",
+                  "ja-JP": "Nyxs Video",
+                  "ko-KR": "Nyxs Video",
+                  "hi-IN": "Nyxs Video"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Everything moves to music",
+            "es-ES": "Todo se mueve al ritmo",
+            "fr-FR": "Tout bouge en musique",
+            "de-DE": "Bewegung zur Musik",
+            "it-IT": "Tutto si muove a ritmo",
+            "pt-BR": "Tudo se move com a música",
+            "id-ID": "Semua bergerak ikut musik",
+            "ja-JP": "音楽に合わせて動く",
+            "ko-KR": "음악에 맞춰 움직여요",
+            "hi-IN": "सब कुछ संगीत पर"
+          },
+          "desc": {
+            "en-US": "Photos, videos and titles come in, float and leave in one click, or ask the agent.",
+            "es-ES": "Fotos, vídeos y títulos entran, flotan y salen con un clic, o pídeselo al agente.",
+            "fr-FR": "Photos, vidéos et titres entrent, flottent et sortent en un clic, ou demandez à l'agent.",
+            "de-DE": "Fotos, Videos und Titel kommen, schweben und gehen per Klick, oder frag den Agenten.",
+            "it-IT": "Foto, video e titoli entrano, fluttuano ed escono con un clic, o chiedilo all'agente.",
+            "pt-BR": "Fotos, vídeos e títulos entram, flutuam e saem com um clique, ou peça ao agente.",
+            "id-ID": "Foto, video, dan judul masuk, melayang, dan keluar sekali klik, atau minta ke agen.",
+            "ja-JP": "写真・動画・タイトルがワンクリックで登場し、浮かび、退場します。エージェントにも頼めます。",
+            "ko-KR": "사진, 영상, 제목이 클릭 한 번으로 등장하고 떠다니고 사라져요. 에이전트에게 부탁해도 돼요.",
+            "hi-IN": "फ़ोटो, वीडियो और टाइटल एक क्लिक में आते, तैरते और जाते हैं, या एजेंट से कहें।"
+          },
+          "scene": {
+            "kind": "reactions",
+            "steps": [
+              {
+                "pose": "celebrate",
+                "text": {
+                  "en-US": "make the photos float",
+                  "es-ES": "que las fotos floten",
+                  "fr-FR": "fais flotter les photos",
+                  "de-DE": "lass die fotos schweben",
+                  "it-IT": "fai fluttuare le foto",
+                  "pt-BR": "faz as fotos flutuarem",
+                  "id-ID": "bikin fotonya melayang",
+                  "ja-JP": "写真をふわふわさせて",
+                  "ko-KR": "사진이 떠다니게 해 줘",
+                  "hi-IN": "फ़ोटो को तैराओ"
+                }
+              },
+              {
+                "pose": "wave",
+                "text": {
+                  "en-US": "title letter by letter",
+                  "es-ES": "el título letra a letra",
+                  "fr-FR": "titre lettre par lettre",
+                  "de-DE": "titel buchstabenweise",
+                  "it-IT": "il titolo a lettere",
+                  "pt-BR": "título letra por letra",
+                  "id-ID": "judul huruf demi huruf",
+                  "ja-JP": "タイトルを1文字ずつ",
+                  "ko-KR": "제목을 한 글자씩",
+                  "hi-IN": "टाइटल अक्षर-दर-अक्षर"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Draw to show the change",
+            "es-ES": "Dibuja y pide el cambio",
+            "fr-FR": "Dessinez pour montrer",
+            "de-DE": "Zeichnen statt erklären",
+            "it-IT": "Disegna per indicare",
+            "pt-BR": "Desenhe para mostrar",
+            "id-ID": "Gambar untuk menunjuk",
+            "ja-JP": "描いて伝える",
+            "ko-KR": "그려서 알려 주세요",
+            "hi-IN": "बनाकर बताएँ"
+          },
+          "desc": {
+            "en-US": "Circle something on the video or point with an arrow: the agent sees what you mean.",
+            "es-ES": "Rodea algo en el vídeo o señálalo con una flecha: el agente ve a qué te refieres.",
+            "fr-FR": "Entourez un élément ou pointez-le d'une flèche : l'agent voit ce que vous voulez dire.",
+            "de-DE": "Kreise etwas im Video ein oder zeig mit einem Pfeil darauf: der Agent sieht es.",
+            "it-IT": "Cerchia qualcosa nel video o indicalo con una freccia: l'agente capisce cosa intendi.",
+            "pt-BR": "Circule algo no vídeo ou aponte com uma seta: o agente vê o que você quer dizer.",
+            "id-ID": "Lingkari sesuatu di video atau tunjuk dengan panah: agen paham maksudmu.",
+            "ja-JP": "動画の上で丸で囲むか矢印で指すと、エージェントが何のことか分かります。",
+            "ko-KR": "영상 위에 동그라미를 치거나 화살표로 가리키면 에이전트가 알아봐요.",
+            "hi-IN": "वीडियो पर घेरा बनाएँ या तीर से दिखाएँ: एजेंट समझ जाता है।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "Swap this photo for a title",
+              "es-ES": "Cambia esta foto por un título",
+              "fr-FR": "Remplace cette photo par un titre",
+              "de-DE": "Ersetz das Foto durch einen Titel",
+              "it-IT": "Sostituisci la foto con un titolo",
+              "pt-BR": "Troque esta foto por um título",
+              "id-ID": "Ganti foto ini dengan judul",
+              "ja-JP": "この写真をタイトルに替えて",
+              "ko-KR": "이 사진을 제목으로 바꿔 줘",
+              "hi-IN": "इस फ़ोटो की जगह टाइटल लगाओ"
+            },
+            "attach": [
+              {
+                "icon": "image",
+                "label": "0:03"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "A new home with templates and quick actions, and settings of its own.",
+            "es-ES": "Un inicio nuevo con plantillas y acciones rápidas, y ajustes propios.",
+            "fr-FR": "Un nouvel accueil avec modèles et actions rapides, et ses propres réglages.",
+            "de-DE": "Ein neuer Start mit Vorlagen und Schnellaktionen, und eigene Einstellungen.",
+            "it-IT": "Una nuova home con modelli e azioni rapide, e impostazioni tutte sue.",
+            "pt-BR": "Uma nova tela inicial com modelos e ações rápidas, e ajustes próprios.",
+            "id-ID": "Beranda baru dengan template dan aksi cepat, serta pengaturan sendiri.",
+            "ja-JP": "テンプレートとクイック操作のある新しいホーム、専用の設定も。",
+            "ko-KR": "템플릿과 빠른 작업이 있는 새 홈, 그리고 전용 설정.",
+            "hi-IN": "टेम्पलेट और तुरंत कार्रवाइयों वाला नया होम, और अपनी सेटिंग्स।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "new",
+                "text": {
+                  "en-US": "Undo everything an agent reply did, in one click",
+                  "es-ES": "Deshaz de una vez todo lo que hizo una respuesta",
+                  "fr-FR": "Annulez d'un coup tout ce qu'une réponse a fait",
+                  "de-DE": "Mach alles, was eine Antwort tat, auf einmal rückgängig",
+                  "it-IT": "Annulla in un colpo tutto ciò che ha fatto una risposta",
+                  "pt-BR": "Desfaça de uma vez tudo o que uma resposta fez",
+                  "id-ID": "Batalkan sekaligus semua yang dilakukan satu jawaban",
+                  "ja-JP": "1回の返答で行われた変更をまとめて元に戻せます",
+                  "ko-KR": "답변 하나가 한 일을 한 번에 되돌리기",
+                  "hi-IN": "एक जवाब के सारे बदलाव एक साथ वापस लें"
+                }
+              },
+              {
+                "tag": "new",
+                "text": {
+                  "en-US": "Select several sessions to archive or delete them",
+                  "es-ES": "Selecciona varias sesiones para archivarlas o borrarlas",
+                  "fr-FR": "Sélectionnez plusieurs sessions pour les archiver ou supprimer",
+                  "de-DE": "Mehrere Sitzungen auswählen, um sie zu archivieren oder löschen",
+                  "it-IT": "Seleziona più sessioni per archiviarle o eliminarle",
+                  "pt-BR": "Selecione várias sessões para arquivar ou excluir",
+                  "id-ID": "Pilih beberapa sesi untuk diarsipkan atau dihapus",
+                  "ja-JP": "複数のセッションを選んでアーカイブや削除",
+                  "ko-KR": "여러 세션을 선택해 보관하거나 삭제",
+                  "hi-IN": "कई सेशन चुनकर संग्रहित करें या हटाएँ"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.20",
     "date": "December 20, 2026",
     "added": [

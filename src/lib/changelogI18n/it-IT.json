@@ -1,4 +1,35 @@
 {
+ "0.9.21": {
+  "added": [
+   "Nyxs Video è ora un'app a sé nello stesso programma di installazione: aprila dal ciak accanto al lettore musicale o dal suo collegamento. La vista Video esce da Nyxs.",
+   "Una nuova home in Nyxs Video, con menu laterale, azioni rapide, modelli, la tua libreria e il tuo canale YouTube, e impostazioni proprie.",
+   "Foto, video e titoli entrano, fluttuano ed escono con un clic dalla nuova scheda Anima, seguono il ritmo della canzone, e i titoli si animano per lettere, parole o righe.",
+   "Disegna sul video per indicare qualcosa, con cerchi, frecce e linee libere, e l'agente vede esattamente cosa hai segnato.",
+   "Annulla o ripristina con un clic tutto ciò che una risposta dell'agente ha cambiato nel video.",
+   "Seleziona più sessioni insieme nella pagina Sessioni per archiviarle, ripristinarle o eliminarle.",
+   "Rimuovi file dalla libreria di un progetto."
+  ],
+  "improved": [
+   "L'agente di Nyxs Video può usare ogni strumento dell'editor, con lo stesso risultato che a mano.",
+   "Sfocatura di movimento su tutto ciò che si muove, anche nel video esportato.",
+   "Collega provider e gestisci i modelli direttamente da Nyxs Video.",
+   "Barre di scorrimento e menu a tendina sono uguali in tutta l'app, senza le frecce del sistema.",
+   "Ogni casella che accetta la dettatura usa lo stesso microfono, con le parole in diretta e la stessa scorciatoia.",
+   "L'utilizzo registra ora il modello esatto che ha risposto."
+  ],
+  "fixed": [
+   "La chat non smette più di rispondere alla rotellina dopo ore di uso.",
+   "Gli aggiornamenti non falliscono più quando qualcosa che Windows non sa nominare tiene occupato il programma.",
+   "Ctrl+Z funziona in Nyxs Video subito dopo aver aggiunto un titolo, o con il focus sulla barra della finestra.",
+   "I titoli di un modello mostrano nella timeline il loro testo, non il nome del modello.",
+   "Un titolo aggiunto dalla libreria non finisce più sotto una foto visibile nello stesso momento.",
+   "Cambiare il formato tramite l'agente lascia ogni clip al suo posto, come il menu del formato.",
+   "Il video non scatta più mentre una clip fa zoom.",
+   "Niente barra di scorrimento nella timeline quando il video ci sta tutto.",
+   "I tasti ricevuti mentre il browser compila un campo non causano più errori.",
+   "I rapporti di blocco dicono la vera causa, anche su Linux."
+  ]
+ },
  "0.9.20": {
   "added": [
    "Ricava short verticali da un video lungo. Nyxs trascrive fino a 3 ore, il tuo modello sceglie i momenti migliori, e ognuno che tieni ha i suoi sottotitoli e segue il volto sullo schermo.",

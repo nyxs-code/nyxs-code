@@ -1,4 +1,35 @@
 {
+ "0.9.21": {
+  "added": [
+   "O Nyxs Video agora é um app próprio no mesmo instalador: abra pela claquete ao lado do player de música ou pelo atalho dele. A visualização Vídeo saiu do Nyxs.",
+   "Uma nova tela inicial no Nyxs Video, com menu lateral, ações rápidas, modelos, sua biblioteca e seu canal do YouTube, e configurações próprias.",
+   "Fotos, vídeos e títulos entram, flutuam e saem com um clique pela nova aba Animar, seguem a batida da música, e os títulos animam letra por letra, palavra por palavra ou linha por linha.",
+   "Desenhe sobre o vídeo para apontar algo, com círculos, setas e traços livres, e o agente vê exatamente o que você marcou.",
+   "Desfaça ou refaça com um clique tudo o que uma resposta do agente mudou no vídeo.",
+   "Selecione várias sessões de uma vez na página Sessões para arquivar, desarquivar ou excluir.",
+   "Remova mídias da biblioteca de um projeto."
+  ],
+  "improved": [
+   "O agente do Nyxs Video pode usar todas as ferramentas do editor, com o mesmo resultado que à mão.",
+   "Desfoque de movimento em tudo o que se move, também no vídeo exportado.",
+   "Conecte provedores e gerencie modelos direto no Nyxs Video.",
+   "Barras de rolagem e menus suspensos são iguais em todo o app, sem as setas do sistema.",
+   "Toda caixa que aceita ditado usa o mesmo microfone, com as palavras ao vivo e o mesmo atalho.",
+   "O uso agora registra o modelo exato que respondeu."
+  ],
+  "fixed": [
+   "O chat não para mais de responder à roda do mouse depois de horas de uso.",
+   "As atualizações não falham mais quando algo que o Windows não sabe nomear segura o programa.",
+   "Ctrl+Z funciona no Nyxs Video logo depois de adicionar um título, ou com o foco na barra da janela.",
+   "Títulos de um modelo mostram na linha do tempo o que dizem, não o nome do modelo.",
+   "Um título adicionado pela biblioteca não fica mais embaixo de uma foto que aparece ao mesmo tempo.",
+   "Mudar o formato pelo agente mantém cada clipe no lugar, como o menu de formato.",
+   "O vídeo não trava mais enquanto um clipe dá zoom.",
+   "Sem barra de rolagem na linha do tempo quando o vídeo inteiro cabe.",
+   "Teclas que chegam enquanto o navegador preenche um campo não causam mais erro.",
+   "Os relatórios de travamento dizem a causa real, também no Linux."
+  ]
+ },
  "0.9.20": {
   "added": [
    "Crie shorts verticais a partir de um vídeo longo. O Nyxs transcreve até 3 horas, seu modelo escolhe os melhores momentos, e cada um que você escolher vem com legendas e segue o rosto na tela.",

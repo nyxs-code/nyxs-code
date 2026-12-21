@@ -1,4 +1,35 @@
 {
+ "0.9.21": {
+  "added": [
+   "Nyxs Video ist jetzt eine eigene App im selben Installer: Öffne sie über die Klappe neben dem Musikplayer oder über ihre eigene Verknüpfung. Die Videoansicht ist aus Nyxs verschwunden.",
+   "Ein neuer Start in Nyxs Video mit Seitenmenü, Schnellaktionen, Vorlagen, deiner Bibliothek und deinem YouTube-Kanal sowie eigenen Einstellungen.",
+   "Fotos, Videos und Titel kommen, schweben und gehen per Klick über den neuen Tab Animieren, folgen dem Takt des Songs, und Titel lassen sich Buchstabe für Buchstabe, Wort für Wort oder Zeile für Zeile animieren.",
+   "Zeichne auf das Video, um etwas zu zeigen, mit Kreisen, Pfeilen und freien Linien, und der Agent sieht genau, was du markiert hast.",
+   "Mach alles, was eine Antwort des Agenten im Video geändert hat, mit einem Klick rückgängig oder wiederhole es.",
+   "Wähle auf der Seite Sitzungen mehrere Sitzungen auf einmal aus, um sie zu archivieren, wiederherzustellen oder zu löschen.",
+   "Entferne Medien aus der Bibliothek eines Projekts."
+  ],
+  "improved": [
+   "Der Agent in Nyxs Video kann jedes Werkzeug des Editors nutzen, mit demselben Ergebnis wie von Hand.",
+   "Bewegungsunschärfe auf allem, was sich bewegt, auch im exportierten Video.",
+   "Verbinde Anbieter und verwalte Modelle direkt in Nyxs Video.",
+   "Scrollleisten und Auswahlmenüs sehen überall in der App gleich aus, ohne die Pfeile des Systems.",
+   "Jedes Feld, das Diktat annimmt, nutzt dasselbe Mikrofon, mit Live-Wörtern und demselben Kürzel.",
+   "Die Nutzung erfasst jetzt genau das Modell, das geantwortet hat."
+  ],
+  "fixed": [
+   "Der Chat reagiert auch nach Stunden noch auf das Mausrad.",
+   "Updates scheitern nicht mehr, wenn etwas, das Windows nicht benennen kann, das Programm festhält.",
+   "Ctrl+Z (Strg+Z) funktioniert in Nyxs Video direkt nach dem Hinzufügen eines Titels oder mit dem Fokus auf der Fensterleiste.",
+   "Titel aus einer Vorlage zeigen in der Zeitleiste ihren Text, nicht den Namen der Vorlage.",
+   "Ein Titel aus der Bibliothek landet nicht mehr unter einem Foto, das gleichzeitig zu sehen ist.",
+   "Ändert der Agent das Format, bleibt jeder Clip an seinem Platz, wie beim Formatmenü.",
+   "Das Video ruckelt nicht mehr, während ein Clip zoomt.",
+   "Keine Scrollleiste in der Zeitleiste, wenn das ganze Video hineinpasst.",
+   "Tasten, die beim automatischen Ausfüllen eines Felds ankommen, lösen keinen Fehler mehr aus.",
+   "Absturzberichte nennen den echten Grund eines Hängers, auch unter Linux."
+  ]
+ },
  "0.9.20": {
   "added": [
    "Mach aus einem langen Video vertikale Shorts. Nyxs transkribiert bis zu 3 Stunden, dein Modell wählt die besten Momente, und jeder, den du nimmst, hat Untertitel und folgt dem Gesicht im Bild.",
