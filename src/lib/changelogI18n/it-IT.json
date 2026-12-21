@@ -1,4 +1,19 @@
 {
+ "0.9.23": {
+  "added": [
+   "Condividi un artefatto via email, come editor o lettore, con un messaggio facoltativo: l'invito arriva via email e in Artefatti › Condivisi con te.",
+   "Un invito si può vedere in anteprima, in sola lettura, prima di accettarlo o rifiutarlo; nulla entra nella tua lista finché non accetti.",
+   "Lavorate insieme su un artefatto condiviso: le modifiche di tutti, a mano o con il proprio agente, arrivano agli altri in pochi secondi, e il pannello mostra chi c'è e quando un agente sta modificando.",
+   "Il proprietario può bloccare l'intero artefatto, un artboard o una parte di una pagina, per tutti o per alcune persone; le parti bloccate dicono chi può modificarle."
+  ],
+  "improved": [
+   "Solo il proprietario elimina, rinomina o invita in un artefatto condiviso; gli altri possono uscirne o duplicarlo come proprio, e i lettori lo aprono in sola lettura.",
+   "Quando due persone cambiano insieme righe diverse della stessa pagina, restano entrambe le modifiche."
+  ],
+  "fixed": [
+   "Un artefatto aperto accanto alla chat mantiene il tema della sessione."
+  ]
+ },
  "0.9.22": {
   "added": [
    "Una libreria di transizioni nella scheda Transizioni di Nyxs Video, per categorie e in crescita: ognuna si scarica la prima volta che la usi e appare uguale nel video esportato.",

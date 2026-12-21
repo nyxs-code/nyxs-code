@@ -1,4 +1,19 @@
 {
+ "0.9.23": {
+  "added": [
+   "Partagez un artefact par e-mail, en éditeur ou en lecteur, avec un message facultatif : l'invitation arrive par e-mail et dans Artefacts › Partagés avec vous.",
+   "Une invitation peut être prévisualisée, en lecture seule, avant de l'accepter ou de la refuser ; rien n'entre dans votre liste avant que vous acceptiez.",
+   "Travaillez ensemble sur un artefact partagé : les modifications de chacun, à la main ou par son agent, arrivent chez les autres en quelques secondes, et le panneau montre qui est là et quand un agent modifie.",
+   "Le propriétaire peut verrouiller tout l'artefact, un artboard ou une partie d'une page, pour tout le monde ou pour certaines personnes ; les parties verrouillées indiquent qui peut les modifier."
+  ],
+  "improved": [
+   "Seul le propriétaire supprime, renomme ou invite dans un artefact partagé ; les autres peuvent le quitter ou le dupliquer pour eux, et les lecteurs l'ouvrent en lecture seule.",
+   "Quand deux personnes changent en même temps des lignes différentes d'une même page, les deux changements sont gardés."
+  ],
+  "fixed": [
+   "Un artefact ouvert à côté du chat garde le thème de la session."
+  ]
+ },
  "0.9.22": {
   "added": [
    "Une bibliothèque de transitions dans l'onglet Transitions de Nyxs Video, par catégorie et qui s'agrandit : chacune se télécharge la première fois que vous l'utilisez et rend pareil dans la vidéo exportée.",

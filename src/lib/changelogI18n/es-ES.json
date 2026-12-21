@@ -1,4 +1,19 @@
 {
+ "0.9.23": {
+  "added": [
+   "Comparte un artefacto por correo, como editor o lector, con un mensaje opcional: la invitación llega por correo y a Artefactos › Compartido contigo.",
+   "Una invitación se puede ver antes, en solo lectura, para aceptarla o rechazarla; nada entra en tu lista hasta que aceptas.",
+   "Trabajad juntos en un artefacto compartido: los cambios de cada uno, a mano o con su agente, llegan a los demás en segundos, y el panel muestra quién está dentro y cuándo edita un agente.",
+   "El dueño puede bloquear el artefacto entero, un artboard o una parte de una página, para todos o para algunas personas; las partes bloqueadas dicen quién puede editarlas."
+  ],
+  "improved": [
+   "Solo el dueño elimina, renombra o invita a un artefacto compartido; los demás pueden salir de él o duplicarlo como suyo, y los lectores lo abren en solo lectura.",
+   "Cuando dos personas cambian a la vez líneas distintas de la misma página, se guardan los dos cambios."
+  ],
+  "fixed": [
+   "Un artefacto abierto junto al chat conserva el tema de la sesión."
+  ]
+ },
  "0.9.22": {
   "added": [
    "Una biblioteca de transiciones en la pestaña Transiciones de Nyxs Video, por categorías y en aumento: cada una se descarga la primera vez que la usas y se ve igual en el vídeo exportado.",

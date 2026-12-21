@@ -13,6 +13,241 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.23",
+    "date": "December 21, 2026",
+    "added": [
+      "Share an artifact by email, as editor or viewer, with an optional message: the invitation arrives by email and in Artifacts › Shared with you.",
+      "An invitation can be previewed, read only, before accepting or declining it; nothing joins your list until you accept.",
+      "Work on a shared artifact together: everyone's changes, by hand or by their agent, reach the others in seconds, and the panel shows who is in and when an agent is editing.",
+      "The owner can lock the whole artifact, an artboard or a part of a page, for everyone or for some people; locked parts say who can edit them."
+    ],
+    "improved": [
+      "Only the owner deletes, renames or invites to a shared artifact; the others can leave it or duplicate it as their own, and viewers open it read only.",
+      "When two people change different lines of the same page at once, both changes are kept."
+    ],
+    "fixed": [
+      "An artifact open beside the chat keeps the session's theme."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Share artifacts by email",
+            "es-ES": "Comparte por correo",
+            "fr-FR": "Partage par e-mail",
+            "de-DE": "Per E-Mail teilen",
+            "it-IT": "Condividi via email",
+            "pt-BR": "Compartilhe por e-mail",
+            "id-ID": "Bagikan lewat email",
+            "ja-JP": "メールで共有",
+            "ko-KR": "이메일로 공유",
+            "hi-IN": "ईमेल से शेयर करें"
+          },
+          "desc": {
+            "en-US": "Invite as editor or viewer. They see a preview, then accept or decline.",
+            "es-ES": "Invita como editor o lector. Ven una vista previa y aceptan o rechazan.",
+            "fr-FR": "Invitez en éditeur ou lecteur. Aperçu, puis accepter ou refuser.",
+            "de-DE": "Als Editor oder Leser einladen. Vorschau, dann annehmen oder ablehnen.",
+            "it-IT": "Invita come editor o lettore. Anteprima, poi accetta o rifiuta.",
+            "pt-BR": "Convide como editor ou leitor. Prévia, depois aceite ou recuse.",
+            "id-ID": "Undang sebagai editor atau pembaca. Pratinjau, lalu terima atau tolak.",
+            "ja-JP": "編集者か閲覧者として招待。プレビューしてから承認か辞退できます。",
+            "ko-KR": "편집자나 보기 전용으로 초대. 미리 보고 수락하거나 거절해요.",
+            "hi-IN": "एडिटर या व्यूअर बनाकर बुलाएँ। पहले झलक, फिर स्वीकार या मना।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Inviting Beto…",
+                  "es-ES": "Invitando a Beto",
+                  "fr-FR": "Invitation…",
+                  "de-DE": "Lade Beto ein…",
+                  "it-IT": "Invito Beto…",
+                  "pt-BR": "Convidando Beto",
+                  "id-ID": "Mengundang Beto",
+                  "ja-JP": "ベトを招待中…",
+                  "ko-KR": "베토 초대 중…",
+                  "hi-IN": "बेटो को न्योता…"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Beto accepted",
+                  "es-ES": "Beto aceptó",
+                  "fr-FR": "Beto a accepté",
+                  "de-DE": "Beto ist dabei",
+                  "it-IT": "Beto è dentro",
+                  "pt-BR": "Beto aceitou",
+                  "id-ID": "Beto menerima",
+                  "ja-JP": "ベトが承認",
+                  "ko-KR": "베토가 수락",
+                  "hi-IN": "बेटो जुड़ गए"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Edit together, live",
+            "es-ES": "Edición conjunta en vivo",
+            "fr-FR": "Édition à plusieurs",
+            "de-DE": "Live zusammen arbeiten",
+            "it-IT": "Lavora insieme dal vivo",
+            "pt-BR": "Editem juntos, ao vivo",
+            "id-ID": "Edit bareng, langsung",
+            "ja-JP": "リアルタイムで共同編集",
+            "ko-KR": "실시간 공동 편집",
+            "hi-IN": "साथ मिलकर लाइव एडिट"
+          },
+          "desc": {
+            "en-US": "Everyone's changes, by hand or by their agent, reach the others in seconds.",
+            "es-ES": "Los cambios de cada uno, a mano o con su agente, llegan a los demás en segundos.",
+            "fr-FR": "Les modifications de chacun, à la main ou par son agent, arrivent en secondes.",
+            "de-DE": "Änderungen aller, von Hand oder per Agent, sind in Sekunden bei den anderen.",
+            "it-IT": "Le modifiche di tutti, a mano o con l'agente, arrivano agli altri in secondi.",
+            "pt-BR": "As mudanças de todos, à mão ou pelo agente, chegam aos outros em segundos.",
+            "id-ID": "Perubahan semua orang, manual atau lewat agen, sampai dalam hitungan detik.",
+            "ja-JP": "手作業でもエージェントでも、各自の変更が数秒でほかの人に届きます。",
+            "ko-KR": "직접 하든 에이전트가 하든, 모두의 변경이 몇 초 만에 전달돼요.",
+            "hi-IN": "हाथ से या एजेंट से, सबके बदलाव सेकंडों में बाकी तक पहुँचते हैं।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Beto is editing",
+                  "es-ES": "Beto edita…",
+                  "fr-FR": "Beto modifie…",
+                  "de-DE": "Beto bearbeitet",
+                  "it-IT": "Beto modifica…",
+                  "pt-BR": "Beto editando…",
+                  "id-ID": "Beto mengedit…",
+                  "ja-JP": "ベトが編集中",
+                  "ko-KR": "베토 편집 중",
+                  "hi-IN": "बेटो एडिट कर रहे"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Both kept",
+                  "es-ES": "Se juntan ambos",
+                  "fr-FR": "Tout est gardé",
+                  "de-DE": "Beides bleibt",
+                  "it-IT": "Tenute entrambe",
+                  "pt-BR": "Ambas mantidas",
+                  "id-ID": "Keduanya tetap",
+                  "ja-JP": "両方を反映",
+                  "ko-KR": "둘 다 반영",
+                  "hi-IN": "दोनों बदलाव रहे"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Lock what's yours",
+            "es-ES": "Bloquea lo tuyo",
+            "fr-FR": "Verrouillez des parties",
+            "de-DE": "Teile sperren",
+            "it-IT": "Blocca delle parti",
+            "pt-BR": "Bloqueie partes",
+            "id-ID": "Kunci bagianmu",
+            "ja-JP": "一部をロック",
+            "ko-KR": "일부 잠그기",
+            "hi-IN": "हिस्से लॉक करें"
+          },
+          "desc": {
+            "en-US": "Only the owner deletes it. Lock an artboard or part of a page, for all or some.",
+            "es-ES": "Solo el dueño lo borra. Bloquea un artboard o parte de una página, a todos o a unos.",
+            "fr-FR": "Seul le propriétaire supprime. Verrouillez une partie pour tous ou pour certains.",
+            "de-DE": "Nur der Besitzer löscht. Sperre ein Artboard oder einen Teil, für alle oder einige.",
+            "it-IT": "Solo il proprietario elimina. Blocca un artboard o una parte, per tutti o alcuni.",
+            "pt-BR": "Só o dono exclui. Bloqueie um artboard ou parte da página, para todos ou alguns.",
+            "id-ID": "Hanya pemilik bisa menghapus. Kunci satu bagian untuk semua atau beberapa orang.",
+            "ja-JP": "削除はオーナーだけ。アートボードやページの一部を、全員か特定の人にロック。",
+            "ko-KR": "삭제는 소유자만. 아트보드나 페이지 일부를 모두 또는 일부에게 잠가요.",
+            "hi-IN": "सिर्फ़ मालिक हटाए। कोई हिस्सा सबके या कुछ लोगों के लिए लॉक करें।"
+          },
+          "scene": {
+            "kind": "icon",
+            "icon": "shield"
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Smaller changes in this version.",
+            "es-ES": "Cambios más pequeños de esta versión.",
+            "fr-FR": "Petits changements de cette version.",
+            "de-DE": "Kleinere Änderungen dieser Version.",
+            "it-IT": "Modifiche minori di questa versione.",
+            "pt-BR": "Mudanças menores desta versão.",
+            "id-ID": "Perubahan kecil di versi ini.",
+            "ja-JP": "このバージョンの小さな変更。",
+            "ko-KR": "이번 버전의 작은 변화.",
+            "hi-IN": "इस वर्ज़न के छोटे बदलाव।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Two people changing different lines at once: both are kept.",
+                  "es-ES": "Si dos cambian líneas distintas a la vez, se guardan las dos.",
+                  "fr-FR": "Deux personnes changent des lignes différentes : tout est gardé.",
+                  "de-DE": "Ändern zwei verschiedene Zeilen zugleich, bleibt beides.",
+                  "it-IT": "Due persone su righe diverse insieme: restano entrambe.",
+                  "pt-BR": "Duas pessoas em linhas diferentes ao mesmo tempo: ficam as duas.",
+                  "id-ID": "Dua orang ubah baris berbeda bersamaan: keduanya tersimpan.",
+                  "ja-JP": "二人が同時に別の行を変えても、両方残ります。",
+                  "ko-KR": "두 사람이 동시에 다른 줄을 바꿔도 둘 다 남아요.",
+                  "hi-IN": "दो लोग एक साथ अलग लाइनें बदलें: दोनों रहती हैं।"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "An artifact beside the chat keeps the session's theme.",
+                  "es-ES": "Un artefacto junto al chat conserva el tema de la sesión.",
+                  "fr-FR": "Un artefact près du chat garde le thème de la session.",
+                  "de-DE": "Ein Artefakt neben dem Chat behält das Thema der Sitzung.",
+                  "it-IT": "Un artefatto accanto alla chat mantiene il tema della sessione.",
+                  "pt-BR": "Um artefato ao lado do chat mantém o tema da sessão.",
+                  "id-ID": "Artefak di samping chat tetap memakai tema sesi.",
+                  "ja-JP": "チャットの横の成果物がセッションのテーマのままに。",
+                  "ko-KR": "채팅 옆 아티팩트가 세션 테마를 유지해요.",
+                  "hi-IN": "चैट के पास का आर्टिफ़ैक्ट सत्र की थीम रखता है।"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.22",
     "date": "December 21, 2026",
     "added": [

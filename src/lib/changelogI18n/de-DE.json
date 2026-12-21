@@ -1,4 +1,19 @@
 {
+ "0.9.23": {
+  "added": [
+   "Teile ein Artefakt per E-Mail, als Editor oder Leser, mit optionaler Nachricht: Die Einladung kommt per E-Mail und unter Artefakte › Mit dir geteilt an.",
+   "Eine Einladung lässt sich vorher schreibgeschützt ansehen, bevor du sie annimmst oder ablehnst; nichts landet in deiner Liste, bevor du annimmst.",
+   "Arbeitet gemeinsam an einem geteilten Artefakt: Die Änderungen aller, von Hand oder per Agent, sind in Sekunden bei den anderen, und das Panel zeigt, wer da ist und wann ein Agent bearbeitet.",
+   "Der Besitzer kann das ganze Artefakt, ein Artboard oder einen Teil einer Seite sperren, für alle oder für bestimmte Personen; gesperrte Teile zeigen, wer sie bearbeiten darf."
+  ],
+  "improved": [
+   "Nur der Besitzer löscht, benennt um oder lädt zu einem geteilten Artefakt ein; die anderen können es verlassen oder als eigenes duplizieren, und Leser öffnen es schreibgeschützt.",
+   "Ändern zwei Personen gleichzeitig verschiedene Zeilen derselben Seite, bleiben beide Änderungen erhalten."
+  ],
+  "fixed": [
+   "Ein Artefakt neben dem Chat behält das Thema der Sitzung."
+  ]
+ },
  "0.9.22": {
   "added": [
    "Eine Bibliothek mit Übergängen im Tab Übergänge von Nyxs Video, nach Kategorien und wachsend: Jeder wird beim ersten Einsatz geladen und sieht im exportierten Video genauso aus.",

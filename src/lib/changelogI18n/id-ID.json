@@ -1,4 +1,19 @@
 {
+ "0.9.23": {
+  "added": [
+   "Bagikan artefak lewat email, sebagai editor atau pembaca, dengan pesan opsional: undangannya sampai lewat email dan di Artefak › Dibagikan dengan Anda.",
+   "Undangan bisa dipratinjau, hanya baca, sebelum diterima atau ditolak; tidak ada yang masuk ke daftarmu sampai kamu menerima.",
+   "Kerjakan artefak bersama: perubahan semua orang, manual atau lewat agennya, sampai ke yang lain dalam hitungan detik, dan panel menunjukkan siapa yang ada dan kapan agen sedang mengedit.",
+   "Pemilik bisa mengunci seluruh artefak, satu artboard, atau bagian dari halaman, untuk semua orang atau orang tertentu; bagian yang dikunci menyebut siapa yang boleh mengeditnya."
+  ],
+  "improved": [
+   "Hanya pemilik yang bisa menghapus, mengganti nama, atau mengundang ke artefak bersama; yang lain bisa keluar atau menduplikasinya sebagai milik sendiri, dan pembaca membukanya hanya baca.",
+   "Saat dua orang mengubah baris berbeda di halaman yang sama bersamaan, kedua perubahan tetap tersimpan."
+  ],
+  "fixed": [
+   "Artefak yang terbuka di samping chat tetap memakai tema sesi."
+  ]
+ },
  "0.9.22": {
   "added": [
    "Pustaka transisi di tab Transisi Nyxs Video, per kategori dan terus bertambah: masing-masing diunduh saat pertama kali dipakai dan tampil sama di video yang diekspor.",
