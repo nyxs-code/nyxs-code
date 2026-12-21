@@ -20,6 +20,7 @@ mod warm;
 pub use address::*;
 pub use agent::*;
 pub use capture::*;
+pub(crate) use capture::{capture_rgba, shrink_rgba};
 pub use clear_data::*;
 pub use default_browser::*;
 pub use layers::*;

@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Sequence, useCurrentFrame } from "remotion";
-import { clipEnd, peopleUnder, resolveAnimatable, resolveTransform } from "./schema";
+import { clipEnd, peopleUnder, resolveAnimatable } from "./schema";
 import type { Asset, Clip, Composition, ShapeClip, Track, Transform, Transition } from "./schema";
 import { cssFilter, findEffect, TintDefs, Vignette } from "./effects";
 import { PictureFrame } from "./pictureFrame";
@@ -10,6 +10,9 @@ import { TextContent } from "./text";
 import { CaptionsContent } from "./captions";
 import { SceneContent } from "./sceneClip";
 import { isActiveTransition, TransitionWrap } from "./transitions";
+import { poseAt, prepareMotion, smearOf, stillPose, type MusicTable, type Pose, type Smear } from "./motionLook";
+import { SmearFilter, smearId } from "./motionBlur";
+import { mostFolds } from "./motionStage";
 
 /** Attribute the player uses to find clip boxes for hit testing and the selection box. */
 export const CLIP_ID_ATTR = "data-nyxs-clip-id";
@@ -40,6 +43,16 @@ export function clipBoxSize(clip: Clip, composition: Pick<Composition, "width" |
   }
 }
 
+/** About the size of what a clip draws, for its blur: a text's own isn't known without measuring it. */
+function drawnSize(clip: Clip, size: ReturnType<typeof clipBoxSize>): { width: number; height: number } {
+  if (size?.height !== undefined) return { width: size.width, height: Math.max(1, size.height) };
+  const style = clip.type === "text" || clip.type === "captions" ? clip.style : null;
+  const font = style?.fontSize ?? 60;
+  const lines = clip.type === "text" ? clip.text.split("\n") : [""];
+  const width = size?.width ?? Math.min(style?.maxWidth ?? Infinity, Math.max(...lines.map((l) => l.length)) * font * 0.55 + font);
+  return { width: Math.max(1, width), height: font * (style?.lineHeight ?? 1.2) * Math.max(1, lines.length) };
+}
+
 const ShapeContent: React.FC<{ clip: ShapeClip }> = ({ clip }) => {
   const stroke = clip.stroke && (clip.strokeWidth ?? 0) > 0 ? `${clip.strokeWidth}px solid ${clip.stroke}` : undefined;
   if (clip.shape === "line") {
@@ -59,6 +72,15 @@ const ShapeContent: React.FC<{ clip: ShapeClip }> = ({ clip }) => {
   );
 };
 
+/** The place of a clip with a movement of its own, which turns and grows from the clip's middle also when the
+ *  clip is placed by its corner. */
+function movedCss(t: Pose, center: boolean): string {
+  const at = `translate(${t.x}px, ${t.y}px)`;
+  const size = `scale(${t.scaleX}, ${t.scaleY})`;
+  if (center) return `${at} translate(-50%, -50%) rotate(${t.rotation}deg) scale(${t.scale}) ${size}`;
+  return `${at} rotate(${t.turn}deg) scale(${t.scale}) translate(50%, 50%) rotate(${t.rotation - t.turn}deg) ${size} translate(-50%, -50%)`;
+}
+
 type ClipFrameProps = {
   clip: Clip;
   track: Track;
@@ -70,11 +92,19 @@ type ClipFrameProps = {
   cutout?: Cutout;
   /** Only its people, over a text: in these frames of its own. */
   peopleOnly?: { from: number; to: number };
+  /** How loud the sound it goes with is, for a clip that moves with the music. */
+  music: MusicTable | null;
 };
 
-const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets, exitTransition, cutout, peopleOnly }) => {
+const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets, exitTransition, cutout, peopleOnly, music }) => {
   const frame = useCurrentFrame();
   const { width, height, fps } = composition;
+  const motion = useMemo(() => prepareMotion(clip, { width, height, fps }), [clip, width, height, fps]);
+  // Written again at each frame, instead of new ones.
+  const [now, before, after, smear] = useMemo(() => [stillPose(), stillPose(), stillPose(), { dx: 0, dy: 0, sigma: 0 } as Smear] as const, []);
+  const shutter = clip.type === "audio" ? 0 : (clip.motionBlur ?? composition.motionBlur ?? 0);
+  // What its blur is measured by, once for each clip and not for each frame.
+  const box = useMemo(() => (shutter > 0 ? drawnSize(clip, clipBoxSize(clip, { width, height })) : null), [clip, shutter, width, height]);
   const trackVolume = track.volume ?? 1;
   const muted = !!track.muted;
 
@@ -83,11 +113,27 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
     return asset ? <AudioContent clip={clip} asset={asset} trackVolume={trackVolume} muted={muted} /> : null;
   }
 
-  const t = resolveTransform(effectiveTransform(clip, composition), frame, composition);
-  const opacity = clip.opacity === undefined ? 1 : resolveAnimatable(clip.opacity, frame);
+  const placed = effectiveTransform(clip, composition);
+  const t = poseAt(placed, composition, motion, music, frame, now);
+  const opacity = (clip.opacity === undefined ? 1 : resolveAnimatable(clip.opacity, frame)) * t.opacity;
   const size = clipBoxSize(clip, composition);
   const vignette = findEffect(clip.effects, "vignette");
-  const center = t.anchor === "center";
+  const center = placed?.anchor !== "top-left";
+  // Its trail, only while it moves.
+  const folds =
+    box &&
+    smearOf(
+      poseAt(placed, composition, motion, music, frame - 0.5, before),
+      t,
+      poseAt(placed, composition, motion, music, frame + 0.5, after),
+      shutter,
+      box,
+      Math.min(width, height),
+      smear,
+    )
+      ? mostFolds(frame + clip.from)
+      : 0;
+  const trail = folds ? smearId(smear, folds) : null;
 
   if (peopleOnly && (frame < peopleOnly.from || frame >= peopleOnly.to)) return null;
   let content: React.ReactNode = null;
@@ -124,21 +170,26 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
   }
 
   const picture = clip.type === "video" || clip.type === "image" || clip.type === "scene";
+  // A masked picture keeps its sharp edge whatever its own effects do; a shadow is the whole shape's.
+  // Over a text, a shadow would fall on the words twice.
+  const looks = cssFilter(peopleOnly && !(clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind !== "drop-shadow") : peopleOnly ? undefined : picture && (clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind === "drop-shadow") : clip.effects, frame);
+  let filter = looks;
+  if (t.blur > 0.05) filter = `${filter ? `${filter} ` : ""}blur(${t.blur}px)`;
+  if (trail) filter = `${filter ? `${filter} ` : ""}url(#${trail})`;
   let node: React.ReactNode = (
     <div
       {...{ [CLIP_ID_ATTR]: clip.id, [TRACK_ID_ATTR]: track.id }}
       style={{
         position: "absolute",
-        left: t.x,
-        top: t.y,
+        // A clip that moves by itself stays where it was laid and is only drawn elsewhere: nothing is laid out again.
+        left: motion ? 0 : t.x,
+        top: motion ? 0 : t.y,
         width: size ? size.width : "max-content",
         height: size?.height,
-        transform: `${center ? "translate(-50%, -50%) " : ""}rotate(${t.rotation}deg) scale(${t.scale})`,
+        transform: motion ? movedCss(t, center) : `${center ? "translate(-50%, -50%) " : ""}rotate(${t.rotation}deg) scale(${t.scale})`,
         transformOrigin: center ? "50% 50%" : "0 0",
         opacity,
-        // A masked picture keeps its sharp edge whatever its own effects do; a shadow is the whole shape's.
-        // Over a text, a shadow would fall on the words twice.
-        filter: cssFilter(peopleOnly && !(clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind !== "drop-shadow") : peopleOnly ? undefined : picture && (clip.crop || clip.mask) ? clip.effects?.filter((e) => e.kind === "drop-shadow") : clip.effects, frame),
+        filter,
         overflow: picture ? "hidden" : undefined,
       }}
     >
@@ -159,6 +210,7 @@ const ClipFrame: React.FC<ClipFrameProps> = ({ clip, track, composition, assets,
         </>
       )}
       <TintDefs effects={clip.effects} frame={frame} />
+      {trail && box ? <SmearFilter smear={smear} most={folds} id={trail} box={box} /> : null}
     </div>
   );
 
@@ -186,7 +238,9 @@ export const TrackLayer: React.FC<{
   assets: Map<string, Asset>;
   keepMounted?: { in: number; out: number } | null;
   cutouts: ReadonlyMap<string, Cutout>;
-}> = ({ track, composition, assets, keepMounted, cutouts }) => {
+  /** The table of the sound a clip moves with, null when it doesn't. */
+  musicOf: (clip: Clip) => MusicTable | null;
+}> = ({ track, composition, assets, keepMounted, cutouts, musicOf }) => {
   return (
     <>
       {track.clips.map((clip, i) => {
@@ -217,7 +271,7 @@ export const TrackLayer: React.FC<{
             premountFor={premount}
             postmountFor={postmount}
           >
-            <ClipFrame clip={clip} track={track} composition={composition} assets={assets} exitTransition={exitTransition} cutout={cutouts.get(clip.id)} />
+            <ClipFrame clip={clip} track={track} composition={composition} assets={assets} exitTransition={exitTransition} cutout={cutouts.get(clip.id)} music={musicOf(clip)} />
           </Sequence>
         );
         if (!over.length) return own;
@@ -230,7 +284,7 @@ export const TrackLayer: React.FC<{
               const exit = after && isActiveTransition(after.transitionIn) && after.from === clipEnd(need.clip) ? after.transitionIn : undefined;
               return (
                 <Sequence key={need.clip.id} from={need.clip.from} durationInFrames={need.clip.durationInFrames + (exit?.durationInFrames ?? 0)} name={`people ${need.clip.id}`}>
-                  <ClipFrame clip={need.clip} track={under} composition={composition} assets={assets} exitTransition={exit} cutout={cutouts.get(need.clip.id)} peopleOnly={need} />
+                  <ClipFrame clip={need.clip} track={under} composition={composition} assets={assets} exitTransition={exit} cutout={cutouts.get(need.clip.id)} peopleOnly={need} music={musicOf(need.clip)} />
                 </Sequence>
               );
             })}

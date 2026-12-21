@@ -1,0 +1,61 @@
+[
+  {
+    "name": "the music when some is marked as such, and not the voice",
+    "assets": ["song"],
+    "composition": {
+      "id": "Main",
+      "tracks": [
+        { "id": "v", "clips": [{ "id": "a", "type": "image", "assetId": "photo", "motion": { "loop": { "kind": "pulse", "sync": "music" } } }] },
+        { "id": "a1", "clips": [{ "id": "voice-1", "type": "audio", "assetId": "voice" }] },
+        { "id": "a2", "clips": [{ "id": "music-1", "type": "audio", "assetId": "song", "volume": 0.3 }] }
+      ]
+    }
+  },
+  {
+    "name": "one with its beats shown is music too",
+    "assets": ["film"],
+    "composition": {
+      "id": "Main",
+      "tracks": [
+        { "id": "v", "clips": [{ "id": "a", "type": "video", "assetId": "film", "beats": {}, "motion": { "loop": { "kind": "shake", "sync": "music" } } }] },
+        { "id": "a1", "clips": [{ "id": "clip-1", "type": "audio", "assetId": "voice" }] }
+      ]
+    }
+  },
+  {
+    "name": "all that is heard without any, but for what is muted, hidden or at 0",
+    "assets": ["film", "voice"],
+    "composition": {
+      "id": "Main",
+      "tracks": [
+        { "id": "v", "clips": [{ "id": "a", "type": "video", "assetId": "film" }, { "id": "b", "type": "video", "assetId": "mute", "volume": 0 }] },
+        { "id": "t", "clips": [{ "id": "c", "type": "text", "motion": { "loop": { "kind": "float", "sync": "music" } } }] },
+        { "id": "a1", "clips": [{ "id": "clip-1", "type": "audio", "assetId": "voice" }] },
+        { "id": "a2", "muted": true, "clips": [{ "id": "clip-2", "type": "audio", "assetId": "off" }] },
+        { "id": "a3", "hidden": true, "clips": [{ "id": "clip-3", "type": "audio", "assetId": "gone" }] }
+      ]
+    }
+  },
+  {
+    "name": "the clip it names, also over the music",
+    "assets": ["voice"],
+    "composition": {
+      "id": "Main",
+      "tracks": [
+        { "id": "t", "clips": [{ "id": "c", "type": "text", "motion": { "loop": { "kind": "float", "sync": "music", "sound": "clip-1" } } }] },
+        { "id": "a1", "clips": [{ "id": "clip-1", "type": "audio", "assetId": "voice" }, { "id": "music-1", "type": "audio", "assetId": "song" }] }
+      ]
+    }
+  },
+  {
+    "name": "nothing when no clip goes with the music",
+    "assets": [],
+    "composition": {
+      "id": "Main",
+      "tracks": [
+        { "id": "t", "clips": [{ "id": "c", "type": "text", "motion": { "loop": { "kind": "float" } } }] },
+        { "id": "a1", "clips": [{ "id": "music-1", "type": "audio", "assetId": "song" }] }
+      ]
+    }
+  }
+]

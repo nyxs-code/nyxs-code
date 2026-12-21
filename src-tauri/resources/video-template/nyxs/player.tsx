@@ -18,12 +18,13 @@ import {
   startScenePreviews,
   validateTimeline,
 } from "./engine";
-import type { Clip, Composition, PreviewSource, ResolvedTransform, CutoutSources, SoundSources, Timeline, Track, Transform } from "./engine";
+import type { Clip, Composition, PreviewSource, ResolvedTransform, CutoutSources, SoundLevels, SoundSources, Timeline, Track, Transform } from "./engine";
 import { CroppingClip } from "./engine/pictureFrame";
 import { clipSpace, FrameOverlay, pressOnClip, shownOutline, turnHandle, withFrameValues, insideFrame, movedInside, sizedInside, type FrameEdit, type FrameValues, type InsideFrame, type PlayerEdit } from "./frameOverlay";
 import type { CollectedComposition } from "./remotionShim";
 import { MediaLag } from "./mediaLag";
 import { watchShaders } from "./shaderWatch";
+import { lookUnder, paintsSomething, type ClipQuad } from "./underMark";
 
 // Startup phases, readable with performance.getEntriesByType("mark") when timing a player open.
 performance.mark("nyxs:bundle-evaluated");
@@ -49,6 +50,8 @@ type ToPlayerMessage =
   | { type: "setLightCopies"; map: Record<string, string> }
   /** The people cut out of the footage, by asset id, as addresses of this server. */
   | { type: "setCutouts"; map: CutoutSources }
+  /** How loud the files that move clips with the music are, by asset id: whole each time. */
+  | { type: "setLevels"; map: SoundLevels }
   | { type: "play" }
   | { type: "pause" }
   | { type: "toggle" }
@@ -61,6 +64,8 @@ type ToPlayerMessage =
   | { type: "setMuted"; muted: boolean }
   | { type: "setOverlay"; safeAreas: boolean; grid: boolean; selectedClipId: string | null }
   | { type: "setZoom"; zoom: "fit" | number }
+  /** What is under these points of the video (composition pixels), on the frame on screen: answered with `under`. */
+  | { type: "lookUnder"; request: number; points: Pt[] }
   /** Handles over the video for a clip's crop, mask or covered area; null gives it back its own. */
   | { type: "setFrameEdit"; edit: FrameEdit | null }
   /** Texts the player draws inside the video (a scene that can't render). */
@@ -105,6 +110,9 @@ type FromPlayerMessage =
   /** A scene is about to have the graphics card build shaders, or draw with new ones (ms since the epoch). */
   | { type: "shaders"; at: number }
   | { type: "clipClicked"; clipId: string }
+  /** Where the composition is in this page, in its own pixels: the app draws over it. */
+  | { type: "stage"; rect: Rect | null }
+  | { type: "under"; request: number; frame: number; clips: ClipQuad[] }
   | { type: "transformDrag"; clipId: string; transform: Transform }
   | { type: "frameDrag"; clipId: string; target: PlayerEdit["target"]; values: FrameValues; done: boolean }
   | { type: "bundleRebuilt" }
@@ -394,18 +402,6 @@ function boxGeometry(t: ResolvedTransform, w: number, h: number, rect: Rect, com
   const topMid = { x: (corners[0].x + corners[1].x) / 2, y: (corners[0].y + corners[1].y) / 2 };
   const rotHandle = { x: topMid.x + 28 * sin, y: topMid.y - 28 * cos };
   return { corners, pivot, topMid, rotHandle, k };
-}
-
-const MEDIA_TAGS = new Set(["IMG", "VIDEO", "CANVAS", "IFRAME"]);
-
-function paintsSomething(el: Element): boolean {
-  if (MEDIA_TAGS.has(el.tagName) || el instanceof SVGElement) return true;
-  const style = getComputedStyle(el);
-  if (style.visibility === "hidden" || Number(style.opacity) === 0) return false;
-  if (style.backgroundImage !== "none") return true;
-  if (!/rgba\(.*,\s*0\)$|transparent/.test(style.backgroundColor)) return true;
-  if (parseFloat(style.borderTopWidth) > 0 || parseFloat(style.borderLeftWidth) > 0) return true;
-  return Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "");
 }
 
 type DragMode ={ kind: "move" } | { kind: "scale" } | { kind: "rotate" };
@@ -755,6 +751,7 @@ const App: React.FC = () => {
   const [originalSound, setOriginalSound] = useState<string | null>(null);
   const [lightCopies, setLightCopies] = useState<Record<string, string>>({});
   const [cutouts, setCutouts] = useState<CutoutSources>({});
+  const [levels, setLevels] = useState<SoundLevels>({});
   const [override, setOverride] = useState<{ clipId: string; t: ResolvedTransform } | null>(null);
   const [frameEdit, setFrameEdit] = useState<FrameEdit | null>(null);
   const [frameOverride, setFrameOverride] = useState<{ edit: PlayerEdit; values: FrameValues } | null>(null);
@@ -881,6 +878,9 @@ const App: React.FC = () => {
         case "setCutouts":
           setCutouts(msg.map ?? {});
           break;
+        case "setLevels":
+          setLevels(msg.map ?? {});
+          break;
         case "load":
           loadedFromParent.current = true;
           setProjectRequest(null);
@@ -938,6 +938,17 @@ const App: React.FC = () => {
         case "setFrameEdit":
           setFrameEdit(msg.edit ?? null);
           break;
+        case "lookUnder": {
+          const s = stateRef.current;
+          const comp = s?.project ? undefined : s?.timeline?.compositions.find((c) => c.id === s.compositionId);
+          const root = document.querySelector(`[${ROOT_ATTR}]`)?.getBoundingClientRect();
+          const frame = player?.getCurrentFrame() ?? frameStore.get();
+          const shown = comp?.tracks.flatMap((tr) => (tr.hidden ? [] : tr.clips.filter((c) => c.type !== "audio" && c.from <= frame && frame < clipEnd(c)))) ?? [];
+          const scenes = new Set(shown.filter((c) => c.type === "scene").map((c) => c.id));
+          const clips = comp && root && Array.isArray(msg.points) ? lookUnder(CLIP_ID_ATTR, new Set(shown.map((c) => c.id)), scenes, msg.points, root, comp) : [];
+          post({ type: "under", request: msg.request, frame, clips });
+          break;
+        }
         case "setZoom":
           if (msg.zoom === "fit" || (typeof msg.zoom === "number" && msg.zoom > 0)) setZoom(msg.zoom);
           break;
@@ -1226,6 +1237,7 @@ const App: React.FC = () => {
     : timelineComposition;
   const getContainer = useCallback(() => playerRef.current?.getContainerNode() ?? null, []);
   const rect = useRootRect(getContainer, composition?.width ?? 0, composition?.height ?? 0);
+  useEffect(() => post({ type: "stage", rect: showingProject ? null : rect }), [rect, showingProject]);
   const effective = useMemo(() => {
     if (!timeline || !compositionId) return timeline;
     const moved = override ? withTransform(timeline, compositionId, override.clipId, override.t) : timeline;
@@ -1234,9 +1246,9 @@ const App: React.FC = () => {
   const inputProps = useMemo(
     () =>
       effective && compositionId
-        ? { compositionId, timeline: effective, sounds, originalSound, lightCopies, cutouts, keepMounted: loop && loopRange ? loopRange : null }
+        ? { compositionId, timeline: effective, sounds, originalSound, lightCopies, cutouts, levels, keepMounted: loop && loopRange ? loopRange : null }
         : null,
-    [effective, compositionId, sounds, originalSound, lightCopies, cutouts, loop, loopRange],
+    [effective, compositionId, sounds, originalSound, lightCopies, cutouts, levels, loop, loopRange],
   );
 
   // What the smooth previews need to have the next pictures ready.

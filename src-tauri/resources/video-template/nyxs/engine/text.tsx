@@ -3,6 +3,8 @@ import { applyEasing } from "./schema";
 import type { TextAnimation, TextClip, TextStyle } from "./schema";
 import { clamp01 } from "./assets";
 import { cssFontFamily } from "./fonts";
+import { goesByParts } from "./textParts";
+import { TextPartsView } from "./textPartsView";
 import { boxLook, countdownText, countText, fxLayer, gradientFill, TEXT_FX, type TextFx } from "./textLook";
 
 /** CSS for a TextStyle (the box that holds the text). */
@@ -80,7 +82,10 @@ export const TextContent: React.FC<{ clip: TextClip; frame: number }> = ({ clip,
   const { inP, outP } = animationProgress(clip.animation, frame, clip.durationInFrames);
   const inKind = clip.animation?.in?.kind;
   const outKind = clip.animation?.out?.kind;
-  const block = mergeStyles(blockAnimationStyle(inKind, inP, true), blockAnimationStyle(outKind, 1 - outP, false));
+  // The sides that go by letters, words or lines, or in their own way, are drawn apart (textPartsView.tsx).
+  const partsIn = goesByParts(clip.animation?.in);
+  const partsOut = goesByParts(clip.animation?.out);
+  const block = mergeStyles(blockAnimationStyle(partsIn ? undefined : inKind, inP, true), blockAnimationStyle(partsOut ? undefined : outKind, 1 - outP, false));
   // The newer effects (textLook.ts): one per clip, the in one first.
   const fx = (TEXT_FX as readonly string[]).includes(inKind ?? "") ? (inKind as TextFx) : (TEXT_FX as readonly string[]).includes(outKind ?? "") ? (outKind as TextFx) : null;
   const fxShown = (inKind === fx ? applyEasing("ease-out", inP) : 1) * (outKind === fx ? 1 - applyEasing("ease-in", outP) : 1);
@@ -126,6 +131,11 @@ export const TextContent: React.FC<{ clip: TextClip; frame: number }> = ({ clip,
     });
   }
 
+  // The other side may write the text itself (typed, counting): it does while it lasts.
+  const writes = (kind: string | undefined) => kind === "typewriter" || kind === "words" || kind === "count" || kind === "countdown";
+  const parts = (partsIn || partsOut) && !(writes(inKind) && inP < 1) && !(writes(outKind) && outP > 0);
+  if (parts) body = <TextPartsView clip={clip} frame={frame} />;
+
   if (!fx && !clip.style.gradient && !clip.style.box) {
     return (
       <div style={{ ...textStyleCss(clip.style), width: "max-content" }}>
@@ -138,7 +148,7 @@ export const TextContent: React.FC<{ clip: TextClip; frame: number }> = ({ clip,
   const own = textStyleCss(clip.style);
   // The marker is the box's colour, drawn as it sweeps rather than behind the whole box.
   if (fx === "highlight") own.background = undefined;
-  if (clip.style.gradient) body = <span style={gradientFill(clip.style.gradient) as React.CSSProperties}>{body}</span>;
+  if (clip.style.gradient && !parts) body = <span style={gradientFill(clip.style.gradient) as React.CSSProperties}>{body}</span>;
   return (
     <div style={{ ...own, ...(shape.box as React.CSSProperties), width: "max-content" }}>
       <div style={{ ...block, position: "relative" }}>

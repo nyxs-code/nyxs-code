@@ -148,7 +148,7 @@ fn jpeg_shot(
 
 /// An RGBA picture made smaller by averaging the pixels each new one covers (as a canvas does
 /// when it draws a picture smaller), one direction at a time.
-fn shrink_rgba(rgba: &[u8], w: u32, h: u32, ow: u32, oh: u32) -> Vec<u8> {
+pub(crate) fn shrink_rgba(rgba: &[u8], w: u32, h: u32, ow: u32, oh: u32) -> Vec<u8> {
     let (w, h, ow, oh) = (w as usize, h as usize, ow as usize, oh as usize);
     let span = |i: usize, from: usize, to: usize| {
         let a = i * from / to;
@@ -317,7 +317,7 @@ async fn capture_png(
 }
 
 /// The picture `capture_png` takes, as 8-bit RGBA and its size.
-async fn capture_rgba(
+pub(crate) async fn capture_rgba(
     app: &AppHandle,
     caller: &Webview,
     (x, y, width, height): (f64, f64, f64, f64),

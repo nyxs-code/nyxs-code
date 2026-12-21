@@ -336,6 +336,15 @@ pub(super) fn script_command(
     request["light"] = json!(light);
     if light {
         request["cutouts"] = json!(super::cutout::for_script(workspace, slug));
+        // A picture to look at may go without the music's level; a video can't.
+        let is = |k: &str| request.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let levels = if is("still") || is("list") {
+            super::level::for_pictures(runtime, workspace, slug)
+        } else {
+            let id = request.get("compositionId").and_then(Value::as_str);
+            super::level::for_script(runtime, workspace, slug, id)?
+        };
+        request["levels"] = json!(levels);
     } else {
         request["entryPoint"] = json!(project::entry_point(dir));
     }

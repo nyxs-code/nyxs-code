@@ -8,3 +8,4 @@ export { StutterWatch } from "./scenePreviewRules";
 export type { PreviewSource } from "./scenePreviewRules";
 export type { SoundSources } from "./assets";
 export type { CutoutSources } from "./cutout";
+export type { SoundLevels } from "./motionLook";

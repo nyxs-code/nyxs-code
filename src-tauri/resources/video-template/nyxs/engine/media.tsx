@@ -27,7 +27,7 @@ function trimProps(frames: number): Record<string, number> {
   return frames > 0 ? { [TRIM_PROP]: frames } : {};
 }
 
-function isRendering(): boolean {
+export function isRendering(): boolean {
   const get = R.getRemotionEnvironment as (() => { isRendering: boolean }) | undefined;
   if (typeof get === "function") return get().isRendering;
   return typeof window !== "undefined" && Boolean((window as { remotion_isRendering?: boolean }).remotion_isRendering);

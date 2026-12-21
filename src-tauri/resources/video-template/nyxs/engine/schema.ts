@@ -25,6 +25,8 @@ export interface Composition {
   markers: Marker[];
   /** Notes the user left on a frame ("this cut feels slow"). Missing in files written before them. */
   comments?: TimelineComment[];
+  /** Motion blur of every clip that doesn't say its own, 0..1 (see `motionBlur` in a clip). None when missing. */
+  motionBlur?: number;
 }
 
 export interface Marker {
@@ -92,6 +94,63 @@ interface ClipBase {
   crop?: ClipCrop;
   /** Shows only a part of the picture (video, image and scene clips). */
   mask?: ClipMask;
+  /** How it comes in, moves and leaves, without keyframes: added to what its transform does, so it stays right
+   *  whatever the clip lasts. */
+  motion?: ClipMotion;
+  /** How long the shutter stays open, 0..1 of a frame (0.5 looks as film does). Only while it moves; 0 takes the
+   *  composition's off this clip. */
+  motionBlur?: number;
+}
+
+/** Slides are named by where the clip goes: "slide-up" comes from below and, leaving, goes on upwards. */
+export type MotionMoveKind =
+  | "fade"
+  | "slide-up"
+  | "slide-down"
+  | "slide-left"
+  | "slide-right"
+  | "grow"
+  | "shrink"
+  | "spin"
+  | "drop"
+  | "pop"
+  | "blur"
+  | "flicker";
+
+export type MotionLoopKind = "float" | "pulse" | "breathe" | "sway" | "shake" | "spin" | "blink" | "jelly" | "orbit";
+
+/** How a clip comes in, or leaves: leaving, the easing is played backwards. */
+export interface MotionMove {
+  kind: MotionMoveKind;
+  /** 0..1, how far it goes; 0.5 when missing. */
+  strength?: number;
+  /** When it doesn't fit in the clip with the other one, both are shortened as it's drawn. */
+  durationInFrames: number;
+  /** "ease-out" when missing, or the kind's own ("back-out" to pop, "bounce" to drop). */
+  easing?: Easing;
+}
+
+/** A movement that repeats while the clip is on. */
+export interface MotionLoop {
+  kind: MotionLoopKind;
+  /** 0..1; 0.5 when missing. */
+  strength?: number;
+  /** Times its usual pace; 1 when missing. */
+  speed?: number;
+  /** "music": as strong at each moment as the sound of the timeline, more by its low notes. */
+  sync?: "clock" | "music";
+  /** The clip whose sound it follows; without it, the music, or all there is to hear when none is marked as such. */
+  sound?: string;
+  /** Frames of the loop already gone when the clip starts: what a cut leaves, so nothing jumps there. */
+  offset?: number;
+  /** Which shake it is; the clip's id says it when missing. */
+  seed?: number;
+}
+
+export interface ClipMotion {
+  in?: MotionMove;
+  loop?: MotionLoop;
+  out?: MotionMove;
 }
 
 /** Shares of the picture itself (0.1 = a tenth of its width or height), whatever its size on screen. */
@@ -405,7 +464,44 @@ export type TextAnimationKind =
   | "countdown"
   | "spoiler";
 
-export type TextAnimation = { kind: TextAnimationKind; durationInFrames: number };
+/** Letters are whole ones as they're read (an accent or an emoji goes with its own); a script that joins
+ *  its letters goes by words. */
+export type TextUnit = "letter" | "word" | "line";
+export type TextOrder = "start" | "end" | "center" | "random";
+
+/** How each part of a text is before it comes in, or once it has left. Lengths in em. */
+export interface TextPartState {
+  x?: number;
+  y?: number;
+  /** 1 = its own size. */
+  scale?: number;
+  /** Degrees. */
+  rotation?: number;
+  blur?: number;
+  opacity?: number;
+  /** How much further apart the parts of a line are. */
+  spacing?: number;
+}
+
+/** The kind alone moves the whole text. The fades, the slides, "scale" and "blur" also go by parts, or with
+ *  another easing or starting state: the others have a look of their own. */
+export type TextAnimation = {
+  kind: TextAnimationKind;
+  /** All of it, from the first part to the last. */
+  durationInFrames: number;
+  /** The whole text at once when missing. */
+  unit?: TextUnit;
+  /** Which part goes first; "start" when missing. */
+  order?: TextOrder;
+  /** How much one waits for the one before, 0 (all at once) to 0.95 (nearly one by one); 0.6 when missing. */
+  stagger?: number;
+  /** "ease-out" when missing. Leaving, it's played backwards. */
+  easing?: Easing;
+  /** How far each part comes from, 0..1; 0.5, when missing, is `from` as it is. */
+  strength?: number;
+  /** Over what the kind starts from. */
+  from?: TextPartState;
+};
 
 /** Position in px from the composition's top-left, of the clip's center; scale 1 = natural size. */
 export interface Transform {
@@ -428,7 +524,22 @@ export interface Keyframe<T> {
   easing?: Easing;
 }
 
-export type Easing = "linear" | "ease-in" | "ease-out" | "ease-in-out" | "spring";
+export type EasingName =
+  | "linear"
+  | "ease-in"
+  | "ease-out"
+  | "ease-in-out"
+  | "spring"
+  /** Stays as it was and jumps at the end. */
+  | "hold"
+  /** Goes back a little before it starts, or past the end before it settles. */
+  | "back-in"
+  | "back-out"
+  | "elastic"
+  | "bounce";
+
+/** A name, or a curve of its own by its two handles, as CSS writes it: x goes from 0 to 1, y may leave it. */
+export type Easing = EasingName | { bezier: readonly [number, number, number, number] };
 
 export type TransitionKind = "fade" | "slide" | "wipe" | "flip" | "clock-wipe" | "iris" | "zoom" | "spin" | "blur" | "glitch" | "dip-white" | "dip-black" | "flash" | "light-leak" | "whip" | "bounce" | "diagonal-wipe" | "blinds" | "bars" | "checker" | "circle" | "heart" | "star" | "zoom-out" | "zoom-spin" | "rgb-split" | "cube" | "page-turn" | "none";
 
@@ -476,7 +587,13 @@ export type EffectKind = Effect["kind"];
 
 export const CLIP_TYPES: readonly ClipType[] = ["video", "image", "audio", "text", "shape", "scene", "captions"];
 export const TRACK_KINDS: readonly TrackKind[] = ["video", "audio", "text", "overlay"];
-export const EASINGS: readonly Easing[] = ["linear", "ease-in", "ease-out", "ease-in-out", "spring"];
+export const EASINGS: readonly EasingName[] = ["linear", "ease-in", "ease-out", "ease-in-out", "spring", "hold", "back-in", "back-out", "elastic", "bounce"];
+export const MOTION_MOVE_KINDS: readonly MotionMoveKind[] = ["fade", "slide-up", "slide-down", "slide-left", "slide-right", "grow", "shrink", "spin", "drop", "pop", "blur", "flicker"];
+export const MOTION_LOOP_KINDS: readonly MotionLoopKind[] = ["float", "pulse", "breathe", "sway", "shake", "spin", "blink", "jelly", "orbit"];
+export const TEXT_UNITS: readonly TextUnit[] = ["letter", "word", "line"];
+export const TEXT_ORDERS: readonly TextOrder[] = ["start", "end", "center", "random"];
+/** The text animations that also go by parts. */
+export const TEXT_PART_KINDS: readonly TextAnimationKind[] = ["fade", "slide-up", "slide-down", "slide-left", "slide-right", "scale", "blur"];
 export const TRANSITION_KINDS: readonly TransitionKind[] = ["fade", "slide", "wipe", "flip", "clock-wipe", "iris", "zoom", "spin", "blur", "glitch", "dip-white", "dip-black", "flash", "light-leak", "whip", "bounce", "diagonal-wipe", "blinds", "bars", "checker", "circle", "heart", "star", "zoom-out", "zoom-spin", "rgb-split", "cube", "page-turn", "none"];
 export const TEXT_ANIMATION_KINDS: readonly TextAnimationKind[] = [
   "fade",
@@ -554,6 +671,20 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number
 const EASE_IN = cubicBezier(0.42, 0, 1, 1);
 const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
 const EASE_IN_OUT = cubicBezier(0.42, 0, 0.58, 1);
+const BACK_IN = cubicBezier(0.4, 0, 0.7, -0.5);
+const BACK_OUT = cubicBezier(0.3, 1.5, 0.6, 1);
+
+/** The user's own curves, each worked out once for as long as its document is around. */
+const OWN_CURVES = new WeakMap<object, (t: number) => number>();
+
+function ownCurve(easing: { bezier: readonly [number, number, number, number] }): (t: number) => number {
+  let curve = OWN_CURVES.get(easing);
+  if (!curve) {
+    curve = cubicBezier(...easing.bezier);
+    OWN_CURVES.set(easing, curve);
+  }
+  return curve;
+}
 
 // Underdamped spring (damping ratio 0.6, ~10% overshoot) stretched so it settles at t = 1,
 // whatever the segment length. Remotion's spring() depends on fps; this one only on progress,
@@ -569,9 +700,24 @@ function springProgress(t: number): number {
   return 1 - envelope * (Math.cos(SPRING_OMEGA_D * t) + (SPRING_DECAY / SPRING_OMEGA_D) * Math.sin(SPRING_OMEGA_D * t));
 }
 
-/** Maps linear progress 0..1 through an easing. Spring may overshoot above 1 before settling. */
+/** Falls on 1, and jumps back from it lower each time: half as long and a quarter as high. */
+function bounceProgress(t: number): number {
+  let at = t * 2.75;
+  if (at < 1) return at * at;
+  at -= 1;
+  for (let hop = 1; ; hop /= 2) {
+    if (at <= hop || hop <= 0.25) {
+      const x = Math.min(at, hop) - hop / 2;
+      return 1 - (hop * hop) / 4 + x * x;
+    }
+    at -= hop;
+  }
+}
+
+/** Maps linear progress 0..1 through an easing. The ones that overshoot leave 0..1 on their way. */
 export function applyEasing(easing: Easing | undefined, t: number): number {
   const p = Math.min(1, Math.max(0, t));
+  if (typeof easing === "object") return ownCurve(easing)(p);
   switch (easing) {
     case "ease-in":
       return EASE_IN(p);
@@ -581,6 +727,16 @@ export function applyEasing(easing: Easing | undefined, t: number): number {
       return EASE_IN_OUT(p);
     case "spring":
       return springProgress(p);
+    case "hold":
+      return p < 1 ? 0 : 1;
+    case "back-in":
+      return BACK_IN(p);
+    case "back-out":
+      return BACK_OUT(p);
+    case "elastic":
+      return p <= 0 || p >= 1 ? p : 1 - Math.exp(-7 * p) * Math.cos(5 * Math.PI * p);
+    case "bounce":
+      return bounceProgress(p);
     default:
       return p;
   }
@@ -592,9 +748,15 @@ export function applyEasing(easing: Easing | undefined, t: number): number {
  */
 export function resolveAnimatable<T>(value: Animatable<T>, frameInClip: number): T {
   if (!isKeyframed(value)) return value;
-  const frames = [...value.keyframes].sort((a, b) => a.frame - b.frame);
+  let frames = value.keyframes;
   if (frames.length === 0) {
     throw new Error("resolveAnimatable: keyframes must not be empty");
+  }
+  // This runs for every animated value of every frame: they're only put in order when they aren't.
+  for (let k = 1; k < frames.length; k++) {
+    if (frames[k].frame >= frames[k - 1].frame) continue;
+    frames = [...frames].sort((a, b) => a.frame - b.frame);
+    break;
   }
   if (frameInClip <= frames[0].frame) return frames[0].value;
   const last = frames[frames.length - 1];
@@ -750,6 +912,24 @@ export function cutoutNeeds(composition: Pick<Composition, "tracks">): CutoutNee
     }
   }
   return out;
+}
+
+/** Whether a clip moves with the music, and so needs its level. */
+export const followsMusic = (clip: Clip): boolean => clip.motion?.loop?.sync === "music";
+
+/** The clips a loop that goes with the music listens to: the one it names; else the music (added as such, or with
+ *  its beats shown); else everything that is heard. The app works out the levels of these files
+ *  (`followed` in src-tauri/src/video/level.rs counts them the same way). */
+export function followedSounds(composition: Pick<Composition, "tracks">, sound?: string): { clip: VideoClip | AudioClip; track: Track }[] {
+  const heard: { clip: VideoClip | AudioClip; track: Track }[] = [];
+  for (const track of composition.tracks) {
+    if (track.muted || track.hidden) continue;
+    for (const clip of track.clips) if ((clip.type === "video" || clip.type === "audio") && clip.volume !== 0) heard.push({ clip, track });
+  }
+  const named = sound === undefined ? [] : heard.filter((h) => h.clip.id === sound);
+  if (named.length) return named;
+  const music = heard.filter(({ clip }) => clip.beats !== undefined || (clip.type === "audio" && clip.id.startsWith("music-")));
+  return music.length ? music : heard;
 }
 
 /** Scene file name without extension, as imported from scenes/. */
@@ -914,6 +1094,21 @@ class Checker {
     return false;
   }
 
+  easing(v: unknown, path: string) {
+    if (v === undefined) return;
+    if (!isObj(v)) {
+      this.oneOf(v, EASINGS, path);
+      return;
+    }
+    const b = v.bezier;
+    if (!Array.isArray(b) || b.length !== 4 || !b.every((n) => typeof n === "number" && Number.isFinite(n))) {
+      this.fail(path, `a curve of its own is { bezier: [x1, y1, x2, y2] }, got ${show(v)}`);
+      return;
+    }
+    for (const i of [0, 2]) this.number(b[i], `${path}.bezier[${i}]`, { min: 0, max: 1 });
+    for (const i of [1, 3]) this.number(b[i], `${path}.bezier[${i}]`, { min: -5, max: 5 });
+  }
+
   animatable(v: unknown, path: string, opts: { optional?: boolean; min?: number; max?: number } = {}) {
     if (v === undefined && opts.optional) return;
     if (isObj(v) && "keyframes" in v) {
@@ -933,7 +1128,7 @@ class Checker {
           prev = f;
         }
         this.number(kf.value, `${p}.value`, { min: opts.min, max: opts.max });
-        if (kf.easing !== undefined) this.oneOf(kf.easing, EASINGS, `${p}.easing`);
+        this.easing(kf.easing, `${p}.easing`);
       });
       return;
     }
@@ -1007,6 +1202,52 @@ function checkTextAnimation(c: Checker, a: unknown, path: string, clipDuration: 
       c.fail(`${path}.durationInFrames`, `${a.durationInFrames} is longer than the clip (${clipDuration} frames)`);
     }
   }
+  const own = ["unit", "order", "stagger", "easing", "strength", "from"].filter((k) => a[k] !== undefined);
+  if (own.length && !(TEXT_PART_KINDS as readonly unknown[]).includes(a.kind)) {
+    c.fail(`${path}.${own[0]}`, `"${String(a.kind)}" has a look of its own; by parts, or with another easing or starting state, go ${TEXT_PART_KINDS.map((k) => `"${k}"`).join(", ")}`);
+    return;
+  }
+  c.oneOf(a.unit, TEXT_UNITS, `${path}.unit`, true);
+  c.oneOf(a.order, TEXT_ORDERS, `${path}.order`, true);
+  c.number(a.stagger, `${path}.stagger`, { optional: true, min: 0, max: 0.95 });
+  c.easing(a.easing, `${path}.easing`);
+  c.number(a.strength, `${path}.strength`, { optional: true, min: 0, max: 1 });
+  if (a.from !== undefined && c.object(a.from, `${path}.from`)) {
+    const s = a.from;
+    for (const k of ["x", "y"]) c.number(s[k], `${path}.from.${k}`, { optional: true, min: -50, max: 50 });
+    c.number(s.scale, `${path}.from.scale`, { optional: true, min: 0, max: 20 });
+    c.number(s.rotation, `${path}.from.rotation`, { optional: true, min: -3600, max: 3600 });
+    c.number(s.blur, `${path}.from.blur`, { optional: true, min: 0, max: 3 });
+    c.number(s.opacity, `${path}.from.opacity`, { optional: true, min: 0, max: 1 });
+    c.number(s.spacing, `${path}.from.spacing`, { optional: true, min: -1, max: 10 });
+  }
+}
+
+function checkMotion(c: Checker, clip: Obj, path: string) {
+  if (clip.type === "audio") {
+    for (const field of ["motion", "motionBlur"]) if (clip[field] !== undefined) c.fail(`${path}.${field}`, "an audio clip isn't seen, so it has no movement");
+    return;
+  }
+  c.number(clip.motionBlur, `${path}.motionBlur`, { optional: true, min: 0, max: 1 });
+  if (clip.motion === undefined || !c.object(clip.motion, `${path}.motion`)) return;
+  const { in: enter, loop, out } = clip.motion;
+  for (const [side, move] of [["in", enter], ["out", out]] as const) {
+    const p = `${path}.motion.${side}`;
+    if (move === undefined || !c.object(move, p)) continue;
+    c.oneOf(move.kind, MOTION_MOVE_KINDS, `${p}.kind`);
+    c.number(move.strength, `${p}.strength`, { optional: true, min: 0, max: 1 });
+    c.number(move.durationInFrames, `${p}.durationInFrames`, { int: true, min: 1 });
+    c.easing(move.easing, `${p}.easing`);
+  }
+  if (loop === undefined || !c.object(loop, `${path}.motion.loop`)) return;
+  const p = `${path}.motion.loop`;
+  c.oneOf(loop.kind, MOTION_LOOP_KINDS, `${p}.kind`);
+  c.number(loop.strength, `${p}.strength`, { optional: true, min: 0, max: 1 });
+  c.number(loop.speed, `${p}.speed`, { optional: true, min: 0.1, max: 5 });
+  c.oneOf(loop.sync, ["clock", "music"] as const, `${p}.sync`, true);
+  c.string(loop.sound, `${p}.sound`, { optional: true });
+  c.number(loop.offset, `${p}.offset`, { optional: true });
+  c.number(loop.seed, `${p}.seed`, { optional: true, int: true, min: 0 });
 }
 
 function checkEffect(c: Checker, e: unknown, path: string) {
@@ -1152,6 +1393,7 @@ function checkClip(
   }
   checkCropAndMask(c, clip, path);
   checkFocus(c, clip, path);
+  checkMotion(c, clip, path);
   if (clip.cutout !== undefined && clip.type !== "video" && clip.type !== "image") c.fail(`${path}.cutout`, `only video and image clips have people to cut out, this one is "${String(clip.type)}"`);
   else checkCutout(c, clip.cutout, `${path}.cutout`);
   if (clip.behindPeople !== undefined && clip.type !== "text") c.fail(`${path}.behindPeople`, `only a text clip goes behind the people of the video under it, this one is "${String(clip.type)}"`);
@@ -1361,6 +1603,7 @@ export function validateTimeline(json: unknown): ValidationResult {
       const compFps = fpsOk ? (comp.fps as number) : 30;
       c.number(comp.durationInFrames, `${cp}.durationInFrames`, { int: true, min: 1 });
       c.string(comp.background, `${cp}.background`);
+      c.number(comp.motionBlur, `${cp}.motionBlur`, { optional: true, min: 0, max: 1 });
 
       if (c.array(comp.markers, `${cp}.markers`)) {
         comp.markers.forEach((m, mi) => {

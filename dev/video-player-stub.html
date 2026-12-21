@@ -60,9 +60,26 @@
         if (on) timer = setInterval(() => { frame++; draw(); say({ type: "frame", frame, playing: true }); }, 33);
         else say({ type: "frame", frame, playing: false });
       };
+      const compOf = () => doc && doc.timeline.compositions.find((x) => x.id === doc.compositionId);
+      const stage = () => {
+        const c = compOf();
+        if (!c) return null;
+        const k = Math.min(innerWidth / c.width, innerHeight / c.height);
+        return { left: (innerWidth - c.width * k) / 2, top: (innerHeight - c.height * k) / 2, width: c.width * k, height: c.height * k };
+      };
+      const sayStage = () => say({ type: "stage", rect: stage() });
+      addEventListener("resize", sayStage);
+      // Every clip as big as the frame, which is enough to see the marks go with the message.
+      const under = (request) => {
+        const c = compOf();
+        const here = c ? c.tracks.flatMap((t) => t.clips).filter((x) => x.type !== "audio" && frame >= x.from && frame < x.from + x.durationInFrames) : [];
+        const quad = c && [{ x: 0, y: 0 }, { x: c.width, y: 0 }, { x: 0, y: c.height }];
+        say({ type: "under", request, frame, clips: here.map((x) => ({ id: x.id, quad, width: c.width, height: c.height })) });
+      };
       addEventListener("message", ({ data }) => {
         if (data?.source !== "nyxs-video") return;
-        if (data.type === "load") doc = data;
+        if (data.type === "lookUnder") return under(data.request);
+        if (data.type === "load") { doc = data; sayStage(); }
         else if (data.type === "seek") frame = data.frame;
         else if (data.type === "play") play(true);
         else if (data.type === "pause") play(false);

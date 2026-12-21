@@ -373,7 +373,13 @@ fn with_fields(mut request: Value, fields: Value) -> Result<Value, String> {
 }
 
 /// How a light or adopted project is rendered, for the scripts that bundle it.
-fn project_fields(workspace: &str, slug: &str, dir: &Path, task: &str) -> Result<Value, String> {
+fn project_fields(
+    runtime: &Path,
+    workspace: &str,
+    slug: &str,
+    dir: &Path,
+    task: &str,
+) -> Result<Value, String> {
     let light = project::is_light(dir);
     if !light && !dir.join("node_modules").is_dir() {
         return Err(
@@ -387,6 +393,7 @@ fn project_fields(workspace: &str, slug: &str, dir: &Path, task: &str) -> Result
     });
     if light {
         fields["cutouts"] = json!(super::cutout::for_script(workspace, slug));
+        fields["levels"] = json!(super::level::for_pictures(runtime, workspace, slug));
     } else {
         fields["entryPoint"] = json!(project::entry_point(dir));
     }
@@ -444,7 +451,7 @@ pub fn contact_sheet(
         .get("assetId")
         .and_then(Value::as_str)
         .map(str::to_string);
-    let mut fields = project_fields(workspace, slug, &dir, "contactSheet")?;
+    let mut fields = project_fields(runtime, workspace, slug, &dir, "contactSheet")?;
     fields["output"] = json!(output.to_string_lossy());
     let mut request = request;
     if let Some(id) = asset_id {
@@ -498,7 +505,7 @@ pub fn check(
 ) -> Result<Value, String> {
     let dir = project::project_dir(workspace, slug)?;
     let output = review_file(workspace, slug, job, "jpg")?;
-    let mut fields = project_fields(workspace, slug, &dir, "check")?;
+    let mut fields = project_fields(runtime, workspace, slug, &dir, "check")?;
     fields["output"] = json!(output.to_string_lossy());
     let mut request = request;
     fill_composition(&mut request, &dir)?;
@@ -527,7 +534,7 @@ pub fn proxy(
 ) -> Result<Value, String> {
     let dir = project::project_dir(workspace, slug)?;
     let output = review_file(workspace, slug, job, "mp4")?;
-    let mut fields = project_fields(workspace, slug, &dir, "proxy")?;
+    let mut fields = project_fields(runtime, workspace, slug, &dir, "proxy")?;
     fields["output"] = json!(output.to_string_lossy());
     let mut request = request;
     fill_composition(&mut request, &dir)?;

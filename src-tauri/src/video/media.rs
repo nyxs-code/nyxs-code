@@ -676,11 +676,10 @@ pub fn frames(
     Ok(as_strings(&paths))
 }
 
-/// The 16-bit samples of a PCM WAV. ffmpeg writing to a pipe can't go back to fill in sizes, so
-/// the `data` chunk runs to the end whatever its header says.
-pub fn wav_samples(bytes: &[u8]) -> Vec<i16> {
+/// Where the samples of a WAV start; None when it isn't one, or its header isn't whole yet.
+pub(super) fn wav_data(bytes: &[u8]) -> Option<usize> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-        return Vec::new();
+        return None;
     }
     let mut pos = 12;
     while pos + 8 <= bytes.len() {
@@ -693,17 +692,26 @@ pub fn wav_samples(bytes: &[u8]) -> Vec<i16> {
         ]) as usize;
         let body = pos + 8;
         if id == b"data" {
-            return bytes[body..]
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|b| i16::from_le_bytes([b[0], b[1]]))
-                .collect();
+            return Some(body);
         }
         // Chunks are padded to an even length.
         pos = body.saturating_add(size).saturating_add(size & 1);
     }
-    Vec::new()
+    None
+}
+
+/// The 16-bit samples of a PCM WAV. ffmpeg writing to a pipe can't go back to fill in sizes, so
+/// the `data` chunk runs to the end whatever its header says.
+pub fn wav_samples(bytes: &[u8]) -> Vec<i16> {
+    let Some(from) = wav_data(bytes) else {
+        return Vec::new();
+    };
+    bytes[from..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .collect()
 }
 
 /// Peak of each of `buckets` equal slices of 16-bit samples, from 0 (silence) to 1 (full scale).

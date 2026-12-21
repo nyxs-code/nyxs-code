@@ -96,7 +96,7 @@ async function openComposition(renderer, bundler, projectDir, opts) {
     onProgress: (p) => emit({ type: "progress", stage: "bundling", progress: p / 100 }),
   });
   // Pictures to look at: a background still to be taken out shows as it is.
-  if (light) inputProps = { ...inputProps, cutouts: placeCutouts(serveUrl, opts.cutouts) ?? {}, cutoutsLacking: true };
+  if (light) inputProps = { ...inputProps, cutouts: placeCutouts(serveUrl, opts.cutouts) ?? {}, cutoutsLacking: true, levels: opts.levels ?? {} };
   const composition = await renderer.selectComposition({ serveUrl, id: opts.compositionId, inputProps });
   // Drawing waits for every other heavy video job on the computer; the process gives the turn back as it ends.
   const turn = await heavyTurn({ runtimeDir, task: opts.task, projectDir, perTab: tabMemory(inputProps.timeline), emit });
@@ -133,7 +133,7 @@ const reportDrawing = (n, total) => emit({ type: "progress", stage: "rendering",
  */
 async function drawFrames(renderer, opened, frames, { opts, projectDir, graphics, width, onNote, step = 1 }) {
   const { serveUrl, composition, inputProps, turn } = opened;
-  const dir = frameFolder({ ...opts, projectDir, bundleKey: opened.key, timeline: inputProps.timeline, width, drawnWith: `${graphics.hardware}|${graphics.effort}|${cutoutMark(opts.cutouts)}` });
+  const dir = frameFolder({ ...opts, projectDir, bundleKey: opened.key, timeline: inputProps.timeline, width, drawnWith: `${graphics.hardware}|${graphics.effort}|${cutoutMark(opts.cutouts)}|${Object.keys(opts.levels ?? {}).sort().join(",")}` });
   const missing = onNote ? frames : missingFrames(dir, frames);
   if (!missing.length) return dir;
   const { runs, alone } = runsOf(missing, onNote ? 1 : 4, step);

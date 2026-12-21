@@ -9,7 +9,9 @@ use tauri::AppHandle;
 
 use super::cutout;
 use super::env;
+use super::level;
 use super::project;
+use super::runtime;
 use super::sound;
 
 /// Never copied from the template: an install, sample projects, and the overlay applied
@@ -157,6 +159,10 @@ pub fn export_standalone(
         (
             "cutouts",
             cutout::for_copy(workspace, slug, &dest.join("public"))?,
+        ),
+        (
+            "levels",
+            level::for_script(&runtime::ready_dir(app)?, workspace, slug, None)?,
         ),
     ];
     if made.iter().any(|(_, v)| v.is_some()) {

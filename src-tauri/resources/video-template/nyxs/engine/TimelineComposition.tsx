@@ -1,10 +1,11 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
 import { AbsoluteFill } from "remotion";
-import type { Asset, Timeline } from "./schema";
+import { followsMusic, type Asset, type Clip, type Timeline } from "./schema";
 import { useTimelineFonts } from "./fonts";
 import { setLightCopies, setSoundSources, type SoundSources } from "./assets";
 import { TrackLayer } from "./Clip";
 import { cutoutsOf, setCutouts, type CutoutSources } from "./cutout";
+import { musicTable, type SoundLevels } from "./motionLook";
 
 /** Attribute on the composition root; the player measures it to map canvas coordinates. */
 export const ROOT_ATTR = "data-nyxs-root";
@@ -22,13 +23,17 @@ export type TimelineCompositionProps = {
   cutouts?: CutoutSources;
   /** Pictures to look at may go out with a background that is still to be taken out; a video may not. */
   cutoutsLacking?: boolean;
+  /** How loud each file sounds along it, by asset id, for the clips that move with the music. */
+  levels?: SoundLevels;
   /** The player's In/Out loop: media clips inside it stay mounted for the whole span, so jumping
    *  back to In doesn't start a fresh, black <video>. Never set when rendering. */
   keepMounted?: { in: number; out: number } | null;
 };
 
+const NO_LEVELS: SoundLevels = {};
+
 /** Renders one composition of a timeline.json. Used by Root.tsx (render/studio) and the Nyxs player. */
-export const TimelineComposition: React.FC<TimelineCompositionProps> = ({ compositionId, timeline, sounds, originalSound, lightCopies, cutouts, cutoutsLacking, keepMounted }) => {
+export const TimelineComposition: React.FC<TimelineCompositionProps> = ({ compositionId, timeline, sounds, originalSound, lightCopies, cutouts, cutoutsLacking, levels, keepMounted }) => {
   // A copy of the project that runs on its own carries them in its document.
   setSoundSources(sounds ?? (timeline as { sounds?: SoundSources }).sounds, originalSound);
   setLightCopies(lightCopies);
@@ -44,12 +49,15 @@ export const TimelineComposition: React.FC<TimelineCompositionProps> = ({ compos
   const people = useMemo(() => cutoutsOf(composition), [composition, sources, cutoutsLacking]);
   const assets = useMemo(() => new Map<string, Asset>(timeline.assets.map((a) => [a.id, a])), [timeline.assets]);
 
+  const loud = levels ?? (timeline as { levels?: SoundLevels }).levels ?? NO_LEVELS;
+  const musicOf = useCallback((clip: Clip) => (followsMusic(clip) ? musicTable(composition, loud, clip.motion?.loop?.sound) : null), [composition, loud]);
+
   return (
     <AbsoluteFill {...{ [ROOT_ATTR]: "" }} style={{ background: composition.background, overflow: "hidden" }}>
       {composition.tracks.map((track) =>
         track.hidden ? null : (
           <AbsoluteFill key={track.id}>
-            <TrackLayer track={track} composition={composition} assets={assets} keepMounted={keepMounted ?? null} cutouts={people} />
+            <TrackLayer track={track} composition={composition} assets={assets} keepMounted={keepMounted ?? null} cutouts={people} musicOf={musicOf} />
           </AbsoluteFill>
         ),
       )}

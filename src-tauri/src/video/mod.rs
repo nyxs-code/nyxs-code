@@ -15,8 +15,10 @@ mod export;
 mod footage;
 mod history;
 mod kept;
+mod level;
 mod light_copy;
 mod manage;
+mod marks;
 mod media;
 mod models;
 mod player;
@@ -64,6 +66,7 @@ use tauri::AppHandle;
 pub use channel::*;
 pub use env::VideoEnv;
 pub use light_copy::LightCopy;
+pub use marks::*;
 pub use media::Asset;
 pub use player::PlayerInfo;
 pub use project::{Preset, VideoProjectInfo};
@@ -541,6 +544,18 @@ pub async fn video_beats(
 #[tauri::command(async)]
 pub async fn video_beat_finder_mb() -> Result<u64, String> {
     blocking(|| Ok(beats::finder_download_mb())).await
+}
+
+/// How loud an asset is along it (`level::find`), for the clips that move with the music.
+#[tauri::command(async)]
+pub async fn video_sound_level(
+    app: AppHandle,
+    workspace: String,
+    slug: String,
+    asset_id: String,
+    job_id: Option<String>,
+) -> Result<level::Level, String> {
+    blocking(move || level::find(&app, &workspace, &slug, &asset_id, job_id)).await
 }
 
 /// How loud a stretch of an asset is (seconds of its file), and the gain to the common volume.

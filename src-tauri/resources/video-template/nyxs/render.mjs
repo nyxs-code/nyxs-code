@@ -85,7 +85,7 @@ async function main() {
 
   if (opts.sounds) inputProps = { ...inputProps, sounds: placeSounds(serveUrl, opts.sounds) };
   // A picture to look at may still have a background that is to go; a video stops and says so.
-  if (light) inputProps = { ...inputProps, cutouts: placeCutouts(serveUrl, opts.cutouts) ?? {}, cutoutsLacking: !!(opts.still || opts.list) };
+  if (light) inputProps = { ...inputProps, cutouts: placeCutouts(serveUrl, opts.cutouts) ?? {}, cutoutsLacking: !!(opts.still || opts.list), levels: opts.levels ?? {} };
 
   if (opts.list) {
     const all = await renderer.getCompositions(serveUrl, { inputProps });
