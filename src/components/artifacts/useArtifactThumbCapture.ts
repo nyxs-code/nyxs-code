@@ -17,6 +17,9 @@ export function useArtifactThumbCapture(visual: PanelVisual, loaded: number, box
     if (!id || !loaded || busy) return;
     const a = artifactById(id);
     if (!a || visual.artifactVersion !== a.version) return;
+    // Someone else's shared artifact: its owner's picture is the one that counts, and this
+    // screen may carry the outlines of its locked parts.
+    if (a.share && a.share.role !== "owner") return;
     if (a.thumb && (a.thumbAt ?? 0) >= a.updatedAt) return;
     const timer = setTimeout(() => {
       const box = boxRef.current;

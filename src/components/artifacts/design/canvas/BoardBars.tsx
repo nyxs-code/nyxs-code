@@ -4,12 +4,14 @@ import { patchItems } from "@/lib/artifacts/design/ops";
 import { TweakBar } from "../TweakBar";
 import { ArtboardHeader } from "../ArtboardHeader";
 import type { DesignScope } from "./scope";
+import { useBoardShareLocks } from "../../sharing/useDesignShareLocks";
 
 /** Each artboard's title bar, and its tweaks under it. */
 export function BoardBars({
   boards, view, sel, playing, doc, rootRef, setSel, vpRef, startGesture, setRenaming, renaming, page, setMenu, setExpanded, play, setPlaying,
-  tweaksOpenOn, setInspectorTab, setInspector, runExport, errorBoards, setErrorsOpen, t, toScreen,
-}: Pick<DesignScope, "boards" | "view" | "sel" | "playing" | "doc" | "rootRef" | "setSel" | "vpRef" | "startGesture" | "setRenaming" | "renaming" | "page" | "setMenu" | "setExpanded" | "play" | "setPlaying" | "tweaksOpenOn" | "setInspectorTab" | "setInspector" | "runExport" | "errorBoards" | "setErrorsOpen" | "t" | "toScreen"> & { doc: DesignDoc; page: Page }) {
+  tweaksOpenOn, setInspectorTab, setInspector, runExport, errorBoards, setErrorsOpen, t, toScreen, artifactId,
+}: Pick<DesignScope, "boards" | "view" | "sel" | "playing" | "doc" | "rootRef" | "setSel" | "vpRef" | "startGesture" | "setRenaming" | "renaming" | "page" | "setMenu" | "setExpanded" | "play" | "setPlaying" | "tweaksOpenOn" | "setInspectorTab" | "setInspector" | "runExport" | "errorBoards" | "setErrorsOpen" | "t" | "toScreen" | "artifactId"> & { doc: DesignDoc; page: Page }) {
+  const share = useBoardShareLocks(artifactId);
   return (
     <>
       {boards.filter((b) => !b.frameless).map((b) => (
@@ -20,6 +22,7 @@ export function BoardBars({
           selected={sel.items.includes(b.id)}
           playing={playing.includes(b.id)}
           isCover={doc.cover === b.id}
+          shareLock={share.label(b)}
           onSelect={(shift) => {
             rootRef.current?.focus({ preventScroll: true });
             setSel({ items: shift ? (sel.items.includes(b.id) ? sel.items.filter((x) => x !== b.id) : [...sel.items, b.id]) : [b.id], el: null });

@@ -1,4 +1,5 @@
 import { cancelStep } from "@/lib/artifacts/design/designStore";
+import { lockedWhy } from "@/lib/artifacts/shareMeta";
 import { snapPoint } from "@/lib/artifacts/design/geometry";
 import { groupOf } from "@/lib/artifacts/design/ops";
 import { NOTHING } from "../commands";
@@ -69,7 +70,7 @@ export function canvasPointerDown(e: React.PointerEvent<HTMLDivElement>, env: Pi
   if (tool !== "select") {
     const b = tool === "artboard" || tool === "note" ? null : (boardAt(p.x, p.y) ?? null);
     // A locked artboard takes nothing, and says why.
-    if (b?.locked) return flash(t.lockedUnlockFirst);
+    if (b?.locked) return flash(lockedWhy(b, t.lockedUnlockFirst));
     // A playing artboard is the page's own while it plays: nothing goes in.
     if (b && playing.includes(b.id)) return flash(t.nothingAddedPlaying.replace("{edit}", t.edit));
     // The start snaps as the end does (Ctrl or Cmd turns it off).

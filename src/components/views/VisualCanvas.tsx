@@ -21,6 +21,10 @@ import { PICK_SHORTCUT } from "./preview/helpers";
 import { PickElementTip } from "./preview/PickElementTip";
 import { usePageShortcuts } from "./preview/usePageShortcuts";
 import { usePickAndAnnotate } from "./preview/usePickAndAnnotate";
+import { PageLockPickLayer } from "@/components/artifacts/sharing/PageLockPick";
+import { usePageLockPick } from "@/components/artifacts/sharing/usePageLockPick";
+import { useSharedPageLockOverlay } from "@/components/artifacts/sharing/usePageLockOverlay";
+import { useArtifactReadOnly } from "@/components/artifacts/sharing/useArtifactReadOnly";
 
 const VIEWPORTS: Viewport[] = ["responsive", "mobile", "tablet", "desktop"];
 
@@ -71,11 +75,16 @@ export function VisualCanvas({
 
   useVisualBridge(frameRef);
   usePageShortcuts("visual", frameRef);
+  // A shared page: the owner's "Lock a part" uses the picker; the others see their locked parts.
+  const readOnly = useArtifactReadOnly(visual.artifactId);
+  const lockPick = usePageLockPick(visual.artifactId ?? null, picking, setPicking, contentRef);
+  useSharedPageLockOverlay(visual.artifactId, frameRef, loaded);
   const { annTool, chooseTool, pickArmed, togglePicker, annShape, setAnnShape, annColor, setAnnColor, annWidth, setAnnWidth, annState, annotRun, addAnnotatedShot } =
     usePickAndAnnotate({
       tabId: "visual",
       active,
-      hasPage: true,
+      // A page this user can only look at gets no picker (it is for asking for changes).
+      hasPage: !readOnly,
       extUrl: "",
       pickable: true,
       annotating: picking,
@@ -88,7 +97,7 @@ export function VisualCanvas({
       setPicking,
       capturing,
       setCapturing,
-      onPickElement,
+      onPickElement: lockPick.active ? lockPick.take : onPickElement,
       onAttachImage,
       messageTarget: "*",
     });
@@ -157,7 +166,7 @@ export function VisualCanvas({
 
   const tools = (
     <>
-      <div className="relative" onMouseEnter={() => setPickTip(true)} onMouseLeave={() => setPickTip(false)}>
+      <div className={cn("relative", readOnly && "hidden")} onMouseEnter={() => setPickTip(true)} onMouseLeave={() => setPickTip(false)}>
         <button
           type="button"
           onClick={togglePicker}
@@ -261,7 +270,8 @@ export function VisualCanvas({
             style={visual.artifactId ? { colorScheme: userMode } : undefined}
           />
         </div>
-        {picking && !capturing && (
+        {visual.artifactId && <PageLockPickLayer artifactId={visual.artifactId} lock={lockPick} onNotice={flash} />}
+        {picking && !capturing && !lockPick.active && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100%-1rem)]">
             <AnnotationBar
               tool={pickArmed ? annTool : null}

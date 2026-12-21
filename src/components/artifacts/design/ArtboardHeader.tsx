@@ -35,6 +35,7 @@ export function ArtboardHeader({
   selected,
   playing,
   isCover,
+  shareLock,
   selectedCount,
   pageBoards,
   onSelect,
@@ -59,6 +60,8 @@ export function ArtboardHeader({
   selected: boolean;
   playing: boolean;
   isCover: boolean;
+  /** A shared design's lock on it, in words ("Only Ana can edit this part"): its badge. */
+  shareLock?: string;
   selectedCount: number;
   /** The page's framed artboards, for the export menu's counts. */
   pageBoards?: number;
@@ -172,7 +175,13 @@ export function ArtboardHeader({
             board.locked ? "cursor-default" : "cursor-grab",
           )}
         >
-          {board.locked && <Lock className="h-3 w-3 shrink-0" />}
+          {shareLock ? (
+            <span role="img" aria-label={shareLock} data-tooltip={shareLock} className="inline-flex shrink-0 text-[#c2410c] dark:text-[#fb923c]">
+              <Lock className="h-3 w-3" />
+            </span>
+          ) : (
+            board.locked && <Lock className="h-3 w-3 shrink-0" />
+          )}
           {isCover && <Image className="h-3 w-3 shrink-0" aria-label={t.thumbnail} />}
           <span className="truncate">{board.title}</span>
         </button>

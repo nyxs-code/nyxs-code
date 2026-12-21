@@ -88,7 +88,7 @@ describe("the Artifacts page", () => {
     setup([artifact("a1", "Hub de artefactos")]);
     fireEvent.click(screen.getByRole("button", { name: t.moreOptions.replace("{name}", "Hub de artefactos") }));
     const menu = screen.getByRole("menu");
-    for (const item of [t.pinToSidebar, t.rename, t.duplicate, t.copyLink, t.share, t.moveTo, t.delete]) expect(within(menu).getByText(item)).toBeTruthy();
+    for (const item of [t.pinToSidebar, t.rename, t.duplicate, t.copyLink, t.shareEllipsis, t.moveTo, t.delete]) expect(within(menu).getByText(item)).toBeTruthy();
     await act(async () => fireEvent.click(within(menu).getByText(t.pinToSidebar)));
     expect(artifactById("a1")?.pinned).toBe(true);
 

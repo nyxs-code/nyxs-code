@@ -1,4 +1,5 @@
 import { artifactById } from "@/lib/artifacts/artifactStore";
+import { lockedWhy } from "@/lib/artifacts/shareMeta";
 import { ask } from "@/lib/artifacts/design/boardBridge";
 import { boardPage, createBoardPage, editDesign } from "@/lib/artifacts/design/designStore";
 import { contains } from "@/lib/artifacts/design/geometry";
@@ -47,7 +48,7 @@ export async function placeFilesOnCanvas(files: File[], where: { board?: string;
   if (pictures.length > MAX_PLACED) flash(t.placingFirst.replace("{count}", String(MAX_PLACED)));
   const chosen = pictures.slice(0, MAX_PLACED);
   const board = where.board ? boards.find((b) => b.id === where.board) : undefined;
-  if (board?.locked) return flash(t.lockedArtboard);
+  if (board?.locked) return flash(lockedWhy(board, t.lockedArtboard));
   if (board && playing.includes(board.id)) return flash(t.nothingAddedPlaying.replace("{edit}", t.edit));
   try {
     if (board) {
@@ -127,7 +128,7 @@ export async function dropElementOut(d: ElementDrop, env: Pick<DesignScope, "vpR
   const removeOriginal = () => (d.copy ? Promise.resolve() : ask(frameFor(d.board), "action", { target: d.elId, name: "delete" }));
   if (onto) {
     if (playing.includes(onto.id)) return flash(t.dropOnPlaying.replace("{edit}", t.edit));
-    if (onto.locked) return flash(t.lockedUnlockFirst);
+    if (onto.locked) return flash(lockedWhy(onto, t.lockedUnlockFirst));
     const placedId = await ask<string>(frameFor(onto.id), "insert", { html: d.styled ?? d.html, x: Math.round(p.x - onto.x - d.ox), y: Math.round(p.y - onto.y - d.oy) });
     if (!placedId) return;
     await removeOriginal();

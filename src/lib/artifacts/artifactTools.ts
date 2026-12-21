@@ -6,6 +6,9 @@ import { DESIGN_ARTBOARDS_TOOL } from "./design/designAgent";
 import { MAIN_BOARD_ID } from "./design/model";
 import { noteNyxsWork } from "./design/nyxsWork";
 import { localDateTime } from "@/lib/localDate";
+import { agentWriteGuard, locksSummary, shareSummary } from "./sharing/agentGate";
+import { pagePart } from "./sharing/localParts";
+import { locksNow, noteAgentPresence, writeSharedPart } from "./sharing/sync";
 
 // The agent's tools for the user's artifacts (the Artifacts page): make one,
 // change it, read it, list them. One set of definitions serves the built-in models (agentTools.ts)
@@ -56,7 +59,24 @@ const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String
 const MAX_READ = 120_000;
 
 function describe(a: Artifact): string {
-  return `${a.id} · "${a.name}" · ${a.type} · v${a.version} · changed ${localDateTime(a.updatedAt)}`;
+  const shared = shareSummary(a);
+  return `${a.id} · "${a.name}" · ${a.type} · v${a.version} · changed ${localDateTime(a.updatedAt)}${shared ? ` · ${shared}` : ""}`;
+}
+
+/** A shared artifact's page written on the server first: the agent learns at once whether the
+ *  owner's role and locks let it, and a write that met someone else's is re-applied on theirs. */
+async function updateSharedPage(a: Artifact, edits: Edit[], html: string, ctx: ArtifactToolRun): Promise<Artifact> {
+  const part = pagePart(a);
+  const check = await agentWriteGuard(a, part);
+  const make = (current: string) => {
+    const next = html.trim() ? html : applyArtifactEdits(current, edits);
+    // Also on a retry, where `current` is someone else's newer page.
+    check(current, next);
+    return next;
+  };
+  const sent = await writeSharedPart(a.id, part, make, { whole: !!html.trim() });
+  noteAgentPresence(a.id, part);
+  return updateArtifactPage(a.id, sent, { sessionId: ctx.chat, workspace: ctx.workspace });
 }
 
 function found(id: string): Artifact {
@@ -152,8 +172,14 @@ Make it finished and exact: real content in the user's language, a designed look
       const html = str(input.html);
       const name = str(input.name).trim();
       if (!edits.length && !html.trim() && !name) throw new Error("Nothing to change: give edits, html or name.");
+      // A viewer, or a deleted one: said before anything else (a rename alone included).
+      if (a.share) await agentWriteGuard(a, pagePart(a));
+      if (name && a.share && a.share.role !== "owner" && name !== a.name) throw new Error(`Only the owner of shared artifact ${a.id} can rename it.`);
       let next = a;
-      if (edits.length || html.trim()) {
+      if (a.share && (edits.length || html.trim())) {
+        next = await updateSharedPage(a, edits, html, ctx);
+        if (a.type === "design") noteNyxsWork(a.id, ctx.chat, MAIN_BOARD_ID);
+      } else if (edits.length || html.trim()) {
         const page = html.trim() ? html : applyArtifactEdits(await readArtifactPage(a.id), edits);
         next = await updateArtifactPage(a.id, page, { sessionId: ctx.chat, workspace: ctx.workspace });
         // A design's page is its first artboard: the editor can follow Nyxs to it.
@@ -183,14 +209,19 @@ Make it finished and exact: real content in the user's language, a designed look
       const a = found(str(input.artifact_id));
       const version = typeof input.version === "number" ? input.version : undefined;
       const html = await readArtifactPage(a.id, version);
-      const head = `Artifact ${a.id} ("${a.name}", ${a.type}), version ${version ?? a.version} of ${a.version}:\n\n`;
+      let sharing = "";
+      if (a.share) {
+        const locks = await locksNow(a.id).catch(() => []);
+        sharing = [`It's ${shareSummary(a)}.`, locksSummary(a, locks)].filter(Boolean).join(" ") + "\n";
+      }
+      const head = `Artifact ${a.id} ("${a.name}", ${a.type}), version ${version ?? a.version} of ${a.version}:\n${sharing}\n`;
       return head + (html.length > MAX_READ ? `${html.slice(0, MAX_READ)}\n… (cut at ${MAX_READ} characters)` : html);
     },
   },
   {
     name: "ListArtifacts",
     mcpName: "list_artifacts",
-    description: "List the user's artifacts, most recently changed first: id, name, type, version and when it changed. query keeps those whose name contains it.",
+    description: "List the user's artifacts, most recently changed first: id, name, type, version, when it changed and, for shared ones, the user's role. query keeps those whose name contains it.",
     inputSchema: {
       type: "object",
       properties: { query: { type: "string", description: "Part of the name to look for (optional)." } },

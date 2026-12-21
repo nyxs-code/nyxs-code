@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { lockedWhy } from "@/lib/artifacts/shareMeta";
 import { ask } from "@/lib/artifacts/design/boardBridge";
 import { editDesign } from "@/lib/artifacts/design/designStore";
 import type { CanvasItem, ShapeItem, MediaCrop } from "@/lib/artifacts/design/model";
@@ -35,7 +36,7 @@ export function useCropping({ sel, crop, setCrop, setSpoken, t, flash, latestRef
   const startPieceCrop = (id: string) => {
     const it = mediaPiece(id);
     if (!it) return;
-    if (it.locked) return flash(t.lockedUnlockFirst);
+    if (it.locked) return flash(lockedWhy(it, t.lockedUnlockFirst));
     if (pieceCrop === id) return finishPieceCrop();
     cropStepRef.current = false;
     setSel({ items: [id], el: null });

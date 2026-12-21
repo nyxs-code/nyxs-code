@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { lockedWhy } from "@/lib/artifacts/shareMeta";
 import { Ellipsis, Eye, EyeOff, X } from "@/components/artifacts/design/claudeIcons";
 import { cn } from "@/lib/utils";
 import { ask } from "@/lib/artifacts/design/boardBridge";
@@ -26,7 +27,7 @@ export function ArtboardProps({ board, onPatch, t }: { board: ArtboardItem; onPa
     };
   }, [frame, board.id]);
   // Why the size can't change here: a loose piece is sized by its content.
-  const sizeWhy = board.frameless ? t.sizedByContent : board.locked ? t.lockedUnlockFirst : undefined;
+  const sizeWhy = board.frameless ? t.sizedByContent : board.locked ? lockedWhy(board, t.lockedUnlockFirst) : undefined;
   return (
     // An artboard's labels are wider (88 px): its rows name longer things.
     <div data-testid="dc-artboard-settings" style={{ "--pp-label-w": "88px" } as CSSProperties}>
@@ -116,6 +117,7 @@ export function MultiBoardProps({ boards, onPatch, t }: { boards: ArtboardItem[]
   const h = same((b) => b.h);
   const radius = same((b) => radiusCorners(b.radius));
   const locked = boards.some((b) => b.locked || b.frameless);
+  const lockWhy = lockedWhy(boards.find((b) => b.locked), t.lockedUnlockFirst);
   const [fills, setFills] = useState<string[] | null>(null);
   const ids = boards.map((b) => b.id).join(",");
   useEffect(() => {
@@ -131,10 +133,10 @@ export function MultiBoardProps({ boards, onPatch, t }: { boards: ArtboardItem[]
   return (
     <div style={{ "--pp-label-w": "88px" } as CSSProperties}>
       <Section title={t.artboard}>
-        <Row label={t.width} title={locked ? t.lockedUnlockFirst : undefined}>
+        <Row label={t.width} title={locked ? lockWhy : undefined}>
           <NumInput label={t.artboardWidth} value={w} placeholder={t.mixed} min={120} max={8000} unit="px" disabled={locked} onChange={(v) => onPatch({ w: Math.round(v) })} />
         </Row>
-        <Row label={t.height} title={locked ? t.lockedUnlockFirst : undefined}>
+        <Row label={t.height} title={locked ? lockWhy : undefined}>
           <NumInput label={t.artboardHeight} value={h} placeholder={t.mixed} min={120} max={8000} unit="px" disabled={locked} onChange={(v) => onPatch({ h: Math.round(v) })} />
         </Row>
         <Row label={t.background}>

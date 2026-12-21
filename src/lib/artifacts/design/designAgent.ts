@@ -1,5 +1,6 @@
 import { languageName } from "@/lib/replyLanguage";
 import { invoke } from "@/lib/ipc";
+import { notifyArtifactPartWrite } from "../artifactWrites";
 import { artifactById, ensureArtifactsLoaded, readArtifactPage, updateArtifactPage } from "../artifactStore";
 import { requestShowArtifact } from "../artifactPanel";
 import type { ArtifactToolDef } from "../artifactTools";
@@ -8,6 +9,8 @@ import { ARTBOARD_H, ARTBOARD_W, BLANK_BOARD_HTML, defaultDesign, MAIN_BOARD_ID,
 import { addPage, mapItems, patchComment, patchItems, removeItems, replyToComment } from "./ops";
 import { refreshInstances } from "./frames";
 import { noteNyxsWork } from "./nyxsWork";
+import { agentWriteGuard } from "../sharing/agentGate";
+import { noteAgentPresence } from "../sharing/sync";
 
 // The agent's side of the Design editor: artboards on pages of one
 // canvas, each its own page of HTML. With the design open beside the chat the changes go through
@@ -44,7 +47,9 @@ async function writeDoc(id: string, next: DesignDoc): Promise<void> {
     editDesign(() => next);
     return;
   }
-  if (isTauri) await invoke("nyxs_artifact_design_write", { id, json: JSON.stringify(next) });
+  const json = JSON.stringify(next);
+  if (isTauri) await invoke("nyxs_artifact_design_write", { id, json });
+  notifyArtifactPartWrite({ id, part: "design", content: json });
 }
 
 async function writePage(id: string, board: ArtboardItem, html: string): Promise<void> {
@@ -56,7 +61,10 @@ async function writePage(id: string, board: ArtboardItem, html: string): Promise
     return;
   }
   if (key === MAIN_BOARD_ID) await updateArtifactPage(id, html);
-  else if (isTauri) await invoke("nyxs_artifact_board_write", { id, board: key, html });
+  else {
+    if (isTauri) await invoke("nyxs_artifact_board_write", { id, board: key, html });
+    notifyArtifactPartWrite({ id, part: `board:${key}`, content: html });
+  }
 }
 
 async function readPage(id: string, board: ArtboardItem): Promise<string> {
@@ -139,6 +147,15 @@ export const DESIGN_ARTBOARDS_TOOL: ArtifactToolDef = {
     // The editor shows Nyxs at work on it until this turn ends.
     noteNyxsWork(id, ctx.chat);
     let doc = await readDoc(id);
+    // A shared design: the user's role and the owner's locks hold for their agent too (the
+    // server checks again when the change goes up).
+    const shared = !!a.share && action !== "list" && action !== "read";
+    const docGuard = shared ? await agentWriteGuard(a, "design") : null;
+    const putDoc = async (next: DesignDoc) => {
+      docGuard?.(JSON.stringify(doc), JSON.stringify(next));
+      await writeDoc(id, next);
+      if (shared) noteAgentPresence(id, "design");
+    };
     const clamp = (n: number) => Math.round(Math.min(8000, Math.max(40, n)));
 
     if (action === "list") {
@@ -184,7 +201,7 @@ export const DESIGN_ARTBOARDS_TOOL: ArtifactToolDef = {
         ...(input.component === true ? { component: true } : {}),
       };
       await createBoardPageFor(id, board.id, str(input.html).trim() ? str(input.html) : BLANK_BOARD_HTML);
-      await writeDoc(id, mapItems(doc, pageId, (items) => [...items, board]));
+      await putDoc(mapItems(doc, pageId, (items) => [...items, board]));
       noteNyxsWork(id, ctx.chat, board.id);
       requestShowArtifact({ chat: ctx.chat, id });
       return `Added artboard ${board.id} ("${board.title}", ${board.w}×${board.h}) to page ${pageId}.`;
@@ -194,7 +211,13 @@ export const DESIGN_ARTBOARDS_TOOL: ArtifactToolDef = {
       const { board, pageId } = findBoard(doc, str(input.artboard_id));
       const edits = Array.isArray(input.edits) ? (input.edits as { old_string: string; new_string: string; replace_all?: boolean }[]) : [];
       if (str(input.html).trim() || edits.length) {
-        const html = str(input.html).trim() ? str(input.html) : applyEdits(await readPage(id, board), edits);
+        const before = shared || !str(input.html).trim() ? await readPage(id, board) : "";
+        const html = str(input.html).trim() ? str(input.html) : applyEdits(before, edits);
+        if (shared) {
+          const part = `board:${board.source === "main" ? MAIN_BOARD_ID : board.id}`;
+          (await agentWriteGuard(a, part))(before, html);
+          noteAgentPresence(id, part);
+        }
         await writePage(id, board, html);
       }
       const patch: Partial<ArtboardItem> = {};
@@ -207,7 +230,7 @@ export const DESIGN_ARTBOARDS_TOOL: ArtifactToolDef = {
       if (Object.keys(patch).length) {
         let next = patchItems(doc, pageId, [board.id], (i) => ({ ...i, ...patch }) as ArtboardItem);
         if (patch.w !== undefined && patch.w !== board.w) next = reflowRow(next, pageId, board, patch.w - board.w);
-        await writeDoc(id, next);
+        await putDoc(next);
       }
       noteNyxsWork(id, ctx.chat, board.id);
       requestShowArtifact({ chat: ctx.chat, id });
@@ -216,7 +239,7 @@ export const DESIGN_ARTBOARDS_TOOL: ArtifactToolDef = {
 
     if (action === "delete") {
       const { board, pageId } = findBoard(doc, str(input.artboard_id));
-      await writeDoc(id, removeItems(doc, pageId, [board.id]));
+      await putDoc(removeItems(doc, pageId, [board.id]));
       return `Deleted artboard ${board.id} ("${board.title}"). The user can undo it in the editor.`;
     }
 
@@ -226,10 +249,10 @@ export const DESIGN_ARTBOARDS_TOOL: ArtifactToolDef = {
       if (action === "reply") {
         const text = str(input.text).trim();
         if (!text) throw new Error("text is empty.");
-        await writeDoc(id, replyToComment(doc, cid, text.slice(0, 4000), "agent"));
+        await putDoc(replyToComment(doc, cid, text.slice(0, 4000), "agent"));
         return `Replied to comment ${cid}.`;
       }
-      await writeDoc(id, patchComment(doc, cid, { resolved: true }));
+      await putDoc(patchComment(doc, cid, { resolved: true }));
       return `Resolved comment ${cid}.`;
     }
 
@@ -252,6 +275,7 @@ async function createBoardPageFor(id: string, board: string, html: string): Prom
     return;
   }
   if (isTauri) await invoke("nyxs_artifact_board_write", { id, board, html });
+  notifyArtifactPartWrite({ id, part: `board:${board}`, content: html });
 }
 
 /** What the editor's "Ask Nyxs to fix" sends (it carries no words of the user's, so it names the

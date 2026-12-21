@@ -3,6 +3,7 @@
 
 import { invoke } from "@/lib/ipc";
 import { PREVIEW_ORIGIN } from "@/lib/previewWebview";
+import { notifyArtifactPartWrite } from "../artifactWrites";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -47,7 +48,9 @@ export async function saveAsset(artifactId: string, file: File): Promise<string>
   if (!isTauri) return data;
   const video = isVideo(file);
   const name = `${video ? "vid" : "img"}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.${(video ? VIDEO_EXT[file.type] : EXT[file.type]) ?? "png"}`;
-  await invoke("nyxs_artifact_asset_write", { id: artifactId, name, base64: data.slice(data.indexOf(",") + 1) });
+  const base64 = data.slice(data.indexOf(",") + 1);
+  await invoke("nyxs_artifact_asset_write", { id: artifactId, name, base64 });
+  notifyArtifactPartWrite({ id: artifactId, part: `asset:${name}`, content: base64 });
   return `assets/${name}`;
 }
 

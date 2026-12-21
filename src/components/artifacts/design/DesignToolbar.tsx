@@ -53,6 +53,7 @@ export function DesignToolbar({
   onChat,
   onChatSend,
   commentCount,
+  readOnly = false,
 }: {
   tool: Tool;
   onTool: (t: Tool) => void;
@@ -66,6 +67,8 @@ export function DesignToolbar({
   onChat: () => void;
   onChatSend: (text: string) => void;
   commentCount: number;
+  /** A shared design this user can only look at: Select and Hand alone. */
+  readOnly?: boolean;
 }) {
   const t = useTranslations().design as unknown as Record<string, string>;
   const [draft, setDraft] = useState("");
@@ -139,6 +142,8 @@ export function DesignToolbar({
       <div className={BAR} role="toolbar" aria-label={t.tools}>
         {button("select", t.select, "V", MousePointer2, true)}
         {button("hand", t.hand, "H", Hand)}
+        {!readOnly && (
+          <>
         {SEP}
         {button("text", t.text, "T", Type)}
         {button("artboard", t.artboard, "A", Hash)}
@@ -171,6 +176,8 @@ export function DesignToolbar({
         <button type="button" aria-pressed={chatOpen} onClick={onChat} className={cn("ml-1 h-8 rounded-[6px] px-6 text-[13px] transition-colors", chatOpen ? "bg-accent/15 text-accent" : "text-text-100 hover:bg-bg-200")}>
           {t.chat}
         </button>
+          </>
+        )}
       </div>
     </div>
   );

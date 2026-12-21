@@ -12,6 +12,30 @@ export const isArtifactType = (v: unknown): v is ArtifactType => v === "other" |
 
 export const ARTIFACT_NAME_MAX = 120;
 
+/** Who someone is on a shared artifact (docs/artefactos-compartidos-spec.md, "Modelo"). */
+export type ShareRole = "owner" | "editor" | "viewer";
+
+export interface ShareUser {
+  id: number;
+  email: string;
+  name?: string;
+  picture?: string;
+}
+
+/** What makes a local artifact a shared one: the server's copy it follows. */
+export interface ArtifactShare {
+  /** The server's id (a uuid). Pulled artifacts are stored locally as `shared-<remoteId>`. */
+  remoteId: string;
+  role: ShareRole;
+  owner: ShareUser;
+  /** The server's version of each part as this computer last synced it. */
+  versions: Record<string, number>;
+  /** Set once the owner deleted it on the server (it stays readable a few days). */
+  deletedAt?: string | null;
+  /** The server's revision of the artifact as last seen, to skip catch-ups with nothing new. */
+  rev?: number;
+}
+
 /** An artifact as the app keeps it (`agent/artifacts.rs` stores it whole as JSON). */
 export interface Artifact {
   id: string;
@@ -32,6 +56,8 @@ export interface Artifact {
   /** The session that made it or last changed it, where opening it continues. */
   sessionId?: string;
   workspace?: string | null;
+  /** Present when it's shared through the account (sharing/sync.ts keeps it). */
+  share?: ArtifactShare;
   /** Set by the list, not saved: it has a thumbnail, taken at `thumbAt`. */
   thumb?: boolean;
   thumbAt?: number;

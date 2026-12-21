@@ -75,6 +75,7 @@ import { useLspFoldersInUse } from "@/lib/useLspFoldersInUse";
 import { useWorkspace } from "@/lib/useWorkspace";
 import { useProviderModels } from "@/lib/useProviderModels";
 import { useCloudSync } from "@/lib/cloud/useCloudSync";
+import { useSharedArtifactsSync } from "@/lib/artifacts/sharing";
 import { useCloudApp } from "@/lib/cloud/useCloudApp";
 import { useCloudHandlers } from "@/lib/cloud/useCloudHandlers";
 import { useCloudMoves } from "@/lib/cloud/useCloudMoves";
@@ -335,6 +336,7 @@ export default function App() {
 
   useProviderModels(settings, setSettings);
   useCloudSync(settings, setSettings);
+  useSharedArtifactsSync();
 
   const reindexRag = useRagAutoIndex(workspace, streamingIds.size === 0);
 
@@ -553,7 +555,7 @@ export default function App() {
 
   const renameSavedSession = (id: string, title: string) => renameSaved(id, title, { sessions, workspace, setSessions, setChats });
 
-  const { artifactOnScreen, modKey, allCommands } = useAppCommands({ activeChat, t, skillCommands, fileCommands, activeId, workspace, chats, section });
+  const { modKey, allCommands } = useAppCommands({ activeChat, t, skillCommands, fileCommands, activeId, workspace, chats, section });
 
   const appendLocalAssistant = (content: string, chatId: string | null) => replyFromNyxs(content, chatId, { chats, workspace, effectiveModel, modeRef, hydratedRef, setChats, claimDraftViews, setActiveId });
 
@@ -1010,7 +1012,7 @@ export default function App() {
 
   return (
     <div className="isolate flex flex-col h-full w-full bg-bg-0 text-text-100">
-      <ModBackdrop hidden={section !== "code" || artifactOnScreen} />
+      <ModBackdrop hidden={section !== "code"} />
       {/* The frame's glass with a theme's backdrop (index.css): one layer for title bar and sidebar. */}
       <div aria-hidden className="frame-glass" style={{ "--card-r": sidebarOpen ? "10px" : "0px" } as CSSProperties} />
       <TitleBar

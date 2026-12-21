@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lockedWhy } from "@/lib/artifacts/shareMeta";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { useArtifacts } from "@/lib/artifacts/artifactStore";
 import { VISUAL_PROMPT_EVENT } from "@/lib/visualBridge";
@@ -106,6 +107,7 @@ import { useCoverThumb } from "./canvas/useCoverThumb";
 import { useCanvasMenu } from "./canvas/useCanvasMenu";
 import { useFollowNyxs } from "./canvas/useFollowNyxs";
 import { useDesignLink } from "./canvas/useDesignLink";
+import { useDesignReadOnly, useShareLockedPage } from "../sharing/useDesignShareLocks";
 
 /** The Design editor for an artifact of the design kind: pages of artboards (the
  *  artifact's own page and blank ones) and loose pieces (notes, text, shapes, lines, pencil) on an
@@ -202,7 +204,12 @@ export function DesignEditor({ artifactId }: { artifactId: string }) {
     return () => closeDesign();
   }, [artifactId]);
 
-  const page = doc ? (pageOf(doc, pageId) ?? doc.pages[0]) : undefined;
+  // A shared design shows what this user can't change as locked (useDesignShareLocks.ts).
+  const page = useShareLockedPage(artifactId, doc ? (pageOf(doc, pageId) ?? doc.pages[0]) : undefined);
+  // A viewer's (or owner-deleted) shared design: only looking around, no tools that add or change.
+  const readOnly = useDesignReadOnly(artifactId);
+  // Its keys can still pick a tool: back to Select at once.
+  if (readOnly && tool !== "select" && tool !== "hand") setToolState("select");
   const items = useMemo(() => page?.items ?? [], [page]);
   const boards = useMemo(() => items.filter((i): i is ArtboardItem => i.kind === "artboard"), [items]);
   const allBoards = useMemo(() => doc?.pages.flatMap((p) => p.items.filter((i): i is ArtboardItem => i.kind === "artboard").map((b) => ({ board: b, page: p }))) ?? [], [doc]);
@@ -315,6 +322,7 @@ export function DesignEditor({ artifactId }: { artifactId: string }) {
     t: t as unknown as Record<string, string>,
     viewCenter: () => toCanvas(view, size.w / 2, size.h / 2),
     textOpen: () => editingText || !!editingNote,
+    readOnly: () => readOnly,
     askPasteCode: (count: number) => new Promise<"code" | "plain" | null>((resolve) => setPasteAsk({ count, resolve })),
   };
   const cmd = createCommands(env);
@@ -503,7 +511,7 @@ export function DesignEditor({ artifactId }: { artifactId: string }) {
   }, [selEl, items]);
   const heldTyping = useRef<string | null>(null);
   const insertIntoBoard = async (b: ArtboardItem, html: string, x: number, y: number, text = false) => {
-    if (b.locked) return flash(t.lockedUnlockFirst);
+    if (b.locked) return flash(lockedWhy(b, t.lockedUnlockFirst));
     // A text is typed into at once: its frame takes the keyboard first (a page in another origin
     // can't take it by itself).
     if (text) frameFor(b.id)?.focus();
@@ -728,10 +736,10 @@ export function DesignEditor({ artifactId }: { artifactId: string }) {
 
   const pasteFromSystem = () => pasteSystemClipboard({ placeFiles, pasteText, flash, t });
 
-  const placeFiles = (files: File[], where: { board?: string; at?: { x: number; y: number } }) => placeFilesOnCanvas(files, where, { page, flash, t, boards, playing, artifactId, insertIntoBoard, size, view, roomFor, setSel });
-  const pasteText = (text: string) => pasteAsNote(text, { page, sel, cmd, size, view, roomFor, setSel });
+  const placeFiles = async (files: File[], where: { board?: string; at?: { x: number; y: number } }) => readOnly ? flash(readOnly) : placeFilesOnCanvas(files, where, { page, flash, t, boards, playing, artifactId, insertIntoBoard, size, view, roomFor, setSel });
+  const pasteText = (text: string) => readOnly ? flash(readOnly) : pasteAsNote(text, { page, sel, cmd, size, view, roomFor, setSel });
   const navigate = (href: string) => followLink(href, { allBoards, flash, t, effectivePage, setPageId, mode, setScreen, expanded, setExpanded, setPlaying, showBoard });
-  const dropElement = (d: ElementDrop) => dropElementOut(d, { vpRef, doc, view, boards, playing, flash, t, items, effectivePage, setSel });
+  const dropElement = (d: ElementDrop) => readOnly ? flash(readOnly) : dropElementOut(d, { vpRef, doc, view, boards, playing, flash, t, items, effectivePage, setSel });
   useLayoutEffect(() => {
     latestRef.current.placeFiles = placeFiles;
     latestRef.current.pasteText = pasteText;
@@ -911,7 +919,7 @@ export function DesignEditor({ artifactId }: { artifactId: string }) {
                 boards={boards} view={view} sel={sel} playing={playing} doc={doc} rootRef={rootRef} setSel={setSel} vpRef={vpRef} startGesture={startGesture}
                 setRenaming={setRenaming} renaming={renaming} page={page} setMenu={setMenu} setExpanded={setExpanded} play={play} setPlaying={setPlaying}
                 tweaksOpenOn={tweaksOpenOn} setInspectorTab={setInspectorTab} setInspector={setInspector} runExport={runExport} errorBoards={errorBoards}
-                setErrorsOpen={setErrorsOpen} t={t} toScreen={toScreen}
+                setErrorsOpen={setErrorsOpen} t={t} toScreen={toScreen} artifactId={artifactId}
               />
 
               <SelectionMarks
@@ -1053,6 +1061,7 @@ export function DesignEditor({ artifactId }: { artifactId: string }) {
             onChat={() => setChat((o) => !o)}
             onChatSend={sendChat}
             commentCount={doc.comments.filter((c) => !c.resolved).length}
+            readOnly={!!readOnly}
           />
         )}
 
@@ -1154,6 +1163,8 @@ export function DesignEditor({ artifactId }: { artifactId: string }) {
           onToggleComponent={toggleComponent}
           onInsertComponent={(name, board) => void insertComponent(name, board)}
           onDetach={() => void detachInstance()}
+          artifactId={artifactId}
+          flash={flash}
           t={t}
         />
       )}

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
 import { artifactById, readArtifactPage, updateArtifactPage } from "../artifactStore";
+import { notifyArtifactPartWrite } from "../artifactWrites";
 import { BLANK_BOARD_HTML, defaultDesign, MAIN_BOARD_ID, normalizeDesign, type DesignDoc, type Launch } from "./model";
 
 // The open artifact's design document, with its undo history, one per
@@ -200,12 +201,59 @@ function flushSave(): void {
     set({ doc });
   }
   const json = JSON.stringify(doc);
+  const told = () => notifyArtifactPartWrite({ id: artifactId, part: "design", content: json, frequent: true });
   if (!isTauri) {
     localDesigns.set(artifactId, json);
+    told();
     if (!inflight && state.save === "saving") set({ save: "saved" });
     return;
   }
-  void tracked(() => invoke("nyxs_artifact_design_write", { id: artifactId, json }));
+  void tracked(async () => {
+    await invoke("nyxs_artifact_design_write", { id: artifactId, json });
+    told();
+  });
+}
+
+/** Whether the open editor has changes of `artifactId`'s design not yet saved. */
+export const hasPendingDesignSave = (artifactId: string): boolean => state.artifactId === artifactId && saveTimer !== null;
+
+/** A design written by someone else (a shared artifact): saved, and shown at once when it's the
+ *  one open, without an undo step (undoing it would undo their work). Doesn't tell the sync: it
+ *  came from there. */
+export async function applyRemoteDesign(artifactId: string, json: string): Promise<void> {
+  const doc = parseDesign(json);
+  if (!doc) throw new Error("The shared design doesn't read as one.");
+  if (state.artifactId === artifactId && state.doc) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    set({ doc });
+  }
+  if (!isTauri) localDesigns.set(artifactId, json);
+  else await invoke("nyxs_artifact_design_write", { id: artifactId, json });
+}
+
+/** An artboard's page written by someone else: saved, and loaded again when the design is open. */
+export async function applyRemoteBoard(artifactId: string, board: string, html: string): Promise<void> {
+  if (!isTauri) localBoards.set(`${artifactId}/${board}`, html);
+  else await invoke("nyxs_artifact_board_write", { id: artifactId, board, html });
+  if (state.artifactId === artifactId) {
+    pages.set(board, html);
+    reloadListeners.forEach((l) => l(board));
+  }
+}
+
+/** An artboard's page as saved, also outside the open editor (the sharing sync reads it). */
+export async function readSavedBoard(artifactId: string, board: string): Promise<string> {
+  if (state.artifactId === artifactId && pages.has(board)) return pages.get(board)!;
+  if (board === MAIN_BOARD_ID) return readArtifactPage(artifactId);
+  if (!isTauri) return localBoards.get(`${artifactId}/${board}`) ?? "";
+  return invoke<string>("nyxs_artifact_board_read", { id: artifactId, board });
+}
+
+/** The design as saved, or as the open editor holds it (the sharing sync reads it). */
+export async function readSavedDesign(artifactId: string): Promise<string> {
+  if (state.artifactId === artifactId && state.doc) return JSON.stringify(state.doc);
+  return isTauri ? invoke<string>("nyxs_artifact_design_read", { id: artifactId }) : (localDesigns.get(artifactId) ?? "");
 }
 
 // Steps of an operation on several artboards, gathered while it runs.
@@ -307,9 +355,16 @@ async function writeBoard(board: string, html: string): Promise<void> {
   }
   if (!isTauri) {
     localBoards.set(`${id}/${board}`, html);
+    notifyArtifactPartWrite({ id, part: `board:${board}`, content: html, frequent: true });
     return;
   }
-  await tracked(() => invoke("nyxs_artifact_board_write", { id, board, html }), () => (failedBoard = { board, html }));
+  await tracked(
+    async () => {
+      await invoke("nyxs_artifact_board_write", { id, board, html });
+      notifyArtifactPartWrite({ id, part: `board:${board}`, content: html, frequent: true });
+    },
+    () => (failedBoard = { board, html }),
+  );
 }
 
 /** Remembers an artboard's page as loaded, so its first edit can be undone. */
@@ -355,6 +410,7 @@ export async function createBoardPage(board: string, html: string): Promise<void
   pages.set(board, html);
   if (!isTauri) localBoards.set(`${id}/${board}`, html);
   else await invoke("nyxs_artifact_board_write", { id, board, html });
+  notifyArtifactPartWrite({ id, part: `board:${board}`, content: html });
 }
 
 async function apply(step: Step, into: Step[]): Promise<void> {

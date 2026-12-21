@@ -1,28 +1,35 @@
 import { useState } from "react";
-import { Box, Copy, CornerUpRight, Folder, FolderPlus, Link, Pencil, Pin, PinOff, Share, Trash2 } from "lucide-react";
+import { Box, Copy, CopyPlus, CornerUpRight, Folder, FolderPlus, Link, Lock, LogOut, Pencil, Pin, PinOff, Share, Trash2, Users } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { letterKeys } from "@/components/projects/projectMenuKit";
 import { useArtifacts } from "@/lib/artifacts/artifactStore";
 import { useProjectHubs } from "@/lib/projects/projectStore";
 import type { Artifact } from "@/lib/artifacts/types";
+import { shareRole, useShareLocks } from "@/lib/artifacts/sharing";
 import { CascadeMenu, MenuItem, MenuSearch, MenuSeparator, MenuSub, type MenuAnchor } from "./CascadeMenu";
 import { ARTIFACT_KEYS, type ArtifactActions } from "./useArtifactActions";
 
 /** An artifact's menu: Pin to sidebar (P), Rename (R), Duplicate, Copy link (C),
- *  Share, Move to › Folder / Project, Delete. Opened from its "···" or a right click. */
+ *  Share…, Locks (n), Move to › Folder / Project, Delete. Opened from its "···" or a right click.
+ *  Someone else's shared artifact has no Rename or Delete: Duplicate as mine, See who has access
+ *  and Leave artifact instead. */
 export function ArtifactMenu({ artifact, anchor, actions, onClose }: { artifact: Artifact; anchor: MenuAnchor; actions: ArtifactActions; onClose: () => void }) {
   const t = useTranslations().artifacts;
+  const role = shareRole(artifact);
+  const mine = role === null || role === "owner";
+  const locks = useShareLocks(role ? artifact.id : null);
   const run = (a: Parameters<ArtifactActions["run"]>[1]) => {
     onClose();
     void actions.run(artifact, a);
   };
   return (
-    <CascadeMenu anchor={anchor} width={236} onClose={onClose} label={t.moreOptions.replace("{name}", artifact.name)} onKey={letterKeys(ARTIFACT_KEYS, run)}>
+    <CascadeMenu anchor={anchor} width={236} onClose={onClose} label={t.moreOptions.replace("{name}", artifact.name)} onKey={letterKeys(mine ? ARTIFACT_KEYS : { pin: ARTIFACT_KEYS.pin, copyLink: ARTIFACT_KEYS.copyLink }, run)}>
       <MenuItem icon={artifact.pinned ? PinOff : Pin} label={artifact.pinned ? t.unpinFromSidebar : t.pinToSidebar} hint={ARTIFACT_KEYS.pin} onSelect={() => run("pin")} />
-      <MenuItem icon={Pencil} label={t.rename} hint={ARTIFACT_KEYS.rename} onSelect={() => run("rename")} />
-      <MenuItem icon={Copy} label={t.duplicate} onSelect={() => run("duplicate")} />
+      {mine && <MenuItem icon={Pencil} label={t.rename} hint={ARTIFACT_KEYS.rename} onSelect={() => run("rename")} />}
+      {mine ? <MenuItem icon={Copy} label={t.duplicate} onSelect={() => run("duplicate")} /> : <MenuItem icon={CopyPlus} label={t.duplicateAsMine} onSelect={() => run("duplicateAsMine")} />}
       <MenuItem icon={Link} label={t.copyLink} hint={ARTIFACT_KEYS.copyLink} onSelect={() => run("copyLink")} />
-      <MenuItem icon={Share} label={t.share} onSelect={() => run("share")} />
+      {mine ? <MenuItem icon={Share} label={t.shareEllipsis} onSelect={() => run("share")} /> : <MenuItem icon={Users} label={t.seeAccess} onSelect={() => run("seeAccess")} />}
+      {role === "owner" && <MenuItem icon={Lock} label={t.locksN.replace("{n}", String(locks.length))} onSelect={() => run("locks")} />}
       <MenuSub id="move" icon={CornerUpRight} label={t.moveTo} width={168}>
         <MenuSub id="folder" icon={Folder} label={t.folder} width={260}>
           <FolderPicker artifact={artifact} actions={actions} onClose={onClose} />
@@ -32,7 +39,7 @@ export function ArtifactMenu({ artifact, anchor, actions, onClose }: { artifact:
         </MenuSub>
       </MenuSub>
       <MenuSeparator />
-      <MenuItem icon={Trash2} label={t.delete} danger onSelect={() => run("delete")} />
+      {mine ? <MenuItem icon={Trash2} label={t.delete} danger onSelect={() => run("delete")} /> : <MenuItem icon={LogOut} label={t.leave} danger onSelect={() => run("leave")} />}
     </CascadeMenu>
   );
 }

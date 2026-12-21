@@ -1,3 +1,4 @@
+import { isFromOthers, shareMetaOf } from "./shareMeta";
 import type { Artifact, ArtifactType } from "./types";
 
 // The Artifacts page's tabs, filters and order, as its Filter menu has them: Sort by, Owner,
@@ -41,14 +42,19 @@ function openedMatches(at: number, within: OpenedWithin, now: number): boolean {
   return at >= now - (within === "7d" ? 7 : 30) * DAY;
 }
 
-/** Every artifact here is the user's own and unshared: Nyxs has no sharing between people yet,
- *  so "Shared with you", "Other people" and "Shared" keep nothing. */
+/** The page's list for a tab: "Shared with you" keeps what others shared with the user, "Yours"
+ *  the rest; Owner "You"/"Other people" go by who owns it, Sharing "Shared" keeps what is shared
+ *  either way and "Only you" what isn't shared at all. */
 export function filterArtifacts(list: Artifact[], tab: ArtifactsTab, f: ArtifactFilters, query: string, now = Date.now()): Artifact[] {
-  if (tab === "shared") return [];
   const q = query.trim().toLowerCase();
   const out = list.filter((a) => {
-    if (f.owners.length && !f.owners.includes("you")) return false;
-    if (f.sharing === "shared") return false;
+    const fromOthers = isFromOthers(a);
+    if (tab === "shared" && !fromOthers) return false;
+    if (tab === "mine" && fromOthers) return false;
+    if (f.owners.length && !f.owners.includes(fromOthers ? "others" : "you")) return false;
+    const shared = !!shareMetaOf(a);
+    if (f.sharing === "shared" && !shared) return false;
+    if (f.sharing === "onlyYou" && shared) return false;
     if (f.types.length && !f.types.includes(a.type)) return false;
     if (f.pinned && !a.pinned) return false;
     if (!openedMatches(a.openedAt, f.opened, now)) return false;

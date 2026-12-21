@@ -4,7 +4,7 @@ import { useDictation } from "@/components/ui/chat-input/useDictation";
 import { MicButton } from "@/components/ui/chat-input/VoiceControls";
 import { ArrowUp, AtSign, ChevronLeft, ChevronUp, Ellipsis, Move, ListFilter, MessageCircle, Plus, RotateCcw, Send, SmilePlus, Trash2, X } from "@/components/artifacts/design/claudeIcons";
 import { Check, ChevronDown, ChevronRight } from "@/components/artifacts/design/claudeIconsBasic";
-import { getLanguage } from "@/lib/i18n";
+import { getLanguage, useTranslations } from "@/lib/i18n";
 import { relativeTime, useMinuteClock } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { AreaInfo } from "@/lib/artifacts/design/boardBridge";
@@ -13,7 +13,8 @@ import type { DesignComment, DesignDoc } from "@/lib/artifacts/design/model";
 import { commentPoint, commentTooLong, patchComment, removeComment, removeReply, replyToComment, toggleReaction } from "@/lib/artifacts/design/ops";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { View } from "@/lib/artifacts/design/viewport";
-import { editDesign } from "@/lib/artifacts/design/designStore";
+import { editDesign, useDesign } from "@/lib/artifacts/design/designStore";
+import { useArtifactReadOnly } from "@/components/artifacts/sharing/useArtifactReadOnly";
 import { CascadeMenu, MenuItem, MenuSeparator, type MenuAnchor } from "../CascadeMenu";
 
 /** A comment being written: where it goes and what it's on. */
@@ -294,6 +295,10 @@ export function CommentsPanel({
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   // Deleting asks first: a whole thread, or one reply of it.
   const [confirm, setConfirm] = useState<{ id: string; reply?: string } | null>(null);
+  const readOnly = useArtifactReadOnly(useDesign().artifactId);
+  const readOnlyText = useTranslations().artifacts.readOnly;
+  // A viewer, or a copy its owner deleted: the comments are shown, and nothing in them changes.
+  const edit = (change: Parameters<typeof editDesign>[0]) => (readOnly ? onToast(readOnlyText) : editDesign(change));
   const resolvedCount = doc.comments.filter((c) => c.resolved && (filter.scope === "all" || c.pageId === pageId)).length;
   const now = useMinuteClock();
   const locale = getLanguage();
@@ -306,7 +311,7 @@ export function CommentsPanel({
     if (!v && !toNyxs) return;
     if (commentTooLong(v)) return onToast(t.commentTooLong);
     if (v) {
-      editDesign((d) => replyToComment(d, c.id, v));
+      edit((d) => replyToComment(d, c.id, v));
       if (!toNyxs) onToast(t.replyPosted);
     }
     setReply((r) => ({ ...r, [c.id]: "" }));
@@ -358,7 +363,7 @@ export function CommentsPanel({
                 aria-label={c.resolved ? t.reopen : t.resolve}
                 data-tooltip={c.resolved ? t.reopen : t.resolve}
                 onClick={() => {
-                  editDesign((d) => patchComment(d, c.id, { resolved: !c.resolved }));
+                  edit((d) => patchComment(d, c.id, { resolved: !c.resolved }));
                   if (c.resolved) onToast(t.threadReopened);
                 }}
                 className="flex h-6 w-6 items-center justify-center rounded-[5px] text-text-400 hover:bg-bg-200 hover:text-text-100"
@@ -382,7 +387,7 @@ export function CommentsPanel({
                     if (e.key === "Enter" && !e.shiftKey && editing.text.trim()) {
                       e.preventDefault();
                       if (commentTooLong(editing.text.trim())) return onToast(t.commentTooLong);
-                      editDesign((d) => patchComment(d, c.id, { text: editing.text.trim(), edited: true }));
+                      edit((d) => patchComment(d, c.id, { text: editing.text.trim(), edited: true }));
                       setEditing(null);
                     }
                   }}
@@ -397,7 +402,7 @@ export function CommentsPanel({
                     disabled={!editing.text.trim()}
                     onClick={() => {
                       if (commentTooLong(editing.text.trim())) return onToast(t.commentTooLong);
-                      editDesign((d) => patchComment(d, c.id, { text: editing.text.trim(), edited: true }));
+                      edit((d) => patchComment(d, c.id, { text: editing.text.trim(), edited: true }));
                       setEditing(null);
                     }}
                     className="h-7 rounded-[6px] bg-text-100 px-2 text-[12px] text-bg-0 hover:opacity-90 disabled:opacity-40"
@@ -432,7 +437,7 @@ export function CommentsPanel({
             ))}
             <div className="mt-1.5 flex flex-wrap items-center gap-1">
               {(c.reactions ?? []).map((e) => (
-                <button key={e} type="button" aria-label={t.reactionCount.replace("{emoji}", e)} onClick={() => editDesign((d) => toggleReaction(d, c.id, e))} className="flex h-6 items-center gap-1 rounded-[6px] border border-accent/40 bg-accent/10 px-1.5 text-[12px]">
+                <button key={e} type="button" aria-label={t.reactionCount.replace("{emoji}", e)} onClick={() => edit((d) => toggleReaction(d, c.id, e))} className="flex h-6 items-center gap-1 rounded-[6px] border border-accent/40 bg-accent/10 px-1.5 text-[12px]">
                   {e} <span className="text-[11px] text-text-300">1</span>
                 </button>
               ))}
@@ -492,7 +497,7 @@ export function CommentsPanel({
                 type="button"
                 aria-label={t.reactWith.replace("{emoji}", e)}
                 onClick={() => {
-                  editDesign((d) => toggleReaction(d, reactMenu.id, e));
+                  edit((d) => toggleReaction(d, reactMenu.id, e));
                   setReactMenu(null);
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-[6px] text-[16px] hover:bg-bg-200"
@@ -539,9 +544,9 @@ export function CommentsPanel({
           danger
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
-            if (confirm.reply) editDesign((d) => removeReply(d, confirm.id, confirm.reply!));
+            if (confirm.reply) edit((d) => removeReply(d, confirm.id, confirm.reply!));
             else {
-              editDesign((d) => removeComment(d, confirm.id));
+              edit((d) => removeComment(d, confirm.id));
               onToast(t.threadDeleted);
             }
             setConfirm(null);

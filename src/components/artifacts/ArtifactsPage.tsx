@@ -16,6 +16,10 @@ import { ArtifactTiles } from "./ArtifactTiles";
 import { CascadeMenu, MenuItem, MenuSeparator, MenuSub, type MenuAnchor } from "./CascadeMenu";
 import { NameDialog } from "./NameDialog";
 import { useArtifactActions } from "./useArtifactActions";
+import { UserAvatar } from "@/components/settings/UserAvatar";
+import { personName, shareMetaOf } from "@/lib/artifacts/shareMeta";
+import { isSharedWithMe, useIncomingInvites } from "@/lib/artifacts/sharing";
+import { InvitationsSection } from "./sharing/InvitationsSection";
 
 type Layout = "grid" | "list";
 const LAYOUT_KEY = "nyxs.artifacts.layout";
@@ -58,6 +62,7 @@ export function ArtifactsPage({ onOpen, onStartType, onPromptType, onNewChat }: 
   const [folderId, setFolderId] = useState<string | null>(null);
   const [renamingFolder, setRenamingFolder] = useState<ArtifactFolder | null>(null);
   const [deletingFolder, setDeletingFolder] = useState<ArtifactFolder | null>(null);
+  const { invites, refresh: refreshInvites } = useIncomingInvites();
 
   useEffect(() => {
     void ensureArtifactsLoaded();
@@ -86,7 +91,7 @@ export function ArtifactsPage({ onOpen, onStartType, onPromptType, onNewChat }: 
     if (!loaded) return null;
     if (query.trim()) return t.noMatches.replace("{search}", query.trim());
     if (activeFilterCount(filters) > 0) return t.noFilterMatches;
-    if (tab === "shared") return t.emptyShared;
+    if (tab === "shared") return invites.length ? null : t.emptyShared;
     if (folder) return t.folderEmpty;
     return null;
   };
@@ -116,6 +121,11 @@ export function ArtifactsPage({ onOpen, onStartType, onPromptType, onNewChat }: 
                 className={cn("-mb-px border-b-[1.5px] pb-1.5 text-[14px] transition-colors", tab === id ? "border-text-100 text-text-100" : "border-transparent text-text-300 hover:text-text-100")}
               >
                 {id === "all" ? t.tabAll : id === "mine" ? t.tabMine : t.tabShared}
+                {id === "shared" && invites.length > 0 && (
+                  <span aria-label={t.invitationsCount.replace("{n}", String(invites.length))} className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 align-[1px] text-[10.5px] font-medium tabular-nums text-white">
+                    {invites.length}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -183,6 +193,8 @@ export function ArtifactsPage({ onOpen, onStartType, onPromptType, onNewChat }: 
 
         {!folder && tab !== "shared" && <ArtifactTiles onStart={onStartType} onPrompt={onPromptType} />}
 
+        {!folder && tab === "shared" && <InvitationsSection invites={invites} onAccepted={onOpen} onChanged={refreshInvites} />}
+
         {showFolders && (
           <section className="mb-8">
             <h2 className="mb-3 text-[12px] font-medium text-text-300">{t.folders}</h2>
@@ -240,8 +252,11 @@ export function ArtifactsPage({ onOpen, onStartType, onPromptType, onNewChat }: 
                   <ArtifactThumb artifact={a} className="aspect-[2/1] w-full" />
                   <span className="flex min-h-[60px] flex-col justify-center border-t border-bg-300 px-3 py-2.5">
                     <span className="truncate text-[14px] leading-5 text-text-100">{a.name}</span>
-                    <span className="truncate text-[12px] text-text-400">
-                      {kindName(t, a.type)} · {relativeTime(timeOf(a), locale, now)}
+                    <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-400">
+                      <SharedOwner artifact={a} />
+                      <span className="truncate">
+                        {kindName(t, a.type)} · {relativeTime(timeOf(a), locale, now)}
+                      </span>
                     </span>
                   </span>
                 </button>
@@ -265,6 +280,9 @@ export function ArtifactsPage({ onOpen, onStartType, onPromptType, onNewChat }: 
                   <button type="button" onClick={() => onOpen(a)} className={cn("flex w-full items-center gap-3 rounded-[8px] px-2 py-2 pr-24 text-left transition-colors hover:bg-bg-200", open && "bg-bg-200")}>
                     <ArtifactBadge type={a.type} size={28} />
                     <span className="min-w-0 flex-1 truncate text-[14px] text-text-100">{a.name}</span>
+                    <span className="hidden min-w-0 max-w-[40%] shrink text-[12px] text-text-400 sm:flex">
+                      <SharedOwner artifact={a} />
+                    </span>
                     <span className="hidden shrink-0 text-[12px] tabular-nums text-text-400 sm:block">
                       {(filters.sort === "edited" ? t.editedAgo : t.openedAgo).replace("{time}", relativeTime(timeOf(a), locale, now))}
                     </span>
@@ -329,6 +347,22 @@ export function ArtifactsPage({ onOpen, onStartType, onPromptType, onNewChat }: 
       )}
       {actions.element}
     </div>
+  );
+}
+
+/** Who shared it, on a card or row of someone else's artifact: their avatar and name, or
+ *  "Deleted by <owner>" once they deleted it (it opens read only for a few days). */
+function SharedOwner({ artifact }: { artifact: Artifact }) {
+  const t = useTranslations().artifacts;
+  const meta = shareMetaOf(artifact);
+  if (!meta || !isSharedWithMe(artifact)) return null;
+  const name = personName(meta.owner, t.someone);
+  return (
+    <span className="flex min-w-0 shrink-0 items-center gap-1.5">
+      <UserAvatar user={meta.owner} own={false} className="size-4 text-[8px]" />
+      <span className={cn("truncate", meta.deletedAt && "text-red-500 dark:text-red-400")}>{meta.deletedAt ? t.deletedBy.replace("{owner}", name) : name}</span>
+      <span aria-hidden className="max-sm:hidden">·</span>
+    </span>
   );
 }
 

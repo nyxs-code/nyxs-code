@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /**
  * Where an artifact shows (its new chat, the side panel): in the user's own theme and on a solid
  * ground, never in a plugin's theme. The palette is set again here, over the one a plugin puts on
- * the app, and the ground covers the panel's frosted glass; the backdrop is hidden by App.tsx.
+ * the app, and the ground covers the panel's frosted glass; the rest of the window keeps the theme.
  */
 export function ArtifactSurface({ className, children }: { className?: string; children: ReactNode }) {
   const { mode, vars } = useUserTheme();

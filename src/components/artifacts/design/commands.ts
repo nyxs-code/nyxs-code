@@ -51,6 +51,8 @@ export interface CommandEnv {
   viewCenter: () => { x: number; y: number };
   /** A text box is being typed in (in an artboard, or a note): changes wait until it's done. */
   textOpen?: () => boolean;
+  /** The design is read only here (a viewer's shared design): why, for the toast. */
+  readOnly?: () => string | undefined;
   /** Artboards copied in another design run code: paste it, paste without it, or not paste. */
   askPasteCode?: (count: number) => Promise<"code" | "plain" | null>;
 }
@@ -450,6 +452,11 @@ export function createCommands(env: CommandEnv) {
     async (...a: A): Promise<R | undefined> => {
       if (env.textOpen?.()) {
         env.toast(t.textBoxOpen);
+        return undefined;
+      }
+      const readOnly = env.readOnly?.();
+      if (readOnly) {
+        env.toast(readOnly);
         return undefined;
       }
       return fn(...a);

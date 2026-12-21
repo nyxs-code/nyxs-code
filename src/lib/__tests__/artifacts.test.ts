@@ -56,6 +56,19 @@ describe("the Artifacts page's filters", () => {
     expect(filterArtifacts(list, "all", { ...DEFAULT_FILTERS, sharing: "onlyYou" }, "", NOW)).toHaveLength(3);
   });
 
+  it("tells apart what others shared, what the user shared and what is only theirs", () => {
+    const owner = { id: 7, email: "ana@x.dev", name: "Ana" };
+    const withShare = (id: string, role: "owner" | "editor" | "viewer") => ({ ...artifact(id), share: { remoteId: id, role, owner } }) as Artifact;
+    const mixed = [...list, withShare("mine-shared", "owner"), withShare("theirs-edit", "editor"), withShare("theirs-view", "viewer")];
+    const ids = (tab: "all" | "mine" | "shared", f = DEFAULT_FILTERS) => filterArtifacts(mixed, tab, f, "", NOW).map((a) => a.id).sort();
+    expect(ids("shared")).toEqual(["theirs-edit", "theirs-view"]);
+    expect(ids("mine")).toEqual(["budget", "hub", "mine-shared", "plan"]);
+    expect(ids("all", { ...DEFAULT_FILTERS, owners: ["others"] })).toEqual(["theirs-edit", "theirs-view"]);
+    expect(ids("all", { ...DEFAULT_FILTERS, owners: ["you"] })).toEqual(["budget", "hub", "mine-shared", "plan"]);
+    expect(ids("all", { ...DEFAULT_FILTERS, sharing: "shared" })).toEqual(["mine-shared", "theirs-edit", "theirs-view"]);
+    expect(ids("all", { ...DEFAULT_FILTERS, sharing: "onlyYou" })).toEqual(["budget", "hub", "plan"]);
+  });
+
   it("counts the filters on and the artifacts of each type", () => {
     expect(activeFilterCount(DEFAULT_FILTERS)).toBe(0);
     expect(activeFilterCount({ ...DEFAULT_FILTERS, sort: "edited" })).toBe(0);

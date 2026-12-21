@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
 import { PREVIEW_ORIGIN } from "@/lib/previewWebview";
-import { ARTIFACT_NAME_MAX, isArtifactType, type Artifact, type ArtifactFolder, type ArtifactType } from "./types";
+import { ARTIFACT_NAME_MAX, isArtifactType, type Artifact, type ArtifactFolder, type ArtifactShare, type ArtifactType, type ShareRole } from "./types";
+import { guardArtifactDelete, notifyArtifactPartWrite, notifyArtifactRenamed } from "./artifactWrites";
 import { parseArtifactLink } from "./artifactLinks";
 
 // The user's artifacts, kept by the backend in the app's data folder (agent/artifacts.rs). One
@@ -29,6 +30,31 @@ function set(next: Partial<State>): void {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
+const ROLES: readonly ShareRole[] = ["owner", "editor", "viewer"];
+
+/** A saved `share`, or undefined when it isn't a whole one (it's then a local artifact). */
+export function normalizeShare(raw: unknown): ArtifactShare | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const remoteId = str(r.remoteId).trim();
+  const role = ROLES.find((x) => x === r.role);
+  const o = (r.owner && typeof r.owner === "object" ? r.owner : {}) as Record<string, unknown>;
+  const ownerId = num(o.id);
+  if (!remoteId || !role || !ownerId) return undefined;
+  const versions: Record<string, number> = {};
+  if (r.versions && typeof r.versions === "object") {
+    for (const [k, v] of Object.entries(r.versions as Record<string, unknown>)) if (num(v) > 0) versions[k] = num(v);
+  }
+  return {
+    remoteId,
+    role,
+    owner: { id: ownerId, email: str(o.email), ...(str(o.name) ? { name: str(o.name) } : {}), ...(str(o.picture) ? { picture: str(o.picture) } : {}) },
+    versions,
+    ...(str(r.deletedAt) ? { deletedAt: str(r.deletedAt) } : {}),
+    ...(num(r.rev) ? { rev: num(r.rev) } : {}),
+  };
+}
+
 /** A saved artifact as the app uses it, whatever an older or hand-edited file holds; null when
  *  it isn't one. */
 export function normalizeArtifact(raw: unknown, thumb = false): Artifact | null {
@@ -36,6 +62,7 @@ export function normalizeArtifact(raw: unknown, thumb = false): Artifact | null 
   const r = raw as Record<string, unknown>;
   const id = str(r.id).trim();
   if (!id) return null;
+  const share = normalizeShare(r.share);
   const createdAt = num(r.createdAt);
   const updatedAt = num(r.updatedAt) || createdAt;
   return {
@@ -52,6 +79,7 @@ export function normalizeArtifact(raw: unknown, thumb = false): Artifact | null 
     ...(str(r.projectId) ? { projectId: str(r.projectId) } : {}),
     ...(str(r.sessionId) ? { sessionId: str(r.sessionId) } : {}),
     ...(str(r.workspace) ? { workspace: str(r.workspace) } : {}),
+    ...(share ? { share } : {}),
     ...(thumb ? { thumb: true, thumbAt: num(r.thumbAt) || updatedAt } : {}),
   };
 }
@@ -156,19 +184,25 @@ function put(a: Artifact): void {
 
 /** Saves an artifact's details (name, pin, folder, project…). */
 export async function saveArtifact(a: Artifact): Promise<void> {
+  const before = artifactById(a.id);
   put(a);
+  if (before && before.name !== a.name) notifyArtifactRenamed(a, before);
   if (!isTauri) return;
   await queued(a.id, () => invoke("nyxs_artifact_save_meta", { id: a.id, json: stored(a) }));
 }
 
 async function writePage(id: string, html: string): Promise<number> {
+  let version: number;
   if (!isTauri) {
     const pages = localPages.get(id) ?? [];
     pages.push(html);
     localPages.set(id, pages);
-    return pages.length;
+    version = pages.length;
+  } else {
+    version = await queued(`${id}#page`, () => invoke<number>("nyxs_artifact_write", { id, html }));
   }
-  return queued(`${id}#page`, () => invoke<number>("nyxs_artifact_write", { id, html }));
+  notifyArtifactPartWrite({ id, part: "page", content: html });
+  return version;
 }
 
 export interface NewArtifact {
@@ -208,12 +242,14 @@ export async function updateArtifactPage(id: string, html: string, from: { sessi
   if (!a) throw new Error(`No artifact ${id}.`);
   const version = await writePage(id, html);
   const now = Date.now();
+  // Read again: the sharing sync may have saved the artifact's details while the page was written.
+  const current = artifactById(id) ?? a;
   const next: Artifact = {
-    ...a,
+    ...current,
     version,
     updatedAt: now,
     openedAt: now,
-    ...(from.sessionId ? { sessionId: from.sessionId, workspace: from.workspace ?? a.workspace } : {}),
+    ...(from.sessionId ? { sessionId: from.sessionId, workspace: from.workspace ?? current.workspace } : {}),
   };
   await saveArtifact(next);
   return next;
@@ -245,7 +281,11 @@ export async function restoreArtifactVersion(id: string, version: number): Promi
   return updateArtifactPage(id, html);
 }
 
+/** Deletes the artifact here. A shared one is deleted on the server first when it's the
+ *  user's own, and left otherwise (sharing/sync.ts); a refusal there keeps it. */
 export async function deleteArtifact(id: string): Promise<void> {
+  const a = artifactById(id);
+  if (a) await guardArtifactDelete(a);
   set({ artifacts: state.artifacts.filter((a) => a.id !== id) });
   localPages.delete(id);
   if (!isTauri) return;
@@ -262,7 +302,8 @@ export async function duplicateArtifact(id: string, name: string): Promise<Artif
   else localPages.set(copyId, [await readArtifactPage(id)]);
   const now = Date.now();
   // The backend copied the thumbnail too; the pin stays with the original.
-  const { pinned: _pinned, ...rest } = a;
+  // A copy is the user's own, local artifact: it doesn't follow the shared one.
+  const { pinned: _pinned, share: _share, ...rest } = a;
   const copy: Artifact = { ...rest, id: copyId, name: name.slice(0, ARTIFACT_NAME_MAX), createdAt: now, updatedAt: now, openedAt: now, version };
   await saveArtifact(copy);
   return copy;
