@@ -25,6 +25,7 @@ use super::voice_plan::{self as plan, Bill, Item};
 use super::voice_services::{self as services, Access, Service, ServiceVoice, Speech, Tone};
 use super::{
     project, runtime, tools, voice_choices as choices, voice_engine as engine, voice_keys as keys,
+    voice_onsets as onsets,
 };
 
 const SCRIPT: &str = "voice.mjs";
@@ -523,6 +524,166 @@ fn speak_service(ctx: &Ctx, req: &VoiceRequest, lines: &[Line]) -> Result<(usize
     Ok((made, chars))
 }
 
+fn read_meta(file: &Path) -> Result<Value, String> {
+    let bytes = fs::read(file).map_err(|e| format!("Couldn't read {}: {e}", file.display()))?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("Couldn't read {}: {e}", file.display()))
+}
+
+/// Puts the start of each word a service said where its sound starts (`voice_onsets`), in the
+/// lines that weren't looked at yet: the new ones and those kept from before. The service's own
+/// times stay in the line's file (`said`), so a better way of finding starts begins from them.
+/// Says what moved in each line it looked at now.
+fn snap_lines(lines: &[Line]) -> Result<Vec<(PathBuf, Vec<onsets::Moved>)>, String> {
+    let mut out = Vec::new();
+    for l in lines.iter().filter(|l| l.service.is_some() && l.done()) {
+        let mut meta = read_meta(&l.meta)?;
+        if meta["onsets"].as_u64() == Some(onsets::VERSION) {
+            continue;
+        }
+        let words = meta["words"].as_array().cloned().unwrap_or_default();
+        let pair = |a: &Value, b: &Value| (a.as_f64().unwrap_or(0.0), b.as_f64().unwrap_or(0.0));
+        let given: Vec<(f64, f64)> = match meta["said"].as_array() {
+            Some(said) if said.len() == words.len() => {
+                said.iter().map(|p| pair(&p[0], &p[1])).collect()
+            }
+            _ => words.iter().map(|w| pair(&w["start"], &w["end"])).collect(),
+        };
+        let texts: Vec<String> = words
+            .iter()
+            .map(|w| w["text"].as_str().unwrap_or_default().to_string())
+            .collect();
+        let pcm =
+            fs::read(&l.pcm).map_err(|e| format!("Couldn't read {}: {e}", l.pcm.display()))?;
+        let rate = meta["rate"].as_u64().unwrap_or(24_000) as u32;
+        let mut times = given.clone();
+        let moved = onsets::snap(&pcm, rate, &texts, &mut times);
+        meta["words"] = json!(texts
+            .iter()
+            .zip(&times)
+            .map(|(t, (a, b))| json!({ "text": t, "start": a, "end": b }))
+            .collect::<Vec<_>>());
+        meta["said"] = json!(given.iter().map(|(a, b)| [a, b]).collect::<Vec<_>>());
+        meta["moved"] = json!(moved
+            .iter()
+            .map(|m| json!({ "word": m.word, "from": m.from, "to": m.to }))
+            .collect::<Vec<_>>());
+        meta["onsets"] = json!(onsets::VERSION);
+        project::write_json(&l.meta, &meta)?;
+        out.push((l.meta.clone(), moved));
+    }
+    Ok(out)
+}
+
+/// The words moved now, as the caller reads them: the line (from 1), the word, where it starts in
+/// the narration and by how many milliseconds it moved.
+fn moved_words(
+    lines: &[Line],
+    moves: &HashMap<PathBuf, Vec<onsets::Moved>>,
+    result: &Value,
+) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut before: HashMap<usize, usize> = HashMap::new();
+    for l in lines {
+        let offset = *before.get(&l.group).unwrap_or(&0);
+        before.insert(l.group, offset + l.words.len());
+        for m in moves.get(&l.meta).into_iter().flatten() {
+            let Some(text) = l.words.get(m.word) else {
+                continue;
+            };
+            let at = &result["lines"][l.group]["words"][offset + m.word]["start"];
+            out.push(json!({
+                "line": l.group + 1,
+                "word": text,
+                "at": at.as_f64().unwrap_or(m.to),
+                "by": ((m.to - m.from) * 1000.0).round(),
+            }));
+        }
+    }
+    out
+}
+
+/// More than this, two words heard at once are a fault; less is the mix's rounding.
+const OVERLAP_SECS: f64 = 0.03;
+const MAX_PROBLEMS: usize = 8;
+
+/// Checks the narration's word times before anything is placed on them: no word of the script
+/// missing, none starting before the one before it, none overlapping the next, none after the end.
+/// Takes the overlaps off (the end of the earlier word goes back) and says what it found.
+fn check_times(script: &[Vec<String>], lines: &mut Value, duration: f64) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut prev: Option<(usize, usize)> = None;
+    let mut prev_start = f64::NEG_INFINITY;
+    for (g, expected) in script.iter().enumerate() {
+        let n = g + 1;
+        let Some(words) = lines[g]["words"].as_array().cloned() else {
+            problems.push(format!("Line {n} has no word times."));
+            continue;
+        };
+        let texts: Vec<&str> = words
+            .iter()
+            .map(|w| w["text"].as_str().unwrap_or_default())
+            .collect();
+        if texts.len() != expected.len() {
+            let gone: Vec<&str> = expected
+                .iter()
+                .map(String::as_str)
+                .filter(|w| !texts.contains(w))
+                .collect();
+            problems.push(format!(
+                "Line {n} has {} words timed and the script {}{}.",
+                texts.len(),
+                expected.len(),
+                if gone.is_empty() {
+                    String::new()
+                } else {
+                    format!(": missing {}", gone.join(" "))
+                }
+            ));
+        } else if let Some(k) = (0..texts.len()).find(|&k| texts[k] != expected[k]) {
+            problems.push(format!(
+                "Line {n}, word {}: the times say {:?} and the script {:?}.",
+                k + 1,
+                texts[k],
+                expected[k]
+            ));
+        }
+        for (k, w) in words.iter().enumerate() {
+            let start = w["start"].as_f64().unwrap_or(0.0);
+            let text = texts[k];
+            if start > duration + 0.05 {
+                problems.push(format!(
+                    "Line {n}: {text:?} starts after the narration ends."
+                ));
+            }
+            if start < prev_start - 1e-6 {
+                problems.push(format!(
+                    "Line {n}: {text:?} starts before the word before it."
+                ));
+            } else if let Some((pg, pk)) = prev {
+                let end = lines[pg]["words"][pk]["end"].as_f64().unwrap_or(0.0);
+                if end > start {
+                    if end - start > OVERLAP_SECS {
+                        problems.push(format!(
+                            "Line {n}: {text:?} overlapped the word before it by {} ms; that word now ends where it starts.",
+                            ((end - start) * 1000.0).round()
+                        ));
+                    }
+                    let before = lines[pg]["words"][pk]["start"].as_f64().unwrap_or(0.0);
+                    lines[pg]["words"][pk]["end"] = json!(start.max(before));
+                }
+            }
+            prev = Some((g, k));
+            prev_start = prev_start.max(start);
+        }
+    }
+    if problems.len() > MAX_PROBLEMS {
+        let more = problems.len() - MAX_PROBLEMS;
+        problems.truncate(MAX_PROBLEMS);
+        problems.push(format!("And {more} more."));
+    }
+    problems
+}
+
 fn assemble(
     ctx: &Ctx,
     project: &Path,
@@ -809,6 +970,7 @@ pub(super) fn narrate(ctx: &Ctx, mut req: VoiceRequest) -> Result<Value, String>
         }
     }
     let (mut made, mut chars) = (0, 0);
+    let mut moves: HashMap<PathBuf, Vec<onsets::Moved>> = HashMap::new();
     let mut attempt = |speed: f64, stems: &[(String, PathBuf)]| -> Result<_, String> {
         let lines = lines_at(&store, &req, &speakers, speed);
         // The free ones first: if they can't be made, nothing has been paid.
@@ -816,6 +978,7 @@ pub(super) fn narrate(ctx: &Ctx, mut req: VoiceRequest) -> Result<Value, String>
         let (m, c) = speak_service(ctx, &req, &lines)?;
         made += m;
         chars += c;
+        moves.extend(snap_lines(&lines)?);
         let result = assemble(ctx, &project_dir, &req, &lines, &staged, stems)?;
         Ok((lines, result))
     };
@@ -874,6 +1037,16 @@ pub(super) fn narrate(ctx: &Ctx, mut req: VoiceRequest) -> Result<Value, String>
     }
     result["guessed"] = json!(guessed);
     result["estimated"] = json!(estimated);
+    result["moved"] = json!(moved_words(&lines, &moves, &result));
+    let mut script: Vec<Vec<String>> = vec![Vec::new(); req.lines.len()];
+    for l in &lines {
+        if let Some(words) = script.get_mut(l.group) {
+            words.extend(l.words.iter().cloned());
+        }
+    }
+    let duration = result["durationSecs"].as_f64().unwrap_or(f64::INFINITY);
+    let timing = check_times(&script, &mut result["lines"], duration);
+    result["timing"] = json!(timing);
     // A pace is reached in several tries over the same lines.
     result["made"] = json!(made.min(lines.len()));
     result["characters"] = json!(chars);
@@ -1485,6 +1658,239 @@ mod tests {
             e.contains("no Cartesia API key") && e.contains("only if the user"),
             "{e}"
         );
+    }
+
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_late_word_of_the_service_starts_with_its_sound_in_new_and_kept_lines() {
+        use super::super::voice_onsets::tests::{voice, RATE};
+        let dir = TempDir(std::env::temp_dir().join(super::super::media::new_id("nyxs-onsets")));
+        fs::create_dir_all(&dir.0).unwrap();
+        let mut req = request(&["Stop. Cancel it."]);
+        req.engine = "elevenlabs".into();
+        req.voice = Some("TESTvoiceId000000001".into());
+        let lines = lines_of(&dir.0, &req, 1.0);
+        // "Cancel" is heard at 0.65 s and the service said 0.85, as on short 22.
+        fs::write(
+            &lines[0].pcm,
+            voice(1.6, &[(0.1, 0.45), (0.65, 1.0), (1.0, 1.3)]),
+        )
+        .unwrap();
+        let said = json!([
+            { "text": "Stop.", "start": 0.1, "end": 0.45 },
+            { "text": "Cancel", "start": 0.85, "end": 1.0 },
+            { "text": "it.", "start": 1.0, "end": 1.3 },
+        ]);
+        project::write_json(
+            &lines[0].meta,
+            &json!({ "rate": RATE, "words": said, "guessed": [], "estimated": false }),
+        )
+        .unwrap();
+        let moves: HashMap<_, _> = snap_lines(&lines).unwrap().into_iter().collect();
+        let meta = read_meta(&lines[0].meta).unwrap();
+        let start = meta["words"][1]["start"].as_f64().unwrap();
+        assert!((start - 0.65).abs() < 0.011, "{meta}");
+        assert_eq!(meta["said"][1], json!([0.85, 1.0]));
+        assert_eq!(meta["words"][2], said[2]);
+        // Looked at once: the next narration finds it done and says nothing moved again.
+        assert!(snap_lines(&lines).unwrap().is_empty());
+        let mixed = json!({ "lines": [{ "words": [
+            { "text": "Stop.", "start": 0.0, "end": 0.35 },
+            { "text": "Cancel", "start": 0.4, "end": 0.75 },
+            { "text": "it.", "start": 0.75, "end": 1.05 },
+        ] }] });
+        let told = moved_words(&lines, &moves, &mixed);
+        assert_eq!(
+            told,
+            [json!({ "line": 1, "word": "Cancel", "at": 0.4, "by": -200.0 })]
+        );
+        // The local voice's own times are never touched.
+        let mut local = request(&["Stop. Cancel it."]);
+        local.engine = "local".into();
+        let free = lines_of(&dir.0, &local, 1.0);
+        fs::write(&free[0].pcm, voice(1.6, &[(0.1, 0.45)])).unwrap();
+        project::write_json(&free[0].meta, &json!({ "rate": RATE, "words": said })).unwrap();
+        assert!(snap_lines(&free).unwrap().is_empty());
+        assert_eq!(read_meta(&free[0].meta).unwrap()["words"], said);
+    }
+
+    /// What `planCuts(quietRanges(…, 0.05), …)` in `nyxs/lib/voiceAudio.mjs` cuts of a line.
+    fn mix_cuts(pcm: &[u8], rate: u32, max_pause: f64) -> Vec<(f64, f64)> {
+        let size = (rate as f64 * 0.01).round() as usize;
+        let samples: Vec<f64> = (0..pcm.len() / 2)
+            .map(|i| i16::from_le_bytes([pcm[2 * i], pcm[2 * i + 1]]) as f64)
+            .collect();
+        let env: Vec<f64> = samples
+            .chunks(size)
+            .map(|c| (c.iter().map(|v| v * v).sum::<f64>() / c.len() as f64).sqrt())
+            .collect();
+        let mut sorted = env.clone();
+        sorted.sort_by(f64::total_cmp);
+        let limit = sorted[(env.len() as f64 * 0.95) as usize] * 0.02;
+        let duration = samples.len() as f64 / rate as f64;
+        let mut quiet = Vec::new();
+        let mut from: Option<usize> = None;
+        for i in 0..=env.len() {
+            let q = i < env.len() && env[i] <= limit;
+            if q && from.is_none() {
+                from = Some(i);
+            }
+            if let (false, Some(f)) = (q, from) {
+                if (i - f) as f64 * 0.01 >= 0.05 || f == 0 || i == env.len() {
+                    quiet.push((f as f64 * 0.01, (i as f64 * 0.01).min(duration)));
+                }
+                from = None;
+            }
+        }
+        let mut cuts = Vec::new();
+        for (a, b) in quiet {
+            if a <= 0.001 {
+                cuts.push((0.0, (b - 0.02).max(0.0)));
+            } else if b >= duration - 0.02 {
+                cuts.push(((a + 0.06).min(duration), duration));
+            } else if b - a > max_pause {
+                let (over, mid) = (b - a - max_pause, (a + b) / 2.0);
+                cuts.push((mid - over / 2.0, mid + over / 2.0));
+            }
+        }
+        cuts.retain(|(a, b)| b - a > 0.005);
+        cuts
+    }
+
+    fn after_cuts(t: f64, cuts: &[(f64, f64)]) -> f64 {
+        t - cuts
+            .iter()
+            .map(|&(a, b)| if t > a { (t.min(b) - a).max(0.0) } else { 0.0 })
+            .sum::<f64>()
+    }
+
+    /// `NYXS_VOICE_CACHE=<a video's cache>/voice cargo test --lib
+    /// video::voice::tests::real_narrations -- --ignored --nocapture`: runs the start finder over the
+    /// lines of every narration kept there, from the service's own times, and prints each word it
+    /// would move in seconds of the narration. Only reads.
+    #[test]
+    #[ignore]
+    fn real_narrations() {
+        let root = PathBuf::from(std::env::var("NYXS_VOICE_CACHE").expect("NYXS_VOICE_CACHE"));
+        let store = root.join("lines");
+        let mut kept: Vec<_> = fs::read_dir(root.join("narrations"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        kept.sort();
+        for file in kept {
+            let narration = read_meta(&file).unwrap();
+            let req: VoiceRequest = serde_json::from_value(narration["request"].clone()).unwrap();
+            let speakers = speakers_of(&req, &|service, wanted| match service {
+                Some(_) => Ok((wanted.unwrap_or_default().to_string(), 1.0)),
+                None => {
+                    let v = engine::find_voice(wanted.unwrap_or(engine::DEFAULT_VOICE))?;
+                    Ok((v.id.to_string(), v.tempo))
+                }
+            })
+            .unwrap();
+            let lines = lines_at(&store, &req, &speakers, req.speed.unwrap_or(1.0));
+            let max_pause = req.max_pause_ms.unwrap_or(200.0).clamp(40.0, 5_000.0) / 1000.0;
+            println!(
+                "== {} ({}, {} lines, language {:?})",
+                narration["src"],
+                req.engine,
+                req.lines.len(),
+                req.language
+            );
+            let mut before: HashMap<usize, usize> = HashMap::new();
+            let (mut found, mut moved) = (0, 0);
+            for l in &lines {
+                let offset = *before.get(&l.group).unwrap_or(&0);
+                before.insert(l.group, offset + l.words.len());
+                if l.service.is_none() {
+                    continue;
+                }
+                if !l.done() {
+                    println!("line {}: not in the cache", l.group + 1);
+                    continue;
+                }
+                found += 1;
+                let meta = read_meta(&l.meta).unwrap();
+                let words = meta["words"].as_array().cloned().unwrap_or_default();
+                let texts: Vec<String> = words
+                    .iter()
+                    .map(|w| w["text"].as_str().unwrap_or_default().to_string())
+                    .collect();
+                let pair = |a: &Value, b: &Value| (a.as_f64().unwrap(), b.as_f64().unwrap());
+                let given: Vec<(f64, f64)> = match meta["said"].as_array() {
+                    Some(s) => s.iter().map(|p| pair(&p[0], &p[1])).collect(),
+                    None => words.iter().map(|w| pair(&w["start"], &w["end"])).collect(),
+                };
+                let pcm = fs::read(&l.pcm).unwrap();
+                let rate = meta["rate"].as_u64().unwrap_or(24_000) as u32;
+                let mut times = given.clone();
+                let started = std::time::Instant::now();
+                let moves = onsets::snap(&pcm, rate, &texts, &mut times);
+                let took = started.elapsed();
+                let cuts = mix_cuts(&pcm, rate, max_pause);
+                let up = 2f64.powf(l.pitch / 12.0);
+                let said = &narration["lines"][l.group]["words"];
+                for m in &moves {
+                    let old = said[offset + m.word]["start"].as_f64().unwrap_or(f64::NAN);
+                    let new = old + (after_cuts(m.to, &cuts) - after_cuts(m.from, &cuts)) / up;
+                    moved += 1;
+                    println!(
+                        "line {} {:?}: {old:.2} -> {new:.2} s ({:+.0} ms in the line; {took:?} for {:.1} s)",
+                        l.group + 1,
+                        texts[m.word],
+                        (m.to - m.from) * 1000.0,
+                        pcm.len() as f64 / 2.0 / rate as f64
+                    );
+                }
+            }
+            println!("{found} lines looked at, {moved} words moved");
+        }
+    }
+
+    #[test]
+    fn word_times_are_checked_against_the_script() {
+        let script = vec![
+            vec!["One".to_string(), "day".into()],
+            vec!["It".to_string(), "ended.".into()],
+        ];
+        let mut fine = json!([
+            { "words": [{ "text": "One", "start": 0.1, "end": 0.3 }, { "text": "day", "start": 0.3, "end": 0.6 }] },
+            { "words": [{ "text": "It", "start": 0.8, "end": 0.9 }, { "text": "ended.", "start": 0.9, "end": 1.4 }] },
+        ]);
+        assert!(check_times(&script, &mut fine, 1.5).is_empty());
+        // The mix's rounding leaves 20 ms: taken off without a word.
+        let mut close = fine.clone();
+        close[0]["words"][1]["end"] = json!(0.82);
+        assert!(check_times(&script, &mut close, 1.5).is_empty());
+        assert_eq!(close[0]["words"][1]["end"], json!(0.8));
+        let mut wrong = json!([
+            { "words": [{ "text": "One", "start": 0.1, "end": 0.5 }, { "text": "day", "start": 0.3, "end": 0.6 }] },
+            { "words": [{ "text": "ended.", "start": 0.2, "end": 1.4 }] },
+        ]);
+        let problems = check_times(&script, &mut wrong, 1.5);
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert!(problems[0].contains("by 200 ms"), "{problems:?}");
+        assert!(
+            problems[1].contains("1 words timed and the script 2: missing It"),
+            "{problems:?}"
+        );
+        assert!(
+            problems[2].contains("before the word before it"),
+            "{problems:?}"
+        );
+        assert_eq!(wrong[0]["words"][0]["end"], json!(0.3));
+        let mut late = fine.clone();
+        late[1]["words"][1]["start"] = json!(3.0);
+        assert!(check_times(&script, &mut late, 1.5)[0].contains("after the narration ends"));
     }
 
     #[test]

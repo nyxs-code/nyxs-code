@@ -128,6 +128,11 @@ export interface VoiceResult {
   guessed: string[];
   /** The service's times didn't match the text letter by letter. */
   estimated: boolean;
+  /** Words whose start was put on their sound now (the service gave them off): the line from 1,
+   *  where the word starts in the narration, and how many milliseconds it moved. */
+  moved?: { line: number; word: string; at: number; by: number }[];
+  /** What the check of the word times found (words missing, out of order, overlapping); empty when fine. */
+  timing?: string[];
   /** Lines said now; the rest came from the cache. */
   made: number;
   /** Characters sent to the service. */
@@ -617,9 +622,18 @@ function cost(m: VoiceResult): string {
     m.guessed.length ? `Not in the dictionary, so said by spelling rules (fix with pronunciations if wrong): ${m.guessed.join(", ")}.` : "",
     levels(m),
     m.estimated ? "Some word times are estimated: the service read the text differently from how it's written. Check the sync there." : "",
+    movedText(m),
+    m.timing?.length ? `The word times failed their check, so check the sync there before placing anything on them: ${m.timing.join(" ")}` : "",
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** The words the service gave off their sound, already put right in the times below and in the captions. */
+function movedText(m: VoiceResult): string {
+  if (!m.moved?.length) return "";
+  const each = m.moved.map((w) => `line ${w.line} "${w.word}" at ${w.at.toFixed(2)} s (${w.by > 0 ? "+" : "-"}${Math.abs(w.by / 1000).toFixed(2)} s)`);
+  return `Word starts put where their sound starts (the service gave them off): ${each.join(", ")}. The times here and the captions already have them.`;
 }
 
 /** Each speaker's level, so an uneven cast is noticed without hearing it. */

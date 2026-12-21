@@ -213,6 +213,18 @@ describe("a narration on the timeline", () => {
     expect(r.message).toContain("2: 1.00 Four, 1.30 five.");
   });
 
+  it("says which word starts were put on their sound, and when the times failed their check", () => {
+    const tl = base();
+    const lines = spoken("One two.", "Cancel it.");
+    const moved = [{ line: 2, word: "Cancel", at: 0.7, by: -200 }];
+    const r = placeVoice(tl, compId(tl), result(lines, "voice", { moved, timing: [] }), {}, options, 0);
+    expect(r.message).toContain('Word starts put where their sound starts (the service gave them off): line 2 "Cancel" at 0.70 s (-0.20 s).');
+    expect(r.message).not.toContain("failed their check");
+    const bad = placeVoice(tl, compId(tl), result(lines, "voice", { timing: ["Line 2 has 1 words timed and the script 2: missing it."] }), {}, null, 0);
+    expect(bad.message).toContain("The word times failed their check, so check the sync there before placing anything on them: Line 2 has 1 words timed");
+    expect(bad.message).not.toContain("Word starts put");
+  });
+
   it("takes another track when the Voice one is busy", () => {
     let tl = base();
     for (const name of ["a", "b"]) tl = placeVoice(tl, compId(tl), result(spoken("One two."), name), {}, null, 0).timeline;
