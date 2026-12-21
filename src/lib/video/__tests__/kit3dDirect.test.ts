@@ -575,15 +575,18 @@ describe("the plan, checked before drawing", () => {
   });
 
   it("finds nothing wrong in a plain scene told well", () => {
-    const scene = direct({
-      stage: ROOM, length: 240, flow: true, props: { logbook: "book" },
+    const plan = (flow: boolean | "smooth") => direct({
+      stage: ROOM, length: 240, flow, props: { logbook: "book" },
       cast: {
         guard: { at: "desk", height: 1.66, wide: 1.3, holds: "mug", feel: "worried", look: "dial", beats: [{ at: 12, do: "flinch" }, { at: 110, look: "boss" }, { at: 150, do: "shrug", feel: "sad" }] },
         boss: { height: 1.94, wide: 0.8, beats: [{ at: 80, enter: "door", to: "far" }, { at: 150, do: "laugh" }, { at: 200, look: "guard" }] },
       },
       camera: [{ at: 0, on: ["guard", "dial"], size: "wide" }, { at: 70, on: "dial", size: "detail" }, { at: 150, on: ["guard", "boss"], size: "full" }, { at: 220, on: "boss", size: "close" }],
     });
-    expect(scene.issues.filter((i: { severity: string }) => i.severity !== "low")).toEqual([]);
+    const serious = (scene: AnyScene) => scene.issues.filter((i: { severity: string }) => i.severity !== "low").map((i: { code: string }) => i.code);
+    expect(serious(plan("smooth"))).toEqual([]);
+    // With the moves eased one by one, the camera slows nearly to a stop on each framing: only that is said.
+    expect([...new Set(serious(plan(true)))].sort()).toEqual(["camera-still", "camera-stop"]);
   });
 });
 
