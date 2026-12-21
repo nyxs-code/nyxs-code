@@ -129,7 +129,7 @@ export const REVIEW_TOOLS: VideoToolDef[] = [
   {
     name: "check",
     description:
-      "Draws every frame of the composition once and finds faults with a program: heads and hands cut by the edge, captions over a face or left over from the last shot, arms that jump, feet that slide, characters that appear or vanish inside a shot, black, frozen or stray frames, sound that rises at the end, shots too short, too many or all in one place. Faults of characters need the 3D kit (@nyxs/3d). Answers the list and one image of the frames to look at. Run it before looking at a draft frame by frame, and again after fixing. It doesn't see whether the story is understood or a drawing is ugly: that is still looked at.",
+      "Draws every frame of the composition once and finds faults with a program: heads and hands cut by the edge, captions over a face or left over from the last shot, arms that jump, feet that slide, characters that appear or vanish inside a shot, black, frozen or stray frames, sound that rises at the end, shots too short, too many or all in one place, surfaces brighter than #c8c4bc, pure black, dark faces or faces lost against the background, and a sentence that starts on the same picture. Faults of characters need the 3D kit (@nyxs/3d). Answers the list and one image of the frames to look at. Run it before looking at a draft frame by frame, and again after fixing. It doesn't see whether the story is understood or a drawing is ugly: that is still looked at.",
     inputSchema: schema({ frame_range: { type: "array", items: { type: "number" }, description: "[first, last]; everything without it." } }),
     readOnly: true,
     run: async (input, ctx) => {
