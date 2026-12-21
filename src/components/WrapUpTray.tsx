@@ -14,7 +14,7 @@ const ICONS: Record<WrapUpAction, typeof CheckCheck> = {
 
 /**
  * The last turn's card over the composer, as the session recap shows there: its wrap-up
- * (turnWrapUp.ts: recap, the question it asks, next-step buttons) and the tasks it proposed
+ * (turnWrapUp.ts: recap, the question it asks, the replies it offers, next-step buttons) and the tasks it proposed
  * (proposeTask.ts), in one card rather than cards between the reply's texts. It goes with the
  * next message, or for good when closed, which also takes the recap off the session's row in
  * the sidebar.
@@ -24,15 +24,20 @@ export function WrapUpTray({
   replyId,
   wrapUp,
   proposals = [],
+  suggestion,
 }: {
   chatId: string;
   replyId: string;
   wrapUp?: WrapUp | null;
   proposals?: { title: string; message: string }[];
+  /** The next-prompt suggestion for this reply: offered as the reply when the wrap-up has none. */
+  suggestion?: string;
 }) {
   const t = useTranslations().wrapUp;
   const [closed, setClosed] = useState(() => wrapUpClosed(replyId));
   if (closed || (!wrapUp && !proposals.length)) return null;
+  // Models often leave `replies` out: the suggestion the app guessed for this reply stands in.
+  const replies = wrapUp?.replies?.length ? wrapUp.replies : suggestion ? [suggestion] : [];
 
   const close = () => {
     closeWrapUp(replyId);
@@ -62,6 +67,15 @@ export function WrapUpTray({
                 <MessageCircleQuestion className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden />
                 <span className="min-w-0">{wrapUp.question}</span>
               </p>
+            )}
+            {!!replies.length && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {replies.map((reply) => (
+                  <Button key={reply} onClick={() => sendAsUser(chatId, reply)} className="h-7 px-2.5 text-[12.5px]">
+                    {reply}
+                  </Button>
+                ))}
+              </div>
             )}
             {!!wrapUp.actions?.length && (
               <div className="mt-2 flex flex-wrap gap-1.5">
