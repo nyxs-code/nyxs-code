@@ -59,6 +59,8 @@ interface Options {
   /** Clips were put between others. */
   onReordered(done: Reordered): void;
   focus(): void;
+  /** A drag started (true) or ended (false): the lanes keep room past the end meanwhile. */
+  setDragging?(on: boolean): void;
 }
 
 function currentComp(): Composition | null {
@@ -72,7 +74,7 @@ function currentComp(): Composition | null {
  * directly (never stale props) and are stable, so memoized clips don't re-render for them.
  * Every drag is a store gesture: one undo step, cancelled with Escape.
  */
-export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee, setInsertion, onReordered, focus }: Options) {
+export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee, setInsertion, onReordered, focus, setDragging }: Options) {
   return useMemo(() => {
     let settle: ReturnType<typeof setTimeout> | undefined;
     /** How far from their place the held clips are drawn. A variable and not state: it changes with every
@@ -118,6 +120,7 @@ export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee,
         if (!started) {
           if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < threshold) return;
           started = true;
+          setDragging?.(true);
           spec.start?.();
         }
         autoScroll(ev, spec.fromHeader);
@@ -127,10 +130,12 @@ export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee,
         cleanup();
         if (started) spec.end?.();
         else spec.click?.(ev);
+        if (started) setDragging?.(false);
       };
       const onCancel = () => {
         cleanup();
         if (started) (spec.cancel ?? spec.end)?.();
+        if (started) setDragging?.(false);
       };
       const onKey = (ev: KeyboardEvent) => {
         if (ev.key !== "Escape") return;
@@ -464,5 +469,5 @@ export function useTimelineInteractions({ lanes, scroller, setGuide, setMarquee,
       transitionPointerDown,
       trackReorderStart,
     };
-  }, [lanes, scroller, setGuide, setMarquee, setInsertion, onReordered, focus]);
+  }, [lanes, scroller, setGuide, setMarquee, setInsertion, onReordered, focus, setDragging]);
 }

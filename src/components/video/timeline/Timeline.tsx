@@ -77,7 +77,7 @@ import { revealClipSection } from "@/lib/video/inspectorFocus";
 import { useTranscriptSelectionFrames } from "@/lib/video/transcriptSelection";
 import { useSilencePreview } from "@/lib/video/silencePreview";
 import { askNyxsAboutVideo, selectionOf, type VideoSelection } from "@/lib/video/editorSelection";
-import { CLIP_INSET, HEADER_WIDTH, RULER_HEIGHT, TAIL_PX, fitZoom, layoutRows, playheadLeft, rowAt, visibleClips } from "./geometry";
+import { CLIP_INSET, HEADER_WIDTH, RULER_HEIGHT, fitZoom, laneWidthFor, layoutRows, playheadLeft, rowAt, visibleClips } from "./geometry";
 import { TimelineClip } from "./TimelineClip";
 import { TimelineRuler } from "./TimelineRuler";
 import { TrackHeader } from "./TrackHeader";
@@ -199,7 +199,8 @@ export function Timeline({ className }: TimelineProps) {
   const silenceCut = useSilencePreview();
 
   const focus = useCallback(() => rootRef.current?.focus({ preventScroll: true }), []);
-  const act = useTimelineInteractions({ lanes: lanesRef, scroller: scrollerRef, setGuide, setMarquee, setInsertion, onReordered: tellReordered, focus });
+  const [dragging, setDragging] = useState(false);
+  const act = useTimelineInteractions({ lanes: lanesRef, scroller: scrollerRef, setGuide, setMarquee, setInsertion, onReordered: tellReordered, focus, setDragging });
 
   const mediaProject = useMemo<MediaProject | null>(() => (project ? { workspace: project.workspace, slug: project.slug } : null), [project]);
   const assets = useMemo(() => new Map((timeline?.assets ?? []).map((a) => [a.id, a])), [timeline?.assets]);
@@ -216,7 +217,7 @@ export function Timeline({ className }: TimelineProps) {
 
   const duration = comp?.durationInFrames ?? 0;
   const fps = comp?.fps ?? 30;
-  const laneWidth = Math.max(duration * zoom + TAIL_PX, view.width);
+  const laneWidth = laneWidthFor(duration, zoom, view.width, dragging);
   const lanesHeight = Math.max(layout.height + 48, view.height - RULER_HEIGHT);
 
   // Visible window in lane px, quantized.

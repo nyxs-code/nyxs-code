@@ -87,6 +87,34 @@ export function rulerLabel(frame: number, fps: number, withFrames: boolean): str
   return withFrames ? `${base}:${two(frame % f)}` : base;
 }
 
+/**
+ * How wide the lanes are, in px: the view when the whole composition fits in it, so there is
+ * nothing to scroll to (the space after the end still shows); otherwise the composition and a
+ * tail past its end to drop clips on. While a drag is on the tail is always there, so a clip
+ * carried to the edge of a fitted timeline still finds room to go on.
+ */
+export function laneWidthFor(durationInFrames: number, zoom: number, viewWidth: number, dragging = false): number {
+  const content = durationInFrames * zoom;
+  if (content <= viewWidth && !dragging) return viewWidth;
+  return Math.max(content + TAIL_PX, viewWidth);
+}
+
+/**
+ * The ruler's ticks from the left of the view to its right, never past the ruler's own `width`:
+ * the view's window is rounded out by a few hundred px, and ticks drawn there (absolutely placed)
+ * made the timeline scroll that far past its end, to an empty stretch.
+ */
+export function rulerTicks(viewLeft: number, viewRight: number, zoom: number, fps: number, width: number): { ticks: { x: number; major: boolean; frame: number }[]; withFrames: boolean } {
+  const { major, minor } = rulerStep(zoom, fps);
+  const withFrames = major < Math.round(fps);
+  const firstFrame = Math.max(0, Math.floor(viewLeft / zoom / major) * major);
+  const lastFrame = Math.min(viewRight, width) / zoom;
+  const ticks: { x: number; major: boolean; frame: number }[] = [];
+  const sub = major / minor;
+  for (let f = firstFrame; f <= lastFrame; f += sub) ticks.push({ x: f * zoom, major: f % major === 0, frame: f });
+  return { ticks, withFrames };
+}
+
 /** Zoom that fits `frames` in `widthPx`. */
 export function fitZoom(frames: number, widthPx: number): number {
   return Math.max(0.0001, (widthPx - 24) / Math.max(1, frames));

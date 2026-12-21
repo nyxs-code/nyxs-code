@@ -2,7 +2,7 @@ import { memo, useState, type MouseEvent as ReactMouseEvent, type PointerEvent a
 import type { Marker, TimelineComment } from "@/lib/video/timelineSchema";
 import { usePlayhead } from "@/lib/video/timelineStore";
 import { cn } from "@/lib/utils";
-import { RULER_HEIGHT, playheadLeft, rulerLabel, rulerStep } from "./geometry";
+import { RULER_HEIGHT, playheadLeft, rulerLabel, rulerTicks } from "./geometry";
 import { TimelineCommentPin } from "./TimelineCommentPin";
 
 export interface TimelineRulerProps {
@@ -34,19 +34,13 @@ export interface TimelineRulerProps {
 }
 
 export const TimelineRuler = memo(function TimelineRuler(p: TimelineRulerProps) {
-  const { major, minor } = rulerStep(p.zoom, p.fps);
-  const withFrames = major < Math.round(p.fps);
-  const firstFrame = Math.max(0, Math.floor(p.viewLeft / p.zoom / major) * major);
-  const lastFrame = p.viewRight / p.zoom;
-  const ticks: { x: number; major: boolean; frame: number }[] = [];
-  const sub = major / minor;
-  for (let f = firstFrame; f <= lastFrame; f += sub) {
-    ticks.push({ x: f * p.zoom, major: f % major === 0, frame: f });
-  }
+  const { ticks, withFrames } = rulerTicks(p.viewLeft, p.viewRight, p.zoom, p.fps, p.width);
 
   return (
     <div
-      className="relative shrink-0 cursor-text bg-bg-100"
+      // Clipped sideways only: the last label, centred on its tick, would still reach past the end
+      // and add a few px to scroll; the flags and pins keep showing below.
+      className="relative shrink-0 cursor-text bg-bg-100 [overflow-x:clip]"
       style={{ width: p.width, height: RULER_HEIGHT }}
       onPointerDown={p.onScrubStart}
       onContextMenu={(e) => {
