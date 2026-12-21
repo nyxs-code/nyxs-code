@@ -5,7 +5,7 @@ vi.mock("@/lib/ipc", () => ({
   invoke: vi.fn(async (cmd: string) => (cmd === "nyxs_trail" ? [{ what: "agent_git", ago: 500, times: 3 }] : null)),
 }));
 
-import { areaOf, keyName, noteUiStep, recentTrail, uiTrail } from "@/lib/reportContext";
+import { areaOf, keyName, noteUiStep, recentTrail, uiTrail, watchUiSteps } from "@/lib/reportContext";
 
 const key = (k: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "altKey" | "shiftKey", boolean>> = {}) =>
   keyName({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
@@ -19,6 +19,17 @@ describe("the interface's trail", () => {
     expect(key("Enter")).toBe("Enter");
     expect(key("Escape")).toBe("Escape");
     expect(key("Tab", { shiftKey: true })).toBe("Shift+Tab");
+  });
+
+  it("takes a key event without a key, as the browser's autofill sends", () => {
+    const thrown = vi.fn((e: ErrorEvent) => e.preventDefault());
+    window.addEventListener("error", thrown);
+    watchUiSteps();
+    document.body.innerHTML = "<input>";
+    document.querySelector("input")!.dispatchEvent(new Event("keydown", { bubbles: true }));
+    window.removeEventListener("error", thrown);
+    expect(thrown).not.toHaveBeenCalled();
+    expect(uiTrail()).toEqual([]);
   });
 
   it("places an element by the app's landmarks", () => {

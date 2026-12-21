@@ -28,6 +28,10 @@ describe("the editor's shortcuts", () => {
     expect(shortcutAction(key("I", { shift: true }))).toBeNull();
   });
 
+  it("leaves alone a key event without a key, as the browser's autofill sends", () => {
+    expect(shortcutAction(new Event("keydown") as KeyboardEvent)).toBeNull();
+  });
+
   it("leaves alone what no row claims", () => {
     expect(shortcutAction(key("x"))).toBeNull();
     expect(shortcutAction(key("z"))).toBeNull();

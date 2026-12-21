@@ -189,7 +189,8 @@ export const SHORTCUT_GROUPS: readonly { group: ShortcutGroup; label: "scGroupPl
 ];
 
 export interface ShortcutEvent {
-  key: string;
+  /** Missing in the plain `keydown` the browser sends when it fills in a field. */
+  key?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -198,7 +199,8 @@ export interface ShortcutEvent {
 
 /** The action an event is, or null. Ctrl and Cmd are the same key. */
 export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
-  const key = e.key.toLowerCase();
+  const key = e.key?.toLowerCase();
+  if (!key) return null;
   const mod = e.ctrlKey || e.metaKey;
   // A symbol like "?" already is the shifted key, and which keys need Shift for it depends on the
   // layout (Shift+/ in English, Shift+' in Spanish): its Shift says nothing.

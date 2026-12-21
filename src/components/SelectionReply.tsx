@@ -184,7 +184,8 @@ export function SelectionReply({
         if (replyingRef.current && !inside(e.target) && outsideChat(e.target)) return;
         close();
       }
-      else if (!replyingRef.current && (e.shiftKey || e.key.startsWith("Arrow"))) read(e);
+      // Filling in a field, the browser sends a plain `keyup` with no key.
+      else if (!replyingRef.current && (e.shiftKey || (e.key as string | undefined)?.startsWith("Arrow"))) read(e);
     };
     document.addEventListener("mouseup", read);
     document.addEventListener("mousedown", onDown);

@@ -92,8 +92,10 @@ function kindOf(el: Element | null): string {
 
 const QUIET_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "CapsLock", "Dead", "Process", "Unidentified"]);
 
-/** `Ctrl+Shift+K`, `Enter`, `Escape`; null for a plain character, which says what was typed. */
-export function keyName(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">): string | null {
+/** `Ctrl+Shift+K`, `Enter`, `Escape`; null for a plain character, which says what was typed, and for
+ *  an event without a key: filling in a field, the browser sends a plain `keydown` with none. */
+export function keyName(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & { key?: string }): string | null {
+  if (!e.key) return null;
   const mods = [e.ctrlKey && "Ctrl", e.metaKey && "Meta", e.altKey && "Alt", e.shiftKey && "Shift"].filter(Boolean);
   if (e.key.length === 1) return e.ctrlKey || e.metaKey || e.altKey ? [...mods, e.key.toUpperCase()].join("+") : null;
   // Editing and moving in a text say nothing; modifiers alone neither.
