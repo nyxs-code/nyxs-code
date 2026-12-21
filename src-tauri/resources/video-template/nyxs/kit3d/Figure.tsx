@@ -2215,7 +2215,13 @@ export const Figure: React.FC<FigureProps> = ({
         {s.hair === "bun" ? <Inked geometry={BALL} material={mats.hair} position={[0, H + 22, -40]} scale={[56, 50, 52]} ink={9 / 50} /> : null}
         {onHead}
         {(breath ?? cold) && !still ? (
-          <BreathIn seed={seed} talking={talkAt(talk, seed)} mouth={[0, FIGURE_AT.head.mouth, headFront(0, FIGURE_AT.head.mouth)]} unit={900 / 1.7} />
+          <BreathIn
+            seed={seed}
+            talking={talkAt(talk, seed)}
+            mouth={[0, FIGURE_AT.head.mouth, headFront(0, FIGURE_AT.head.mouth)]}
+            unit={900 / 1.7}
+            clearOf={{ center: [0, FIGURE_AT.head.crown * 0.5, 0], radius: FIGURE_AT.head.halfWidth * 0.95 }}
+          />
         ) : null}
       </group>
       </group>

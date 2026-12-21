@@ -6,20 +6,30 @@ import { puffTexture, SoftBits } from "./fxreal";
 import { rad, type Vec3 } from "./math";
 import { useWorld } from "./World";
 
-const MOUTH_COLOR = "#eef2f6";
+// A translucent grey-white: lit by a bright sky it stays under #c8c4bc, so it never glows like a lamp.
+const MOUTH_COLOR = "#aaaaa7";
 
-/** Puffs drawn inside a head or a muzzle's group: they turn with it and still face the camera. */
-export const BreathIn: React.FC<{ seed: number; talking?: (frame: number) => number; mouth: Vec3; unit: number; size?: number }> = (p) => {
-  const { frame } = useWorld();
+/** Puffs drawn inside a head or a muzzle's group: they turn with it, face the camera and drift with the world's wind. */
+export const BreathIn: React.FC<{
+  seed: number;
+  talking?: (frame: number) => number;
+  mouth: Vec3;
+  unit: number;
+  size?: number;
+  /** The head, in the same space: no puff covers it from the camera. */
+  clearOf?: { center: Vec3; radius: number };
+}> = ({ clearOf, ...p }) => {
+  const { frame, wind } = useWorld();
   const { fps } = useVideoConfig();
-  const life = Math.max(8, Math.round(0.85 * fps));
+  const life = Math.max(8, Math.round(0.8 * fps));
   return (
     <SoftBits
       texture={puffTexture(p.seed % 3)}
       color={MOUTH_COLOR}
-      bits={breathBits(frame, fps, p)}
-      max={Math.ceil(life / Math.max(1, Math.round(fps / 15))) + 2}
+      bits={breathBits(frame, fps, { ...p, wind })}
+      max={Math.ceil(life / 2) + 2}
       inParent
+      clearOf={clearOf}
     />
   );
 };

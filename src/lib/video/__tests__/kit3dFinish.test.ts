@@ -11,7 +11,7 @@ vi.mock("remotion", () => ({
 
 // Loaded by path at run time: the kit is typed with the runtime's packages, not the app's.
 const kit = (file: string) => import(/* @vite-ignore */ `../../../../src-tauri/resources/video-template/nyxs/kit3d/${file}.ts`);
-const { BREATH_FRAMES, breathBits, exhaleAt } = await kit("breath");
+const { BREATH_FRAMES, breathBits, exhaleAt, talkPuffAt } = await kit("breath");
 const { PICTURE_FINISH } = await kit("pipeline");
 
 describe("the picture's finish", () => {
@@ -21,45 +21,74 @@ describe("the picture's finish", () => {
   });
 });
 
+/** A frame where a breath's puffs are well out of the mouth. */
+const puffing = (seed: number) => {
+  for (let f = 0; f < 200; f++) if (breathBits(f, 30, { seed, mouth: [0, 0, 0], unit: 1 }).length >= 3) return f + 8;
+  throw new Error("no puff");
+};
+
 describe("breath in the cold", () => {
-  it("breathes out while the chest falls, in the rhythm of `breathe`", () => {
+  it("lets out one short puff per breath, as the chest starts to fall", () => {
     for (const seed of [1, 2, 7]) {
-      let out = 0;
+      let on = 0;
       for (let f = 0; f < BREATH_FRAMES; f++) {
         const e = exhaleAt(f, seed);
         expect(e).toBeGreaterThanOrEqual(0);
         expect(e).toBeLessThanOrEqual(1);
-        // `breathe` moves the chest with sin(a): breathing out is where it goes down.
+        // `breathe` moves the chest with sin(a): the puff comes where it starts going down.
         const a = (f / BREATH_FRAMES + seed * 0.37) * Math.PI * 2;
-        if (e > 0.05) expect(Math.cos(a)).toBeLessThan(0);
-        if (e > 0) out++;
+        if (e > 0.05) expect(Math.cos(a)).toBeLessThan(0.05);
+        if (e > 0) on++;
       }
-      expect(out).toBeGreaterThan(BREATH_FRAMES * 0.4);
-      expect(out).toBeLessThan(BREATH_FRAMES * 0.6);
+      expect(on).toBeGreaterThan(5);
+      expect(on).toBeLessThan(BREATH_FRAMES * 0.2);
     }
   });
 
-  it("keeps breathing out while someone talks", () => {
-    for (let f = 0; f < BREATH_FRAMES; f++) expect(exhaleAt(f, 3, 1)).toBeGreaterThanOrEqual(0.75);
+  it("while talking, puffs only when the mouth closes after speaking, spaced out", () => {
+    // Speech of 20 frames, a pause of 6, again and again.
+    const talking = (f: number) => (((f % 26) + 26) % 26 < 20 ? 0.6 : 0.02);
+    const at: number[] = [];
+    for (let f = 0; f < 200; f++) if (talkPuffAt(talking, f) > 0) at.push(f);
+    expect(at.length).toBeGreaterThan(5);
+    for (const f of at) expect(((f % 26) + 26) % 26).toBe(20);
+    for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(14);
+    // A mouth that keeps moving never fills the air.
+    expect(Array.from({ length: 120 }, (_, f) => talkPuffAt(() => 0.5, f)).every((v) => v === 0)).toBe(true);
   });
 
-  it("is a pure function of the frame: the same puffs, few, faint and going out of the mouth", () => {
-    const o = { seed: 4, mouth: [0, 0, 0] as const, unit: 1 };
-    for (let frame = 0; frame < 200; frame += 7) {
-      const bits = breathBits(frame, 30, o);
-      expect(breathBits(frame, 30, o)).toEqual(bits);
-      expect(bits.length).toBeLessThanOrEqual(Math.ceil(26 / 2) + 2);
-      for (const b of bits) {
-        expect(b.alpha).toBeLessThanOrEqual(0.32);
-        expect(b.pos[2]).toBeGreaterThan(0);
-        expect(b.pos[2]).toBeLessThan(0.6);
-        expect(b.size).toBeLessThan(0.3);
+  it("is born in front of the lips and goes away: faint, never on the mouth, gone in under a second", () => {
+    const talking = (f: number) => (((f % 26) + 26) % 26 < 20 ? 0.6 : 0.02);
+    for (const o of [{ seed: 4, mouth: [0, 0, 0] as const, unit: 1 }, { seed: 4, talking, mouth: [0, 0, 0] as const, unit: 1 }]) {
+      for (let frame = 0; frame < 200; frame += 3) {
+        const bits = breathBits(frame, 30, o);
+        expect(breathBits(frame, 30, o)).toEqual(bits);
+        expect(bits.length).toBeLessThanOrEqual(14);
+        for (const b of bits) {
+          expect(b.alpha).toBeLessThanOrEqual(0.45);
+          expect(b.pos[2]).toBeGreaterThanOrEqual(0.035);
+          expect(b.pos[2]).toBeLessThan(0.5);
+          expect(b.pos[1]).toBeGreaterThan(0);
+          expect(b.size).toBeLessThan(0.25);
+          // Close to the lips it is nearly invisible.
+          if (b.pos[2] < 0.045) expect(b.alpha).toBeLessThan(0.05);
+        }
       }
     }
+  });
+
+  it("drifts with the world's wind", () => {
+    const f = puffing(2);
+    const still = breathBits(f, 30, { seed: 2, mouth: [0, 0, 0], unit: 1 });
+    const windy = breathBits(f, 30, { seed: 2, mouth: [0, 0, 0], unit: 1, wind: { strength: 1, dir: [1, 0] } });
+    expect(still.length).toBeGreaterThan(0);
+    expect(still.every((b: { drift?: unknown }) => !b.drift)).toBe(true);
+    expect(Math.max(...windy.map((b: { drift: number[] }) => b.drift[0]))).toBeGreaterThan(0.05);
   });
 
   it("scales with the space it is drawn in", () => {
-    const at = (unit: number) => breathBits(40, 30, { seed: 2, talking: () => 1, mouth: [0, 0, 0], unit });
+    const f = puffing(2);
+    const at = (unit: number) => breathBits(f, 30, { seed: 2, mouth: [0, 0, 0], unit });
     const m = at(1);
     const d = at(529);
     expect(m.length).toBeGreaterThan(0);

@@ -85,7 +85,15 @@ function streakTexture() {
   });
 }
 
-export type Soft = { pos: Vec3; size: number; spin: number; alpha: number; color?: string };
+export type Soft = {
+  pos: Vec3;
+  size: number;
+  spin: number;
+  alpha: number;
+  color?: string;
+  /** Metres added in the world after the bit leaves its parent's space (`inParent`): the wind's push. */
+  drift?: Vec3;
+};
 
 /**
  * Soft cards that face the camera, each with its own opacity and colour, drawn back to front so smoke in
@@ -100,7 +108,12 @@ export const SoftBits: React.FC<{
   lit?: boolean;
   /** `true`: the bits' places and sizes are in the space of the group they are drawn in (a head), and still face the camera. */
   inParent?: boolean;
-}> = ({ texture, color, bits, max, glow, lit = true, inParent = false }) => {
+  /**
+   * A ball (in the same space as the bits) no bit may cover from the camera: a bit nearer than it that would lie over
+   * it in the picture fades out, so breath never hides the face it comes from, whatever the camera.
+   */
+  clearOf?: { center: Vec3; radius: number };
+}> = ({ texture, color, bits, max, glow, lit = true, inParent = false, clearOf }) => {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const { light } = useWorld();
   const geometry = useMemo(() => {
@@ -120,7 +133,7 @@ export const SoftBits: React.FC<{
     geometry.dispose();
     material.dispose();
   }, [geometry, material]);
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), z: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), axis: new THREE.Vector3(0, 0, 1), c: new THREE.Color(), sky: new THREE.Color(), space: new THREE.Matrix4() }), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), z: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), axis: new THREE.Vector3(0, 0, 1), c: new THREE.Color(), sky: new THREE.Color(), space: new THREE.Matrix4(), ball: new THREE.Vector3(), toBall: new THREE.Vector3(), to: new THREE.Vector3() }), []);
   useFrame(({ camera }) => {
     const im = mesh.current;
     if (!im) return;
@@ -135,17 +148,41 @@ export const SoftBits: React.FC<{
       tmp.space.copy(im.parent.matrixWorld);
       grow = tmp.space.getMaxScaleOnAxis();
     } else tmp.space.identity();
-    const at = (b: Soft) => tmp.p.set(b.pos[0], b.pos[1], b.pos[2]).applyMatrix4(tmp.space);
+    const at = (b: Soft) => {
+      tmp.p.set(b.pos[0], b.pos[1], b.pos[2]).applyMatrix4(tmp.space);
+      return b.drift ? tmp.p.set(tmp.p.x + b.drift[0], tmp.p.y + b.drift[1], tmp.p.z + b.drift[2]) : tmp.p;
+    };
+    // The ball to keep clear, in the world, and how wide it looks from the camera.
+    let ballFar = 0;
+    let ballAngle = 0;
+    if (clearOf) {
+      tmp.ball.set(clearOf.center[0], clearOf.center[1], clearOf.center[2]).applyMatrix4(tmp.space);
+      ballFar = camera.position.distanceTo(tmp.ball);
+      tmp.toBall.copy(tmp.ball).sub(camera.position);
+      ballAngle = Math.asin(Math.min(1, (clearOf.radius * grow) / Math.max(ballFar, 1e-4)));
+    }
+    /** 0..1: how much of a bit may show, by how far it is in the picture from the ball it must not cover. */
+    const clear = (p: THREE.Vector3, size: number) => {
+      if (!clearOf) return 1;
+      const far = camera.position.distanceTo(p);
+      if (far >= ballFar) return 1;
+      const apart = tmp.to.copy(p).sub(camera.position).angleTo(tmp.toBall);
+      // A puff's soft edge may brush the head's outline; its core never sits over the head.
+      const own = Math.atan((0.4 * size) / Math.max(far, 1e-4));
+      return clamp((apart - ballAngle + own * 0.3) / (own * 0.8 + 0.01));
+    };
     const order = bits.slice(0, max).map((b, i) => ({ b, i, d: camera.position.distanceToSquared(at(b)) })).sort((a, b) => b.d - a.d);
     const alpha = geometry.getAttribute("aAlpha") as THREE.InstancedBufferAttribute;
     order.forEach(({ b }, n) => {
       tmp.q.copy(camera.quaternion).multiply(tmp.z.setFromAxisAngle(tmp.axis, b.spin));
-      tmp.m.compose(at(b), tmp.q, tmp.s.setScalar(Math.max(0.0001, b.size * grow)));
+      const p = at(b);
+      const shown = clear(p, b.size * grow);
+      tmp.m.compose(p, tmp.q, tmp.s.setScalar(Math.max(0.0001, b.size * grow)));
       im.setMatrixAt(n, tmp.m);
       tmp.c.set(b.color ?? color);
       if (lit) tmp.c.lerp(tmp.sky, 0.08).multiplyScalar(k);
       im.setColorAt(n, tmp.c);
-      alpha.setX(n, clamp(b.alpha));
+      alpha.setX(n, clamp(b.alpha * shown));
     });
     im.count = order.length;
     im.instanceMatrix.needsUpdate = true;
