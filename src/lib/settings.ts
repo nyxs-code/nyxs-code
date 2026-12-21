@@ -123,8 +123,31 @@ export function loadSettings(): Settings {
   return out;
 }
 
+/** Told after a save that changed something, once its keys are in the keychain (settingsSync.ts
+ *  tells the app's other windows). */
+let onSaved: (() => void) | null = null;
+export function setSettingsSavedListener(fn: (() => void) | null): void {
+  onSaved = fn;
+}
+
+/** JSON with each object's keys sorted: two windows build the same settings in different orders. */
+function sortedJson(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
+  );
+}
+
+function storedConfigJson(): string {
+  try {
+    return sortedJson(JSON.parse(localStorage.getItem(scopedStorageKey()) ?? "{}"));
+  } catch {
+    return "";
+  }
+}
+
 export function saveSettings(settings: Settings): void {
   const config: Partial<Record<ProviderId, ProviderConfig>> = {};
+  const writes: Promise<unknown>[] = [];
   for (const id of Object.keys(settings) as ProviderId[]) {
     const { apiKey, ...rest } = settings[id];
     config[id] = rest;
@@ -132,11 +155,17 @@ export function saveSettings(settings: Settings): void {
     if (next !== (keyCache[id] ?? "")) {
       if (next) keyCache[id] = next;
       else delete keyCache[id];
-      void setSecret(scopedAccount(id), next);
+      writes.push(Promise.resolve(setSecret(scopedAccount(id), next)).catch(() => undefined));
       if (currentUserId) noteKeyChange(currentUserId, id, next);
     }
   }
+  // Saving what is already stored (a window that just read it) tells nobody: no back and forth.
+  const changed = writes.length > 0 || sortedJson(config) !== storedConfigJson();
   writeStoredConfig(config);
+  if (changed && onSaved) {
+    const tell = onSaved;
+    void Promise.all(writes).then(tell);
+  }
 }
 
 export function hasKey(settings: Settings, provider: ProviderId): boolean {

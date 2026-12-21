@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { createFromMedia, createProject, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { setVideoModelSource } from "@/lib/video/videoChats";
 import { ChatColumn } from "./ChatColumn";
+import { VideoModelDialogs } from "./chat/VideoModelDialogs";
 import { VideoChatPane, type VideoFirstMessage } from "./chat/VideoChatPane";
 import { isMediaFile, presetFor, projectNameFrom } from "./newProject";
 import { ThemeScene } from "./ThemeScene";
@@ -177,6 +178,7 @@ export function VideoApp() {
         </div>
       </main>
       <PublishHost />
+      <VideoModelDialogs />
     </div>
   );
 }

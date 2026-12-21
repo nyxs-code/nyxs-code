@@ -16,6 +16,7 @@ import { isComposingKey } from "@/lib/imeKeys";
 import type { PickedElement } from "@/lib/pickedElement";
 import { useAutoHeight } from "@/lib/useAutoHeight";
 import { useSettings } from "@/lib/useSettings";
+import { openVideoManageModels, openVideoProviders } from "../chat/modelDialogs";
 import { ChipMenu } from "./ChipMenu";
 import type { AskOptions } from "./types";
 import { useHomeModel } from "./useHomeModel";
@@ -170,6 +171,8 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, fi
             models={model.models}
             selectedModel={model.selectedModel}
             onSelect={model.onModelChange}
+            onConnectProvider={openVideoProviders}
+            onManageModels={openVideoManageModels}
             effort={model.effort}
             onEffortChange={model.onEffortChange}
             effortLevels={model.effortLevels}

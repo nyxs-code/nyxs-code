@@ -45,6 +45,7 @@ vi.mock("../chat/VideoChatPane", () => ({
     return <div data-testid="chat-pane" />;
   },
 }));
+vi.mock("../chat/VideoModelDialogs", () => ({ VideoModelDialogs: () => null }));
 vi.mock("../useToolHost", () => ({ useToolHost: (chat: string | undefined) => void h.toolChat.push(chat) }));
 vi.mock("../ThemeScene", () => ({ ThemeScene: () => null }));
 vi.mock("@/components/video/publish/PublishHost", () => ({ PublishHost: () => null }));

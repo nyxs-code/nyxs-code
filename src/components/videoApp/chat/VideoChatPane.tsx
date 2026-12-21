@@ -10,6 +10,7 @@ import { useJsonStable } from "@/lib/stableProps";
 import type { PendingApproval, PendingQuestion } from "@/lib/usePermissionPrompts";
 import { useChatScroll } from "@/lib/useChatScroll";
 import { VIDEO_ASK_EVENT, type VideoAsk } from "@/lib/video/editorSelection";
+import { openVideoManageModels, openVideoProviders } from "./modelDialogs";
 import { useChatModel } from "./useChatModel";
 import { useVideoChat, VideoChatSendError } from "./useVideoChat";
 import { videoChatFillRef } from "./videoChatInput";
@@ -161,6 +162,8 @@ export function VideoChatPane({ workspace, project, chatId: asked, firstMessage,
           effort={model.effort}
           onEffortChange={model.onEffortChange}
           effortLevels={model.effortLevels}
+          onOpenSettings={openVideoProviders}
+          onManageModels={openVideoManageModels}
           onSendMessage={(payload) => send(payload)}
           // Written while it works: Nyxs runs it once the turn ends.
           onQueue={(payload) => void send(payload).catch(noop)}

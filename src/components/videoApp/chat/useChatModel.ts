@@ -5,14 +5,16 @@ import { claudeCodeEffectiveEffort, claudeCodeEffortLevels } from "@/lib/claudeC
 import { EFFORT_LEVELS, loadEffort, saveEffort, type EffortLevel } from "@/lib/effort";
 import { useTranslations } from "@/lib/i18n";
 import { getModel } from "@/lib/models";
-import { loadSelectedModel, loadSettings, saveSelectedModel } from "@/lib/settings";
+import { loadSelectedModel, saveSelectedModel } from "@/lib/settings";
+import { useWindowSettings } from "@/lib/windowSettings";
 
 /** The model chip of the project's chat: the models Nyxs' picker offers, the chat's model and
  *  effort, or the ones picked here for its next message. A chat not started yet takes the one
  *  picked in Nyxs and the start; picking here picks it there too, as Nyxs' picker does. */
 export function useChatModel(chatModel: string | undefined, chatEffort: EffortLevel | undefined) {
   const t = useTranslations();
-  const [settings] = useState(loadSettings);
+  // The window's copy: what its dialogs connect or switch on shows here at once.
+  const [settings] = useWindowSettings();
   const models = useModelOptions({ t, settings });
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedEffort, setPickedEffort] = useState<EffortLevel | null>(null);
