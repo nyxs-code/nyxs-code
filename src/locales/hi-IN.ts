@@ -7142,6 +7142,8 @@ const t: Translations = {
     newsShorts: "बेहतरीन पल, वर्टिकल और कैप्शन के साथ।",
     newsBackground: "बैकग्राउंड हटाएँ और पीछे टेक्स्ट रखें।",
     newsRecord: "आपकी आवाज़, कैमरा या स्क्रीन।",
+    newsMove: "फ़ोटो और टाइटल आपके गाने पर तैरते हैं।",
+    newsDraw: "घेरा बनाएँ, एजेंट समझ जाता है।",
     quickTitle: "झटपट काम",
     quickPrev: "पिछले काम",
     quickNext: "और काम",

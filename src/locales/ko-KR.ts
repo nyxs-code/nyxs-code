@@ -7142,6 +7142,8 @@ const t: Translations = {
     newsShorts: "좋은 순간을 세로로, 자막과 함께.",
     newsBackground: "배경을 지우고 뒤에 글자를 넣으세요.",
     newsRecord: "목소리, 카메라 또는 화면.",
+    newsMove: "사진과 제목이 노래에 맞춰 떠다녀요.",
+    newsDraw: "동그라미만 치면 에이전트가 알아봐요.",
     quickTitle: "빠른 작업",
     quickPrev: "이전 작업",
     quickNext: "다음 작업",

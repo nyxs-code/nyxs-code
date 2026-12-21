@@ -6818,6 +6818,8 @@ export interface Translations {
     newsShorts: string;
     newsBackground: string;
     newsRecord: string;
+    newsMove: string;
+    newsDraw: string;
     quickTitle: string;
     quickPrev: string;
     quickNext: string;

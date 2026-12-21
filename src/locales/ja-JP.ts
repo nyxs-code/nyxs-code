@@ -7142,6 +7142,8 @@ const t: Translations = {
     newsShorts: "見どころを縦型の字幕付きで。",
     newsBackground: "背景を消して、後ろに文字を。",
     newsRecord: "声、カメラ、画面を録画。",
+    newsMove: "写真やタイトルが曲に合わせて浮かびます。",
+    newsDraw: "丸で囲めば、エージェントに伝わります。",
     quickTitle: "クイック操作",
     quickPrev: "前の操作",
     quickNext: "次の操作",

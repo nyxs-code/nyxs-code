@@ -7142,6 +7142,8 @@ const t: Translations = {
     newsShorts: "Momen terbaik, vertikal dan bersubtitle.",
     newsBackground: "Hapus latar dan taruh teks di belakangmu.",
     newsRecord: "Suaramu, kamera, atau layar.",
+    newsMove: "Foto dan judul melayang mengikuti lagumu.",
+    newsDraw: "Lingkari sesuatu dan agen paham maksudmu.",
     quickTitle: "Tindakan cepat",
     quickPrev: "Tindakan sebelumnya",
     quickNext: "Tindakan lainnya",

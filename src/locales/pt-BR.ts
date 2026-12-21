@@ -7142,6 +7142,8 @@ const t: Translations = {
     newsShorts: "Os melhores momentos, na vertical e com legendas.",
     newsBackground: "Tire o fundo e ponha um texto atrás de você.",
     newsRecord: "Sua voz, a câmera ou a tela.",
+    newsMove: "Fotos e títulos que flutuam com sua música.",
+    newsDraw: "Circule algo e o agente entende o que você quer.",
     quickTitle: "Ações rápidas",
     quickPrev: "Ações anteriores",
     quickNext: "Mais ações",
