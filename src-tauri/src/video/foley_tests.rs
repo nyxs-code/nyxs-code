@@ -310,7 +310,8 @@ fn write_samples() {
 
 /// The walks of a real composition, from what `review.mjs` `steps` answered: `NYXS_FOLEY_FOUND=<its done event as
 /// JSON> NYXS_FOLEY_SAMPLES=<folder> cargo test --lib video::foley::tests::real_walks -- --ignored`. Writes one WAV
-/// per walk and checks that every step lands on its frame.
+/// per walk and checks that every step lands on its frame. `NYXS_FOLEY_GROUND` (grass, gravel, wood, snow, water, tile)
+/// sets the ground, tile by default.
 #[test]
 #[ignore]
 fn real_walks() {
@@ -322,18 +323,21 @@ fn real_walks() {
     fs::create_dir_all(&dir).unwrap();
     let fps = found["fps"].as_f64().unwrap_or(30.0);
     let walkers = found["walkers"].as_array().cloned().unwrap_or_default();
+    let ground: Surface = std::env::var("NYXS_FOLEY_GROUND")
+        .map(|g| serde_json::from_value(Value::String(g)).expect("NYXS_FOLEY_GROUND"))
+        .unwrap_or(Surface::Tile);
     let started = Instant::now();
-    let planned = plan(&walkers, fps, Surface::Tile, &[], &[]);
+    let planned = plan(&walkers, fps, ground, &[], &[]);
     let mut late = 0;
     let mut total = 0;
     for (i, p) in planned.iter().enumerate() {
         let seed = mix(&[i as u64 + 1, p.steps.len() as u64]);
-        let w = walk(&p.steps, fps, Surface::Tile, None, seed);
+        let w = walk(&p.steps, fps, ground, None, seed);
         let file = dir.join(format!("steps-{}-{}.wav", stem_of(&p.name), w.start_frame));
         fs::write(&file, wav_bytes(&w.sound)).unwrap();
         // Each step alone, as the walk lays it: the walk minus the same walk with that step silent.
         let refs: Vec<&StepIn> = p.steps.iter().collect();
-        let (all, ..) = lay(&refs, w.start_frame, fps, Surface::Tile, seed, None);
+        let (all, ..) = lay(&refs, w.start_frame, fps, ground, seed, None);
         for (k, s) in p.steps.iter().enumerate() {
             let quiet = StepIn {
                 gain: 0.0,
@@ -341,7 +345,7 @@ fn real_walks() {
             };
             let mut without = refs.clone();
             without[k] = &quiet;
-            let (rest, ..) = lay(&without, w.start_frame, fps, Surface::Tile, seed, None);
+            let (rest, ..) = lay(&without, w.start_frame, fps, ground, seed, None);
             let alone = Stereo {
                 l: all.l.iter().zip(&rest.l).map(|(a, b)| a - b).collect(),
                 r: all.r.iter().zip(&rest.r).map(|(a, b)| a - b).collect(),
