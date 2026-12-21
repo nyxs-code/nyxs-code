@@ -7185,7 +7185,7 @@ const t: Translations = {
     newsRecord: "Tu voz, la cámara o la pantalla.",
     newsMove: "Fotos y textos que flotan con tu canción.",
     newsDraw: "Rodea algo y el agente sabe a qué te refieres.",
-    newsTransitions: "Cientos de transiciones que se bajan al usarlas.",
+    newsTransitions: "Una biblioteca que crece y se baja al usarla.",
     quickTitle: "Acciones rápidas",
     quickPrev: "Acciones anteriores",
     quickNext: "Más acciones",

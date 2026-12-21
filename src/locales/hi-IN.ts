@@ -7152,7 +7152,7 @@ const t: Translations = {
     newsRecord: "आपकी आवाज़, कैमरा या स्क्रीन।",
     newsMove: "फ़ोटो और टाइटल आपके गाने पर तैरते हैं।",
     newsDraw: "घेरा बनाएँ, एजेंट समझ जाता है।",
-    newsTransitions: "सैकड़ों ट्रांज़िशन, इस्तेमाल पर डाउनलोड।",
+    newsTransitions: "बढ़ती लाइब्रेरी, इस्तेमाल पर डाउनलोड।",
     quickTitle: "झटपट काम",
     quickPrev: "पिछले काम",
     quickNext: "और काम",
