@@ -25,6 +25,7 @@ void main() { gl_FragColor = mix(texture2D(from, uv), texture2D(to, uv), progres
 interface Loaded {
   program: TransitionProgram;
   images: Map<string, HTMLImageElement>;
+  sequences: Map<string, HTMLImageElement[]>;
 }
 
 const loads = new Map<string, Promise<Loaded>>();
@@ -49,9 +50,14 @@ export function loadProgram(id: string): Promise<Loaded> {
       const program = (await res.json()) as TransitionProgram;
       const problem = programProblem(program);
       if (problem) throw new Error(`transition ${id}: ${problem}`);
+      const file = (f: string) => loadImage(staticFile(`transitions/${id}/${f}`));
       const images = new Map<string, HTMLImageElement>();
-      await Promise.all(Object.entries(program.images ?? {}).map(async ([name, file]) => images.set(name, await loadImage(staticFile(`transitions/${id}/${file}`)))));
-      return { program, images };
+      const sequences = new Map<string, HTMLImageElement[]>();
+      await Promise.all([
+        ...Object.entries(program.images ?? {}).map(async ([name, f]) => images.set(name, await file(f))),
+        ...Object.entries(program.sequences ?? {}).map(async ([name, seq]) => sequences.set(name, await Promise.all(seq.files.map(file)))),
+      ]);
+      return { program, images, sequences };
     })();
     hit.catch(() => loads.delete(id));
     loads.set(id, hit);
@@ -93,7 +99,7 @@ export const ShaderTransition: React.FC<{
       .then((l) => live && setLoaded(l))
       .catch((e: unknown) => {
         console.warn(`[nyxs-video] transition ${programId} couldn't load, crossfading instead`, e);
-        if (live) setLoaded({ program: CROSSFADE, images: new Map() });
+        if (live) setLoaded({ program: CROSSFADE, images: new Map(), sequences: new Map() });
       })
       .finally(() => continueRender(handle));
     return () => {
@@ -122,7 +128,7 @@ export const ShaderTransition: React.FC<{
       return;
     }
     try {
-      painter.use(loaded.program, loaded.images);
+      painter.use(loaded.program, loaded.images, loaded.sequences);
     } catch (e) {
       console.warn(`[nyxs-video] transition ${programId} didn't compile, crossfading instead`, e);
       painter.use(CROSSFADE, new Map());

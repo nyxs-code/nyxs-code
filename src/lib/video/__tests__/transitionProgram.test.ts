@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bezierAt, programProblem, valueAt, type TransitionProgram } from "@/lib/video/transitionProgram";
+import { bezierAt, programProblem, sequenceFrame, valueAt, type TransitionProgram } from "@/lib/video/transitionProgram";
 import { emptyTimeline, validateTimeline, type Clip, type Timeline } from "@/lib/video/timelineSchema";
 import { placeOf } from "../../../../src-tauri/resources/video-template/nyxs/engine/shaderTransition/painter";
 
@@ -32,9 +32,22 @@ describe("transition programs", () => {
     expect(programProblem(program({ passes: [{ shader: SHADER, inputs: { a: { pass: 0 } } }] }))).toBe("pass 0: bad input a");
     expect(programProblem(program({ passes: [{ shader: SHADER, inputs: { a: { image: "noise" } } }] }))).toBe("pass 0: bad input a");
     expect(programProblem(program({ images: { noise: "noise.png" }, passes: [{ shader: SHADER, inputs: { a: { image: "noise" } } }, { shader: SHADER, inputs: { a: { pass: 0 } } }] }))).toBeNull();
+    // Sequences are files of the program; wraps name an input the pass has; midway is a side like the others.
+    const seq = { sequences: { blocks: { files: ["blocks-000.png", "blocks-001.png"] } } };
+    expect(programProblem(program({ ...seq, passes: [{ shader: SHADER, inputs: { a: { sequence: "blocks" } }, wrap: { a: "mirror" } }] }))).toBeNull();
+    expect(programProblem(program({ sequences: { blocks: { files: ["../x.png"] } } }))).toBe("bad sequence blocks");
+    expect(programProblem(program({ passes: [{ shader: SHADER, inputs: { a: { sequence: "nope" } } }] }))).toBe("pass 0: bad input a");
+    expect(programProblem(program({ passes: [{ shader: SHADER, inputs: { a: "from" }, wrap: { b: "mirror" } }] }))).toBe("pass 0: bad wrap b");
+    expect(programProblem(program({ passes: [{ shader: SHADER, inputs: { a: "midway" } }] }))).toBeNull();
     // Curves go forward in time and keep one size.
     expect(programProblem(program({ passes: [{ shader: SHADER, values: { k: { curve: [{ at: 0.5, value: 1 }, { at: 0.2, value: 0 }] } } }] }))).toBe("pass 0: bad value k");
     expect(programProblem(program({ passes: [{ shader: SHADER, values: { k: { curve: [{ at: 0, value: [1, 2] }, { at: 1, value: 3 }] } } }] }))).toBe("pass 0: bad value k");
+  });
+
+  it("show a sequence's pictures evenly along the transition, or where its curve says", () => {
+    const files = ["a.png", "b.png", "c.png", "d.png"];
+    expect([0, 0.24, 0.25, 0.99, 1].map((p) => sequenceFrame({ files }, p))).toEqual([0, 0, 1, 3, 3]);
+    expect(sequenceFrame({ files, frame: { curve: [{ at: 0, value: 3 }, { at: 1, value: 0 }] } }, 0.5)).toBe(1);
   });
 
   it("move their values along CSS's bezier curves", () => {

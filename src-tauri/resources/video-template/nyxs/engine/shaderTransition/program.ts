@@ -2,8 +2,21 @@
 // project at transitions/<id>.json, so nothing downloaded runs as code outside the GPU. No imports:
 // the app keeps a byte-identical copy at src/lib/video/transitionProgram.ts (a vitest test checks it).
 
-/** What a pass's sampler reads: the clip leaving, the one coming in, an earlier pass or a picture of its own. */
-export type ProgramInput = "from" | "to" | { pass: number } | { image: string };
+/** What a pass's sampler reads: the clip leaving, the one coming in, the first until halfway and the second
+ *  after (for a program that turns one picture into the next), an earlier pass, a picture of its own or the
+ *  frame of one of its sequences. */
+export type ProgramInput = "from" | "to" | "midway" | { pass: number } | { image: string } | { sequence: string };
+
+/** How a sampler reads outside 0 to 1: the edge's colour, mirrored, or over again. */
+export type Wrap = "clamp" | "mirror" | "repeat";
+
+/** Pictures shown one after another, as an animation of its own. */
+export interface ProgramSequence {
+  /** Files next to the program, at transitions/<id>/<file>, in order. */
+  files: string[];
+  /** Which one is shown (rounded down), along the transition. Without it, they share the transition evenly. */
+  frame?: ProgramValue;
+}
 
 /** A point of a value's curve. `at` goes from 0 (the transition starts) to 1 (it ends). */
 export interface CurveKey {
@@ -35,6 +48,8 @@ export interface ProgramPass {
   inputs?: Record<string, ProgramInput>;
   /** Its own uniforms, by name. */
   values?: Record<string, ProgramValue>;
+  /** How its samplers read outside the picture, by name; the edge's colour when left out. */
+  wrap?: Record<string, Wrap>;
   /** How big it draws next to the picture, 1 for the same size (a blur may run at half). */
   scale?: number;
 }
@@ -46,6 +61,8 @@ export interface TransitionProgram {
   passes: ProgramPass[];
   /** Its pictures, by name: files next to the program, at transitions/<id>/<file>. */
   images?: Record<string, string>;
+  /** Its animations, by name. */
+  sequences?: Record<string, ProgramSequence>;
 }
 
 /** A program's id, which names its file: nothing else can be reached through it. */
@@ -54,6 +71,7 @@ const IMAGE_FILE = /^[a-z0-9][a-z0-9._-]{0,63}\.(png|jpe?g|webp)$/i;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const MAX_PASSES = 16;
 const MAX_SHADER = 64 * 1024;
+const MAX_FRAMES = 240;
 
 /** Why `data` isn't a program this engine can run, or null when it is. */
 export function programProblem(data: unknown): string | null {
@@ -67,6 +85,13 @@ export function programProblem(data: unknown): string | null {
   for (const [name, file] of Object.entries(images)) {
     if (!NAME.test(name) || typeof file !== "string" || !IMAGE_FILE.test(file)) return `bad image ${name}`;
   }
+  const sequences = p.sequences ?? {};
+  if (typeof sequences !== "object") return "bad sequences";
+  for (const [name, seq] of Object.entries(sequences)) {
+    if (!NAME.test(name) || !seq || !Array.isArray(seq.files) || seq.files.length === 0 || seq.files.length > MAX_FRAMES) return `bad sequence ${name}`;
+    if (!seq.files.every((f) => typeof f === "string" && IMAGE_FILE.test(f))) return `bad sequence ${name}`;
+    if (seq.frame !== undefined && !valueOk(seq.frame)) return `bad sequence ${name}`;
+  }
   for (let i = 0; i < p.passes.length; i++) {
     const pass = p.passes[i];
     if (!pass || typeof pass.shader !== "string" || !pass.shader.trim() || pass.shader.length > MAX_SHADER) return `pass ${i}: bad shader`;
@@ -74,13 +99,17 @@ export function programProblem(data: unknown): string | null {
     if (pass.scale !== undefined && !(typeof pass.scale === "number" && pass.scale > 0 && pass.scale <= 1)) return `pass ${i}: bad scale`;
     for (const [name, input] of Object.entries(pass.inputs ?? {})) {
       if (!NAME.test(name)) return `pass ${i}: bad input name ${name}`;
-      if (input === "from" || input === "to") continue;
+      if (input === "from" || input === "to" || input === "midway") continue;
       if (input && typeof input === "object" && "pass" in input && Number.isInteger(input.pass) && input.pass >= 0 && input.pass < i) continue;
       if (input && typeof input === "object" && "image" in input && typeof input.image === "string" && input.image in images) continue;
+      if (input && typeof input === "object" && "sequence" in input && typeof input.sequence === "string" && input.sequence in sequences) continue;
       return `pass ${i}: bad input ${name}`;
     }
     for (const [name, value] of Object.entries(pass.values ?? {})) {
       if (!NAME.test(name) || !valueOk(value)) return `pass ${i}: bad value ${name}`;
+    }
+    for (const [name, wrap] of Object.entries(pass.wrap ?? {})) {
+      if (!(name in (pass.inputs ?? {})) || !["clamp", "mirror", "repeat"].includes(wrap)) return `pass ${i}: bad wrap ${name}`;
     }
   }
   return null;
@@ -151,4 +180,12 @@ export function valueAt(value: ProgramValue, progress: number): number | number[
     return mix(a.value, b.value, a.ease ? bezierAt(x, a.ease) : x);
   }
   return keys[keys.length - 1].value;
+}
+
+/** Which picture of a sequence shows at `progress`. */
+export function sequenceFrame(seq: ProgramSequence, progress: number): number {
+  const n = seq.files.length;
+  const at = seq.frame === undefined ? progress * n : valueAt(seq.frame, progress);
+  const k = Math.floor(typeof at === "number" ? at : (at[0] ?? 0));
+  return Math.min(n - 1, Math.max(0, k));
 }

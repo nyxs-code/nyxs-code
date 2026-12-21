@@ -1,4 +1,4 @@
-import { valueAt, type ProgramInput, type TransitionProgram } from "./program";
+import { sequenceFrame, valueAt, type ProgramInput, type TransitionProgram, type Wrap } from "./program";
 
 /** How a clip's picture sits in the frame before the program sees it. */
 export type Fit = "cover" | "contain" | "fill";
@@ -48,7 +48,7 @@ interface CompiledPass {
   program: WebGLProgram;
   target: Target | null;
   slots: Map<string, Slot>;
-  samplers: [WebGLUniformLocation, ProgramInput][];
+  samplers: [WebGLUniformLocation, ProgramInput, Wrap][];
 }
 
 /** The rect a picture of `w`×`h` covers in a frame of `fw`×`fh`, as x, y, width, height in shares. */
@@ -72,6 +72,9 @@ export class TransitionPainter {
   private sides: Record<"from" | "to", Target>;
   private passes: CompiledPass[] = [];
   private images = new Map<string, WebGLTexture>();
+  private sequences = new Map<string, WebGLTexture[]>();
+  /** WebGL2 reads any picture mirrored or repeated; WebGL1 only those of a power of two, so there it keeps the edge. */
+  private wraps: boolean;
   private empty: WebGLTexture;
   private width: number;
   private height: number;
@@ -82,9 +85,13 @@ export class TransitionPainter {
     this.height = height;
     canvas.width = width;
     canvas.height = height;
-    const gl = canvas.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false, depth: false, alpha: true });
+    const options = { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false, depth: false, alpha: true };
+    const gl2 = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
+    // WebGL2 has every call WebGL1 has; the painter only uses those.
+    const gl = (gl2 ?? canvas.getContext("webgl", options)) as WebGLRenderingContext | null;
     if (!gl) throw new Error("WebGL isn't available");
     this.gl = gl;
+    this.wraps = !!gl2;
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     this.corners = this.buffer([-1, -1, 1, -1, -1, 1, 1, 1]);
     this.texcoords = this.buffer([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -98,14 +105,16 @@ export class TransitionPainter {
   }
 
   /** Compiles a program; throws with the GL's own message when a shader doesn't. */
-  use(program: TransitionProgram, images: Map<string, TexImageSource>): void {
+  use(program: TransitionProgram, images: Map<string, TexImageSource>, sequences: Map<string, TexImageSource[]> = new Map()): void {
     const gl = this.gl;
     this.dropPasses();
-    for (const [name, picture] of images) {
+    const upload = (picture: TexImageSource) => {
       const tex = this.texture();
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-      this.images.set(name, tex);
-    }
+      return tex;
+    };
+    for (const [name, picture] of images) this.images.set(name, upload(picture));
+    for (const [name, pictures] of sequences) this.sequences.set(name, pictures.map(upload));
     program.passes.forEach((pass, i) => {
       const linked = this.link(pass.shader, pass.vertex);
       const last = i === program.passes.length - 1;
@@ -113,7 +122,7 @@ export class TransitionPainter {
       const samplers: CompiledPass["samplers"] = [];
       for (const [name, input] of Object.entries(pass.inputs ?? {})) {
         const at = gl.getUniformLocation(linked, name);
-        if (at) samplers.push([at, input]);
+        if (at) samplers.push([at, input, pass.wrap?.[name] ?? "clamp"]);
       }
       this.passes.push({
         program: linked,
@@ -163,9 +172,13 @@ export class TransitionPainter {
       this.setValue(pass.slots.get("time"), seconds);
       this.setValue(pass.slots.get("frameSize"), [this.width, this.height]);
       for (const [name, value] of Object.entries(own.values ?? {})) this.setValue(pass.slots.get(name), valueAt(value, progress));
-      pass.samplers.forEach(([at, input], unit) => {
+      pass.samplers.forEach(([at, input, wrap], unit) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, this.inputTexture(input, outputs));
+        gl.bindTexture(gl.TEXTURE_2D, this.inputTexture(input, outputs, progress));
+        // Wrapping belongs to the texture, which other passes read too: set every time it's bound.
+        const mode = !this.wraps || wrap === "clamp" ? gl.CLAMP_TO_EDGE : wrap === "mirror" ? gl.MIRRORED_REPEAT : gl.REPEAT;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, mode);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, mode);
         gl.uniform1i(at, unit);
       });
       this.drawQuad(pass.program);
@@ -226,9 +239,15 @@ export class TransitionPainter {
     }
   }
 
-  private inputTexture(input: ProgramInput, outputs: WebGLTexture[]): WebGLTexture {
+  private inputTexture(input: ProgramInput, outputs: WebGLTexture[], progress: number): WebGLTexture {
     if (input === "from" || input === "to") return this.sides[input].texture;
+    if (input === "midway") return this.sides[progress < 0.5 ? "from" : "to"].texture;
     if ("pass" in input) return outputs[input.pass] ?? this.empty;
+    if ("sequence" in input) {
+      const seq = this.programData?.sequences?.[input.sequence];
+      const frames = this.sequences.get(input.sequence);
+      return (seq && frames?.[sequenceFrame(seq, progress)]) ?? this.empty;
+    }
     return this.images.get(input.image) ?? this.empty;
   }
 
@@ -244,6 +263,8 @@ export class TransitionPainter {
     this.passes = [];
     for (const tex of this.images.values()) gl.deleteTexture(tex);
     this.images.clear();
+    for (const frames of this.sequences.values()) for (const tex of frames) gl.deleteTexture(tex);
+    this.sequences.clear();
   }
 
   private drawQuad(program: WebGLProgram): void {
