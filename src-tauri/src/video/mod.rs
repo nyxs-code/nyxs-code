@@ -51,6 +51,7 @@ mod tools;
 mod tools_e2e_tests;
 mod transcripts;
 mod turns;
+mod transitions;
 mod voice;
 mod voice_choices;
 #[cfg(test)]
@@ -402,6 +403,46 @@ pub async fn video_thumbnails(
 
 /// The pictures of some moments of a video asset, for the part of the timeline on screen.
 #[tauri::command(async)]
+/// One page of the transitions catalogue (api.nyxs.dev), as the server sends it.
+#[tauri::command(async)]
+pub async fn video_transition_page(
+    category: Option<String>,
+    q: Option<String>,
+    offset: u32,
+    limit: u32,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    blocking(move || transitions::page(category.as_deref(), q.as_deref(), offset, limit, &lang))
+        .await
+}
+
+/// The transitions catalogue's categories, named in `lang`, with how many each holds.
+#[tauri::command(async)]
+pub async fn video_transition_categories(lang: String) -> Result<serde_json::Value, String> {
+    blocking(move || transitions::categories(&lang)).await
+}
+
+/// The ids of the transitions of the catalogue a project already has.
+#[tauri::command(async)]
+pub async fn video_transitions_installed(
+    workspace: String,
+    slug: String,
+) -> Result<Vec<String>, String> {
+    blocking(move || transitions::installed(&workspace, &slug)).await
+}
+
+/// Puts a transition of the catalogue into the project (its program and pictures in `transitions/`).
+#[tauri::command(async)]
+pub async fn video_transition_install(
+    workspace: String,
+    slug: String,
+    id: String,
+    pack: String,
+    sha256: String,
+) -> Result<(), String> {
+    blocking(move || transitions::install(&workspace, &slug, &id, &pack, &sha256)).await
+}
+
 pub async fn video_pictures(
     app: AppHandle,
     workspace: String,

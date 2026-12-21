@@ -72,7 +72,9 @@ export class TransitionPainter {
   private sides: Record<"from" | "to", Target>;
   private passes: CompiledPass[] = [];
   private images = new Map<string, WebGLTexture>();
-  private sequences = new Map<string, WebGLTexture[]>();
+  /** A sequence keeps its pictures, not textures: only the frame on screen is on the card, one texture
+   *  per sequence, sent again when the frame changes. Sixty full-size frames would take hundreds of MB. */
+  private sequences = new Map<string, { pictures: TexImageSource[]; texture: WebGLTexture; shown: number }>();
   /** WebGL2 reads any picture mirrored or repeated; WebGL1 only those of a power of two, so there it keeps the edge. */
   private wraps: boolean;
   private empty: WebGLTexture;
@@ -114,7 +116,7 @@ export class TransitionPainter {
       return tex;
     };
     for (const [name, picture] of images) this.images.set(name, upload(picture));
-    for (const [name, pictures] of sequences) this.sequences.set(name, pictures.map(upload));
+    for (const [name, pictures] of sequences) this.sequences.set(name, { pictures, texture: this.texture(), shown: -1 });
     program.passes.forEach((pass, i) => {
       const linked = this.link(pass.shader, pass.vertex);
       const last = i === program.passes.length - 1;
@@ -245,8 +247,16 @@ export class TransitionPainter {
     if ("pass" in input) return outputs[input.pass] ?? this.empty;
     if ("sequence" in input) {
       const seq = this.programData?.sequences?.[input.sequence];
-      const frames = this.sequences.get(input.sequence);
-      return (seq && frames?.[sequenceFrame(seq, progress)]) ?? this.empty;
+      const held = this.sequences.get(input.sequence);
+      if (!seq || !held) return this.empty;
+      const k = sequenceFrame(seq, progress);
+      if (k !== held.shown && held.pictures[k]) {
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, held.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, held.pictures[k]);
+        held.shown = k;
+      }
+      return held.texture;
     }
     return this.images.get(input.image) ?? this.empty;
   }
@@ -263,7 +273,7 @@ export class TransitionPainter {
     this.passes = [];
     for (const tex of this.images.values()) gl.deleteTexture(tex);
     this.images.clear();
-    for (const frames of this.sequences.values()) for (const tex of frames) gl.deleteTexture(tex);
+    for (const held of this.sequences.values()) gl.deleteTexture(held.texture);
     this.sequences.clear();
   }
 

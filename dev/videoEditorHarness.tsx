@@ -35,6 +35,11 @@ const FOOTAGE: [string, string, string, number][] = [
   ["playa", "Playa al atardecer", "1507525428034-b723cf961d3e", 24],
 ];
 const FPS = 30;
+type CatalogFile = { categories: { id: string; names: Record<string, string> }[]; items: { id: string; names: Record<string, string>; categories: string[]; rank: Record<string, number> }[] };
+let catalogFile: Promise<CatalogFile> | null = null;
+const transitionCatalog = () =>
+  (catalogFile ??= q.get("transitions") ? fetch(q.get("transitions")!).then((r) => r.json() as Promise<CatalogFile>) : Promise.resolve({ categories: [], items: [] }));
+const installedTransitions = new Set<string>();
 const sec = (s: number) => Math.round(s * FPS);
 
 const assets: Asset[] = [
@@ -230,6 +235,24 @@ mockIPC(
         return JSON.stringify({ version: 1, durationMs: 4_360_000, doneMs: 4_360_000, words: talkWords });
       // `&silent`: the lake's video and the narration are in a sound format that can't be read.
       case "video_unreadable_sounds": return q.has("silent") ? { lago: "E-AC-3", voz: "ALAC" } : {};
+      // `transitions`: the address of a catalog.json, paged here as api.nyxs.dev pages it.
+      case "video_transition_categories": return transitionCatalog().then((c) => {
+        return { categories: c.categories.map((k) => ({ id: k.id, name: k.names.es ?? k.id, count: c.items.filter((i) => i.categories.includes(k.id)).length })), total: c.items.length };
+      });
+      case "video_transition_page": return transitionCatalog().then(async (c) => {
+        // Without accents, as the server compares.
+        const fold = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+        const words = fold(String(args.q ?? ""));
+        const cat = args.category as string | null;
+        const found = c.items.filter((i) => (!cat || i.categories.includes(cat)) && (!words || fold(i.names.es ?? "").includes(words)));
+        if (cat) found.sort((a, b) => (a.rank[cat] ?? 1e9) - (b.rank[cat] ?? 1e9));
+        const offset = Number(args.offset), end = Math.min(found.length, offset + Number(args.limit));
+        await new Promise((r) => setTimeout(r, 250));
+        return { items: found.slice(offset, end).map((i) => ({ ...i, name: i.names.es ?? i.id })), total: found.length, nextOffset: end < found.length ? end : null };
+      });
+      case "video_transitions_installed": return [...installedTransitions];
+      case "video_transition_install":
+        return new Promise((r) => setTimeout(r, 900)).then(() => void installedTransitions.add(String(args.id)));
       case "video_versions": return { versions: VERSIONS, bytes: 2_400_000 };
       case "video_version_document": {
         const old = JSON.parse(json) as Timeline;

@@ -8,6 +8,7 @@ import { TEXT_MOTION_CATEGORIES, TEXT_MOTIONS } from "./textMotions";
 import { MOTION_LOOP_KINDS, MOTION_MOVE_KINDS, TEXT_ANIMATION_KINDS } from "./timelineSchema";
 import { COLOR_STYLES, STYLE_EFFECTS } from "./colorPresets";
 import { TRANSITION_CATEGORIES, TRANSITION_PRESETS } from "./transitionPresets";
+import { catalogPage } from "./transitionCatalog";
 import { CAPTION_STYLE_LABEL_KEY, CAPTION_STYLES, type CaptionStyleId } from "./captionStyles";
 
 // The agent's view of the editor's media bin libraries: everything the Sounds, Motion,
@@ -134,6 +135,17 @@ export async function libraryListing(input: { section?: unknown; query?: unknown
       if (cards.length) lines.push(`  ${c} (${en.videoLibrary.transitionCategories[c]}): ${cards.map((p) => p.id).join(", ")}`);
     }
     if (lines.length) out.push(`Transitions, put with set_transition {clip_id, preset} (or kind and direction), by category:`, ...lines);
+    // The library on nyxs.dev, as the Transitions tab shows it: its own categories, searched by name.
+    try {
+      const page = await catalogPage({ category: q ? null : (category ?? "trending"), q: q || undefined, offset: 0, lang: userLang });
+      if (page.items.length) {
+        out.push(
+          `Transitions of the library (${page.total} ${q ? `matching "${q}"` : `in ${category ?? "trending"}`}; downloaded into the project the first time), put with set_transition {clip_id, library}: ${page.items.map((c) => `${c.id} ("${c.name}", ${(c.durationMs / 1000).toFixed(1)} s)`).join(", ")}${page.nextOffset !== null ? ", and more: narrow it with query" : ""}.`,
+        );
+      }
+    } catch {
+      out.push("The library of transitions on nyxs.dev can't be reached now; the ones above come with the app.");
+    }
   }
   if (want("text")) {
     const lines: string[] = [];

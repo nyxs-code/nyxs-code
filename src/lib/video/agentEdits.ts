@@ -5,7 +5,7 @@
  */
 import type { Clip, Composition, Easing, Effect, Keyframe, Marker, Timeline, Track, TrackKind, Transition } from "./timelineSchema";
 import { changeFormat } from "./reframe";
-import { clipEnd, defaultTransform, EASINGS, EFFECT_KINDS, newId, TRACK_KINDS, TRANSITION_KINDS, validateTimeline } from "./timelineSchema";
+import { clipEnd, defaultTransform, EASINGS, EFFECT_KINDS, newId, TRACK_KINDS, TRANSITION_KINDS, TRANSITION_PROGRAM_ID, validateTimeline } from "./timelineSchema";
 import { coverPaths, framePaths } from "./frameFields";
 import { insertClips } from "./reorder";
 import * as ops from "./timelineOps";
@@ -472,7 +472,10 @@ export function setTransition(tl: Timeline, compId: string, input: Json): EditRe
   }
   const durationInFrames = input.durationInFrames === undefined ? Math.round(comp.fps / 2) : requireWhole(input.durationInFrames, "durationInFrames", 1);
   const direction = typeof input.direction === "string" ? (input.direction as Transition["direction"]) : undefined;
-  const timeline = ops.setTransitionIn(tl, compId, loc.clip.id, { kind: kind as Transition["kind"], durationInFrames, ...(direction ? { direction } : {}) });
+  // A transition of the library is drawn by its program, which has to be in the project already.
+  const program = kind === "shader" ? String(input.program ?? "") : undefined;
+  if (program !== undefined && !TRANSITION_PROGRAM_ID.test(program)) throw new VideoToolError(`kind "shader" needs the program of a transition of the library in program, got ${JSON.stringify(input.program)}.`);
+  const timeline = ops.setTransitionIn(tl, compId, loc.clip.id, { kind: kind as Transition["kind"], durationInFrames, ...(direction ? { direction } : {}), ...(program ? { program } : {}) });
   const after = ops.locateClip(ops.getComposition(timeline, compId)!, loc.clip.id)!.clip.transitionIn;
   const prev = ops.adjacentPrev(comp, loc.clip.id);
   return {

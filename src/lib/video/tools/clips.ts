@@ -13,6 +13,8 @@ import { animateClips } from "@/lib/video/motionEdits";
 import { TEXT_ANIMATION_LIST } from "@/lib/video/textMotions";
 import { applyColorStyle, COLOR_STYLES } from "@/lib/video/colorPresets";
 import { presetTransition, transitionPreset, TRANSITION_PRESET_IDS } from "@/lib/video/transitionPresets";
+import { catalogCard, catalogPage, installCard } from "@/lib/video/transitionCatalog";
+import { getLanguage } from "@/lib/i18n";
 import { isTextTemplate, templateClipInput, TEXT_TEMPLATES } from "@/lib/video/textPresets";
 import { getTimelineState, timelineActions } from "@/lib/video/timelineStore";
 import { type VideoToolResult, type VideoToolDef, type Json, schema } from "./toolDef";
@@ -235,11 +237,12 @@ export const CLIP_TOOLS: VideoToolDef[] = [
   {
     name: "set_transition",
     description:
-      "Sets the transition into a clip, or removes it (none). preset is a card of the editor's Transitions tab, the same as dropping it there (library lists them by category); or give kind, and direction for slide, wipe, flip, whip, bounce and circle. It blends with the previous clip when that ends right where this one starts.",
+      "Sets the transition into a clip, or removes it (none). library is a transition of the library on nyxs.dev, by its id (library section transitions finds them by name): it is downloaded into the project, the same as dropping its card. preset is one of the transitions that come with the app; or give kind, and direction for slide, wipe, flip, whip, bounce and circle. It blends with the previous clip when that ends right where this one starts.",
     inputSchema: schema(
       {
         clip_id: { type: "string" },
-        preset: { type: "string", enum: [...TRANSITION_PRESET_IDS], description: "A Transitions tab card: its kind and direction." },
+        library: { type: "string", description: "A transition of the library, by id. Its own length unless durationInFrames is given." },
+        preset: { type: "string", enum: [...TRANSITION_PRESET_IDS], description: "One that comes with the app: its kind and direction." },
         kind: { type: "string", enum: [...TRANSITION_KINDS] },
         durationInFrames: { type: "number", description: "Half a second by default." },
         direction: { type: "string", enum: ["from-left", "from-right", "from-top", "from-bottom"] },
@@ -247,13 +250,26 @@ export const CLIP_TOOLS: VideoToolDef[] = [
       ["clip_id"],
     ),
     readOnly: false,
-    run: (input, ctx) =>
-      edit(ctx, (tl, c) => {
+    run: async (input, ctx) => {
+      if (typeof input.library === "string") {
+        // The card the Transitions tab would have: from a page already seen, or found by its id.
+        const id = input.library;
+        const card = catalogCard(id) ?? (await catalogPage({ q: id, offset: 0, lang: getLanguage() })).items.find((c) => c.id === id);
+        if (!card) throw new VideoToolError(`No transition "${id}" in the library. library {section: "transitions", query} finds them by name.`);
+        const t = await targetFor(ctx);
+        await installCard(t.workspace, t.slug, card);
+        return edit(ctx, (tl, c) => {
+          const fps = edits.requireComp(tl, c).fps;
+          return edits.setTransition(tl, c, { ...input, kind: "shader", program: card.id, durationInFrames: input.durationInFrames ?? Math.max(1, Math.round((card.durationMs / 1000) * fps)) });
+        });
+      }
+      return edit(ctx, (tl, c) => {
         if (input.preset === undefined) return edits.setTransition(tl, c, input);
         const preset = transitionPreset(input.preset);
         if (!preset) throw new VideoToolError(`preset must be one of ${TRANSITION_PRESET_IDS.join(", ")}, got ${JSON.stringify(input.preset)}.`);
         return edits.setTransition(tl, c, { ...input, ...presetTransition(preset) });
-      }),
+      });
+    },
   },
   {
     name: "effect",

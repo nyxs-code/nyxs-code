@@ -6541,6 +6541,11 @@ export interface Translations {
     transitionNoClip: string;
     transitionFailed: string;
     noTransition: string;
+    transitionsLoadFailed: string;
+    transitionsRetry: string;
+    transitionToDownload: string;
+    transitionDownloading: string;
+    transitionsBuiltIn: string;
     /** The badge on the transitions added in this version. */
     newBadge: string;
     texts: string;

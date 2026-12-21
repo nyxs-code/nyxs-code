@@ -50,7 +50,13 @@ export function loadProgram(id: string): Promise<Loaded> {
       const program = (await res.json()) as TransitionProgram;
       const problem = programProblem(program);
       if (problem) throw new Error(`transition ${id}: ${problem}`);
-      const file = (f: string) => loadImage(staticFile(`transitions/${id}/${f}`));
+      // A sequence may name one picture many times: each file is read once.
+      const read = new Map<string, Promise<HTMLImageElement>>();
+      const file = (f: string) => {
+        let hit = read.get(f);
+        if (!hit) read.set(f, (hit = loadImage(staticFile(`transitions/${id}/${f}`))));
+        return hit;
+      };
       const images = new Map<string, HTMLImageElement>();
       const sequences = new Map<string, HTMLImageElement[]>();
       await Promise.all([
