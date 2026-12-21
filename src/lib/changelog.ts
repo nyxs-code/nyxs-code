@@ -13,6 +13,241 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.22",
+    "date": "December 21, 2026",
+    "added": [
+      "A library of transitions in Nyxs Video's Transitions tab, by category and growing: each one downloads the first time you use it and looks the same in the exported video.",
+      "Footsteps on every footfall, generated with no recording, for walks in 3D scenes."
+    ],
+    "improved": [
+      "The video check finds more on its own: hands inside objects, things that float off a hand, feet or cars that slide, blown whites, pure black, dark faces and a picture that lags the voice.",
+      "3D scenes get a camera that flows without braking at each shot, and a new finish by default: contact shadows, fine grain, blur only on fast moves, rays with a low sun and breath in the cold. Realistic videos made before look slightly different when rendered again.",
+      "Each word of a voice lands where its sound starts, so captions are on time with no fixing.",
+      "The agent can find transitions in the library and set them, as the Transitions tab does."
+    ],
+    "fixed": [
+      "Photos the agent adds show their picture in the media panel, and sounds show their waveform on the timeline, without reopening the video."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "A transitions library",
+            "es-ES": "Nuevas transiciones",
+            "fr-FR": "Nouvelles transitions",
+            "de-DE": "Neue Übergänge",
+            "it-IT": "Nuove transizioni",
+            "pt-BR": "Novas transições",
+            "id-ID": "Transisi baru",
+            "ja-JP": "新しいトランジション",
+            "ko-KR": "새 전환 효과",
+            "hi-IN": "नए ट्रांज़िशन"
+          },
+          "desc": {
+            "en-US": "A growing library: each downloads when used and looks the same in the export.",
+            "es-ES": "Una biblioteca que crece: cada una se baja al usarla y se ve igual al exportar.",
+            "fr-FR": "Une bibliothèque qui grandit : chacune se télécharge à l'usage, identique à l'export.",
+            "de-DE": "Eine wachsende Bibliothek: lädt beim Verwenden, im Export identisch.",
+            "it-IT": "Una libreria che cresce: ognuna si scarica quando la usi, uguale nell'export.",
+            "pt-BR": "Uma biblioteca que cresce: cada uma baixa ao usar e fica igual na exportação.",
+            "id-ID": "Pustaka yang terus bertambah: diunduh saat dipakai, sama saat diekspor.",
+            "ja-JP": "増え続けるライブラリ。使うときにダウンロードされ、書き出しでも同じに見えます。",
+            "ko-KR": "계속 늘어나는 라이브러리. 쓸 때 내려받고 내보내도 똑같이 보여요.",
+            "hi-IN": "बढ़ती लाइब्रेरी: इस्तेमाल पर डाउनलोड होती है, एक्सपोर्ट में भी वैसी ही।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Browsing",
+                  "es-ES": "Explorando",
+                  "fr-FR": "Exploration",
+                  "de-DE": "Stöbern",
+                  "it-IT": "Esplorando",
+                  "pt-BR": "Explorando",
+                  "id-ID": "Menjelajah",
+                  "ja-JP": "探しています",
+                  "ko-KR": "둘러보는 중",
+                  "hi-IN": "खोज रहे हैं"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Swirl applied",
+                  "es-ES": "Remolino listo",
+                  "fr-FR": "Tourbillon prêt",
+                  "de-DE": "Wirbel fertig",
+                  "it-IT": "Vortice pronto",
+                  "pt-BR": "Redemoinho pronto",
+                  "id-ID": "Pusaran siap",
+                  "ja-JP": "渦巻きを適用",
+                  "ko-KR": "소용돌이 적용",
+                  "hi-IN": "भंवर लगाया"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Sharper video checks",
+            "es-ES": "Revisión más fina",
+            "fr-FR": "Vérification plus fine",
+            "de-DE": "Genauere Prüfung",
+            "it-IT": "Controllo più fine",
+            "pt-BR": "Revisão mais fina",
+            "id-ID": "Pemeriksaan lebih teliti",
+            "ja-JP": "より細かいチェック",
+            "ko-KR": "더 꼼꼼한 검사",
+            "hi-IN": "बारीक जाँच"
+          },
+          "desc": {
+            "en-US": "It spots hands inside objects, sliding feet, blown whites and dark faces.",
+            "es-ES": "Detecta manos dentro de objetos, pies que resbalan y caras muy oscuras.",
+            "fr-FR": "Repère les mains dans les objets, les pieds qui glissent et les visages trop sombres.",
+            "de-DE": "Findet Hände in Objekten, rutschende Füße und zu dunkle Gesichter.",
+            "it-IT": "Trova mani dentro gli oggetti, piedi che scivolano, bianchi bruciati e volti scuri.",
+            "pt-BR": "Acha mãos dentro de objetos, pés que deslizam, brancos estourados e rostos escuros.",
+            "id-ID": "Menemukan tangan di dalam benda, kaki yang tergelincir, dan wajah terlalu gelap.",
+            "ja-JP": "物に入り込んだ手、滑る足、白飛び、暗い顔を見つけます。",
+            "ko-KR": "물체에 들어간 손, 미끄러지는 발, 날아간 흰색, 어두운 얼굴을 찾아요.",
+            "hi-IN": "चीज़ों में घुसे हाथ, फिसलते पैर, ज़्यादा सफ़ेद और अँधेरे चेहरे पकड़ता है।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Checking",
+                  "es-ES": "Revisando",
+                  "fr-FR": "Vérification",
+                  "de-DE": "Prüfen",
+                  "it-IT": "Controllo",
+                  "pt-BR": "Revisando",
+                  "id-ID": "Memeriksa",
+                  "ja-JP": "確認中",
+                  "ko-KR": "확인 중",
+                  "hi-IN": "जाँच रहे हैं"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "All good",
+                  "es-ES": "Todo bien",
+                  "fr-FR": "Tout est bon",
+                  "de-DE": "Alles gut",
+                  "it-IT": "Tutto ok",
+                  "pt-BR": "Tudo certo",
+                  "id-ID": "Semua beres",
+                  "ja-JP": "問題なし",
+                  "ko-KR": "문제 없음",
+                  "hi-IN": "सब ठीक"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "More real 3D scenes",
+            "es-ES": "Escenas 3D más reales",
+            "fr-FR": "Scènes 3D plus réelles",
+            "de-DE": "Echtere 3D-Szenen",
+            "it-IT": "Scene 3D più reali",
+            "pt-BR": "Cenas 3D mais reais",
+            "id-ID": "Adegan 3D lebih nyata",
+            "ja-JP": "よりリアルな3Dシーン",
+            "ko-KR": "더 사실적인 3D 장면",
+            "hi-IN": "ज़्यादा असली 3D दृश्य"
+          },
+          "desc": {
+            "en-US": "A camera that never brakes, contact shadows, fine grain and breath in the cold.",
+            "es-ES": "Cámara que no frena, sombras de contacto, grano fino y vaho en el frío.",
+            "fr-FR": "Caméra fluide, ombres de contact, grain fin et buée dans le froid.",
+            "de-DE": "Kamera ohne Bremsen, Kontaktschatten, feines Korn und Atem in der Kälte.",
+            "it-IT": "Camera che non frena, ombre di contatto, grana fine e fiato nel freddo.",
+            "pt-BR": "Câmera sem freadas, sombras de contato, grão fino e bafo no frio.",
+            "id-ID": "Kamera tanpa rem, bayangan kontak, butiran halus, dan napas di udara dingin.",
+            "ja-JP": "止まらないカメラ、接地の影、細かな粒子、寒さで白い息。",
+            "ko-KR": "멈추지 않는 카메라, 접촉 그림자, 고운 그레인, 추위 속 입김.",
+            "hi-IN": "बिना रुके कैमरा, संपर्क छाया, बारीक ग्रेन और ठंड में साँस की भाप।"
+          },
+          "scene": {
+            "kind": "icon",
+            "icon": "image"
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Better sound for your videos, made for you.",
+            "es-ES": "Mejor sonido en tus vídeos, hecho para ti.",
+            "fr-FR": "Un meilleur son pour vos vidéos, fait pour vous.",
+            "de-DE": "Besserer Ton für deine Videos, für dich gemacht.",
+            "it-IT": "Un suono migliore nei tuoi video, fatto per te.",
+            "pt-BR": "Som melhor nos seus vídeos, feito para você.",
+            "id-ID": "Suara lebih baik di videomu, dibuat untukmu.",
+            "ja-JP": "動画の音がもっと良く、自動で。",
+            "ko-KR": "영상 속 소리가 더 좋아져요.",
+            "hi-IN": "आपके वीडियो के लिए बेहतर आवाज़।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Captions on time: each word lands where its sound starts",
+                  "es-ES": "Subtítulos a tiempo: cada palabra cae donde empieza su sonido",
+                  "fr-FR": "Sous-titres à l'heure : chaque mot tombe sur son son",
+                  "de-DE": "Untertitel pünktlich: jedes Wort sitzt auf seinem Klang",
+                  "it-IT": "Sottotitoli a tempo: ogni parola cade sul suo suono",
+                  "pt-BR": "Legendas no tempo: cada palavra cai onde começa o som",
+                  "id-ID": "Teks tepat waktu: tiap kata jatuh di awal suaranya",
+                  "ja-JP": "字幕がぴったり：言葉が音の始まりに合います",
+                  "ko-KR": "자막이 딱 맞게: 단어가 소리 시작에 맞춰져요",
+                  "hi-IN": "सबटाइटल समय पर: हर शब्द अपनी आवाज़ पर"
+                }
+              },
+              {
+                "tag": "new",
+                "text": {
+                  "en-US": "Footsteps on every footfall, with nothing recorded",
+                  "es-ES": "Pasos en cada pisada, sin grabar nada",
+                  "fr-FR": "Des pas à chaque foulée, sans rien enregistrer",
+                  "de-DE": "Schritte bei jedem Auftreten, ohne Aufnahme",
+                  "it-IT": "Passi a ogni appoggio, senza registrare nulla",
+                  "pt-BR": "Passos a cada pisada, sem gravar nada",
+                  "id-ID": "Langkah kaki di tiap pijakan, tanpa rekaman",
+                  "ja-JP": "足音が一歩ごとに、録音なしで",
+                  "ko-KR": "발걸음마다 발소리, 녹음 없이",
+                  "hi-IN": "हर कदम पर पदचाप, बिना रिकॉर्डिंग"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.21",
     "date": "December 21, 2026",
     "added": [

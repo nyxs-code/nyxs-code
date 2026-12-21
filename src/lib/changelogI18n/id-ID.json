@@ -1,4 +1,19 @@
 {
+ "0.9.22": {
+  "added": [
+   "Pustaka transisi di tab Transisi Nyxs Video, per kategori dan terus bertambah: masing-masing diunduh saat pertama kali dipakai dan tampil sama di video yang diekspor.",
+   "Suara langkah di setiap pijakan, dibuat tanpa rekaman, untuk jalan kaki di adegan 3D."
+  ],
+  "improved": [
+   "Pemeriksaan video menemukan lebih banyak dengan sendirinya: tangan di dalam benda, barang yang lepas dari tangan, kaki atau mobil yang tergelincir, putih yang terbakar, hitam pekat, wajah gelap, dan gambar yang tertinggal dari suara.",
+   "Adegan 3D mendapat kamera yang mengalir tanpa mengerem di setiap shot, dan hasil akhir baru secara bawaan: bayangan kontak, grain halus, blur hanya pada gerakan cepat, sinar saat matahari rendah, dan napas di udara dingin. Video realistis yang dibuat sebelumnya terlihat sedikit berbeda saat dirender ulang.",
+   "Setiap kata dari suara jatuh tepat di awal bunyinya, jadi teks tepat waktu tanpa perlu diperbaiki.",
+   "Agen bisa mencari transisi di pustaka dan memasangnya, seperti tab Transisi."
+  ],
+  "fixed": [
+   "Foto yang ditambahkan agen menampilkan gambarnya di panel media, dan suara menampilkan bentuk gelombangnya di linimasa, tanpa membuka ulang video."
+  ]
+ },
  "0.9.21": {
   "added": [
    "Nyxs Video kini aplikasi sendiri dalam penginstal yang sama: buka dari papan klip di sebelah pemutar musik, atau dari pintasannya sendiri. Tampilan Video keluar dari Nyxs.",

@@ -1,4 +1,19 @@
 {
+ "0.9.22": {
+  "added": [
+   "Uma biblioteca de transições na aba Transições do Nyxs Video, por categoria e crescendo: cada uma é baixada na primeira vez que você usa e fica igual no vídeo exportado.",
+   "Passos a cada pisada, gerados sem gravação, para as caminhadas nas cenas 3D."
+  ],
+  "improved": [
+   "A verificação do vídeo encontra mais por conta própria: mãos dentro de objetos, coisas que se soltam de uma mão, pés ou carros que deslizam, brancos estourados, preto puro, rostos escuros e uma imagem atrasada em relação à voz.",
+   "As cenas 3D ganham uma câmera que flui sem frear a cada tomada e um novo acabamento padrão: sombras de contato, grão fino, desfoque só em movimentos rápidos, raios com o sol baixo e respiração no frio. Vídeos realistas feitos antes ficam um pouco diferentes ao renderizar de novo.",
+   "Cada palavra de uma voz cai onde começa o seu som, então as legendas ficam no tempo sem ajustes.",
+   "O agente pode procurar transições na biblioteca e aplicá-las, como faz a aba Transições."
+  ],
+  "fixed": [
+   "Fotos que o agente adiciona mostram a imagem no painel de mídia, e sons mostram a forma de onda na linha do tempo, sem reabrir o vídeo."
+  ]
+ },
  "0.9.21": {
   "added": [
    "O Nyxs Video agora é um app próprio no mesmo instalador: abra pela claquete ao lado do player de música ou pelo atalho dele. A visualização Vídeo saiu do Nyxs.",

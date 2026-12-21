@@ -1,4 +1,19 @@
 {
+ "0.9.22": {
+  "added": [
+   "Eine Bibliothek mit Übergängen im Tab Übergänge von Nyxs Video, nach Kategorien und wachsend: Jeder wird beim ersten Einsatz geladen und sieht im exportierten Video genauso aus.",
+   "Schritte bei jedem Auftreten, ohne Aufnahme erzeugt, für Wege in 3D-Szenen."
+  ],
+  "improved": [
+   "Die Videoprüfung findet mehr von selbst: Hände in Gegenständen, Dinge, die sich von einer Hand lösen, rutschende Füße oder Autos, ausgefressenes Weiß, reines Schwarz, dunkle Gesichter und ein Bild, das der Stimme hinterherläuft.",
+   "3D-Szenen bekommen eine Kamera, die fließt, ohne bei jeder Einstellung abzubremsen, und einen neuen Standard-Look: Kontaktschatten, feines Korn, Unschärfe nur bei schnellen Bewegungen, Strahlen bei tiefer Sonne und Atem in der Kälte. Realistische Videos von früher sehen beim erneuten Rendern etwas anders aus.",
+   "Jedes Wort einer Stimme sitzt dort, wo sein Klang beginnt, so kommen Untertitel ohne Nacharbeit pünktlich.",
+   "Der Agent kann Übergänge in der Bibliothek suchen und setzen, wie der Tab Übergänge."
+  ],
+  "fixed": [
+   "Fotos, die der Agent hinzufügt, zeigen ihr Bild im Medienbereich, und Töne ihre Wellenform in der Zeitleiste, ohne das Video neu zu öffnen."
+  ]
+ },
  "0.9.21": {
   "added": [
    "Nyxs Video ist jetzt eine eigene App im selben Installer: Öffne sie über die Klappe neben dem Musikplayer oder über ihre eigene Verknüpfung. Die Videoansicht ist aus Nyxs verschwunden.",

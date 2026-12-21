@@ -1,4 +1,19 @@
 {
+ "0.9.22": {
+  "added": [
+   "Una libreria di transizioni nella scheda Transizioni di Nyxs Video, per categorie e in crescita: ognuna si scarica la prima volta che la usi e appare uguale nel video esportato.",
+   "Passi a ogni appoggio del piede, generati senza registrazione, per le camminate nelle scene 3D."
+  ],
+  "improved": [
+   "Il controllo del video trova di più da solo: mani dentro gli oggetti, cose che si staccano da una mano, piedi o auto che scivolano, bianchi bruciati, nero puro, volti scuri e un'immagine in ritardo sulla voce.",
+   "Le scene 3D hanno una camera che scorre senza frenare a ogni inquadratura e una nuova finitura predefinita: ombre di contatto, grana fine, sfocatura solo nei movimenti rapidi, raggi con il sole basso e fiato nel freddo. I video realistici fatti prima appaiono leggermente diversi quando li renderizzi di nuovo.",
+   "Ogni parola di una voce cade dove inizia il suo suono, così i sottotitoli sono a tempo senza ritocchi.",
+   "L'agente può cercare transizioni nella libreria e applicarle, come fa la scheda Transizioni."
+  ],
+  "fixed": [
+   "Le foto aggiunte dall'agente mostrano la loro immagine nel pannello dei media, e i suoni la loro forma d'onda nella timeline, senza riaprire il video."
+  ]
+ },
  "0.9.21": {
   "added": [
    "Nyxs Video è ora un'app a sé nello stesso programma di installazione: aprila dal ciak accanto al lettore musicale o dal suo collegamento. La vista Video esce da Nyxs.",
