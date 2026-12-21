@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Diamond } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { runVideoCommandHere } from "@/lib/video/commands";
+import { shortcutAction } from "@/lib/video/shortcuts";
 
 export const INPUT =
   "h-7 w-full min-w-0 rounded-[6px] border border-[var(--studio-line,var(--bg-300))] bg-[var(--studio-well,var(--bg-0))] px-2 text-[12px] text-text-100 tabular-nums outline-none transition-colors focus:border-accent/70 hover:border-text-400/50";
@@ -282,6 +284,12 @@ export function TextInput({ value, onCommit, placeholder, className, multiline, 
       } else if (e.key === "Enter" && (!multiline || e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         commit();
+      } else if (text === null) {
+        // Nothing typed yet, so there is nothing of its own to undo: a title just added is taken back.
+        const action = shortcutAction(e);
+        if (action !== "undo" && action !== "redo") return;
+        e.preventDefault();
+        void runVideoCommandHere(action === "undo" ? "history.undo" : "history.redo");
       }
     },
   };

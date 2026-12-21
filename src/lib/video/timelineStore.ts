@@ -22,7 +22,7 @@ import { invoke } from "@/lib/ipc";
 import { changeMayTouch, subscribeFsChange, type FsChange } from "@/lib/fsWatch";
 import type { Asset, Clip, Composition, Timeline, TrackKind, Transition } from "./timelineSchema";
 import { validateTimeline } from "./timelineSchema";
-import { repairOldReframes } from "./reframe";
+import { upToDate } from "./oldDocuments";
 import * as ops from "./timelineOps";
 import { BY_EDITOR, NO_REPLIES, StepHistory, type Replies, type StepFiles, type StepsDelta, type StepsNow, type StepsWritten, type StoredHistory } from "./historySteps";
 import { DEFAULT_TRACK_VIEW, clampTrackHeight, sanitizeTrackView, type TrackSize } from "./trackHeights";
@@ -773,7 +773,7 @@ export async function openTimeline(workspace: string, slug: string, opts: { comp
   if (result.repaired) scheduleSave();
   else rememberWrite(serializeTimeline(timeline));
   loadHistory({ workspace, slug }, timeline, result.repaired);
-  const right = repairOldReframes(timeline);
+  const right = upToDate(timeline);
   if (right !== timeline) {
     // A step of its own over the ones there were, saved now so an export has it too.
     history.push(timeline, undefined, BY_EDITOR);

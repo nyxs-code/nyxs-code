@@ -22,6 +22,24 @@ export function usePlayerKeys(area: Area, run: Runner, on = true): void {
   }, [area, on]);
 }
 
+/** The same keys while nothing of the editor has the focus: what had it is gone, or the last click was on the
+ *  window's bar. On a button only undo and redo, since its own keys (space, enter) are for pressing it. */
+export function useStrayKeys(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.defaultPrevented || !el?.closest || el.closest("[data-video-keys], input, textarea, select, [contenteditable='true'], [role='menu']")) return;
+      if (document.querySelector("[aria-modal='true']")) return;
+      const action = shortcutAction(e);
+      if (!action || (el !== document.body && action !== "undo" && action !== "redo")) return;
+      if (runners.some((r) => r.run(action))) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [on]);
+}
+
 /** A key the player's page says was pressed in it. That page runs the project's own code, so only the editor's
  *  shortcuts count, and only while the user is really there: the page has the focus and somebody has just pressed
  *  something. Nothing is dispatched to the window, so no other shortcut of the app can be reached from it. */

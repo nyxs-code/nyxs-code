@@ -98,6 +98,22 @@ describe("the keys pressed inside the player's page", () => {
     expect(clips()).toHaveLength(3);
   });
 
+  it("undoes with nothing of the editor focused, and presses the button that has the focus", async () => {
+    const key = (el: Element, k: string, mods: KeyboardEventInit = {}) => act(async () => void el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...mods })));
+    act(() => timelineActions.select(["c1"]));
+    await press("Delete");
+    expect(clips()).toEqual(["c2"]);
+    await key(document.body, "z", { ctrlKey: true });
+    expect(clips()).toEqual(["c1", "c2"]);
+    sent.length = 0;
+    const bar = document.body.appendChild(document.createElement("button"));
+    await key(bar, "y", { ctrlKey: true });
+    expect(clips()).toEqual(["c2"]);
+    await key(bar, " ");
+    expect(sent.some((m) => m.type === "play" || m.type === "toggle")).toBe(false);
+    bar.remove();
+  });
+
   it("goes to full screen once", async () => {
     await press("f");
     expect(isPlayerFullscreen()).toBe(true);

@@ -193,7 +193,6 @@ export function textTemplateClip(template: TextTemplate, comp: Pick<Composition,
   return {
     id: opts.id ?? newId("clip"),
     type: "text",
-    name: template,
     from: opts.from ?? 0,
     durationInFrames: frames((s.seconds ?? SECONDS) * 30),
     text: s.upper ? raw.toLocaleUpperCase() : raw,

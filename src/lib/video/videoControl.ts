@@ -20,7 +20,7 @@ import { loadWorkspace } from "@/lib/workspace";
 import { timelineError, VideoToolError, type EditResult } from "./agentEdits";
 import { BY_EDITOR, StepHistory, type Replies, type StepFiles } from "./historySteps";
 import { requestVideoOpen } from "./videoOpen";
-import { repairOldReframes } from "./reframe";
+import { upToDate } from "./oldDocuments";
 import type { MarkPoint } from "./marks";
 import type { UnderAnswer } from "./playerProtocol";
 import * as ops from "./timelineOps";
@@ -497,7 +497,7 @@ async function targetOf(b: Binding): Promise<VideoTarget> {
     const timeline = parseTimeline(text);
     doc = new HeadlessDoc(workspace, slug, timeline, timeline.compositions[0].id, text);
     await doc.loadHistory();
-    const right = repairOldReframes(timeline);
+    const right = upToDate(timeline);
     if (right !== timeline) {
       doc.history.push(timeline, undefined, BY_EDITOR);
       doc.timeline = right;

@@ -35,7 +35,7 @@ import { RenderQueue } from "./render/RenderQueue";
 import { isRenderActive, useRenderJobs } from "./render/renderJobs";
 import { Timeline } from "./timeline/Timeline";
 import { usePlayer } from "./usePlayer";
-import { usePlayerKeys } from "./playerKeys";
+import { usePlayerKeys, useStrayKeys } from "./playerKeys";
 import { GAP, NARROW_BIN, NARROW_INSPECTOR, railRow, railWidth, transportHeight, type EditorBox, type VideoSplit } from "./layoutBounds";
 import { useVideoLayout } from "./useVideoLayout";
 import { loadResume, trackResume } from "./projectResume";
@@ -282,6 +282,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
     }
     return true;
   };
+  useStrayKeys(visible);
   usePlayerKeys("editor", (action) => {
     if (action === "escape" && drawerOpen) {
       setDrawer(null);
