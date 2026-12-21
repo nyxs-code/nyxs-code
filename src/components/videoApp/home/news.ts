@@ -6,6 +6,7 @@ import behind from "./pictures/behind.jpg";
 import dibujar from "./pictures/dibujar.jpg";
 import mover from "./pictures/mover.jpg";
 import shorts from "./pictures/shorts.jpg";
+import transiciones from "./pictures/transiciones.jpg";
 import wave from "./pictures/wave.jpg";
 
 /**
@@ -24,6 +25,7 @@ interface Banner {
 
 /** Each version's, written with its update card. A version that isn't here shows none. */
 const BANNERS: Record<string, Banner[]> = {
+  "0.9.22": [{ slide: 0, line: "newsTransitions", picture: transiciones, position: "center" }],
   "0.9.21": [
     { slide: 1, line: "newsMove", picture: mover, position: "center" },
     { slide: 2, line: "newsDraw", picture: dibujar, position: "70% center" },

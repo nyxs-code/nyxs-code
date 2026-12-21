@@ -7152,6 +7152,7 @@ const t: Translations = {
     newsRecord: "声、カメラ、画面を録画。",
     newsMove: "写真やタイトルが曲に合わせて浮かびます。",
     newsDraw: "丸で囲めば、エージェントに伝わります。",
+    newsTransitions: "使うときにダウンロードされる多数のトランジション。",
     quickTitle: "クイック操作",
     quickPrev: "前の操作",
     quickNext: "次の操作",

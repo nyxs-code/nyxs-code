@@ -7152,6 +7152,7 @@ const t: Translations = {
     newsRecord: "Suaramu, kamera, atau layar.",
     newsMove: "Foto dan judul melayang mengikuti lagumu.",
     newsDraw: "Lingkari sesuatu dan agen paham maksudmu.",
+    newsTransitions: "Ratusan transisi yang diunduh saat dipakai.",
     quickTitle: "Tindakan cepat",
     quickPrev: "Tindakan sebelumnya",
     quickNext: "Tindakan lainnya",

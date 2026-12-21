@@ -6828,6 +6828,7 @@ export interface Translations {
     newsRecord: string;
     newsMove: string;
     newsDraw: string;
+    newsTransitions: string;
     quickTitle: string;
     quickPrev: string;
     quickNext: string;
