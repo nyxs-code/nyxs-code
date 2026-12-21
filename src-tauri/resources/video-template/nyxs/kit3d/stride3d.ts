@@ -2,6 +2,7 @@
 // The step's phase comes from the distance walked, not from the clock, so a foot on the ground stays where it
 // landed while the body goes over it, also as the figure speeds up and slows down.
 import { clamp, lerp, pathAt, pathDistance, smoother, type PathKey, type Vec3 } from "./math";
+import { turnStepsAt, turnedFoot } from "./turnSteps";
 
 export type Walk = {
   /** Metres, on the ground. */
@@ -234,38 +235,73 @@ export type Footfall = {
 };
 
 /**
- * Every frame a walking figure puts a foot down, and where: pure, from the same `walk` or `path` the figure gets
- * (`Figure`'s props, or what `direct()` passes it), so it runs without a browser. `height` is the figure's in
- * metres (its design's `height` times `scale`, 1.7 by default). A landing is the frame a foot's `planted` turns
- * on while the figure walks (`on` over 0.2); the slow first and last steps count too. About 2 µs a frame.
+ * Every frame a figure puts a foot down, and where: pure, from the same `walk` or `path` the figure gets (`Figure`'s
+ * props, or what `direct()` passes it), so it runs without a browser. `height` is the figure's in metres (its
+ * design's `height` times `scale`, 1.7 by default). A landing is the frame a foot's `planted` turns on while the
+ * figure walks (`on` over 0.2); the slow first and last steps count too. About 2 µs a frame.
+ *
+ * With `turn` (degrees a frame, as `Figure` takes it; `actorTurn(scene, name)` in a directed scene) it also gives the
+ * steps it takes turning on the spot (`turnStepsAt`), on the frames from `from` to `to` it isn't walking; `where`
+ * says where it stands on a frame (`scene.where(name, f)`), else the end of its walk or path, else the origin.
  */
-export function footfalls(
-  o: { walk?: Walk; path?: readonly PathKey[]; fps: number; height?: number; runFrom?: number; from?: number; to?: number },
-): Footfall[] {
+export function footfalls(o: {
+  walk?: Walk;
+  path?: readonly PathKey[];
+  turn?: (frame: number) => number;
+  where?: (frame: number) => Vec3 | null;
+  fps: number;
+  height?: number;
+  runFrom?: number;
+  from?: number;
+  to?: number;
+}): Footfall[] {
   const unit = (o.height ?? 1.7) / 900;
   const path = o.path && o.path.length > 0 ? o.path : null;
-  if (!o.walk && !path) return [];
-  const first = o.from ?? (o.walk ? Math.floor(o.walk.start) : Math.floor(path![0].at));
-  const last = o.to ?? (o.walk ? Math.ceil(o.walk.start + walkFrames(o.walk, unit)) + 1 : Math.ceil(path![path!.length - 1].at) + 1);
+  if (!o.walk && !path && !o.turn) return [];
+  const first = o.from ?? (o.walk ? Math.floor(o.walk.start) : path ? Math.floor(path[0].at) : 0);
+  const last = o.to ?? (o.walk ? Math.ceil(o.walk.start + walkFrames(o.walk, unit)) + 1 : path ? Math.ceil(path[path.length - 1].at) + 1 : first);
+  const walking = o.walk || path;
   const at = (f: number) => (o.walk ? { ...walkAt(o.walk, f, unit), energy: o.walk.energy ?? 1 } : pathWalkAt(path!, f, o.fps, unit, o.runFrom));
   const out: Footfall[] = [];
-  let before = at(first - 1);
+  let before = walking ? at(first - 1) : null;
+  let turnedBefore = o.turn ? turnStepsAt(o.turn, first - 1) : null;
   for (let f = first; f <= last; f++) {
-    const now = at(f);
-    for (const i of [0, 1] as const) {
-      if (!now.feet[i].planted || before.feet[i].planted || now.on < 0.2) continue;
-      const h = (now.heading * Math.PI) / 180;
-      const side = (i ? 1 : -1) * ANKLE_OUT * unit;
-      const ahead = now.feet[i].z * unit;
-      // The figure's +x is its right and +z its front, turned by its heading about the upright.
-      out.push({
-        frame: f,
-        foot: i ? "R" : "L",
-        at: [round3(now.pos[0] + side * Math.cos(h) + ahead * Math.sin(h)), round3(now.pos[2] - side * Math.sin(h) + ahead * Math.cos(h))],
-        speed: round3(Math.hypot(now.pos[0] - before.pos[0], now.pos[2] - before.pos[2]) * o.fps),
-      });
+    const now = walking ? at(f) : null;
+    if (now && before) {
+      for (const i of [0, 1] as const) {
+        if (!now.feet[i].planted || before.feet[i].planted || now.on < 0.2) continue;
+        const h = (now.heading * Math.PI) / 180;
+        const side = (i ? 1 : -1) * ANKLE_OUT * unit;
+        const ahead = now.feet[i].z * unit;
+        // The figure's +x is its right and +z its front, turned by its heading about the upright.
+        out.push({
+          frame: f,
+          foot: i ? "R" : "L",
+          at: [round3(now.pos[0] + side * Math.cos(h) + ahead * Math.sin(h)), round3(now.pos[2] - side * Math.sin(h) + ahead * Math.cos(h))],
+          speed: round3(Math.hypot(now.pos[0] - before.pos[0], now.pos[2] - before.pos[2]) * o.fps),
+        });
+      }
+    }
+    // Turning on the spot, as `Figure` does it: only while it doesn't walk.
+    const turned = o.turn ? turnStepsAt(o.turn, f) : null;
+    if (turned && turnedBefore && !(now && now.on > 0.01)) {
+      const stands = o.where?.(f) ?? (o.walk ? o.walk.to : path ? path[path.length - 1].pos : [0, 0, 0]);
+      for (const i of [0, 1] as const) {
+        const was = turnedBefore.feet[i];
+        if (!turned.feet[i].planted || was.planted || was.lift < 0.5) continue;
+        const [x, z] = turnedFoot((i ? 1 : -1) * ANKLE_OUT, 0, turned.feet[i].yaw);
+        const h = (turned.yaw * Math.PI) / 180;
+        out.push({
+          frame: f,
+          foot: i ? "R" : "L",
+          at: [round3(stands[0] + (x * Math.cos(h) + z * Math.sin(h)) * unit), round3(stands[2] + (-x * Math.sin(h) + z * Math.cos(h)) * unit)],
+          // A short step round: as soft as a slow walk.
+          speed: 0.4,
+        });
+      }
     }
     before = now;
+    turnedBefore = turned;
   }
   return out;
 }

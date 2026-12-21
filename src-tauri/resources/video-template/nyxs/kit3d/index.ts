@@ -79,6 +79,7 @@ export {
 } from "./figurewear";
 export type { BodyAt, FigureHands, FigureProps, Placed, PropKind } from "./Figure";
 export { footfalls, type Footfall } from "./stride3d";
+export { actorTurn, turnStepsAt, MAX_TURN, type TurnStep } from "./turnSteps";
 export { Touchable, useBody, type BodyOptions } from "./contact";
 export { Rope, heldCamera, heldObject, heldPlank, heldRopeEnd, heldTape, heldYarn } from "./handtools";
 export { CAMERA, PLANK, TAPE } from "./objects3d";

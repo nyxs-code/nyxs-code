@@ -92,6 +92,7 @@ import { RealFlashlight, RealFork, RealKnife, RealPan, RealSuitcase, RealUmbrell
 import { clamp, keyAt, lerp, pathAt, rad, smoother, type PathKey, type Vec3 } from "./math";
 import { ANKLE_Y, footSpot, pathWalkAt, walkAt, type Walk } from "./stride3d";
 import { PALM_BACK, PALM_FACE, touches, type HandPoints } from "./contactField";
+import { turnStepsAt, turnedFoot, type TurnFoot } from "./turnSteps";
 import { EXPRESSIONS, POSES, babbleAt, blinkAt, breathe, handOf, mixFace, mixHand, mixPose, walkPose, type Expression, type Face, type Hand as HandPose, type Limb, type Pose, type PoseName, type Reach } from "./poses";
 import { DEFAULT_DESIGN, INK, shade, type Design, type Drawing, type Held, type HeldAt, type Shoes, type Worn } from "./puppet";
 import { NO_INK } from "./pipeline";
@@ -1380,7 +1381,10 @@ export const Figure: React.FC<FigureProps> = ({
         ? pathAt(path, frame)
         : [position[0], position[1] + Math.max(0, seat - unit * FIGURE_SEAT) * sit, position[2]];
 
+  // Turning on the spot it steps round instead of pivoting on its feet, and never turns more than 15 degrees a frame.
+  const turning = typeof turn === "function" && !(going && going.on > 0.01) ? turnStepsAt(turn, frame) : null;
   const angle = (() => {
+    if (turning) return turning.yaw;
     if (turn !== undefined) return typeof turn === "function" ? turn(frame) : turn;
     if (going && going.on > 0.05) return going.heading;
     if (typeof faceProp === "number") return (faceProp * 180) / Math.PI;
@@ -2003,6 +2007,9 @@ export const Figure: React.FC<FigureProps> = ({
   let lift = steps ? drop : -p.bob * H - squat * SQUAT_DROP;
   // Where the hips are pushed forward to reach a planted foot (see `standLegs`).
   let hipZ = 0;
+  /** Degrees each foot is turned in the body's space, and the turn's feet, when it steps round on the spot. */
+  const footYaw: [number, number] = [0, 0];
+  const turned: { feet: readonly TurnFoot[] | null } = { feet: null };
   const legs = ankles
     ? ankles.map((a, i) => reachLeg((i ? 1 : -1) * tw * 0.27 + sway * 0.4, HIP_Y + lift, a, steps![i].tilt))
     : squat > 0.01
@@ -2015,11 +2022,32 @@ export const Figure: React.FC<FigureProps> = ({
         })
       : (() => {
         // Standing, a lifted or planted foot puts the weight on the other one (see `standLegs`).
-        const st = standLegs([leg(-1, p.legL, lift), leg(1, p.legR, lift)], p, tw, lift, unit, sit);
+        const hanging = [leg(-1, p.legL, lift), leg(1, p.legR, lift)];
+        const st = standLegs(hanging, p, tw, lift, unit, sit);
         sway += st.shift;
         lift += st.drop;
         hipZ = st.hipZ;
         p = { ...p, lean: p.lean + st.lean };
+        // Both feet down and turning: each foot goes where the turn's steps put it, round the body's middle.
+        if (turning && st.legs === hanging && sit < 0.05 && p.bob < 0.005) {
+          turned.feet = turning.feet;
+          const ankles = hanging.map((g, i) => {
+            const f = turning.feet[i];
+            footYaw[i] = f.yaw;
+            const [x, z] = turnedFoot(g.f.x, g.f.z, f.yaw);
+            return new THREE.Vector3(x, g.f.y + f.lift, z);
+          });
+          // Twisted far over its feet (a sudden turn), the hips come down until both legs reach them: a leg that
+          // didn't reach would pull its foot along the ground.
+          const reach = 2 * IK_BONE * 0.99;
+          let hipY = HIP_Y + lift;
+          ankles.forEach((a, i) => {
+            const across = Math.hypot(a.x - hanging[i].h.x, a.z);
+            hipY = Math.min(hipY, a.y + Math.sqrt(Math.max(0, reach * reach - across * across)));
+          });
+          lift += hipY - (HIP_Y + lift);
+          return ankles.map((a, i) => reachLeg(hanging[i].h.x, HIP_Y + lift, a, 0));
+        }
         return st.legs;
       })();
   if (noted.current) {
@@ -2031,6 +2059,7 @@ export const Figure: React.FC<FigureProps> = ({
       const plant = [p.plantL, p.plantR][i];
       const raised = plant && (plant.on ?? 1) >= 0.99 ? plant.up / unit : 0;
       if (step) return { spot: new THREE.Vector3(g.f.x, 0, footSpot(g.f.z, step.tilt)), planted: step.planted === 1 && on > 0.01 };
+      if (turned.feet) return { spot: new THREE.Vector3(g.f.x, 0, g.f.z), planted: turned.feet[i].planted === 1 };
       return { spot: new THREE.Vector3(g.f.x, g.f.y - ANKLE_Y, g.f.z), planted: standing && Math.abs(g.f.y - ANKLE_Y - raised) < 3 };
     });
   }
@@ -2060,7 +2089,16 @@ export const Figure: React.FC<FigureProps> = ({
       {legs.map((g, i) => (
         <group key={`leg${i}`}>
           <Limb3 points={skirt ? [g.kn.clone().lerp(g.h, 0.25), g.kn, g.f] : bent(g.h, g.kn, g.f)} r={27 * limbW} material={skirt ? mats.skin : mats.trouser} />
-          <Boot at={g.f} tilt={g.tilt} k={i ? 1 : -1} mats={mats} kind={shoeFor(s)} />
+          {footYaw[i] ? (
+            // Turned on its ankle, as the turn's steps put it.
+            <group position={g.f} rotation-y={rad(footYaw[i])}>
+              <group position={g.f.clone().negate()}>
+                <Boot at={g.f} tilt={g.tilt} k={i ? 1 : -1} mats={mats} kind={shoeFor(s)} />
+              </group>
+            </group>
+          ) : (
+            <Boot at={g.f} tilt={g.tilt} k={i ? 1 : -1} mats={mats} kind={shoeFor(s)} />
+          )}
         </group>
       ))}
       {/* The body over the hips, leaning on them; the head and neck go with it. */}

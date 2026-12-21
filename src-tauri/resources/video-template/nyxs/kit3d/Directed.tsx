@@ -2,13 +2,14 @@ import React, { createContext, useContext, useEffect } from "react";
 import * as Remotion from "remotion";
 import type { CameraKey } from "./camera";
 import { StageSolids } from "./contact";
-import { issuesAt, type ActorState, type Scene } from "./direct";
+import { issuesAt, type Scene } from "./direct";
 import { Figure } from "./Figure";
-import { pathAt, type Vec3 } from "./math";
+import type { Vec3 } from "./math";
 import type { Stage } from "./place";
 import type { Held } from "./puppet";
 import { Post, Sign } from "./stage";
 import { useDirectedSteps } from "./stepsNote";
+import { actorTurn, turnFor } from "./turnSteps";
 import { World, useWorld, type WorldProps } from "./World";
 
 /** How the plan's issues start in the page's logs: nyxs/review.mjs reads them from there. */
@@ -76,19 +77,6 @@ export type ActorProps = {
   [prop: string]: unknown;
 };
 
-/**
- * Degrees a figure turns. Turned to someone or something, the scene gives the real bearing (`yaw`) and that is it:
- * from the side, two people facing each other are seen in profile. Otherwise the scene's `face` says -1 (profile to
- * screen left), 0 (to the camera) or 1 (profile to screen right), as seen from this frame's camera.
- */
-function turnFor(now: ActorState, frame: number, camera: Vec3): number | undefined {
-  if (now.yaw !== undefined) return now.yaw;
-  if (now.face === "auto") return undefined;
-  const at = now.path?.length ? pathAt(now.path, frame) : (now.position ?? [0, 0, 0]);
-  const toCamera = (Math.atan2(camera[0] - at[0], camera[2] - at[2]) * 180) / Math.PI;
-  return toCamera + (now.face === "back" ? 180 : now.face * 90);
-}
-
 /** One of the scene's cast: where it is, what it does and what it holds on this frame. Nothing while it isn't in the scene. */
 export const Actor: React.FC<ActorProps> = ({ name, as: Drawn = Figure, holding, holdAs = "hold", sway = 1.2, ...rest }) => {
   const scene = useScene();
@@ -106,7 +94,9 @@ export const Actor: React.FC<ActorProps> = ({ name, as: Drawn = Figure, holding,
   const lean = sway * Math.sin(frame * 0.19 + now.seed * 1.7);
   // A figure turns in degrees round its feet and leans in radians; a library character takes the scene's own values.
   // A library character takes `turn` (degrees) over its own 2D `face`, so the bearing reaches it too.
-  const own = Drawn === Figure ? { turn: turnFor(found, frame, camera.pos), tilt: (lean * Math.PI) / 180 } : { tilt: lean, ...(yaw !== undefined ? { turn: yaw } : {}) };
+  // A figure is told its turn on every frame, so it eases a sudden one and steps round instead of pivoting.
+  const facing = Drawn === Figure && turnFor(found, frame, camera.pos) !== undefined ? actorTurn(scene, name) : undefined;
+  const own = Drawn === Figure ? { turn: facing, tilt: (lean * Math.PI) / 180 } : { tilt: lean, ...(yaw !== undefined ? { turn: yaw } : {}) };
   return <Drawn {...now} {...own} {...rest} {...(held.length ? { [holdAs]: held } : {})} />;
 };
 

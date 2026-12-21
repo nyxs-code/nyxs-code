@@ -14,6 +14,7 @@ const { footSpot, footfalls, pathWalkAt, walkAt } = await import(/* @vite-ignore
 
 type Step = { frame: number; foot: "L" | "R"; at: [number, number]; speed: number };
 const { AUDIT_MARK, noteFigure, noteProp } = await import(/* @vite-ignore */ `${KIT}/audit.ts`);
+const { MAX_TURN, actorTurn, turnStepsAt, turnedFoot } = await import(/* @vite-ignore */ `${KIT}/turnSteps.ts`);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -191,6 +192,80 @@ describe("where a walking foot stands", () => {
         spot = z;
       }
     }
+  });
+});
+
+describe("turning on the spot", () => {
+  const unit = 1.7 / 900;
+  const ANKLE = 176 * 0.27;
+  type Turn = (f: number) => number;
+  /** Where each foot stands in the world (metres) for a figure at the origin, as `Figure` puts it. */
+  const feetAt = (turn: Turn, f: number) => {
+    const t = turnStepsAt(turn, f);
+    const h = (t.yaw * Math.PI) / 180;
+    return t.feet.map((foot: { yaw: number; lift: number; planted: number }, i: number) => {
+      const [x, z] = turnedFoot((i ? 1 : -1) * ANKLE, 0, foot.yaw);
+      return { x: (x * Math.cos(h) + z * Math.sin(h)) * unit, z: (-x * Math.sin(h) + z * Math.cos(h)) * unit, planted: foot.planted, lift: foot.lift, yaw: foot.yaw };
+    });
+  };
+  const towards = (a: number, b: number) => ((((b - a) % 360) + 540) % 360) - 180;
+  // What made people pivot on their feet in the first full test (2026-12-21): a turn by the camera, a quarter and a
+  // half turn told at once, and one that flips back (Ana, 115 to 88 degrees from one frame to the next).
+  const turns: { name: string; turn: Turn; to: number; steps: number }[] = [
+    { name: "a quarter turn at once", turn: (f) => (f < 20 ? 0 : 90), to: 90, steps: 2 },
+    { name: "a half turn at once", turn: (f) => (f < 20 ? 0 : 180), to: 180, steps: 3 },
+    { name: "a quarter turn over a second", turn: (f) => 90 * Math.min(1, Math.max(0, (f - 20) / 30)), to: 90, steps: 2 },
+    { name: "a turn that flips back", turn: (f) => (f < 20 ? 0 : f < 40 ? 115 : 88), to: 88, steps: 2 },
+  ];
+
+  it.each(turns)("never turns more than 15 degrees a frame, and ends where it is told: $name", ({ turn, to }) => {
+    // A whole turn round is the same way: compared the short way.
+    for (let f = 1; f < 140; f++) expect(Math.abs(towards(turnStepsAt(turn, f - 1).yaw, turnStepsAt(turn, f).yaw))).toBeLessThanOrEqual(MAX_TURN + 1e-9);
+    expect(Math.abs(towards(turnStepsAt(turn, 139).yaw, to))).toBeLessThan(1e-6);
+  });
+
+  it.each(turns)("steps round with a foot on the ground that stays where it is: $name", ({ turn }) => {
+    for (let f = 1; f < 140; f++) {
+      const [was, now] = [feetAt(turn, f - 1), feetAt(turn, f)];
+      for (const i of [0, 1]) {
+        if (!was[i].planted || !now[i].planted) continue;
+        // Under half a millimetre a frame: nothing a picture shows.
+        expect(Math.hypot(now[i].x - was[i].x, now[i].z - was[i].z), `foot ${i} at ${f}`).toBeLessThan(0.0005);
+      }
+    }
+  });
+
+  it.each(turns)("lands its feet in turn, and ends with both straight under it: $name", ({ turn, steps }) => {
+    const landed: Step[] = footfalls({ turn, fps: 30, from: 0, to: 140 });
+    expect(landed.length).toBeGreaterThanOrEqual(steps);
+    for (let i = 1; i < landed.length; i++) expect(landed[i].foot, `step ${i} at ${landed[i].frame}`).not.toBe(landed[i - 1].foot);
+    for (const s of landed) expect(Math.hypot(...s.at)).toBeLessThan(0.15);
+    for (const foot of feetAt(turn, 139)) expect(foot).toMatchObject({ yaw: 0, lift: 0, planted: 1 });
+  });
+
+  it("stands straight when it doesn't turn, and changes nothing in a walk", () => {
+    for (const f of [0, 50, 300]) expect(turnStepsAt(() => 30, f)).toEqual({ yaw: 30, feet: [{ yaw: 0, lift: 0, planted: 1 }, { yaw: 0, lift: 0, planted: 1 }], on: 0 });
+    const walk = { from: [0, 0, 0] as [number, number, number], to: [0, 0, 3] as [number, number, number], start: 5 };
+    expect(footfalls({ walk, fps: 30, turn: () => 0 })).toEqual(footfalls({ walk, fps: 30 }));
+  });
+
+  it("gives a directed character's turn frame by frame, each frame read once", () => {
+    let asked = 0;
+    const scene = {
+      actor: (_: string, f: number) => {
+        asked++;
+        return f < 10 ? null : { yaw: f < 30 ? 0 : 120, face: 0, position: [0, 0, 0] };
+      },
+      lens: () => ({ pos: [0, 1.6, 5] }),
+    };
+    const turn = actorTurn(scene, "ana");
+    expect(actorTurn(scene, "ana")).toBe(turn);
+    expect(Number.isNaN(turn(5))).toBe(true);
+    expect(turn(40)).toBe(120);
+    turn(40);
+    expect(asked).toBe(2);
+    // Where it isn't there it holds what it had: the turn's steps start from it.
+    expect(turnStepsAt(turn, 9).yaw).toBe(0);
   });
 });
 
