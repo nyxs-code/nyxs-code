@@ -5363,6 +5363,8 @@ const t: Translations = {
     markRead: "Als gelesen markieren",
     rename: "Umbenennen",
     fork: "Abzweigen",
+    select: "Auswählen",
+    selectAll: "Alle auswählen",
     archive: "Archivieren",
     unarchive: "Wiederherstellen",
     delete: "Löschen",

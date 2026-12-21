@@ -5363,6 +5363,8 @@ const t: Translations = {
     markRead: "Tandai sudah dibaca",
     rename: "Ganti nama",
     fork: "Cabangkan",
+    select: "Pilih",
+    selectAll: "Pilih semua",
     archive: "Arsipkan",
     unarchive: "Batalkan arsip",
     delete: "Hapus",

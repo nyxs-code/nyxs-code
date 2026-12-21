@@ -5363,6 +5363,8 @@ const t: Translations = {
     markRead: "既読にする",
     rename: "名前を変更",
     fork: "フォーク",
+    select: "選択",
+    selectAll: "すべて選択",
     archive: "アーカイブ",
     unarchive: "アーカイブを解除",
     delete: "削除",

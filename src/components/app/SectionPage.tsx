@@ -47,6 +47,10 @@ export function SectionPage({
           onArchive={sidebarHandlers.onArchiveSession}
           onUnarchive={(s) => { void unarchive(s); }}
           onDelete={(id) => sidebarHandlers.onDeleteSession(id, false)}
+          onArchiveMany={sidebarHandlers.onArchiveSessions}
+          // One after the other, as archiving: each writes its session and lists them again.
+          onUnarchiveMany={(list) => { void (async () => { for (const s of list) await unarchive(s); })(); }}
+          onDeleteMany={sidebarHandlers.onDeleteSessions}
         />
       ) : section === "artifacts" ? (
         <ArtifactsPage

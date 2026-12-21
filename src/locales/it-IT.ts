@@ -5363,6 +5363,8 @@ const t: Translations = {
     markRead: "Segna come letta",
     rename: "Rinomina",
     fork: "Dirama",
+    select: "Seleziona",
+    selectAll: "Seleziona tutte",
     archive: "Archivia",
     unarchive: "Ripristina",
     delete: "Elimina",

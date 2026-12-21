@@ -5363,6 +5363,8 @@ const t: Translations = {
     markRead: "पठित चिह्नित करें",
     rename: "नाम बदलें",
     fork: "फ़ोर्क करें",
+    select: "चुनें",
+    selectAll: "सभी चुनें",
     archive: "संग्रहीत करें",
     unarchive: "संग्रह से निकालें",
     delete: "हटाएँ",

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Cloud, Ellipsis, Plus, Search } from "lucide-react";
+import { Cloud, Ellipsis, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { relativeTime, useMinuteClock } from "@/lib/time";
@@ -9,12 +9,13 @@ import { stripKeyChars } from "@/lib/macKeyGuard";
 import type { SessionSummary } from "@/lib/sessionStorage";
 import { PillTabs, SearchBox } from "@/components/customize/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { SelectCheck } from "@/components/ui/select-check";
 
 type Tab = "active" | "archived";
-type Action = "unread" | "rename" | "fork" | "archive" | "delete";
+type Action = "unread" | "rename" | "fork" | "select" | "archive" | "delete";
 
 /** The letter that runs each action while the row's menu is open. */
-const KEYS: Record<Action, string> = { unread: "U", rename: "R", fork: "F", archive: "A", delete: "D" };
+const KEYS: Record<Action, string> = { unread: "U", rename: "R", fork: "F", select: "S", archive: "A", delete: "D" };
 
 export interface SessionsPageProps {
   sessions: SessionSummary[];
@@ -27,15 +28,21 @@ export interface SessionsPageProps {
   onArchive: (id: string) => void;
   onUnarchive: (session: SessionSummary) => void;
   onDelete: (id: string) => void;
+  /** Several at once, from selection mode. */
+  onArchiveMany: (ids: string[]) => void;
+  onUnarchiveMany: (sessions: SessionSummary[]) => void;
+  onDeleteMany: (ids: string[]) => void;
 }
 
 /**
  * Every session, active and archived, on one page ("View all" in
  * the sidebar's organize menu): two tabs, a search, New session, and a row per session with its
  * project and when it last moved; its menu marks it unread, renames, forks, archives or deletes it.
+ * Selection mode picks several to archive, unarchive or delete at once.
  */
 export function SessionsPage(props: SessionsPageProps) {
   const t = useTranslations().sessionsPage;
+  const tm = useTranslations().sidebarMenu;
   const tCloud = useTranslations().cloudSessions;
   const [tab, setTab] = useState<Tab>("active");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -53,11 +60,48 @@ export function SessionsPage(props: SessionsPageProps) {
     .slice()
     .sort((a, b) => (tab === "archived" ? (b.archivedAt ?? b.modifiedAt) - (a.archivedAt ?? a.modifiedAt) : b.modifiedAt - a.modifiedAt));
 
+  // Selection mode: the rows picked; null outside it. Only those still in the tab count, so one
+  // archived or deleted elsewhere meanwhile isn't acted on.
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [bulkDelete, setBulkDelete] = useState<SessionSummary[] | null>(null);
+  const picked = selected ? list.filter((s) => selected.has(s.id)) : [];
+  const allShown = shown.length > 0 && !!selected && shown.every((s) => selected.has(s.id));
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  // Select all takes what the search shows, so a search narrows what it picks.
+  const toggleAll = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const s of shown) {
+        if (allShown) next.delete(s.id);
+        else next.add(s.id);
+      }
+      return next;
+    });
+  useEffect(() => {
+    if (!selected || bulkDelete) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, bulkDelete]);
+  const archivePicked = () => {
+    if (tab === "active") props.onArchiveMany(picked.map((s) => s.id));
+    else props.onUnarchiveMany(picked);
+    setSelected(null);
+  };
+
   const run = (s: SessionSummary, a: Action) => {
     setMenu(null);
     if (a === "unread") setUnread(s.id, !marks.unread.includes(s.id));
     else if (a === "rename") setRenaming({ id: s.id, title: s.title });
     else if (a === "fork") props.onFork(s.id);
+    else if (a === "select") setSelected(new Set([s.id]));
     else if (a === "archive" && tab === "active") props.onArchive(s.id);
     else if (a === "archive") props.onUnarchive(s);
     else setDeleting(s);
@@ -77,7 +121,7 @@ export function SessionsPage(props: SessionsPageProps) {
         <div className="flex items-center gap-2 mb-6">
           <PillTabs
             value={tab}
-            onChange={(v) => { setTab(v); setMenu(null); }}
+            onChange={(v) => { setTab(v); setMenu(null); setSelected(null); }}
             items={[
               { id: "active", label: t.active },
               { id: "archived", label: t.archived },
@@ -96,26 +140,84 @@ export function SessionsPage(props: SessionsPageProps) {
                 <Search className="w-4 h-4" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={props.onNewSession}
-              className="ml-1 inline-flex items-center gap-1.5 h-8 pl-3 pr-3 rounded-md bg-text-100 text-bg-0 text-[14px] font-medium hover:opacity-90"
-            >
-              <Plus className="w-4 h-4" />
-              {t.newSession}
-            </button>
+            {selected ? (
+              // Selection mode's actions, as the sidebar's: what to do with the rows picked.
+              <div role="toolbar" aria-label={tm.selection} className="ml-1 flex h-8 items-center gap-1 rounded-[6px] border border-bg-300 bg-bg-100 pl-3 pr-1">
+                <span className="mr-2 text-[13px] text-text-300 tabular-nums whitespace-nowrap">{tm.selectedCount.replace("{count}", String(picked.length))}</span>
+                <button
+                  type="button"
+                  disabled={!picked.length}
+                  onClick={archivePicked}
+                  className="h-6 px-2 rounded-[5px] text-[13px] text-text-200 hover:bg-bg-200 hover:text-text-100 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                >
+                  {tab === "active" ? t.archive : t.unarchive}
+                </button>
+                <button
+                  type="button"
+                  disabled={!picked.length}
+                  onClick={() => setBulkDelete(picked)}
+                  className="h-6 px-2 rounded-[5px] text-[13px] text-red-400 hover:bg-red-500/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                >
+                  {t.delete}
+                </button>
+                <button
+                  type="button"
+                  aria-label={tm.cancelSelection}
+                  onClick={() => setSelected(null)}
+                  className="w-6 h-6 rounded-[5px] flex items-center justify-center text-text-400 hover:text-text-100 hover:bg-bg-200 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <>
+                {list.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => { setMenu(null); setSelected(new Set()); }}
+                    className="h-8 px-3 rounded-md text-[14px] text-text-200 hover:bg-bg-200 hover:text-text-100 transition-colors"
+                  >
+                    {t.select}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={props.onNewSession}
+                  className="ml-1 inline-flex items-center gap-1.5 h-8 pl-3 pr-3 rounded-md bg-text-100 text-bg-0 text-[14px] font-medium hover:opacity-90"
+                >
+                  <Plus className="w-4 h-4" />
+                  {t.newSession}
+                </button>
+              </>
+            )}
           </div>
         </div>
 
         {shown.length === 0 ? (
           <p className="py-12 text-center text-[13px] text-text-400">{q ? t.noMatches : tab === "active" ? t.emptyActive : t.emptyArchived}</p>
         ) : (
+          <>
+          {selected && (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={allShown ? "true" : shown.some((s) => selected.has(s.id)) ? "mixed" : "false"}
+              onClick={toggleAll}
+              className="w-full flex items-center gap-3 rounded-[8px] px-3 py-2.5 text-left text-[13px] text-text-300 hover:bg-bg-200 hover:text-text-100 transition-colors"
+            >
+              <SelectCheck checked={allShown} mixed={!allShown && shown.some((s) => selected.has(s.id))} />
+              {t.selectAll}
+            </button>
+          )}
           <ul className="flex flex-col">
             {shown.map((s) => {
               const open = menu === s.id;
               const unread = marks.unread.includes(s.id);
+              const isPicked = selected?.has(s.id) ?? false;
               return (
-                <li key={`${s.workspace ?? ""}:${s.id}`} className="group relative border-b border-bg-300/50 last:border-b-0">
+                // The open row goes over the ones after it: they come later in the page, so without
+                // it their dates and projects were drawn on top of its menu.
+                <li key={`${s.workspace ?? ""}:${s.id}`} className={cn("group relative border-b border-bg-300/50 last:border-b-0", open && "z-10")}>
                   {renaming?.id === s.id ? (
                     <input
                       autoFocus
@@ -132,23 +234,27 @@ export function SessionsPage(props: SessionsPageProps) {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => (tab === "active" ? props.onOpen(s) : props.onOpenArchived(s))}
+                      role={selected ? "checkbox" : undefined}
+                      aria-checked={selected ? isPicked : undefined}
+                      onClick={() => (selected ? toggle(s.id) : tab === "active" ? props.onOpen(s) : props.onOpenArchived(s))}
                       className={cn(
-                        "w-full flex items-center gap-4 rounded-[8px] px-3 py-3.5 text-left transition-colors hover:bg-bg-200",
-                        open && "bg-bg-200",
+                        "w-full flex items-center rounded-[8px] px-3 py-3.5 text-left transition-colors hover:bg-bg-200",
+                        selected ? "gap-3" : "gap-4",
+                        (open || isPicked) && "bg-bg-200",
                       )}
                     >
+                      {selected && <SelectCheck checked={isPicked} />}
                       <span className={cn("min-w-0 flex-1 truncate text-[14px]", unread ? "font-medium text-text-100" : "text-text-200")}>
                         {s.title || t.untitled}
                       </span>
-                      <span className={cn("flex shrink-0 items-center gap-3 text-[12px] text-text-400 transition-opacity", open ? "opacity-0" : "group-hover:opacity-0")}>
+                      <span className={cn("flex shrink-0 items-center gap-3 text-[12px] text-text-400 transition-opacity", open ? "opacity-0" : !selected && "group-hover:opacity-0")}>
                         {(s.workspace || s.cloud?.project) && <span className="max-w-[220px] truncate">{s.workspace ? workspaceName(s.workspace) : s.cloud?.project?.name}</span>}
                         <span className="tabular-nums">{relativeTime(s.modifiedAt, locale, now)}</span>
                         {s.cloud && <Cloud aria-label={tCloud.name} className="h-[13px] w-[13px] shrink-0 text-text-500" />}
                       </span>
                     </button>
                   )}
-                  {renaming?.id !== s.id && (
+                  {renaming?.id !== s.id && !selected && (
                     <RowMenu
                       open={open}
                       archived={tab === "archived"}
@@ -163,8 +269,25 @@ export function SessionsPage(props: SessionsPageProps) {
               );
             })}
           </ul>
+          </>
         )}
       </div>
+
+      {bulkDelete && (
+        <ConfirmDialog
+          title={tm.deleteSelectedTitle.replace("{count}", String(bulkDelete.length))}
+          message={tm.deleteSelectedDesc + (bulkDelete.some((s) => s.cloud) ? ` ${tCloud.deleteSomeNote}` : "")}
+          confirmLabel={t.delete}
+          cancelLabel={t.cancel}
+          danger
+          onConfirm={() => {
+            props.onDeleteMany(bulkDelete.map((s) => s.id));
+            setBulkDelete(null);
+            setSelected(null);
+          }}
+          onCancel={() => setBulkDelete(null)}
+        />
+      )}
 
       {deleting && (
         <ConfirmDialog
@@ -263,6 +386,7 @@ function RowMenu({
           {item("unread", unread ? t.markRead : t.markUnread)}
           {item("rename", t.rename)}
           {canFork && item("fork", t.fork)}
+          {item("select", t.select)}
           <div className="h-px bg-bg-300 my-1.5 -mx-1.5" />
           {item("archive", archived ? t.unarchive : t.archive)}
           {item("delete", t.delete, true)}

@@ -5314,6 +5314,8 @@ export interface Translations {
     markRead: string;
     rename: string;
     fork: string;
+    select: string;
+    selectAll: string;
     archive: string;
     unarchive: string;
     delete: string;

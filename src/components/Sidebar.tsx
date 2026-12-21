@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useCloseOnBlur } from "@/lib/useCloseOnBlur";
 import { createPortal } from "react-dom";
-import { Cloud, Plus, Search, Clock, Plug, Copy, ChevronDown, Check, Ellipsis, GitPullRequest, GitPullRequestDraft, GitPullRequestClosed, GitMerge, Folder, FolderOpen, Layers, Pin, Pencil, Trash2, X } from "lucide-react";
+import { Cloud, Plus, Search, Clock, Plug, Copy, ChevronDown, Ellipsis, GitPullRequest, GitPullRequestDraft, GitPullRequestClosed, GitMerge, Folder, FolderOpen, Layers, Pin, Pencil, Trash2, X } from "lucide-react";
 import { AccountMenu } from "@/components/sidebar/AccountMenu";
 import { NavRows } from "@/components/sidebar/NavRows";
 import { ProjectsList, type ProjectRowActions } from "@/components/sidebar/ProjectsList";
@@ -36,6 +36,7 @@ import { FeedbackModal } from "@/components/FeedbackModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BrailleSpinner } from "@/components/ui/braille-spinner";
 import { TextShimmer } from "@/components/ui/text-shimmer";
+import { SelectCheck } from "@/components/ui/select-check";
 import type { Section } from "@/lib/sections";
 import { useNow } from "@/lib/useNow";
 import { stripKeyChars } from "@/lib/macKeyGuard";
@@ -108,9 +109,7 @@ function ChatStatus({
   if (selected !== undefined) {
     return (
       <span className="w-4 flex items-center justify-center shrink-0">
-        <span className={cn("w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center", selected ? "bg-accent border-accent" : "border-text-500")}>
-          {selected && <Check className="w-3 h-3 text-bg-0" strokeWidth={3} />}
-        </span>
+        <SelectCheck checked={selected} />
       </span>
     );
   }

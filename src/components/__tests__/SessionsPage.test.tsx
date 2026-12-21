@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionsPage, type SessionsPageProps } from "@/components/SessionsPage";
 import type { SessionSummary } from "@/lib/sessionStorage";
@@ -23,6 +23,9 @@ function setup() {
     onArchive: vi.fn(),
     onUnarchive: vi.fn(),
     onDelete: vi.fn(),
+    onArchiveMany: vi.fn(),
+    onUnarchiveMany: vi.fn(),
+    onDeleteMany: vi.fn(),
   };
   render(<SessionsPage {...props} />);
   return props;
@@ -84,5 +87,38 @@ describe("the Sessions page", () => {
     fireEvent.click(screen.getByRole("button", { name: t.options }));
     fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(t.unarchive) }));
     expect(p.onUnarchive).toHaveBeenCalledWith(expect.objectContaining({ id: "z" }));
+  });
+
+  it("picks several and deletes them together, after asking", () => {
+    const p = setup();
+    fireEvent.click(screen.getByRole("button", { name: t.select }));
+    expect(screen.queryByRole("button", { name: t.options })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Fix the login/ }));
+    expect(p.onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Music engine/ }));
+    const bar = screen.getByRole("toolbar");
+    fireEvent.click(within(bar).getByRole("button", { name: t.delete }));
+    expect(p.onDeleteMany).not.toHaveBeenCalled();
+    // The dialog's button, after the toolbar's.
+    fireEvent.click(screen.getAllByRole("button", { name: t.delete }).at(-1)!);
+    expect(p.onDeleteMany).toHaveBeenCalledWith(["a", "b"]);
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("selects all the archived ones from a row's menu and unarchives them", () => {
+    const p = setup();
+    fireEvent.click(screen.getByRole("tab", { name: t.archived }));
+    fireEvent.click(screen.getByRole("button", { name: t.options }));
+    fireEvent.keyDown(document, { key: "s" });
+    expect(screen.getByRole("checkbox", { name: /Old spike/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: t.selectAll }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("checkbox", { name: t.selectAll }));
+    expect(screen.getByRole("checkbox", { name: /Old spike/ }).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(screen.getByRole("checkbox", { name: t.selectAll }));
+    fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: t.unarchive }));
+    expect(p.onUnarchiveMany).toHaveBeenCalledWith([expect.objectContaining({ id: "z" })]);
+    fireEvent.click(screen.getByRole("button", { name: t.select }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("toolbar")).toBeNull();
   });
 });
