@@ -25,6 +25,9 @@ describe("transition programs", () => {
     expect(programProblem(program({ id: "../x" }))).toBe("bad id");
     expect(programProblem(program({ images: { mask: "../../secret.png" } }))).toBe("bad image mask");
     expect(programProblem(program({ passes: [] }))).toBe("needs 1 to 16 passes");
+    // A pass may bring its own vertex shader, as long as it is one.
+    expect(programProblem(program({ passes: [{ shader: SHADER, vertex: "attribute vec2 position;\nvoid main(){gl_Position=vec4(position,0.,1.);}" }] }))).toBeNull();
+    expect(programProblem(program({ passes: [{ shader: SHADER, vertex: "  " }] }))).toBe("pass 0: bad vertex shader");
     // A pass reads only passes before it, and pictures the program brings.
     expect(programProblem(program({ passes: [{ shader: SHADER, inputs: { a: { pass: 0 } } }] }))).toBe("pass 0: bad input a");
     expect(programProblem(program({ passes: [{ shader: SHADER, inputs: { a: { image: "noise" } } }] }))).toBe("pass 0: bad input a");

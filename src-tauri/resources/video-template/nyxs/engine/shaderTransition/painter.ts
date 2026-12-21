@@ -11,11 +11,13 @@ export interface SidePicture {
   fit: Fit;
 }
 
-const VERTEX = `attribute vec2 corner;
+/** The engine's vertex shader, for a pass that brings none: `uv` goes from 0,0 (bottom left) to 1,1. */
+const VERTEX = `attribute vec2 position;
+attribute vec2 texcoord;
 varying vec2 uv;
 void main() {
-  uv = corner * 0.5 + 0.5;
-  gl_Position = vec4(corner, 0.0, 1.0);
+  uv = texcoord;
+  gl_Position = vec4(position, 0.0, 1.0);
 }`;
 
 // Puts a picture in the frame as the clip shows it: `place` is the rect it covers, in shares of the frame.
@@ -36,12 +38,17 @@ interface Target {
   height: number;
 }
 
+/** A uniform of a linked program: where it is and what GL type it has. */
+interface Slot {
+  at: WebGLUniformLocation;
+  type: number;
+}
+
 interface CompiledPass {
   program: WebGLProgram;
   target: Target | null;
-  uniforms: Map<string, WebGLUniformLocation>;
+  slots: Map<string, Slot>;
   samplers: [WebGLUniformLocation, ProgramInput][];
-  values: [WebGLUniformLocation, string][];
 }
 
 /** The rect a picture of `w`×`h` covers in a frame of `fw`×`fh`, as x, y, width, height in shares. */
@@ -56,9 +63,11 @@ export function placeOf(w: number, h: number, fw: number, fh: number, fit: Fit):
 /** Draws a transition program on a canvas the size of the frame. One per transition on screen. */
 export class TransitionPainter {
   private gl: WebGLRenderingContext;
-  private quad: WebGLBuffer;
+  private corners: WebGLBuffer;
+  private texcoords: WebGLBuffer;
   private fit: WebGLProgram;
   private fitPlace: WebGLUniformLocation | null;
+  private fitPicture: WebGLUniformLocation | null;
   private raw: WebGLTexture;
   private sides: Record<"from" | "to", Target>;
   private passes: CompiledPass[] = [];
@@ -66,6 +75,7 @@ export class TransitionPainter {
   private empty: WebGLTexture;
   private width: number;
   private height: number;
+  private programData: TransitionProgram | null = null;
 
   constructor(canvas: HTMLCanvasElement, width: number, height: number) {
     this.width = width;
@@ -76,11 +86,11 @@ export class TransitionPainter {
     if (!gl) throw new Error("WebGL isn't available");
     this.gl = gl;
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    this.quad = gl.createBuffer() as WebGLBuffer;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    this.corners = this.buffer([-1, -1, 1, -1, -1, 1, 1, 1]);
+    this.texcoords = this.buffer([0, 0, 1, 0, 0, 1, 1, 1]);
     this.fit = this.link(FIT);
     this.fitPlace = gl.getUniformLocation(this.fit, "place");
+    this.fitPicture = gl.getUniformLocation(this.fit, "picture");
     this.raw = this.texture();
     this.empty = this.texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -97,36 +107,23 @@ export class TransitionPainter {
       this.images.set(name, tex);
     }
     program.passes.forEach((pass, i) => {
-      const linked = this.link(pass.shader);
+      const linked = this.link(pass.shader, pass.vertex);
       const last = i === program.passes.length - 1;
       const scale = pass.scale ?? 1;
-      const uniforms = new Map<string, WebGLUniformLocation>();
-      for (const name of ["progress", "resolution", "time"]) {
-        const at = gl.getUniformLocation(linked, name);
-        if (at) uniforms.set(name, at);
-      }
       const samplers: CompiledPass["samplers"] = [];
       for (const [name, input] of Object.entries(pass.inputs ?? {})) {
         const at = gl.getUniformLocation(linked, name);
         if (at) samplers.push([at, input]);
       }
-      const values: CompiledPass["values"] = [];
-      for (const name of Object.keys(pass.values ?? {})) {
-        const at = gl.getUniformLocation(linked, name);
-        if (at) values.push([at, name]);
-      }
       this.passes.push({
         program: linked,
         target: last ? null : this.target(Math.max(1, Math.round(this.width * scale)), Math.max(1, Math.round(this.height * scale))),
-        uniforms,
+        slots: this.slotsOf(linked),
         samplers,
-        values,
       });
     });
     this.programData = program;
   }
-
-  private programData: TransitionProgram | null = null;
 
   /** Puts a side's picture in the frame; null leaves it transparent. */
   side(which: "from" | "to", picture: SidePicture | null): void {
@@ -137,13 +134,12 @@ export class TransitionPainter {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (!picture) return;
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.raw);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture.source as TexImageSource);
     gl.useProgram(this.fit);
     gl.uniform4fv(this.fitPlace, placeOf(picture.width, picture.height, this.width, this.height, picture.fit));
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.raw);
-    gl.uniform1i(gl.getUniformLocation(this.fit, "picture"), 0);
+    gl.uniform1i(this.fitPicture, 0);
     this.drawQuad(this.fit);
   }
 
@@ -162,26 +158,16 @@ export class TransitionPainter {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(pass.program);
-      const set = (name: string, f: (at: WebGLUniformLocation) => void) => {
-        const at = pass.uniforms.get(name);
-        if (at) f(at);
-      };
-      set("progress", (at) => gl.uniform1f(at, progress));
-      set("resolution", (at) => gl.uniform2f(at, w, h));
-      set("time", (at) => gl.uniform1f(at, seconds));
+      this.setValue(pass.slots.get("progress"), progress);
+      this.setValue(pass.slots.get("resolution"), [w, h]);
+      this.setValue(pass.slots.get("time"), seconds);
+      this.setValue(pass.slots.get("frameSize"), [this.width, this.height]);
+      for (const [name, value] of Object.entries(own.values ?? {})) this.setValue(pass.slots.get(name), valueAt(value, progress));
       pass.samplers.forEach(([at, input], unit) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, this.inputTexture(input, outputs));
         gl.uniform1i(at, unit);
       });
-      for (const [at, name] of pass.values) {
-        const v = valueAt((own.values ?? {})[name], progress);
-        if (typeof v === "number") gl.uniform1f(at, v);
-        else if (v.length === 2) gl.uniform2fv(at, v);
-        else if (v.length === 3) gl.uniform3fv(at, v);
-        else if (v.length === 4) gl.uniform4fv(at, v);
-        else gl.uniform1fv(at, v);
-      }
       this.drawQuad(pass.program);
       if (pass.target) outputs[i] = pass.target.texture;
     });
@@ -190,6 +176,54 @@ export class TransitionPainter {
   dispose(): void {
     this.dropPasses();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+
+  /** The uniforms a program kept after linking, by name (an array by its own name too). */
+  private slotsOf(program: WebGLProgram): Map<string, Slot> {
+    const gl = this.gl;
+    const slots = new Map<string, Slot>();
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(program, i);
+      if (!info) continue;
+      const name = info.name.replace(/\[0\]$/, "");
+      const at = gl.getUniformLocation(program, info.name);
+      if (at) slots.set(name, { at, type: info.type });
+    }
+    return slots;
+  }
+
+  /** Sets a uniform by the type the shader gave it: GL refuses a float for an int and the other way round. */
+  private setValue(slot: Slot | undefined, value: number | number[]): void {
+    if (!slot) return;
+    const gl = this.gl;
+    const v = typeof value === "number" ? [value] : value;
+    const ints = () => Int32Array.from(v, (n) => Math.round(n));
+    switch (slot.type) {
+      case gl.INT:
+      case gl.BOOL:
+        return gl.uniform1iv(slot.at, ints());
+      case gl.INT_VEC2:
+      case gl.BOOL_VEC2:
+        return gl.uniform2iv(slot.at, ints());
+      case gl.INT_VEC3:
+      case gl.BOOL_VEC3:
+        return gl.uniform3iv(slot.at, ints());
+      case gl.INT_VEC4:
+      case gl.BOOL_VEC4:
+        return gl.uniform4iv(slot.at, ints());
+      case gl.FLOAT_VEC2:
+        return gl.uniform2fv(slot.at, v);
+      case gl.FLOAT_VEC3:
+        return gl.uniform3fv(slot.at, v);
+      case gl.FLOAT_VEC4:
+        return gl.uniform4fv(slot.at, v);
+      case gl.FLOAT:
+        return gl.uniform1fv(slot.at, v);
+      default:
+        // Samplers are bound by the inputs; matrices aren't a program value.
+        return;
+    }
   }
 
   private inputTexture(input: ProgramInput, outputs: WebGLTexture[]): WebGLTexture {
@@ -214,11 +248,22 @@ export class TransitionPainter {
 
   private drawQuad(program: WebGLProgram): void {
     const gl = this.gl;
-    const corner = gl.getAttribLocation(program, "corner");
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.enableVertexAttribArray(corner);
-    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    for (const [name, buffer] of [["position", this.corners], ["texcoord", this.texcoords]] as const) {
+      const at = gl.getAttribLocation(program, name);
+      if (at < 0) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private buffer(data: number[]): WebGLBuffer {
+    const gl = this.gl;
+    const b = gl.createBuffer() as WebGLBuffer;
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    return b;
   }
 
   private texture(): WebGLTexture {
@@ -242,7 +287,7 @@ export class TransitionPainter {
     return { texture, buffer, width, height };
   }
 
-  private link(fragment: string): WebGLProgram {
+  private link(fragment: string, vertex: string = VERTEX): WebGLProgram {
     const gl = this.gl;
     const compile = (type: number, source: string) => {
       const shader = gl.createShader(type) as WebGLShader;
@@ -255,7 +300,7 @@ export class TransitionPainter {
       }
       return shader;
     };
-    const vs = compile(gl.VERTEX_SHADER, VERTEX);
+    const vs = compile(gl.VERTEX_SHADER, vertex);
     const fs = compile(gl.FRAGMENT_SHADER, fragment);
     const program = gl.createProgram() as WebGLProgram;
     gl.attachShader(program, vs);

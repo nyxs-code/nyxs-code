@@ -20,10 +20,17 @@ export type ProgramValue = number | number[] | { curve: CurveKey[] };
 export interface ProgramPass {
   /**
    * A whole GLSL ES 1.00 fragment shader. It reads `varying vec2 uv` (0,0 is the bottom left) and may
-   * declare `uniform float progress` (0 to 1 over the transition), `uniform vec2 resolution` (px) and
-   * `uniform float time` (seconds since it started), which the engine sets.
+   * declare `uniform float progress` (0 to 1 over the transition), `uniform vec2 resolution` (what this pass
+   * draws, px), `uniform vec2 frameSize` (the whole frame, px) and `uniform float time` (seconds since it
+   * started), which the engine sets.
    */
   shader: string;
+  /**
+   * Its own vertex shader, when it works out more than the corner of the picture (the taps of a blur, say).
+   * It gets `attribute vec2 position` (-1 to 1) and `attribute vec2 texcoord` (0 to 1), and may declare the
+   * same uniforms. Without it, the engine's own sets `uv`.
+   */
+  vertex?: string;
   /** Its samplers, by uniform name. */
   inputs?: Record<string, ProgramInput>;
   /** Its own uniforms, by name. */
@@ -63,6 +70,7 @@ export function programProblem(data: unknown): string | null {
   for (let i = 0; i < p.passes.length; i++) {
     const pass = p.passes[i];
     if (!pass || typeof pass.shader !== "string" || !pass.shader.trim() || pass.shader.length > MAX_SHADER) return `pass ${i}: bad shader`;
+    if (pass.vertex !== undefined && (typeof pass.vertex !== "string" || !pass.vertex.trim() || pass.vertex.length > MAX_SHADER)) return `pass ${i}: bad vertex shader`;
     if (pass.scale !== undefined && !(typeof pass.scale === "number" && pass.scale > 0 && pass.scale <= 1)) return `pass ${i}: bad scale`;
     for (const [name, input] of Object.entries(pass.inputs ?? {})) {
       if (!NAME.test(name)) return `pass ${i}: bad input name ${name}`;
