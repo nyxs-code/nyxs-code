@@ -27,6 +27,13 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
   tabs each draw one frame in N, so nothing compares frames in the page: the notes carry the camera (`pv`) and the
   rules compare neighbours. Where each foot lands, without a browser: `footfalls()` in `stride3d.ts`. The limits are
   not yet tuned on two real shorts (approved one nearly clean): do it before trusting their counts.
+  First full test (2026-12-21, a 375-frame snowy scene in two versions, check in 47-58 s on the RTX 5070): `check`
+  failed on any scene with a parked car or a resting `Model` (the light rules read a head from the props' notes) and
+  `foot-slip` told a foot 2 m off screen (68 px): both fixed with tests (`3b7f365a`). What stayed is real: a standing
+  `Figure` that turns (a `look`/`turn` beat) pivots on its feet, 8 to 32 px a frame, and a turn that reverses snaps
+  (115 to 88 degrees in one frame); the default sky's clouds pass #c8c4bc (`near-white` 3.9 % with the snow tinted
+  `#b4bcc8`, 11 % with it white). A `heldObject` carried `read` is taken by its edges (x), not its back: to fake a
+  palm inside, widen it, don't thicken it.
 - **Second look**: `src/lib/video/watchTool.ts`, a model that takes video watching the draft.
 - **Asset library** (real models, textures, HDR skies; `~/.nyxs/asset-library`, shared by every project):
   `src-tauri/src/video/asset_library.rs` (catalog, search, Poly Haven and Sketchfab, checks), tools in
