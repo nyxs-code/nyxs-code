@@ -2,7 +2,8 @@
 // program (cars, props), surfaces with photographed textures and a lawn of real blades. Used with
 // `<World look="real">`.
 import { useFrame, useThree } from "@react-three/fiber";
-import React, { useEffect, useLayoutEffect, useMemo } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useBody } from "./contact";
 import { useRemotionEnvironment } from "remotion";
 import * as THREE from "three";
 import { copyMap } from "./maps";
@@ -230,6 +231,9 @@ export type ModelProps = Place & {
   parts?: Record<string, ModelPart>;
 };
 
+/** What the check calls a model: its file's name, "media/parked-car.glb" is "parked car". */
+const modelName = (src: string) => (src.split(/[\\/]/).pop() ?? src).replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ");
+
 /** A model made in a 3D program, with its own materials, casting and taking shadows. */
 export const Model: React.FC<ModelProps> = ({ src, length, fit, front = 0, recolor, contact = true, replace, parts, ...place }) => {
   const original = useLoaded(src, () => loadModel(src));
@@ -279,13 +283,16 @@ export const Model: React.FC<ModelProps> = ({ src, length, fit, front = 0, recol
     holder.userData.parts = partsAtRest(holder);
     return holder;
   }, [original, length, fit, front, recolor?.match, recolor?.color, replace]);
+  // For the check: hands that go into it, and a model standing on something that slides over it.
+  const placed = useRef<THREE.Group>(null);
+  useBody(placed, { name: modelName(src), rests: contact, ready: Boolean(model) });
   // Every frame draws from here, so the parts are set during the render, as the frame says.
   if (model && (parts || (model.userData.posed as boolean | undefined))) {
     poseParts(model.userData.parts as Map<string, PartRest>, parts);
     model.userData.posed = Boolean(parts);
   }
   return model ? (
-    <group {...at(place)}>
+    <group ref={placed} {...at(place)}>
       <primitive object={model} />
       {contact ? <ContactBlob size={model.userData.foot as [number, number]} /> : null}
     </group>

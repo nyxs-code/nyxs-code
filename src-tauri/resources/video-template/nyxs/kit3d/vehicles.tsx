@@ -2,7 +2,8 @@
 // its pillars, wheels with spokes and calipers, lamps that light, plates, mirrors and door seams. One
 // piece per material (paint, glass, chrome, plastic, rubber): the mix of shines is what reads as a toy
 // car and not as a block. Built along +x and turned so the front looks at +z, like `House`.
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
+import { useBody } from "./contact";
 import * as THREE from "three";
 import { TessellateModifier } from "three/examples/jsm/modifiers/TessellateModifier.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -263,16 +264,20 @@ export const Car: React.FC<CarProps> = ({
   // Dips forward when it brakes, sits back when it pulls away.
   const pitch = clamp(-slowing * 6, -0.035, 0.035);
   const bob = 0.006 * Math.sin(travelled * 2.7) * clamp(speed * 8);
+  // For the check: a car that moves without its wheels rolling the same way slides (`prop-slide`). Too big to be
+  // a thing hands hold.
+  const placed = useRef<THREE.Group>(null);
+  useBody(placed, { name: `${kind} car`, touch: false, rests: true, roll: path?.length ? travelled - pathDistance(path, frame - 1) : 0 });
   if (real) {
     return (
-      <group position={at as [number, number, number]} rotation-y={rad(heading)}>
+      <group ref={placed} position={at as [number, number, number]} rotation-y={rad(heading)}>
         <RealCar kind={kind} paint={paint} given={given} travelled={travelled} steer={steer} braking={braking} lamps={lamps} lampsLevel={light.lamps}
           pitch={pitch} bob={bob} damage={damage} simple={simple} plate={plate} rims={givenRims} caliper={givenCaliper} />
       </group>
     );
   }
   return (
-    <group position={at as [number, number, number]} rotation-y={rad(heading)}>
+    <group ref={placed} position={at as [number, number, number]} rotation-y={rad(heading)}>
       <UnderShadow length={b.length} width={b.width} />
       <group rotation-y={-Math.PI / 2}>
         <Wheels b={b} travelled={travelled} rims={rims} caliper={caliper} steer={steer} simple={simple} />

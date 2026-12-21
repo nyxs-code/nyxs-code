@@ -1,5 +1,6 @@
 import * as Remotion from "remotion";
 import * as THREE from "three";
+import type { Body, HandTouch } from "./contactField";
 
 // What a person looks like on screen, frame by frame, for the check of `nyxs/review.mjs`: where its
 // head and hands are in the picture, whether it moves without walking. `lib/audit.mjs` reads it.
@@ -58,7 +59,18 @@ export type NotedFigure = {
   sit: number;
   /** Degrees it is turned from the camera: 0 faces it, 180 shows its back. */
   turn: number;
+  /** What each hand (left, right) holds and touches (`contactField.ts`'s `touches`). */
+  grips?: readonly HandTouch[];
+  /** Where each foot stands in the world, and whether it bears weight there. */
+  feet?: readonly { at: THREE.Vector3; planted: boolean }[];
 };
+
+const mm = (v: number) => Math.round(v * 10000) / 10000;
+
+/** The camera's projection times its view, to put any point of the world in the picture of that frame. */
+function projectionOf(camera: THREE.Camera) {
+  return new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements.map((v) => Math.round(v * 1e6) / 1e6);
+}
 
 /** Notes one figure of one frame. Positions are shares of the picture, from its top left. */
 export function noteFigure(o: NotedFigure) {
@@ -97,9 +109,53 @@ export function noteFigure(o: NotedFigure) {
         sit: round(o.sit),
         turn: round(o.turn),
         back: Math.abs(o.turn) > 120 || undefined,
+        // For lib/auditHands.mjs: metres of the world, and the camera to see them with.
+        ...(o.feet?.length || o.grips?.some((g) => g.held || g.touch)
+          ? {
+              pv: projectionOf(o.camera),
+              ft: o.feet?.map((f) => [...f.at.toArray().map(mm), f.planted ? 1 : 0]),
+              held: o.grips?.map((g) => (g.held ? [mm(g.held.gap), mm(g.held.into), g.held.name] : null)),
+              touch: o.grips?.map((g) => (g.touch ? [g.touch.id, g.touch.name, mm(g.touch.into)] : null)),
+            }
+          : {}),
       }),
   );
 }
 
 /** A figure's id in the notes: its design and its seed. */
 export const noteId = (design: unknown, seed: number) => `${hash(JSON.stringify(design ?? {}))}.${seed}`;
+
+/**
+ * Notes a body that stands on something (a model, a car) on a frame it is not where this page first saw it, or its
+ * wheels roll: `lib/auditHands.mjs` finds the ones that slide over what holds them. Still ones are never noted, so a
+ * street of fifty still models adds nothing to the check. `l` is its place in its parent's space in metres, `fw` its
+ * forward there, `pq` its parent's turn in the world, `w` its place in the world.
+ */
+export function noteProp(b: Body, at: number, frame: number, camera: THREE.Camera) {
+  const o = b.object;
+  if (!o) return;
+  const roll = b.roll?.() ?? 0;
+  o.updateMatrix();
+  if (!b.seen) b.seen = o.matrix.clone();
+  if (!roll && b.seen.equals(o.matrix)) return;
+  o.updateWorldMatrix(true, false);
+  const parentScale = o.parent ? o.parent.matrixWorld.getMaxScaleOnAxis() : 1;
+  const parentTurn = o.parent ? new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(o.parent.matrixWorld)) : new THREE.Quaternion();
+  const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(o.quaternion);
+  console.log(
+    AUDIT_MARK +
+      JSON.stringify({
+        k: "prop",
+        f: at,
+        s: at - frame,
+        id: b.id,
+        n: b.name,
+        l: o.position.toArray().map((v) => mm(v * parentScale)),
+        fw: [round(forward.x), round(forward.z)],
+        roll: mm(roll),
+        pq: parentTurn.toArray().map(round),
+        w: new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).toArray().map(mm),
+        pv: projectionOf(camera),
+      }),
+  );
+}

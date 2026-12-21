@@ -19,6 +19,17 @@ export const ANKLE_Y = 64;
 const HEEL = 34;
 const BALL = 58;
 
+/**
+ * Where a foot on the ground stands, from its ankle along the stride (`z`, units) and its `tilt`: the spot under the
+ * ankle when the foot lies flat, which stays put while the foot rolls from the heel to the ball (`footAt`).
+ */
+export function footSpot(z: number, tilt: number) {
+  const t = (Math.abs(tilt) * Math.PI) / 180;
+  if (tilt < 0) return z + HEEL - HEEL * Math.cos(t);
+  if (tilt > 0) return z - BALL + BALL * Math.cos(t);
+  return z;
+}
+
 export function gait(energy = 1) {
   return {
     /** Units a foot goes ahead of the hip, and as much behind, while it is on the ground. */
@@ -132,6 +143,45 @@ export function walkAt(w: Walk, frame: number, metresPerUnit: number) {
   };
 }
 
+/** How a walker's pace follows its speed (metres a second): a stroll, a walk, a hurry, then a run past `runFrom`. */
+const energyOf = (speed: number, runFrom: number) => lerp(0.75 + 0.35 * Math.min(1, speed / 1.4), 1.7, smoother(clamp((speed - runFrom + 1) / 1.6)));
+
+/** Metres a second along a path at `frame`, from half a frame either side. */
+function speedAt(path: readonly PathKey[], frame: number, fps: number) {
+  const before = pathAt(path, frame - 0.5);
+  const after = pathAt(path, frame + 0.5);
+  return Math.hypot(after[0] - before[0], after[2] - before[2]) * fps;
+}
+
+type Phases = { from: number; cycles: Float64Array; stretch: number };
+const PHASES = new Map<string, Phases>();
+const PHASES_KEPT = 64;
+
+/**
+ * Steps taken along a path by each frame, added up frame by frame with the stride of that frame's pace: the step's
+ * phase only goes forward, also as the walker speeds up and slows down, so the feet keep landing in turn. `stretch`
+ * makes the whole walk a whole number of steps. Made once per path (one pass over its frames, about 1 µs a frame)
+ * and kept by the path's keys, as `direct()` gives a new array each frame.
+ */
+function phasesOf(path: readonly PathKey[], fps: number, unit: number, runFrom: number): Phases {
+  const key = `${fps}|${unit}|${runFrom}|${path.map((k) => `${k.at},${k.pos.join(",")},${k.ease ?? ""}`).join(";")}`;
+  const known = PHASES.get(key);
+  if (known) return known;
+  const from = Math.floor(path[0].at);
+  const to = Math.ceil(path[path.length - 1].at);
+  const cycles = new Float64Array(Math.max(1, to - from + 1));
+  for (let f = from + 1; f <= to; f++) {
+    const ds = pathDistance(path, f) - pathDistance(path, f - 1);
+    const natural = cycleUnits(energyOf(speedAt(path, f - 0.5, fps), runFrom)) * unit;
+    cycles[f - from] = cycles[f - from - 1] + ds / natural;
+  }
+  const total = cycles[cycles.length - 1];
+  const made = { from, cycles, stretch: total > 0 ? total / (Math.max(1, Math.round(total * 2)) / 2) : 1 };
+  if (PHASES.size >= PHASES_KEPT) PHASES.delete(PHASES.keys().next().value as string);
+  PHASES.set(key, made);
+  return made;
+}
+
 /**
  * Walks a sampled `path` (as `direct()` passes), keeping the feet in step with the
  * metres walked along each leg so they never slide and settle cleanly when stopping.
@@ -149,21 +199,76 @@ export function pathWalkAt(path: readonly PathKey[], frame: number, fps: number,
     lookDir = [b[0] - a[0], 0, b[2] - a[2]];
   }
   const heading = Math.hypot(lookDir[0], lookDir[2]) > 1e-4 ? (Math.atan2(lookDir[0], lookDir[2]) * 180) / Math.PI : 0;
-  const energy = lerp(0.75 + 0.35 * Math.min(1, speed / 1.4), 1.7, smoother(clamp((speed - runFrom + 1) / 1.6)));
+  const energy = energyOf(speed, runFrom);
   const { ground } = gait(energy);
   const s = pathDistance(path, frame);
   const total = pathDistance(path, path[path.length - 1].at);
-  const natural = cycleUnits(energy) * metresPerUnit;
-  const halves = Math.max(1, Math.round(total / (natural / 2)));
-  const stretch = total > 0 ? total / (halves * natural / 2) : 1;
-  const cycle = natural * stretch;
+  const steps = phasesOf(path, fps, metresPerUnit, runFrom);
+  const stretch = steps.stretch;
+  const cycle = cycleUnits(energy) * metresPerUnit * stretch;
   const edge = cycle * 0.2;
   const on = total > 0 && speed > 0.02 ? smoother(clamp(s / edge)) * smoother(clamp((total - s) / edge)) * smoother(clamp(speed / 0.35)) : 0;
-  const phase = ground / 2 + (cycle > 0 ? s / cycle : 0);
+  // Between two frames of the table, as a figure may be drawn between frames.
+  const x = clamp(frame - steps.from, 0, steps.cycles.length - 1);
+  const i = Math.floor(x);
+  const done = lerp(steps.cycles[i], steps.cycles[Math.min(i + 1, steps.cycles.length - 1)], x - i);
+  const phase = ground / 2 + done / stretch;
   const feet = [phase + 0.5, phase].map((u) => {
     const f = footAt(u, energy, stretch);
     return f.planted ? f : { ...f, z: f.z * on, y: f.y * on, tilt: f.tilt * on };
   });
   return { pos, heading, phase, on, feet, distance: s, energy };
 }
+
+/** Units from the body's middle to each ankle, for a figure of the usual width (`Figure`'s `TW * 0.27`). */
+const ANKLE_OUT = 176 * 0.27;
+
+export type Footfall = {
+  /** The frame the heel lands, of the world the figure is in. */
+  frame: number;
+  foot: "L" | "R";
+  /** Metres on the ground where it lands: x and z of the world. */
+  at: readonly [number, number];
+  /** Metres a second the body goes then: a run lands harder than a stroll. */
+  speed: number;
+};
+
+/**
+ * Every frame a walking figure puts a foot down, and where: pure, from the same `walk` or `path` the figure gets
+ * (`Figure`'s props, or what `direct()` passes it), so it runs without a browser. `height` is the figure's in
+ * metres (its design's `height` times `scale`, 1.7 by default). A landing is the frame a foot's `planted` turns
+ * on while the figure walks (`on` over 0.2); the slow first and last steps count too. About 2 µs a frame.
+ */
+export function footfalls(
+  o: { walk?: Walk; path?: readonly PathKey[]; fps: number; height?: number; runFrom?: number; from?: number; to?: number },
+): Footfall[] {
+  const unit = (o.height ?? 1.7) / 900;
+  const path = o.path && o.path.length > 0 ? o.path : null;
+  if (!o.walk && !path) return [];
+  const first = o.from ?? (o.walk ? Math.floor(o.walk.start) : Math.floor(path![0].at));
+  const last = o.to ?? (o.walk ? Math.ceil(o.walk.start + walkFrames(o.walk, unit)) + 1 : Math.ceil(path![path!.length - 1].at) + 1);
+  const at = (f: number) => (o.walk ? { ...walkAt(o.walk, f, unit), energy: o.walk.energy ?? 1 } : pathWalkAt(path!, f, o.fps, unit, o.runFrom));
+  const out: Footfall[] = [];
+  let before = at(first - 1);
+  for (let f = first; f <= last; f++) {
+    const now = at(f);
+    for (const i of [0, 1] as const) {
+      if (!now.feet[i].planted || before.feet[i].planted || now.on < 0.2) continue;
+      const h = (now.heading * Math.PI) / 180;
+      const side = (i ? 1 : -1) * ANKLE_OUT * unit;
+      const ahead = now.feet[i].z * unit;
+      // The figure's +x is its right and +z its front, turned by its heading about the upright.
+      out.push({
+        frame: f,
+        foot: i ? "R" : "L",
+        at: [round3(now.pos[0] + side * Math.cos(h) + ahead * Math.sin(h)), round3(now.pos[2] - side * Math.sin(h) + ahead * Math.cos(h))],
+        speed: round3(Math.hypot(now.pos[0] - before.pos[0], now.pos[2] - before.pos[2]) * o.fps),
+      });
+    }
+    before = now;
+  }
+  return out;
+}
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
 

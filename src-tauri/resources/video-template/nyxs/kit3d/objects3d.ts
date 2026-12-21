@@ -413,6 +413,8 @@ export type HeldObjectAt = { down: THREE.Vector3; frame: number };
  */
 export type HeldObject = {
   model: ReactNode | ((at: HeldObjectAt) => ReactNode);
+  /** What the check calls it when a hand goes into it or lets it go ("the phone"); default the kind of thing. */
+  name?: string;
   /** One hand: its grab surface and solids (`graspBar`, `graspCylinder`, `graspFlat`). */
   grasp?: Graspable;
   /** The left hand's, when the object isn't turned round for it (`leftOf(grasp)`). */

@@ -36,7 +36,8 @@ function radiusAt(d: Digit, s: number, starts: number[], thenar: number) {
   return pts[pts.length - 1][1];
 }
 
-export type DigitMesh = { geometry: THREE.BufferGeometry; nail: { at: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 } };
+/** `tip` is the end of the digit in its base space, for the check of what fingers touch (`contactField.ts`). */
+export type DigitMesh = { geometry: THREE.BufferGeometry; nail: { at: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 }; tip: THREE.Vector3 };
 
 function buildDigit(d: Digit, angles: readonly number[], thenar: number): DigitMesh {
   const frames = digitFrames(d, angles);
@@ -111,7 +112,7 @@ function buildDigit(d: Digit, angles: readonly number[], thenar: number): DigitM
   const at = new THREE.Vector3();
   const turn = new THREE.Quaternion();
   nailFrame.decompose(at, turn, new THREE.Vector3());
-  return { geometry: g, nail: { at, turn, size: new THREE.Vector3(tipR * 0.72, d.lens[n - 1] * 0.44, tipR * 0.24) } };
+  return { geometry: g, nail: { at, turn, size: new THREE.Vector3(tipR * 0.72, d.lens[n - 1] * 0.44, tipR * 0.24) }, tip };
 }
 
 const CACHE = new Map<string, DigitMesh>();
