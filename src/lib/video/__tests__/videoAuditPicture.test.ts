@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   colorSize,
+  facesByFrame,
   frameLight,
   lightAndVoice,
   lightFindings,
@@ -152,6 +153,10 @@ describe("a check's light and voice", () => {
       // Under the caption it isn't counted.
       const captions = [{ from: 10, to: 16, box: [0, 0, 0.2, 0.2] }];
       expect(lightAndVoice({ colorFile, size: [W, H], pictures: grey, first: 10, captions, comp: { tracks: [] }, fps: 30, projectDir: dir })).toEqual([]);
+      // A resting prop's note (a parked car) has no head: only the characters' are faces.
+      const notes = [{ k: "prop", f: 10, id: "suv car", n: "suv car" }, { f: 10, id: "a", n: "Hugo", head: [0.3, 0.3, 0.7, 0.7] }];
+      expect(codes(lightAndVoice({ colorFile, size: [W, H], pictures: grey, first: 10, notes, comp: { tracks: [] }, fps: 30, projectDir: dir }) as Finding[])).toEqual(["near-white 10-15"]);
+      expect([...(facesByFrame(notes).get(10)?.keys() ?? [])]).toEqual(["a"]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

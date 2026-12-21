@@ -49,11 +49,19 @@ export function project(pv, p) {
   return [((x + 1) / 2) * PICTURE[0], ((1 - y) / 2) * PICTURE[1]];
 }
 
-/** How far apart two points of the world are in the picture of camera `pv`, or null. */
-function apart(pv, a, b) {
+const inPicture = (p) => p[0] >= 0 && p[0] <= PICTURE[0] && p[1] >= 0 && p[1] <= PICTURE[1];
+
+/**
+ * How far apart two points of the world are in the picture of camera `pv`, or null when either is behind the camera.
+ * With `seen`, also null when both are out of the picture: nobody sees a foot slide off screen (a walker's first
+ * step, 2 m left of the picture, measured 68 px a frame there). A prop is measured at its middle, which may be off
+ * screen while the rest of it shows, so it is always counted.
+ */
+function apart(pv, a, b, seen = false) {
   const p = project(pv, a);
   const q = project(pv, b);
-  return p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : null;
+  if (!p || !q || (seen && !inPicture(p) && !inPicture(q))) return null;
+  return Math.hypot(p[0] - q[0], p[1] - q[1]);
 }
 
 /** A vector turned by a quaternion [x, y, z, w]. */
@@ -149,7 +157,7 @@ export function handFindings(notes) {
         const now = n.ft[j];
         const was = before.ft[j];
         if (!now || !was || !now[3] || !was[3]) continue;
-        const moved = apart(n.pv, now, was);
+        const moved = apart(n.pv, now, was, true);
         if (moved === null || moved <= FOOT_SLIP_PX) continue;
         c.add(`foot|${key}|${j}|${n.s}`, "foot-slip", f, moved, (m, frames) =>
           frames < 2 && m <= POP_PX

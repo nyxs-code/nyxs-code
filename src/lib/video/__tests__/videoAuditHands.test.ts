@@ -82,6 +82,15 @@ describe("feet that bear weight", () => {
     expect(found(run(12, (f) => ({ ft: [[f >= 6 ? 0.008 : 0, 0, 0, 1], [0.09, 0, 0, 1]] })))).toEqual([]);
     expect(codes(run(12, (f) => ({ ft: [[f >= 6 ? 0.05 : 0, 0, 0, 1], [0.09, 0, 0, 1]] })))).toEqual(["foot-slip 6-6 high"]);
   });
+
+  it("doesn't count a foot out of the picture, but one that slides into it", () => {
+    // Ten metres to the left of a picture that shows about two across.
+    const away = (dx: number) => ({ ft: [[-10 + dx, 0, 0, 1], [-9.8, 0, 0, 1]] });
+    expect(found(run(12, (f) => away(f >= 6 ? 0.2 : 0)))).toEqual([]);
+    const into = run(12, (f) => ({ ft: [[f < 6 ? -1.6 : -0.2, 0, 0, 1], [0.09, 0, 0, 1]] }));
+    expect(project(pv(), [-1.6, 0, 0])[0]).toBeLessThan(0);
+    expect(codes(into)).toEqual(["foot-slip 6-6 high"]);
+  });
 });
 
 describe("props that slide over what holds them", () => {

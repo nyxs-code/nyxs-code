@@ -280,10 +280,14 @@ export function voiceFindings(pictures, { first = 0, fps = 30, sentences = [], c
   return found;
 }
 
-/** Notes by frame, the last of each character winning, as audit.mjs reads them. */
-function facesByFrame(notes) {
+/**
+ * The characters' notes by frame, the last of each winning, as audit.mjs reads them. Notes of other kinds (`k`: a
+ * prop that rests, kit3d/contact.tsx) have no head: a scene with a car once made the whole check fail.
+ */
+export function facesByFrame(notes) {
   const out = new Map();
   for (const n of notes) {
+    if (n.k || !Array.isArray(n.head)) continue;
     if (!out.has(n.f)) out.set(n.f, new Map());
     out.get(n.f).set(n.id, n);
   }
