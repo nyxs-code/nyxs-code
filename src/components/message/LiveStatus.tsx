@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { onFrame } from "@/lib/frameClock";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { Orb } from "@/components/ui/thinking-orbs";
 import { TextShimmer } from "@/components/ui/text-shimmer";
@@ -34,15 +35,26 @@ function usePhaseLabel(live: LiveTurn): string {
   }
 }
 
-/** The turn's clock ticks every 100ms on its own, so only this span re-renders that often and
- *  not the orb and label animations around it. */
+/** The turn's clock, written straight into its span on the animations' beat (frameClock.ts): no
+ *  render of its own, and no change sent to the compositor between beats. One that came on a timer
+ *  of its own (every 100 ms) made Chromium open the canvas and style sequences of the orb and the
+ *  shimmer again ten times a second, and those are what pile up over a long session. */
 function LiveClock({ startedAt }: { startedAt: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 100);
-    return () => clearInterval(id);
-  }, []);
-  return <>{liveElapsedLabel(now - startedAt)}</>;
+  const ref = useRef<HTMLSpanElement>(null);
+  // Before the first paint. The text rendered never changes, so a render of the row leaves what was
+  // written here alone.
+  useLayoutEffect(() => {
+    let shown = "";
+    const paint = () => {
+      const label = liveElapsedLabel(Date.now() - startedAt);
+      // Into React's own text node, so a render of the row and this never fight over it.
+      const text = ref.current?.firstChild;
+      if (label !== shown && text) text.nodeValue = shown = label;
+    };
+    paint();
+    return onFrame(30, paint);
+  }, [startedAt]);
+  return <span ref={ref}>{liveElapsedLabel(0)}</span>;
 }
 
 export function LiveStatus({ live, chatId }: { live: LiveTurn; chatId?: string }) {

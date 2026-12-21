@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import type { MascotMood } from "@/lib/mascotMood";
+import { onFrame } from "@/lib/frameClock";
 import { AvellanaMascot } from "@/components/AvellanaMascot";
 import { useAppearance, useReducedMotion } from "@/lib/appearance";
 import { BANDI_FPS, BANDI_FRAMES, BANDI_VIEW, bandiFrame, bandiFrameIndex } from "@/lib/mascot/bandiFrames";
@@ -40,18 +42,29 @@ export function NyxsMascot({ mood, size = 156 }: { mood: MascotMood; size?: numb
   useEffect(() => {
     if (still) return;
     // Behind another window, or with nobody using Nyxs, nobody sees the frames, and it picks up
-    // where it was when it's back: no timer at all meanwhile, not one that wakes the page 12 times
-    // a second to skip a frame.
-    let id: ReturnType<typeof setInterval> | undefined;
+    // where it was when it's back: nothing runs meanwhile.
+    // Its frames change on the animations' beat (frameClock.ts), drawn at once: a timer of its own
+    // changed the page between the beats, and each of those changes made Chromium open again the
+    // sequences that pile up in its compositor over a long session (2026-12-20).
+    const step = 1000 / BANDI_FPS;
+    let offClock: (() => void) | undefined;
     const turn = () => {
-      clearInterval(id);
-      id = isWindowAwake() ? setInterval(() => setTick((t) => t + 1), 1000 / BANDI_FPS) : undefined;
+      offClock?.();
+      offClock = undefined;
+      if (!isWindowAwake()) return;
+      let next = performance.now() + step;
+      offClock = onFrame(30, (now) => {
+        if (now < next) return;
+        // Late by more than a frame (a busy moment): go on from here instead of catching up.
+        next = now - next > step ? now + step : next + step;
+        flushSync(() => setTick((t) => t + 1));
+      });
     };
     const off = onWindowAwake(turn);
     turn();
     return () => {
       off();
-      clearInterval(id);
+      offClock?.();
     };
   }, [still]);
 

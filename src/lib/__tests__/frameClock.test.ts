@@ -2,38 +2,45 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onFrame } from "../frameClock";
 
-/** Runs `ms` of a 240 Hz screen: a frame only comes when someone asked for it. */
+/** Runs `ms` of the page's time. */
 function screen(ms: number) {
   vi.advanceTimersByTime(ms);
 }
 
+/** Frames asked of the browser: each one opens a measuring sequence in Chromium's compositor. */
 let asked = 0;
+let hidden = false;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
   asked = 0;
-  vi.stubGlobal("requestAnimationFrame", (run: (now: number) => void) => {
-    asked++;
-    const hz = 1000 / 240;
-    const next = (Math.floor(performance.now() / hz) + 1) * hz;
-    return setTimeout(() => run(performance.now()), next - performance.now());
-  });
-  vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+  hidden = false;
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  vi.stubGlobal("requestAnimationFrame", () => ++asked);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
 });
 
+function setHidden(now: boolean) {
+  hidden = now;
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("the frame clock", () => {
-  it("draws about 30 times a second on a 240 Hz screen, and asks for no other frame", () => {
+  it("draws about 30 times a second without asking the browser for a single frame", () => {
+    // A frame asked for on every beat left Chromium's compositor a sequence it sometimes never closed:
+    // after hours the chat's scrolling stopped answering (2026-12-20).
     const run = vi.fn();
     const off = onFrame(30, run);
     screen(2000);
     expect(run.mock.calls.length).toBeGreaterThanOrEqual(56);
     expect(run.mock.calls.length).toBeLessThanOrEqual(62);
-    expect(asked).toBeLessThanOrEqual(run.mock.calls.length + 1);
+    expect(asked).toBe(0);
     off();
   });
 
@@ -54,11 +61,9 @@ describe("the frame clock", () => {
     offs.forEach((off) => off());
   });
 
-  it("stops asking once nothing is left, and starts again", () => {
+  it("leaves no timer behind once nothing is left, and starts again", () => {
     onFrame(30, () => {})();
-    asked = 0;
-    screen(500);
-    expect(asked).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
     const run = vi.fn();
     const off = onFrame(60, run);
     screen(500);
@@ -94,6 +99,21 @@ describe("the frame clock", () => {
     screen(500);
     expect(run.mock.calls.length).toBeGreaterThan(10);
     off30();
+  });
+
+  it("stands still while the window is hidden and goes on when it shows again", () => {
+    const run = vi.fn();
+    const off = onFrame(30, run);
+    screen(200);
+    setHidden(true);
+    run.mockClear();
+    screen(1000);
+    expect(run).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    setHidden(false);
+    screen(500);
+    expect(run.mock.calls.length).toBeGreaterThan(10);
+    off();
   });
 
   it("drops one that fails and keeps the rest moving", () => {

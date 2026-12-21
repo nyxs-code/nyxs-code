@@ -5,6 +5,13 @@
  * in the GPU process, and asking for every frame only to skip most of them still cost three times what
  * waking up for the ones drawn does (2026-12-12, RTX 5070). Here they all draw in the same few frames.
  *
+ * It beats on a timer alone, never through `requestAnimationFrame`. Each frame asked for after a pause
+ * opens a measuring sequence in Chromium's compositor, and one was opened on every beat (about 60 a
+ * second while a turn ran). Once the window had been hidden and shown again (minimized, the tray), some
+ * were never closed: the list grew for hours, the compositor walked it on every frame, and after a long
+ * session it took a whole core and the chat stopped answering the wheel until a reload (2026-12-20,
+ * 224,000 of them). A change made from a timer is drawn in the next frame all the same, and opens none.
+ *
  * It's for what never ends. A short transition the user is watching keeps the screen's full pace.
  */
 
@@ -16,11 +23,8 @@ interface Subscriber {
 }
 
 const subscribers = new Set<Subscriber>();
-/** The timer wakes up this long before the frame is due, to be in time for the screen's refresh. */
-const EARLY_MS = 4;
 
-let timer: ReturnType<typeof setTimeout> | 0 = 0;
-let raf = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
 let due = 0;
 /** Counts the beats while something runs at 60: the ones at 30 draw on the even ones, all together. */
 let beat = 0;
@@ -30,20 +34,20 @@ const rate = (): ClockRate => {
   return 30;
 };
 
+const hidden = () => typeof document !== "undefined" && document.hidden;
+
 function schedule(now: number) {
   const step = 1000 / rate();
-  // Late by more than a frame (a busy moment, a hidden window): go on from here instead of catching up.
+  // Late by more than a beat (a busy moment): go on from here instead of catching up.
   due = now - due > step ? now + step : due + step;
-  timer = setTimeout(() => {
-    timer = 0;
-    // A hidden window gets no frames, so the clock stands still there by itself.
-    raf = requestAnimationFrame(tick);
-  }, Math.max(0, due - now - EARLY_MS));
+  timer = setTimeout(tick, Math.max(0, due - now));
 }
 
-function tick(now: number) {
-  raf = 0;
-  if (!subscribers.size) return;
+function tick() {
+  timer = undefined;
+  // Nobody sees a hidden window: the clock stands still until it shows again.
+  if (!subscribers.size || hidden()) return;
+  const now = performance.now();
   // At 30 every beat is theirs. Skipping by the beat's parity alone froze them all for good when the
   // last one at 60 left on an odd beat: a new composer's dictation dots draw one frame at 60 and stop,
   // so opening a new session stopped every spinner and shimmer in the sidebar.
@@ -61,19 +65,28 @@ function tick(now: number) {
   }
 }
 
+function start() {
+  if (timer !== undefined || !subscribers.size || hidden()) return;
+  due = performance.now();
+  timer = setTimeout(tick, 0);
+}
+
+function stop() {
+  clearTimeout(timer);
+  timer = undefined;
+}
+
+const onVisibility = () => (hidden() ? stop() : start());
+
 /** Calls `run` about `fps` times a second, in the same frames as the others, until the answer is called. */
 export function onFrame(fps: ClockRate, run: (now: number) => void): () => void {
   const s: Subscriber = { fps, run };
+  if (!subscribers.size && typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
   subscribers.add(s);
-  if (!timer && !raf) {
-    due = performance.now();
-    raf = requestAnimationFrame(tick);
-  }
+  start();
   return () => {
-    subscribers.delete(s);
-    if (subscribers.size) return;
-    clearTimeout(timer || undefined);
-    cancelAnimationFrame(raf);
-    timer = raf = 0;
+    if (!subscribers.delete(s) || subscribers.size) return;
+    stop();
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
   };
 }
