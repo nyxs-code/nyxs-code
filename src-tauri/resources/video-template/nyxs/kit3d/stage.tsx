@@ -8,6 +8,7 @@ import { ContactShadow } from "./shadow";
 import { rnd, rnd1, type Vec3 } from "./math";
 import { paint, type Paint } from "./paint";
 import { NO_INK } from "./pipeline";
+import { SKY_PART } from "./skyLine";
 import { shade } from "./puppet";
 import { mixHex } from "./light";
 import { useWorld, useWorldInside, useWorldLook } from "./World";
@@ -708,7 +709,8 @@ export const Ball: typeof ToonBall = (p) => (useWorldLook() === "real" ? <RealBa
 export const Ground: typeof ToonGround = (p) => (useWorldLook() === "real" ? <RealGround {...(p as React.ComponentProps<typeof RealGround>)} /> : <ToonGround {...p} />);
 export const Strip: typeof ToonStrip = (p) => (useWorldLook() === "real" ? <RealStrip {...(p as React.ComponentProps<typeof RealStrip>)} /> : <ToonStrip {...p} />);
 export const Rock: typeof ToonRock = (p) => (useWorldLook() === "real" ? <RealRock {...(p as React.ComponentProps<typeof RealRock>)} /> : <ToonRock {...p} />);
-export const Cloud: typeof ToonCloud = (p) => (useWorldLook() === "real" ? <RealCloud {...(p as React.ComponentProps<typeof RealCloud>)} /> : <ToonCloud {...p} />);
+/** A cloud is part of the sky for the check: it may be white. */
+export const Cloud: typeof ToonCloud = (p) => <group userData={SKY_PART}>{useWorldLook() === "real" ? <RealCloud {...(p as React.ComponentProps<typeof RealCloud>)} /> : <ToonCloud {...p} />}</group>;
 export const Hills: typeof ToonHills = (p) => (useWorldLook() === "real" ? <RealHills {...(p as React.ComponentProps<typeof RealHills>)} /> : <ToonHills {...p} />);
 export const House: typeof ToonHouse = (p) => (useWorldLook() === "real" ? <RealHouse {...(p as React.ComponentProps<typeof RealHouse>)} /> : <ToonHouse {...p} />);
 export const Fence: typeof ToonFence = (p) => (useWorldLook() === "real" ? <RealFence {...(p as React.ComponentProps<typeof RealFence>)} /> : <ToonFence {...p} />);

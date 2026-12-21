@@ -28,6 +28,8 @@ const luminance = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 export const NEAR_WHITE = luminance(LINEAR[0xc8], LINEAR[0xc4], LINEAR[0xbc]);
 /** Share of the picture, captions left out, past which it is told. */
 export const NEAR_WHITE_SHARE = 0.005;
+/** The sky may be white (clouds, haze): only so much of it is told, and lower. */
+export const BRIGHT_SKY_SHARE = 0.15;
 /** "Never pure black": every channel under this. */
 export const PURE_BLACK = 8;
 export const PURE_BLACK_SHARE = 0.01;
@@ -96,14 +98,24 @@ const aroundBox = (head) => {
   return [head[0] - wide * 0.5, head[1] - tall * 0.5, head[2] + wide * 0.5, head[3]];
 };
 
+/** Where a character stands, its head to its feet, half a head out to each side: never sky. */
+const bodyBox = (n) => {
+  const wide = n.head[2] - n.head[0];
+  return [n.head[0] - wide * 0.5, n.head[1], n.head[2] + wide * 0.5, Math.max(n.head[3], n.foot?.[1] ?? 1)];
+};
+
 /**
  * What one colour copy (`rgb`, `w`×`h`, 3 bytes a pixel) says about its light. `skip` are 0..1 boxes where
  * nothing is counted (the caption shown), `glow` boxes that may be bright on purpose, `faces` the kit's
- * notes of the characters in it. Allocates nothing per pixel: about 0.1 ms for 90×160.
+ * notes of the characters in it, `sky` the share of the height from the top that is sky in each of a
+ * few columns (kit3d/skyLine.ts). Allocates nothing per pixel: about 0.3 ms for 90×160.
  */
-export function frameLight(rgb, w, h, { skip = [], glow = [], faces = [] } = {}) {
+export function frameLight(rgb, w, h, { skip = [], glow = [], faces = [], sky = null } = {}) {
   const out = skip.map((b) => pixels(b, w, h));
   const lit = glow.map((b) => pixels(b, w, h));
+  const bodies = faces.map((n) => pixels(bodyBox(n), w, h));
+  const skyTo = sky?.length ? Int16Array.from({ length: w }, (_, x) => Math.floor(sky[Math.min(sky.length - 1, Math.floor((x * sky.length) / w))] * h)) : null;
+  let skyWhite = 0;
   let total = 0;
   let counted = 0;
   let white = 0;
@@ -121,7 +133,8 @@ export function frameLight(rgb, w, h, { skip = [], glow = [], faces = [] } = {})
       total += light;
       if (out.length && inside(out, x, y)) continue;
       counted++;
-      if (light > NEAR_WHITE && !(lit.length && inside(lit, x, y))) {
+      if (light > NEAR_WHITE && skyTo && y < skyTo[x] && !(bodies.length && inside(bodies, x, y))) skyWhite++;
+      else if (light > NEAR_WHITE && !(lit.length && inside(lit, x, y))) {
         white++;
         wx += x;
         wy += y;
@@ -147,6 +160,7 @@ export function frameLight(rgb, w, h, { skip = [], glow = [], faces = [] } = {})
     mean: total / (w * h),
     white: share(white),
     whiteAt: white ? [wx / white / w, wy / white / h] : null,
+    skyWhite: share(skyWhite),
     black: share(black),
     blackAt: black ? [bx / black / w, by / black / h] : null,
     people,
@@ -190,6 +204,11 @@ export function lightFindings(light, { first = 0, shots = [] } = {}) {
       g.frames.push(f);
       if (l.white > g.worst) Object.assign(g, { worst: l.white, at: l.whiteAt, worstFrame: f });
     }
+    if (l.skyWhite > BRIGHT_SKY_SHARE) {
+      const g = group(`sky|${s.from}`, s, () => ({ code: "bright-sky", worst: 0 }));
+      g.frames.push(f);
+      if (l.skyWhite > g.worst) Object.assign(g, { worst: l.skyWhite, worstFrame: f });
+    }
     // Wholly black is `black` already.
     if (!fading && l.black > PURE_BLACK_SHARE && l.black < 0.95) {
       const g = group(`black|${s.from}`, s, () => ({ code: "pure-black", worst: 0 }));
@@ -209,6 +228,9 @@ export function lightFindings(light, { first = 0, shots = [] } = {}) {
     const [from, to] = [Math.min(...g.frames), Math.max(...g.frames)];
     if (g.code === "near-white" && g.frames.length >= 3) {
       found.push({ code: "near-white", severity: g.worst > 0.03 ? "medium" : "low", from, to, what: `${pct1(g.worst)} of the picture is brighter than #c8c4bc at frame ${g.worstFrame}, ${where(g.at)} (${g.frames.length} frames over ${pct1(NEAR_WHITE_SHARE)}): nothing may glow like a lamp` });
+    }
+    if (g.code === "bright-sky" && g.frames.length >= 6) {
+      found.push({ code: "bright-sky", severity: "low", from, to, what: `${pct1(g.worst)} of the picture is sky brighter than #c8c4bc at frame ${g.worstFrame}: clouds may be white, but a sky this pale outshines the people` });
     }
     if (g.code === "pure-black" && g.frames.length >= 6) {
       found.push({ code: "pure-black", severity: g.worst > 0.1 ? "medium" : "low", from, to, what: `${pct1(g.worst)} of the picture is pure black (under ${PURE_BLACK}/255) at frame ${g.worstFrame}, ${where(g.at)}: darks go navy or plum` });
@@ -294,6 +316,13 @@ export function facesByFrame(notes) {
   return out;
 }
 
+/** Where the sky is, by frame, as the kit noted it (kit3d/skyNote.tsx: every other frame). */
+export function skyByFrame(notes) {
+  const out = new Map();
+  for (const n of notes) if (n.k === "sky" && Array.isArray(n.top)) out.set(n.f, n.top);
+  return out;
+}
+
 const grow = (box, by) => [box[0] - by, box[1] - by, box[2] + by, box[3] + by];
 
 /** The voice's words of the project, when it keeps them: scenes/words.json. */
@@ -314,6 +343,7 @@ export function lightAndVoice({ colorFile, size, pictures, first, notes = [], ca
   const [w, h] = size;
   const bytes = w * h * 3;
   const faces = facesByFrame(notes);
+  const skies = skyByFrame(notes);
   const light = [];
   const buffer = Buffer.alloc(bytes);
   const fd = fs.openSync(colorFile, "r");
@@ -322,7 +352,7 @@ export function lightAndVoice({ colorFile, size, pictures, first, notes = [], ca
       const f = first + i;
       const page = captions.find((c) => f >= c.from && f < c.to);
       const glow = shotOf(shots, f).glow;
-      light.push(frameLight(buffer, w, h, { skip: page ? [grow(page.box, 0.02)] : [], glow: Array.isArray(glow) ? glow : [], faces: [...(faces.get(f)?.values() ?? [])] }));
+      light.push(frameLight(buffer, w, h, { skip: page ? [grow(page.box, 0.02)] : [], glow: Array.isArray(glow) ? glow : [], faces: [...(faces.get(f)?.values() ?? [])], sky: skies.get(f) ?? skies.get(f - 1) ?? skies.get(f + 1) }));
     }
   } finally {
     fs.closeSync(fd);

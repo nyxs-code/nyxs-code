@@ -10,6 +10,7 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { mixHex } from "./light";
 import { clamp, dist3, lerp, rnd, rnd1, type Vec3 } from "./math";
 import { NO_INK } from "./pipeline";
+import { SKY_PART } from "./skyLine";
 import { loadTexture } from "./realism";
 import { useLoaded } from "./stage";
 import { DRY_GLSL, MAX_DRY, scattered, type Dry } from "./rainshared";
@@ -463,10 +464,10 @@ export const RealStormClouds: React.FC<{ amount?: number; height?: number; color
   }
   const ceiling = mixHex(light.skyTop, "#3b414d", 0.5);
   return (
-    <>
+    <group userData={SKY_PART}>
       <Overcast top={mixHex(ceiling, "#e8ecff", 0.5 * flash)} low={mixHex(light.horizon, "#7c8594", 0.5)} cover={clamp(0.6 + 0.4 * amount)} />
       <SoftCards texture={cloudPuff(seed % 3)} bits={bits} max={bits.length} fog={false} order={-50} />
-    </>
+    </group>
   );
 };
 

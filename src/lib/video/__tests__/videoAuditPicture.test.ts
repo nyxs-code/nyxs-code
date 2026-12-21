@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { SKY_PART, skyLine } from "../../../../src-tauri/resources/video-template/nyxs/kit3d/skyLine";
 import {
   colorSize,
   facesByFrame,
@@ -9,6 +11,7 @@ import {
   lightAndVoice,
   lightFindings,
   sentencesOf,
+  skyByFrame,
   voiceFindings,
 } from "../../../../src-tauri/resources/video-template/nyxs/lib/auditPicture.mjs";
 
@@ -160,5 +163,66 @@ describe("a check's light and voice", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the sky is not a surface", () => {
+  const CLOUD: [number, number, number] = [245, 245, 248];
+  const SKY = Array.from({ length: 4 }, () => 0.5);
+
+  it("leaves white clouds out of near-white, but not a wall or a character in front of the sky", () => {
+    const clouds = picture(NAVY, (_, y) => (y < 4 ? CLOUD : null));
+    expect(frameLight(clouds, W, H).white).toBeCloseTo(0.2);
+    const seen = frameLight(clouds, W, H, { sky: SKY });
+    expect(seen.white).toBe(0);
+    expect(seen.skyWhite).toBeCloseTo(0.2);
+    // Under the sky line it is a surface again.
+    expect(frameLight(picture(NAVY, (_, y) => (y >= 12 && y < 16 ? CLOUD : null)), W, H, { sky: SKY }).white).toBeCloseTo(0.2);
+    // A white shirt over the sky belongs to whoever wears it.
+    const shirt = picture(NAVY, (x, y) => (x >= 8 && x < 12 && y >= 2 && y < 8 ? CLOUD : null));
+    const hugo = { id: "a", head: [0.4, 0.05, 0.6, 0.15], foot: [0.5, 0.9] };
+    expect(frameLight(shirt, W, H, { sky: SKY, faces: [hugo] }).white).toBeCloseTo(24 / 400);
+  });
+
+  it("tells a very pale sky apart, and lower", () => {
+    const cloudy = frameLight(picture(NAVY, (_, y) => (y < 2 ? CLOUD : null)), W, H, { sky: SKY });
+    const pale = frameLight(picture(NAVY, (_, y) => (y < 8 ? CLOUD : null)), W, H, { sky: SKY });
+    expect(lightFindings(many(10, cloudy))).toEqual([]);
+    const found = lightFindings(many(10, pale));
+    expect(codes(found)).toEqual(["bright-sky 0-9"]);
+    expect(found[0].severity).toBe("low");
+  });
+
+  it("reads the kit's sky notes by frame", () => {
+    const sky = skyByFrame([{ k: "sky", f: 4, top: SKY }, { f: 4, id: "a", head: [0, 0, 1, 1] }, { k: "prop", f: 6 }]);
+    expect([...sky.keys()]).toEqual([4]);
+  });
+
+  it("finds the sky line over the solids the camera sees, clouds left out", () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 9 / 16, 0.1, 1000);
+    camera.position.set(0, 1.6, 10);
+    camera.lookAt(0, 1.6, 0);
+    // A wall in front, its top at the camera's height: the lower half of the picture.
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(400, 1.6, 0.2));
+    wall.position.set(0, 0.8, 0);
+    scene.add(wall);
+    const cloud = new THREE.Group();
+    cloud.userData = SKY_PART;
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(1));
+    puff.position.set(0, 5, 0);
+    cloud.add(puff);
+    scene.add(cloud);
+    const top = skyLine(scene, camera);
+    expect(top).toHaveLength(24);
+    for (const t of top) expect(t).toBeCloseTo(0.5, 1);
+    // Untagged, the cloud hides the sky behind it.
+    cloud.userData = {};
+    const hidden = skyLine(scene, camera);
+    expect(hidden[12]).toBeLessThan(0.4);
+    expect(hidden[0]).toBeCloseTo(0.5, 1);
+    // Inside a room there is no sky.
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(30, 10, 30)));
+    expect(skyLine(scene, camera).every((t) => t === 0)).toBe(true);
   });
 });

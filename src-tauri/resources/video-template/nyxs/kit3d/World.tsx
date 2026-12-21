@@ -13,6 +13,7 @@ import { Bolts } from "./storm";
 import { BREEZE, windOf, type Wind, type WindPlan } from "./wind";
 import { asset, DEFAULT_SKY } from "./library";
 import { Environment } from "./realism";
+import { SkyNote } from "./skyNote";
 
 export type WorldState = { frame: number; light: Light; sun: Vec3; camera: CameraState; wind: Wind; /** 0..1 the light of a lightning. */ flash: number };
 type WorldInside = WorldState & { setShadow: SetShadow; characterShadows: CharacterShadows; look: WorldLook; /** Breath shows as vapour (`World cold`). */ cold: boolean };
@@ -172,6 +173,7 @@ const WorldContents: React.FC<WorldProps & InPreview> = ({ onPreviewDpr, onDrawn
     <WorldContext.Provider value={state}>
       <Rig />
       <Sky />
+      <SkyNote />
       <Sun range={shadowRange} />
       {lightning?.length ? <Bolts strikes={lightning} cameraOf={(f) => cameraAt(keys, f, shakes)} /> : null}
       {children}
