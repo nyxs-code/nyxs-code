@@ -54,7 +54,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
         ref={ref}
         role="menu"
         data-webview-hole
-        className="fixed z-[91] min-w-[200px] rounded-[8px] border border-bg-300 bg-bg-100 p-1 shadow-lg"
+        className="fixed z-[91] min-w-[200px] max-w-[320px] rounded-[8px] border border-bg-300 bg-bg-100 p-1 shadow-lg"
         style={{ left: x, top: y }}
       >
         {items.map((item, i) =>
@@ -102,7 +102,8 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
             </div>
           ) : (
             <button
-              key={item.label}
+              // Two rows can say the same: projects with one name.
+              key={`${i}-${item.label}`}
               type="button"
               role="menuitem"
               disabled={item.disabled}
@@ -115,8 +116,8 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
                 item.danger ? "text-danger" : "text-text-200",
               )}
             >
-              {item.icon ? <item.icon className={cn("h-4 w-4", item.danger ? "text-danger" : "text-text-400")} /> : <span className="w-4" />}
-              <span className="flex-1">{item.label}</span>
+              {item.icon ? <item.icon className={cn("h-4 w-4 shrink-0", item.danger ? "text-danger" : "text-text-400")} /> : <span className="w-4" />}
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.kbd && <span className="text-[11px] text-text-400">{item.kbd}</span>}
             </button>
           ),

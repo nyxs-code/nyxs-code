@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VideoHomeHost } from "@/components/video/VideoView";
 import { getTranslations } from "@/lib/i18n";
 import type { VideoProjectInfo } from "@/lib/video/videoApi";
+import type { PageHost } from "../pageHost";
 
 const info = (slug: string): VideoProjectInfo => ({
   slug,
@@ -31,6 +32,10 @@ const h = vi.hoisted(() => ({
   folder: "C:/work" as string | null,
   picked: null as string | null,
   saved: [] as (string | null)[],
+  /** What each file picker answers, and what was left for the editor. */
+  files: [] as (string | string[])[],
+  openings: [] as [string, unknown][],
+  card: () => {},
 }));
 
 vi.mock("@/components/video/VideoView", () => ({
@@ -48,6 +53,11 @@ vi.mock("../chat/VideoChatPane", () => ({
 vi.mock("../chat/VideoModelDialogs", () => ({ VideoModelDialogs: () => null }));
 vi.mock("../useToolHost", () => ({ useToolHost: (chat: string | undefined) => void h.toolChat.push(chat) }));
 vi.mock("../ThemeScene", () => ({ ThemeScene: () => null }));
+vi.mock("../pages/TemplatesPreview", () => ({ TemplatesPreview: ({ host: page }: { host: PageHost }) => <button onClick={() => page.startIdea("podcast")}>podcast idea</button> }));
+vi.mock("../pages/LibraryPreview", () => ({ LibraryPreview: () => null }));
+vi.mock("../pages/LibraryPage", () => ({ LibraryPage: ({ host: page }: { host: PageHost }) => <button onClick={() => page.openProject("neon", h.card)}>use the card</button> }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => h.files.shift() ?? null }));
+vi.mock("@/components/video/editorOpening", () => ({ openEditorWith: (at: { slug: string }, opening: unknown) => void h.openings.push([at.slug, opening]) }));
 vi.mock("@/components/video/publish/PublishHost", () => ({ PublishHost: () => null }));
 vi.mock("@/components/titlebar/WindowControls", () => ({ WindowControls: () => null }));
 vi.mock("@/lib/workspace", () => ({
@@ -59,6 +69,8 @@ vi.mock("@/lib/workspace", () => ({
     h.folder = path;
   },
   addRecentWorkspace: () => [],
+  loadRecentWorkspaces: () => ["C:/work", "D:/clips"],
+  workspaceName: (path: string) => path.split("/").pop(),
 }));
 vi.mock("@/components/video/editVideoFile", async (original) => ({
   ...(await original<typeof import("@/components/video/editVideoFile")>()),
@@ -81,6 +93,10 @@ vi.mock("@/lib/ipc", async (original) => ({
 }));
 vi.mock("@/lib/video/videoApi", async (original) => ({
   ...(await original<typeof import("@/lib/video/videoApi")>()),
+  createFromMedia: vi.fn(async (_ws: string, paths: string[]) => {
+    h.made.push(paths.join(" + "));
+    return info("from-media");
+  }),
   createProject: vi.fn(async (_ws: string, name: string) => {
     h.made.push(name);
     return info(name.toLowerCase().replace(/\W+/g, "-"));
@@ -105,6 +121,9 @@ const host: VideoHomeHost = {
   },
   openVideoFile: async () => null,
   notice: null,
+  actions: { renaming: null, busy: null, error: null } as unknown as VideoHomeHost["actions"],
+  install: () => {},
+  installing: null,
 };
 
 const { VideoApp } = await import("../VideoApp");
@@ -114,16 +133,67 @@ const tv = getTranslations("en-US").videoApp;
 
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(h, { view: null, pane: null, toolChat: [], made: [], opened: [], edited: [], listeners: {}, waiting: null, folder: "C:/work", picked: null, saved: [] });
+  Object.assign(h, { view: null, pane: null, toolChat: [], made: [], opened: [], edited: [], listeners: {}, waiting: null, folder: "C:/work", picked: null, saved: [], files: [], openings: [] });
   setVideoChatContext({ active: () => undefined, workspaceOf: () => undefined });
 });
 afterEach(cleanup);
 
 describe("Nyxs Video's window", () => {
-  it("opens a project of the start by its folder", () => {
+  it("opens a project from the sidebar and from its card", () => {
     render(<VideoApp />);
-    fireEvent.click(screen.getByText("neon"));
+    for (const row of screen.getAllByText("neon")) fireEvent.click(row);
+    expect(h.opened).toEqual(["neon", "neon"]);
+  });
+
+  it("goes back from a project to the page it was opened from, and keeps what was being written", async () => {
+    render(<VideoApp />);
+    fireEvent.change(screen.getByRole("textbox", { name: tv.placeholder }), { target: { value: "half a request" } });
+    fireEvent.click(screen.getByRole("button", { name: tv.yourVideos }));
+    expect(screen.getByRole("heading", { level: 1, name: tv.yourVideos })).toBeTruthy();
+    act(() => h.view?.onProjectChange?.(info("neon")));
+    act(() => h.view?.onProjectChange?.(null));
+    expect(screen.getByRole("button", { name: tv.yourVideos }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: tv.navHome }));
+    expect((screen.getByRole("textbox", { name: tv.placeholder }) as HTMLTextAreaElement).value).toBe("half a request");
+  });
+
+  it("opens a project from the library with its card ready", async () => {
+    render(<VideoApp />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: tv.navLibrary })));
+    fireEvent.click(await screen.findByText("use the card"));
+    expect(h.openings).toEqual([["neon", h.card]]);
     expect(h.opened).toEqual(["neon"]);
+  });
+
+  it("writes an idea in the composer, with its format and length", async () => {
+    render(<VideoApp />);
+    fireEvent.click(await screen.findByText("podcast idea"));
+    const box = screen.getByRole("textbox", { name: tv.placeholder }) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.value).toBe(tv.ideaPodcastPrompt));
+    expect(screen.getByRole("button", { name: `${tv.duration}: ${tv.minutes.replace("{n}", "10")}` })).toBeTruthy();
+  });
+
+  it("asks a quick action's files, makes the video with them and leaves its tool ready", async () => {
+    h.files = [["C:/a.mp4", "C:/b.jpg"], "C:/song.mp3"];
+    render(<VideoApp />);
+    await act(async () => fireEvent.click(screen.getByText(tv.qaBeat)));
+    expect(h.made).toEqual(["C:/a.mp4 + C:/b.jpg + C:/song.mp3"]);
+    expect(h.openings).toEqual([["from-media", "beat"]]);
+  });
+
+  it("makes nothing when a quick action's second picker is cancelled", async () => {
+    h.files = [["C:/a.mp4"]];
+    render(<VideoApp />);
+    await act(async () => fireEvent.click(screen.getByText(tv.qaBeat)));
+    expect(h.made).toEqual([]);
+    expect(h.openings).toEqual([]);
+  });
+
+  it("records on an empty video", async () => {
+    render(<VideoApp />);
+    await act(async () => fireEvent.click(screen.getByText(tv.qaRecord)));
+    expect(h.made).toEqual([tv.untitled]);
+    expect(h.openings).toEqual([["untitled-video", "record"]]);
   });
 
   it("makes a project from a request and opens its chat with the request as its first message", async () => {
@@ -139,7 +209,7 @@ describe("Nyxs Video's window", () => {
 
   it("gives the chat's session to the editor and the tools, and shows its title", async () => {
     render(<VideoApp />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: tv.startBlank })));
+    await act(async () => fireEvent.click(screen.getByText(tv.startBlank)));
     expect(h.made).toHaveLength(1);
     expect(h.toolChat.at(-1)).toBeUndefined();
     const onSession = h.pane!.onSession as (s: { id: string; title: string }) => void;
@@ -182,7 +252,7 @@ describe("Nyxs Video's window", () => {
     h.folder = null;
     h.picked = "C:/picked";
     render(<VideoApp />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: tv.pickFolder })));
+    await act(async () => fireEvent.click(screen.getAllByRole("button", { name: tv.pickFolder })[0]));
     expect(h.saved).toEqual(["C:/picked"]);
     expect(h.view?.workspace).toBe("C:/picked");
   });
@@ -191,10 +261,18 @@ describe("Nyxs Video's window", () => {
     h.folder = null;
     h.picked = "C:/picked";
     render(<VideoApp />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: tv.startBlank })));
+    await act(async () => fireEvent.click(screen.getByText(tv.qaRecord)));
     expect(h.view?.workspace).toBe("C:/picked");
     expect(h.made).toHaveLength(1);
     expect(screen.getByTestId("chat-pane")).toBeTruthy();
+  });
+
+  it("changes the folder from the sidebar, among the last ones", async () => {
+    render(<VideoApp />);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(tv.folderHint) }));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "clips" })));
+    expect(h.saved).toEqual(["D:/clips"]);
+    expect(h.view?.workspace).toBe("D:/clips");
   });
 
   it("follows the folder Nyxs opens, but not under an open project", async () => {

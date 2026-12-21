@@ -54,6 +54,11 @@ don't fight for the last pixel.
    evaluates the array as JavaScript.
 5. Check it (next section) and fix until everything passes.
 
+6. **Nyxs Video's start shows the slides about video as banners** for a week after the version first
+   runs. Add the version to `BANNERS` in `src/components/videoApp/home/news.ts`: the slide's place in
+   the card (its title comes from there), a line of two rows at 160 px (`videoApp`, 10 languages) and
+   a picture in `home/pictures/`. A version left out shows no banners.
+
 ## Checking it
 
 1. **Format and caps:** `node node_modules/vitest/vitest.mjs run src/lib/__tests__/updateCard.test.ts`.

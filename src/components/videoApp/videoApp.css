@@ -29,3 +29,18 @@
     content: none;
   }
 }
+
+/* The window's sidebar (VideoSidebar.tsx). Its width is a variable the theme's scene and the veil
+   start from, as Nyxs' own sidebar's is. In a narrow window only its icons are left. */
+#root:has(.video-sidebar) {
+  --sidebar-width: 232px;
+}
+@media (max-width: 759px) {
+  #root:has(.video-sidebar) {
+    --sidebar-width: 48px;
+  }
+}
+/* This window's frame is solid also with a theme's glass, so the page's round corner is painted. */
+.mod-glass .video-page-card > .app-card-corner {
+  display: block;
+}

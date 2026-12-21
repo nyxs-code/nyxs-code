@@ -17,6 +17,7 @@ import { FilterChip, PanelHeader, PanelSearch } from "./library/PanelChrome";
 import { setAssetDragData } from "./timeline/dnd";
 import { ContextMenu, type MenuItem } from "./timeline/TimelineMenus";
 import { openRecordPanel } from "./record/recordPanelState";
+import { useAskedPanel } from "./editorOpening";
 import { FootageResults } from "./search/FootageResults";
 import { longEnough, openShorts } from "./shorts/shortsActions";
 import { ClipIcon } from "./ClipIcon";
@@ -48,6 +49,8 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
   const [error, setError] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useAskedPanel("search", () => searchRef.current?.focus());
   const [selected, setSelected] = useState<ReadonlySet<string>>(NONE);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; ids: string[] } | null>(null);
@@ -186,7 +189,7 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
       </div>
       {assets.length > 0 && (
         <div className="shrink-0 space-y-2 px-3 pb-2.5">
-          <PanelSearch value={query} onChange={setQuery} placeholder={t.filterPlaceholder} clearLabel={t.searchClear} />
+          <PanelSearch inputRef={searchRef} value={query} onChange={setQuery} placeholder={t.filterPlaceholder} clearLabel={t.searchClear} />
           {!searching && (
             <div className="flex flex-wrap gap-1">
               {filters

@@ -7,10 +7,9 @@ import { cn } from "@/lib/utils";
 import type { TemplateSlot } from "@/lib/video/templates";
 import type { TemplateInfo } from "@/lib/video/videoApi";
 import { Button } from "@/components/ui/button";
-import { hasOsFiles, pathsOfDroppedFiles } from "../media";
+import { hasOsFiles, pathsOfDroppedFiles, PICTURE_EXTENSIONS } from "../media";
 import type { SlotProblem, useTemplateFill } from "./useTemplateFill";
 
-const PICTURES = ["mp4", "mov", "webm", "mkv", "avi", "m4v", "png", "jpg", "jpeg", "gif", "webp"];
 const SOUNDS = ["mp3", "wav", "m4a", "aac", "ogg", "flac"];
 const SLOT_MIME = "application/x-nyxs-template-slot";
 const FIELD = "w-full rounded-[6px] border border-bg-300 bg-bg-0 px-2.5 text-[13px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent/70";
@@ -29,7 +28,8 @@ function problemText({ error, state }: SlotProblem, length: number | null, kind:
 interface Props {
   template: TemplateInfo;
   fill: ReturnType<typeof useTemplateFill>;
-  workspace: string;
+  /** Where dropped files are kept while the video is made; null when there is no folder yet. */
+  workspace: string | null;
   name: string;
   onName: (name: string) => void;
   onSubmit: () => void;
@@ -44,7 +44,7 @@ export function TemplateFill({ template, fill, workspace, name, onName, onSubmit
 
   const pick = (slot?: TemplateSlot) =>
     void fill.choose(async () => {
-      const extensions = slot?.kind === "audio" ? SOUNDS : slot ? PICTURES : [...(pictures.length ? PICTURES : []), ...(sounds.length ? SOUNDS : [])];
+      const extensions = slot?.kind === "audio" ? SOUNDS : slot ? PICTURE_EXTENSIONS : [...(pictures.length ? PICTURE_EXTENSIONS : []), ...(sounds.length ? SOUNDS : [])];
       const picked = await openDialog({ multiple: !slot, filters: [{ name: t.media, extensions }] });
       return !picked ? [] : Array.isArray(picked) ? picked : [picked];
     }, slot?.id);
@@ -52,16 +52,16 @@ export function TemplateFill({ template, fill, workspace, name, onName, onSubmit
   const drop = (e: DragEvent, slot?: TemplateSlot) => {
     setOver(null);
     const from = e.dataTransfer.getData(SLOT_MIME);
-    if (!from && !hasOsFiles(e)) return;
+    if (!from && (!workspace || !hasOsFiles(e))) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!from) {
+    if (!from && workspace) {
       const files = Array.from(e.dataTransfer.files);
       void fill.choose(() => pathsOfDroppedFiles(workspace, files), slot?.id);
     } else if (slot) fill.swap(from, slot.id);
   };
   const dragOver = (e: DragEvent, slot?: TemplateSlot) => {
-    if (!hasOsFiles(e) && !e.dataTransfer.types.includes(SLOT_MIME)) return;
+    if (!(workspace && hasOsFiles(e)) && !e.dataTransfer.types.includes(SLOT_MIME)) return;
     e.preventDefault();
     e.stopPropagation();
     setOver(slot?.id ?? null);

@@ -11,6 +11,7 @@ import { getComposition, locateClip, updateClip } from "@/lib/video/timelineOps"
 import { timelineActions, useTimeline, useTimelineStore } from "@/lib/video/timelineStore";
 import { JobCancelled } from "@/lib/video/toolJob";
 import { Button } from "@/components/ui/button";
+import { useAskedPanel } from "../editorOpening";
 import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 
 const PANEL_W = 300;
@@ -124,6 +125,10 @@ export function BeatButton({ workspace, slug, comp }: { workspace: string; slug:
         if (!kept) look(found.assetId, found.id, "network", false);
       });
   };
+
+  useAskedPanel("beat", () => {
+    if (!open) toggle();
+  });
 
   useEffect(() => {
     if (!open) return;

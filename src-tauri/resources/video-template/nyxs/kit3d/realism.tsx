@@ -207,6 +207,8 @@ export type ModelProps = Place & {
   src: string;
   /** Metres it measures along its longest side; it stands on the ground, centred. */
   length?: number;
+  /** Metres of its biggest side, its height too: for a model whose shape isn't known. */
+  fit?: number;
   /** Degrees the model is turned inside, so its front looks at +z. */
   front?: number;
   /** Colour for the materials whose name has this word (`paint`): repaints a car. */
@@ -229,7 +231,7 @@ export type ModelProps = Place & {
 };
 
 /** A model made in a 3D program, with its own materials, casting and taking shadows. */
-export const Model: React.FC<ModelProps> = ({ src, length, front = 0, recolor, contact = true, replace, parts, ...place }) => {
+export const Model: React.FC<ModelProps> = ({ src, length, fit, front = 0, recolor, contact = true, replace, parts, ...place }) => {
   const original = useLoaded(src, () => loadModel(src));
   const model = useMemo(() => {
     if (!original) return null;
@@ -267,7 +269,7 @@ export const Model: React.FC<ModelProps> = ({ src, length, front = 0, recolor, c
     m.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(m);
     const size = box.getSize(new THREE.Vector3());
-    const k = length ? length / Math.max(size.x, size.z) : 1;
+    const k = fit ? fit / Math.max(size.x, size.y, size.z) : length ? length / Math.max(size.x, size.z) : 1;
 
     const holder = new THREE.Group();
     holder.add(m);
@@ -276,7 +278,7 @@ export const Model: React.FC<ModelProps> = ({ src, length, front = 0, recolor, c
     holder.userData.foot = [size.x * k, size.z * k];
     holder.userData.parts = partsAtRest(holder);
     return holder;
-  }, [original, length, front, recolor?.match, recolor?.color, replace]);
+  }, [original, length, fit, front, recolor?.match, recolor?.color, replace]);
   // Every frame draws from here, so the parts are set during the render, as the frame says.
   if (model && (parts || (model.userData.posed as boolean | undefined))) {
     poseParts(model.userData.parts as Map<string, PartRest>, parts);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Loader2 } from "lucide-react";
 import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useAskedPanel } from "../editorOpening";
 import { TOOLBAR_BUTTON, TOOLBAR_NAME } from "./toolbar";
 import type { FrameRange } from "@/lib/video/cutRanges";
 import { soundTrouble } from "@/lib/video/soundFormat";
@@ -130,6 +131,10 @@ export function SilenceButton({ workspace, slug, comp }: { workspace: string; sl
     setOpen(true);
     if (target) detect(target, thresholdDb, minMs);
   };
+
+  useAskedPanel("silence", () => {
+    if (!open) toggle();
+  });
 
   const chooseThreshold = (v: number) => {
     setThresholdDb(v);

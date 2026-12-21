@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { PanelHeader, PanelSearch } from "./PanelChrome";
 import { cn } from "@/lib/utils";
-import { MOTION_CATEGORIES, MOTION_PRESET_LIST, motionOpacity, motionTransform, OLD_MOTION_PRESETS, type MotionCategory, type MotionPreset } from "@/lib/video/motionPresets";
-import { resolveAnimatable, resolveTransform } from "@/lib/video/timelineSchema";
+import { MOTION_CATEGORIES, MOTION_PRESET_LIST, OLD_MOTION_PRESETS, type MotionCategory, type MotionPreset } from "@/lib/video/motionPresets";
 import { setMotionDragData } from "../timeline/dnd";
 import { CategoryChips } from "./CategoryChips";
+import { MotionPicture } from "./MotionPicture";
 import { applyMotion, clearMotionNotice, selectedMotionClips, useMotionNotice } from "./motionActions";
 
 /** The Motion tab: camera moves, played on their card while hovered, dropped on a clip. */
@@ -54,57 +54,8 @@ export function MotionPanel() {
   );
 }
 
-/** The card's picture is a 16:9 "composition" this size; moves are drawn as a share of it. */
-const CARD = { width: 160, height: 90, fps: 30 };
-const FPS = 30;
-/** Frames of the card's loop. A steady move goes there and back; a shake, a beat, an entrance or an exit plays from the start again. */
-const LOOP = { frames: 72, punch: 48, punchAt: 19 };
-const THERE_AND_BACK: readonly MotionPreset[] = ["push-in", "pull-out", "zoom-point", "zoom-rotate", "pan-right", "pan-left", "tilt-up", "tilt-down", "pan-diagonal", "ken-burns", "dutch-tilt"];
-
-/** The card's look at `tick` frames since the hover began, from the preset's own keyframes. */
-function cardLook(preset: MotionPreset, tick: number): { transform: string; opacity: string } {
-  const punch = preset === "punch-zoom";
-  const frames = punch ? LOOP.punch : LOOP.frames;
-  const base = resolveTransform(undefined, 0, CARD);
-  const tr = motionTransform(preset, base, frames, CARD, punch ? { at: LOOP.punchAt } : {});
-  const op = motionOpacity(preset, 1, frames, FPS);
-  let f = tick % (THERE_AND_BACK.includes(preset) ? 2 * (frames - 1) : frames);
-  if (f >= frames) f = 2 * (frames - 1) - f;
-  const now = resolveTransform(tr, f, CARD);
-  const dx = ((now.x - CARD.width / 2) / CARD.width) * 100;
-  const dy = ((now.y - CARD.height / 2) / CARD.height) * 100;
-  return {
-    transform: `translate(${dx.toFixed(3)}%, ${dy.toFixed(3)}%) rotate(${now.rotation.toFixed(3)}deg) scale(${now.scale.toFixed(4)})`,
-    opacity: op ? String(resolveAnimatable(op, f)) : "",
-  };
-}
-
 function MotionCard({ preset, label, badge }: { preset: MotionPreset; label: string; badge: string | null }) {
-  const scene = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
-
-  useEffect(() => {
-    const el = scene.current;
-    if (!el) return;
-    const show = (tick: number) => {
-      const look = cardLook(preset, tick);
-      el.style.transform = look.transform;
-      el.style.opacity = look.opacity;
-    };
-    if (!hovered) {
-      show(0);
-      return;
-    }
-    let raf = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      show(Math.floor(((now - start) / 1000) * FPS));
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [hovered, preset]);
-
   return (
     <div
       draggable
@@ -114,12 +65,7 @@ function MotionCard({ preset, label, badge }: { preset: MotionPreset; label: str
       onDoubleClick={() => applyMotion(preset, selectedMotionClips())}
       className={cn("cursor-grab overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-0))] active:cursor-grabbing", hovered && "ring-1 ring-text-400")}
     >
-      <div className="relative aspect-video overflow-hidden bg-[#1a1a1a]">
-        <div ref={scene} className="absolute inset-0 bg-[linear-gradient(180deg,#3b5878_0%,#d98b5f_58%,#2c2a28_58%,#1e1d1c_100%)]">
-          <span className="absolute left-[58%] top-[34%] aspect-square w-[14%] rounded-full bg-[#f3c78a]" />
-          <span className="absolute bottom-[42%] left-[12%] h-[20%] w-[22%] bg-[#2a2c33] [clip-path:polygon(0_100%,50%_0,100%_100%)]" />
-        </div>
-      </div>
+      <MotionPicture preset={preset} playing={hovered} />
       <div className="flex items-center gap-1 px-1.5 py-1 text-[11.5px] text-text-200">
         <span className="min-w-0 truncate">{label}</span>
         {badge && <span className="shrink-0 text-[10.5px] text-accent">{badge}</span>}

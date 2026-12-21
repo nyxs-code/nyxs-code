@@ -2,6 +2,9 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Asset, Timeline } from "@/lib/video/timelineSchema";
 import { stageFile } from "@/lib/video/videoApi";
 
+/** Videos and photos, for a file dialog. */
+export const PICTURE_EXTENSIONS = ["mp4", "mov", "webm", "mkv", "avi", "m4v", "png", "jpg", "jpeg", "gif", "webp"];
+
 /** Adds imported assets to the document, replacing ones with the same id. */
 export function withAssets(tl: Timeline, assets: Asset[]): Timeline {
   const ids = new Set(assets.map((a) => a.id));

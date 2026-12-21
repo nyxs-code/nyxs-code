@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { WindowControls } from "@/components/titlebar/WindowControls";
+import { TooltipLayer } from "@/components/TooltipLayer";
 import { pathsOfDroppedFiles } from "@/components/video/media";
+import { openEditorWith, type EditorOpening } from "@/components/video/editorOpening";
 import { PublishHost } from "@/components/video/publish/PublishHost";
 import { VideoView, type VideoHomeHost } from "@/components/video/VideoView";
 import { useTranslations } from "@/lib/i18n";
 import { lazyDialog } from "@/lib/lazyRetry";
 import { getActiveModels, getModel } from "@/lib/models";
 import { loadSelectedModel, loadSettings } from "@/lib/settings";
+import { useInstalledVersion } from "@/lib/useInstalledVersion";
 import { cn } from "@/lib/utils";
 import { createFromMedia, createProject, type VideoProjectInfo } from "@/lib/video/videoApi";
 import { setVideoModelSource } from "@/lib/video/videoChats";
@@ -14,24 +17,38 @@ import { AccountButton } from "./AccountButton";
 import { ChatColumn } from "./ChatColumn";
 import { VideoModelDialogs } from "./chat/VideoModelDialogs";
 import { VideoChatPane, type VideoFirstMessage } from "./chat/VideoChatPane";
-import { isMediaFile, presetFor, projectNameFrom } from "./newProject";
+import type { ComposerHandle } from "./home/HomeComposer";
+import { HomeVeil } from "./home/HomeVeil";
+import { IDEAS } from "./home/ideas";
+import { PendingNotice } from "./home/PendingNotice";
+import { pickFilesFor, type QuickAction } from "./home/quickTools";
+import { useLookText, type StartLook } from "./home/startLook";
+import type { AskOptions } from "./home/types";
+import { isMediaFile, nameOfFile, presetFor, projectNameFrom } from "./newProject";
+import type { NewProject, PageHost, VideoPage } from "./pageHost";
 import { ThemeScene } from "./ThemeScene";
 import { useAgentOpen } from "./useAgentOpen";
 import { useFolder } from "./useFolder";
 import { useToolHost } from "./useToolHost";
 import { useVideoAppOpen } from "./useVideoAppOpen";
-import { VideoHome, type AskOptions, type NewVideoSpec } from "./VideoHome";
+import { VideoHome } from "./VideoHome";
+import { VideosPage } from "./VideosPage";
+import { VideoSidebar } from "./VideoSidebar";
 import type { VideoSettingsPage } from "./settings/videoSettingsNav";
 import "./videoApp.css";
 
 /** Loaded on the first open: it brings Nyxs' own Settings pages along. */
 const VideoSettingsDialog = lazyDialog(() => import("./settings/VideoSettingsDialog"));
+const ChangelogModal = lazyDialog(() => import("@/components/ChangelogModal").then((m) => ({ default: m.ChangelogModal })));
+const TemplatesPage = lazyDialog(() => import("./pages/TemplatesPage").then((m) => ({ default: m.TemplatesPage })));
+const LibraryPage = lazyDialog(() => import("./pages/LibraryPage").then((m) => ({ default: m.LibraryPage })));
+const ChannelPage = lazyDialog(() => import("./pages/ChannelPage").then((m) => ({ default: m.ChannelPage })));
 
 /** macOS draws its own window buttons over the bar's left end (video_window.rs). */
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
 
-/** What the start was asked to do, kept while there is no folder to do it in yet. */
-type StartAction = { kind: "ask"; text: string; options: AskOptions } | { kind: "new"; spec: NewVideoSpec };
+/** What a page was asked to do, kept while there is no folder to do it in yet. */
+type StartAction = { kind: "ask"; text: string; options: AskOptions } | { kind: "new"; o: NewProject } | { kind: "quick"; action: QuickAction } | { kind: "existing" };
 
 /** The session the chat column shows, and the project it was for. */
 interface ShownSession {
@@ -41,10 +58,11 @@ interface ShownSession {
 }
 
 /** Nyxs Video's window (video.html): its title bar, as Nyxs' own (36 px, the frame's colour, the
- *  window's buttons at the right), and under it the start, or an open project with its chat on the
- *  left and the editor on the right. */
+ *  window's buttons at the right), and under it the sidebar and its pages, or an open project with its
+ *  chat on the left and the editor on the right. */
 export function VideoApp() {
-  const tp = useTranslations().videoPanel;
+  const t = useTranslations().videoApp;
+  const version = useInstalledVersion();
   const folder = useFolder();
   const { workspace, setWorkspace } = folder;
   /** Asked for with no folder: it goes on once the user has picked one. */
@@ -55,6 +73,12 @@ export function VideoApp() {
   const [firstMessage, setFirstMessage] = useState<VideoFirstMessage | null>(null);
   /** The Settings page shown, while Settings is open. */
   const [settingsAt, setSettingsAt] = useState<VideoSettingsPage | null>(null);
+  /** The page behind the open project too: closing it goes back there. */
+  const [page, setPage] = useState<VideoPage>("home");
+  const [look, setLook] = useState<StartLook>({ format: "vertical", duration: 30 });
+  const lookText = useLookText(look);
+  const [whatsNew, setWhatsNew] = useState(false);
+  const composer = useRef<ComposerHandle | null>(null);
   const open = workspace && project ? project : null;
   const chatId = open && session?.slug === open.slug ? session.id : undefined;
 
@@ -72,16 +96,32 @@ export function VideoApp() {
     });
   }, []);
 
-  const startBlank = (host: VideoHomeHost, ws: string, spec: Extract<NewVideoSpec, { from: "blank" }>) => {
-    const name = tp.namePlaceholder;
-    void host.make(name, () => createProject(ws, name, presetFor(spec.format, spec.duration)));
+  /** Makes a project and leaves in its editor what it was made for. */
+  const make = (host: VideoHomeHost, ws: string, name: string, create: () => Promise<VideoProjectInfo>, opening?: EditorOpening) =>
+    host.make(name, async () => {
+      const made = await create();
+      if (opening) openEditorWith({ workspace: ws, slug: made.slug }, opening);
+      return made;
+    });
+
+  const startNew = (host: VideoHomeHost, ws: string, o: NewProject) => {
+    const name = o.name || t.untitled;
+    void make(host, ws, name, () => (o.make ? o.make(ws) : createProject(ws, name, presetFor(look.format, look.duration))), o.opening);
+  };
+
+  /** A quick action: its files first, then a video with them and the editor with its tool ready. */
+  const quick = async (host: VideoHomeHost, ws: string, action: QuickAction) => {
+    const paths = await pickFilesFor(action, t);
+    if (!paths) return;
+    if (!paths.length) return startNew(host, ws, { opening: action.tool });
+    void make(host, ws, nameOfFile(paths[0]), () => createFromMedia(ws, paths), action.tool);
   };
 
   /** A project for what was asked (from the media attached, or empty in the chips' format), whose
    *  chat opens with the request as its first message. */
   const ask = async (host: VideoHomeHost, ws: string, text: string, o: AskOptions) => {
     const media = o.files.filter((f) => isMediaFile(f.file));
-    const name = projectNameFrom(text) || tp.namePlaceholder;
+    const name = projectNameFrom(text) || t.untitled;
     // Set before the project opens: the chat column mounts with it.
     setFirstMessage({ text, model: o.model, effort: o.effort, files: o.files.filter((f) => !media.includes(f)), pastedContent: o.pastedContent, format: o.format, duration: o.duration });
     const made = await host.make(
@@ -104,36 +144,103 @@ export function VideoApp() {
       return;
     }
     if (action.kind === "ask") void ask(host, ws, action.text, action.options);
-    else if (action.spec.from === "blank") startBlank(host, ws, action.spec);
+    else if (action.kind === "new") startNew(host, ws, action.o);
+    else if (action.kind === "quick") void quick(host, ws, action.action);
     else void host.openVideoFile();
   };
 
-  const home = (host: VideoHomeHost) => (
-    <div className="h-full overflow-y-auto custom-scrollbar">
-      <VideoHome
-        workspace={host.workspace}
-        library={host}
-        pending={host.pending}
-        onDismissPending={host.dismissPending}
-        notice={host.notice}
-        onOpenProject={(path) => {
-          const p = host.projects?.find((x) => x.path === path);
-          if (p) host.open(p.slug);
-        }}
-        onNewVideo={(spec) => run(host, { kind: "new", spec })}
-        onAsk={(text, options) => run(host, { kind: "ask", text, options })}
-        onPickFolder={() => void folder.choose()}
-      />
-      {afterFolder && host.workspace && (
-        <RunOnce
-          run={() => {
-            setAfterFolder(null);
-            run(host, afterFolder);
-          }}
+  /** The composer, from any page: its page first, then `then` once it is on screen. */
+  const atComposer = (then: (c: ComposerHandle) => void) => {
+    setPage("home");
+    requestAnimationFrame(() => composer.current && then(composer.current));
+  };
+
+  const pageHost = (host: VideoHomeHost): PageHost => ({
+    workspace: host.workspace,
+    projects: host.projects,
+    thumbs: host.thumbs,
+    openProject: (slug, opening) => {
+      if (opening && host.workspace) openEditorWith({ workspace: host.workspace, slug }, opening);
+      host.open(slug);
+    },
+    newProject: (o = {}) => run(host, { kind: "new", o }),
+    startIdea: (id) => {
+      const idea = IDEAS.find((i) => i.id === id);
+      if (!idea) return;
+      setLook({ format: idea.format, duration: idea.duration });
+      atComposer((c) => c.fill(t[idea.prompt]));
+    },
+    goTo: setPage,
+  });
+
+  const pickFolder = () => void folder.choose();
+  const home = (host: VideoHomeHost) => {
+    const forPage = pageHost(host);
+    const blank = { about: lookText, onClick: () => forPage.newProject() };
+    const editExisting = () => run(host, { kind: "existing" });
+    // Why no video can open yet (Node.js missing, the engine installing), over whichever page.
+    const notice = host.notice && (
+      <div className="mx-auto w-full max-w-[968px] px-6 pt-6">
+        <div className="h-72 overflow-hidden rounded-[8px] border border-bg-300 bg-bg-100">{host.notice}</div>
+      </div>
+    );
+    return (
+      <div className="flex h-full">
+        <VideoSidebar
+          page={page}
+          onPage={setPage}
+          onNew={() => atComposer((c) => c.focus())}
+          projects={host.projects}
+          onOpen={host.open}
+          workspace={host.workspace}
+          onFolder={(path) => void folder.switchTo(path)}
+          onPickFolder={pickFolder}
+          version={version}
+          onWhatsNew={() => setWhatsNew(true)}
         />
-      )}
-    </div>
-  );
+        {/* A card set in the window's frame, as Nyxs' main area (App.tsx). */}
+        <div className="video-page-card relative min-w-0 flex-1 overflow-hidden rounded-tl-[10px] border-l border-t border-bg-300">
+          <span aria-hidden className="app-card-corner z-10" />
+          <HomeVeil column="960px" />
+          {/* The start stays behind the other pages: what was being written there isn't lost. */}
+          <div data-file-drop-zone className="relative h-full" hidden={page !== "home"}>
+            <div className="h-full overflow-y-auto custom-scrollbar">
+              {notice}
+              <VideoHome
+                host={host}
+                page={forPage}
+                look={look}
+                onLook={setLook}
+                composerRef={composer}
+                onAsk={(text, options) => run(host, { kind: "ask", text, options })}
+                onQuickAction={(action) => run(host, { kind: "quick", action })}
+                onEditExisting={editExisting}
+                onPickFolder={pickFolder}
+              />
+            </div>
+          </div>
+          {page !== "home" && (
+            <div key={page} className="h-full overflow-y-auto custom-scrollbar">
+              {notice}
+              {page === "videos" && <VideosPage host={host} blank={blank} onEditExisting={editExisting} onPickFolder={pickFolder} />}
+              {page === "templates" && <TemplatesPage host={forPage} />}
+              {page === "library" && <LibraryPage host={forPage} />}
+              {page === "channel" && <ChannelPage host={forPage} />}
+            </div>
+          )}
+          {host.pending && <PendingNotice pending={host.pending} onDismiss={host.dismissPending} />}
+        </div>
+        {afterFolder && host.workspace && (
+          <RunOnce
+            run={() => {
+              setAfterFolder(null);
+              run(host, afterFolder);
+            }}
+          />
+        )}
+      </div>
+    );
+  };
 
   return (
     // Its own stacking context: the theme's picture (-z-10) sits over the window's color.
@@ -190,6 +297,8 @@ export function VideoApp() {
       </main>
       <PublishHost />
       <VideoModelDialogs />
+      <TooltipLayer />
+      {whatsNew && <ChangelogModal open onClose={() => setWhatsNew(false)} />}
       {settingsAt && <VideoSettingsDialog initial={settingsAt} workspace={workspace} onClose={() => setSettingsAt(null)} />}
     </div>
   );

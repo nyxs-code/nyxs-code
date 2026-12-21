@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { MadeFromTemplate } from "@/lib/video/templateCreate";
+import { makeFromTemplate, type MadeFromTemplate, type TemplateFill } from "@/lib/video/templateCreate";
+import type { TemplateInfo, VideoProjectInfo } from "@/lib/video/videoApi";
 
 /** The last video made from a template, while there is something to say about it. */
 let made: (MadeFromTemplate & { workspace: string }) | null = null;
@@ -14,6 +15,13 @@ const set = (next: typeof made) => {
 export function tellMade(workspace: string, result: MadeFromTemplate): void {
   set(result.missing.length || result.failed.length || result.covers ? { ...result, workspace } : null);
 }
+/** Makes the video, and leaves what there is to say about it for the editor to show. */
+export async function makeAndTell(workspace: string, template: TemplateInfo, fill: TemplateFill): Promise<VideoProjectInfo> {
+  const result = await makeFromTemplate(workspace, template, fill);
+  tellMade(workspace, result);
+  return result.project;
+}
+
 export const dismissMade = () => set(null);
 
 export function useMadeNotice(workspace: string, slug: string): MadeFromTemplate | null {

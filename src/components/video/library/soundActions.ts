@@ -78,11 +78,11 @@ export function loadLibrary(fresh = false): Promise<Library> {
 export const recordKind = (kind: SfxKind) => soundLibrary({ action: "make", kinds: [kind] });
 
 const previews = new Map<string, Promise<string>>();
-/** A mood's hover sample, composed once per project with the default seed and kept in its cache. */
-export function musicPreviewUrl(mood: MusicMood): Promise<string> | null {
-  const s = getTimelineState();
-  if (!s.project) return null;
-  const { workspace, slug } = s.project;
+/** A mood's sample, composed once per project with the default seed and kept in its cache. `project`:
+ *  the one whose cache to use where none is open (the Library page). */
+export function musicPreviewUrl(mood: MusicMood, project: { workspace: string; slug: string } | null = getTimelineState().project): Promise<string> | null {
+  if (!project) return null;
+  const { workspace, slug } = project;
   const key = `${workspace}|${slug}|${mood}`;
   let p = previews.get(key);
   if (!p) {

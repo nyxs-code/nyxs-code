@@ -7,7 +7,7 @@ import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
 import { describeError } from "@/lib/ipc";
 import { openExternalUrl } from "@/lib/openExternal";
 import { OPEN_VIDEO_EVENT, takePendingVideoOpen, type VideoOpenRequest } from "@/lib/video/videoOpen";
-import { makeFromTemplate, type TemplateFill } from "@/lib/video/templateCreate";
+import type { TemplateFill } from "@/lib/video/templateCreate";
 import {
   adoptProject,
   checkEnv,
@@ -26,10 +26,10 @@ import { EDIT_VIDEO_FILE_EVENT, projectOwningFile, takePendingEditVideoFile } fr
 import { pathsOfDroppedFiles } from "./media";
 import { NewVideoDialog } from "./NewVideoDialog";
 import { SaveTemplateDialog } from "./templates/SaveTemplateDialog";
-import { tellMade } from "./templates/madeStore";
+import { makeAndTell } from "./templates/madeStore";
 import { ProjectPicker, type PendingProject, type ThumbUpdates } from "./ProjectPicker";
 import { VideoEditor, type EditorStart } from "./VideoEditor";
-import { useProjectActions } from "./useProjectActions";
+import { useProjectActions, type ProjectActions } from "./useProjectActions";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { VideoConfirmHost } from "./VideoConfirmHost";
 import { useVideoRuntime } from "./runtimeState";
@@ -79,6 +79,11 @@ export interface VideoHomeHost {
   open: (slug: string) => void;
   /** Makes a project with `make` and opens it; null when it failed (`pending` says why). */
   make: (name: string, make: () => Promise<VideoProjectInfo>) => Promise<VideoProjectInfo | null>;
+  /** Rename, duplicate, save as a template, delete… for a project's menu. */
+  actions: ProjectActions;
+  /** Installs what an adopted project needs to play, and the one it's doing it for. */
+  install: (p: VideoProjectInfo) => void;
+  installing: string | null;
   /** "Open a video file": picks files and makes a project from them. */
   openVideoFile: () => Promise<VideoProjectInfo | null>;
   /** Why no project can open yet (Node.js missing, the engine installing), to show on the page. */
@@ -247,11 +252,7 @@ export function VideoView({ workspace, chatId, visible = true, home, onProjectCh
   };
   const createFromTemplate = (template: TemplateInfo, fill: TemplateFill) => {
     if (!workspace) return;
-    void runPending(fill.name, async () => {
-      const made = await makeFromTemplate(workspace, template, fill);
-      tellMade(workspace, made);
-      return made.project;
-    });
+    void runPending(fill.name, () => makeAndTell(workspace, template, fill));
   };
 
   /** A new project from these files, unless the only one already belongs to a project: then that
@@ -402,6 +403,9 @@ export function VideoView({ workspace, chatId, visible = true, home, onProjectCh
             open: (slug) => open(slug),
             make: runPending,
             openVideoFile,
+            actions,
+            install: (p) => void installProject(p),
+            installing,
             notice: envNotice,
           }}
         />

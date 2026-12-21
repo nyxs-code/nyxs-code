@@ -32,6 +32,13 @@ export function useFolder() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  const switchTo = async (path: string) => {
+    await allowWorkspaceAccess(path);
+    saveWorkspace(path);
+    addRecentWorkspace(path);
+    setWorkspace(path);
+  };
+
   return {
     workspace,
     setWorkspace,
@@ -43,14 +50,12 @@ export function useFolder() {
       later.current = null;
       setWorkspace(next);
     },
+    /** Another folder, kept as Nyxs' too. */
+    switchTo,
     /** Nyxs' folder picker; the folder picked, or null when the user cancelled. */
     choose: async (): Promise<string | null> => {
       const path = await pickWorkspace().catch(() => null);
-      if (!path) return null;
-      await allowWorkspaceAccess(path);
-      saveWorkspace(path);
-      addRecentWorkspace(path);
-      setWorkspace(path);
+      if (path) await switchTo(path);
       return path;
     },
   };

@@ -14,6 +14,7 @@ import { InspectorColumn } from "./inspector/InspectorColumn";
 import { LibraryPanel, LibraryRail } from "./library/LibraryPanel";
 import { LIBRARY_TABS } from "./library/libraryTab";
 import { useNewMedia } from "./useNewMedia";
+import { useEditorOpening } from "./editorOpening";
 import { repairTimelineJson } from "./timelineRepair";
 import { FormatMenu } from "./FormatMenu";
 import { ProjectMenu } from "./ProjectMenu";
@@ -125,6 +126,7 @@ export function VideoEditor({ workspace, project, start, onBack, projectActions,
   const activeRenders = useRenderJobs().filter((j) => j.workspace === workspace && j.slug === slug && isRenderActive(j)).length;
 
   useNewMedia(workspace, slug, status === "ready");
+  useEditorOpening(workspace, slug, status === "ready");
   const player = usePlayer(workspace, slug, projectActions.serverEpoch, visible);
   // The poster shows the project's main composition; another one would flash the wrong picture.
   const poster = compositionId === project.compositions[0]?.id ? thumbnailUrl(thumbUpdate?.path ?? project.thumbnail, thumbUpdate?.version) : null;

@@ -22,6 +22,12 @@ export function presetFor(format: FormatId, seconds: number): VideoPreset {
   return { width: f.width, height: f.height, fps: START_FPS, durationInFrames: Math.max(1, Math.round(seconds * START_FPS)) };
 }
 
+/** A file's name without its folder and extension. */
+export function nameOfFile(path: string): string {
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  return name.replace(/\.[^.]+$/, "") || name;
+}
+
 const MEDIA_RE = /\.(mp4|mov|webm|mkv|avi|m4v|mp3|wav|m4a|aac|ogg|flac|png|jpe?g|gif|webp)$/i;
 
 /** A file a video can be made from (a clip, a song, a photo), not a document to read. */

@@ -26,19 +26,24 @@ const DURATIONS = [15, 30, 60, 180, 600];
 /** The chat composer's: 18 lines. */
 const MAX_TEXT_HEIGHT = 19 * 18;
 
+export interface ComposerHandle {
+  /** Writes a text in the box, for the user to finish (an idea's request), with the caret at its end. */
+  fill: (text: string) => void;
+  focus: () => void;
+}
+
 /**
  * The start's composer: the chat composer's box (attachments, dropping files on the page,
  * dictation, the model menu) with what a video asks for under it, its format and its length,
  * instead of the folder and permission chips a coding session has.
  */
-export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, fillRef }: {
+export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, handleRef }: {
   format: FormatId;
   onFormat: (f: FormatId) => void;
   duration: number;
   onDuration: (seconds: number) => void;
   onAsk: (text: string, options: AskOptions) => void;
-  /** Writes a text in the box, for the user to finish (an idea's request), with the caret at its end. */
-  fillRef?: RefObject<((text: string) => void) | null>;
+  handleRef?: RefObject<ComposerHandle | null>;
 }) {
   const t = useTranslations().videoApp;
   const tInput = useTranslations().chatInput;
@@ -57,15 +62,18 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, fi
   // The caret goes to the end of a filled text once it is in the box.
   const caretAtEnd = useRef(false);
   useEffect(() => {
-    if (!fillRef) return;
-    fillRef.current = (text) => {
-      caretAtEnd.current = true;
-      setMessage(text);
+    if (!handleRef) return;
+    handleRef.current = {
+      fill: (text) => {
+        caretAtEnd.current = true;
+        setMessage(text);
+      },
+      focus: () => textareaRef.current?.focus(),
     };
     return () => {
-      fillRef.current = null;
+      handleRef.current = null;
     };
-  }, [fillRef]);
+  }, [handleRef]);
   useEffect(() => {
     const box = textareaRef.current;
     if (!caretAtEnd.current || !box) return;

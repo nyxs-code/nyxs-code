@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -13,11 +13,12 @@ export function PanelHeader({ title, children }: { title: string; children?: Rea
 }
 
 /** `clearLabel`: with it, a button empties the field, and so does Escape. */
-export function PanelSearch({ value, onChange, placeholder, clearLabel }: { value: string; onChange: (v: string) => void; placeholder: string; clearLabel?: string }) {
+export function PanelSearch({ value, onChange, placeholder, clearLabel, inputRef }: { value: string; onChange: (v: string) => void; placeholder: string; clearLabel?: string; inputRef?: Ref<HTMLInputElement> }) {
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-400" />
       <input
+        ref={inputRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
