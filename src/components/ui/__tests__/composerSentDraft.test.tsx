@@ -2,7 +2,6 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { TOGGLE_DICTATION_EVENT } from "@/lib/keyBindings";
 import { loadDraft, saveDraft } from "@/components/ui/chat-input/storage";
 
 type Message = { type: string; data?: string };
@@ -77,7 +76,7 @@ describe.each([["another box", false], ["the same box", true]])("the new session
     const { container } = render(<App sameBox={sameBox} onSent={(t) => sent.push(t)} sendLate />);
     const box = container.querySelector("textarea")!;
     const before = opened;
-    container.querySelector("div[data-composer]")!.dispatchEvent(new CustomEvent(TOGGLE_DICTATION_EVENT));
+    fireEvent.keyDown(container.querySelector("div[data-composer]")!, { key: "d", ctrlKey: true });
     await waitFor(() => expect(opened).toBe(before + 1));
     await waitFor(() => expect(document.activeElement).toBe(box));
     atClose = [{ type: "TranscriptText", data: "este error" }, { type: "TranscriptEndpoint" }];

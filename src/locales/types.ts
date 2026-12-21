@@ -4468,8 +4468,6 @@ export interface Translations {
     speed: string;
     askNyxs: string;
     askPlaceholder: string;
-    askDictate: string;
-    askStopDictating: string;
     askSend: string;
     askCancel: string;
     selTitle: string;
@@ -6214,8 +6212,6 @@ export interface Translations {
     nyxsIsWorking: string;
     notSentToNyxs: string;
     moveCommentBox: string;
-    dictateComment: string;
-    stopDictating: string;
     video: string;
     videoSource: string;
     autoplay: string;

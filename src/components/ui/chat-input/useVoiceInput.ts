@@ -4,7 +4,7 @@ import { ClaudeDictation, ClaudeDictationUnavailable } from "@/lib/claudeVoice/d
 import { currentWorkspace } from "@/lib/filePaths";
 import { loadMergedMcpServers } from "@/lib/mcp";
 import { getActiveModels } from "@/lib/models";
-import { loadSettings } from "@/lib/settings";
+import { loadSelectedModel, loadSettings } from "@/lib/settings";
 import { chosenDeviceId, useAudioDevices } from "@/lib/audioDevices";
 import { dictationLanguage } from "@/lib/capabilitySettings";
 import { getLanguage } from "@/lib/i18n";
@@ -26,8 +26,21 @@ interface VoiceInputOptions {
     /** Why the dictation failed, so the box can say it instead of staying silent. */
     onError?: (reason: TranscribeErrorReason) => void;
     /** The active model is on the user's Claude plan: dictate with Claude's own dictation (the
-     *  voice call's), and only fall back to Nyxs' transcription when it can't open. */
+     *  voice call's), and only fall back to Nyxs' transcription when it can't open. Left out, it
+     *  goes by the model chosen in Nyxs. */
     claude?: boolean;
+}
+
+/** The model chosen in Nyxs is on the user's Claude plan (a box with no model of its own). */
+function chosenModelOnClaudePlan(): boolean {
+    try {
+        const id = loadSelectedModel();
+        const models = getActiveModels(loadSettings());
+        // None picked yet, or one switched off since: the pickers show the first one.
+        return (models.find((m) => m.id === id) ?? models[0])?.provider === "claude-code";
+    } catch {
+        return false;
+    }
 }
 
 /** A dictation in progress: live (streamed) or a recorded clip transcribed at the end. */
@@ -93,7 +106,7 @@ async function openDictation(onLiveText: (text: string) => void, onLost: () => v
 
 /** Dictation: the recorder, hold-to-record on the mic button, and the microphone menu. It works
  *  while the session is busy too, to dictate the next prompt or one to queue. */
-export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, claude = false }: VoiceInputOptions) {
+export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, claude }: VoiceInputOptions) {
     const [voiceState, setVoiceState] = useState<"idle" | "recording" | "transcribing">("idle");
     const recorderRef = useRef<Dictation | null>(null);
     const startingVoiceRef = useRef(false);
@@ -127,7 +140,7 @@ export function useVoiceInput({ textareaRef, onTranscript, onLiveText, onError, 
         // Listening shows at once: the microphone records while live dictation connects.
         setVoiceState("recording");
         // Promise handlers, not try/finally: the React Compiler can't compile those yet.
-        const recorder = await openDictation((text) => onLiveTextRef.current?.(text), () => void stopVoice(false, "failed"), claudeRef.current)
+        const recorder = await openDictation((text) => onLiveTextRef.current?.(text), () => void stopVoice(false, "failed"), claudeRef.current ?? chosenModelOnClaudePlan())
             .catch((e: unknown) => {
                 setVoiceState("idle");
                 onErrorRef.current?.(reasonOf(e));

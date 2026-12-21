@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { TOGGLE_DICTATION_EVENT } from "@/lib/keyBindings";
 
 // The real dictation and the real box, over a service the test speaks for.
 type Message = { type: string; data?: string };
@@ -44,7 +43,7 @@ function composer(draftKey: string) {
   );
   const box = container.querySelector("textarea")!;
   const root = container.querySelector("div[data-composer]")!;
-  const toggle = () => root.dispatchEvent(new CustomEvent(TOGGLE_DICTATION_EVENT));
+  const toggle = () => fireEvent.keyDown(root, { key: "d", ctrlKey: true });
   const placeholder = box.placeholder;
   const start = async () => {
     const before = opened;

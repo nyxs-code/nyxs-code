@@ -4,17 +4,17 @@ import { ClaudeIcon } from "@/components/ui/ClaudeIcon";
 import { ComposerAttachments } from "@/components/ui/chat-input/Attachments";
 import { FileDropOverlay } from "@/components/ui/chat-input/FileDropOverlay";
 import { Icons } from "@/components/ui/chat-input/icons";
+import { DictationCanvas, DictationError, DictationTextarea } from "@/components/ui/chat-input/Dictation";
 import { ModelSelector } from "@/components/ui/chat-input/ModelSelector";
 import type { AttachedFile, PastedSnippet } from "@/components/ui/chat-input/types";
 import { useComposerAttachments } from "@/components/ui/chat-input/useComposerAttachments";
-import { useVoiceInput } from "@/components/ui/chat-input/useVoiceInput";
+import { useDictation } from "@/components/ui/chat-input/useDictation";
 import { MicButton } from "@/components/ui/chat-input/VoiceControls";
 import { AspectGlyph } from "@/components/video/AspectGlyph";
 import { FORMATS, formatLabels, type FormatId } from "@/components/video/formats";
 import { useTranslations } from "@/lib/i18n";
 import { isComposingKey } from "@/lib/imeKeys";
 import type { PickedElement } from "@/lib/pickedElement";
-import { useAutoHeight } from "@/lib/useAutoHeight";
 import { useSettings } from "@/lib/useSettings";
 import { openVideoManageModels, openVideoProviders } from "../chat/modelDialogs";
 import { ChipMenu } from "./ChipMenu";
@@ -23,8 +23,6 @@ import { useHomeModel } from "./useHomeModel";
 
 /** The lengths the duration chip offers, in seconds. */
 const DURATIONS = [15, 30, 60, 180, 600];
-/** The chat composer's: 18 lines. */
-const MAX_TEXT_HEIGHT = 19 * 18;
 
 export interface ComposerHandle {
   /** Writes a text in the box, for the user to finish (an idea's request), with the caret at its end. */
@@ -56,7 +54,6 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, ha
   // The start has no page to pick elements from; the attachments row still takes the list.
   const [elements, setElements] = useState<PickedElement[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  useAutoHeight(textareaRef, message, MAX_TEXT_HEIGHT);
   const { dropZone, fileInputRef, focusComposer, pickFiles, handleFiles, handlePaste } = useComposerAttachments({ textareaRef, setFiles, setPastedContent, acceptDrops: true });
 
   // The caret goes to the end of a filled text once it is in the box.
@@ -86,20 +83,25 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, ha
   const send = (text: string) => {
     if (!text.trim() && !files.length && !pastedContent.length) return;
     onAsk(text, { format, duration, model: model.selectedModel, effort: model.effort, files, pastedContent });
+    dictation.forget();
     setMessage("");
     setFiles([]);
     setPastedContent([]);
   };
 
-  const voice = useVoiceInput({
+  const dictation = useDictation({
     textareaRef,
-    onTranscript: (text, sendNow) => {
-      const next = message && text && !/\s$/.test(message) ? `${message} ${text}` : message + text;
-      if (sendNow) send(next);
-      else setMessage(next);
-      textareaRef.current?.focus();
-    },
+    value: message,
+    onChange: setMessage,
+    onSend: (draft) => send(draft),
+    claude: model.models.find((m) => m.id === model.selectedModel)?.provider === "claude-code",
   });
+  const { voice, recording } = dictation;
+  // Enter and the button: while listening, what was said goes with it.
+  const submit = () => {
+    if (recording) void voice.stopVoice("send");
+    else send(message);
+  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (isComposingKey(e) || e.key !== "Enter") return;
@@ -107,8 +109,7 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, ha
     // The chat's rule: Enter sends, unless Settings says Enter writes a line (then Ctrl+Enter).
     if (enterNewline ? !withMod : e.shiftKey) return;
     e.preventDefault();
-    if (voice.voiceState === "recording") void voice.stopVoice("send");
-    else send(message);
+    submit();
   };
 
   const formatOptions = FORMATS.map((f) => ({
@@ -125,7 +126,8 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, ha
 
   return (
     <div data-composer className="relative w-full font-sans">
-      <div className="!box-content relative z-10 flex cursor-text flex-col items-stretch rounded-[8px] border border-black/[0.22] bg-bg-100 font-sans antialiased shadow-[0_2px_14px_0_rgba(0,0,0,0.05)] transition-[border-color,box-shadow] duration-[120ms] ease-[cubic-bezier(.32,.72,0,1)] focus-within:border-text-500/70 hover:border-text-500/50 dark:border-white/[0.14]">
+      <div ref={dictation.boxRef} className="!box-content relative z-10 flex cursor-text flex-col items-stretch rounded-[8px] border border-black/[0.22] bg-bg-100 font-sans antialiased shadow-[0_2px_14px_0_rgba(0,0,0,0.05)] transition-[border-color,box-shadow] duration-[120ms] ease-[cubic-bezier(.32,.72,0,1)] focus-within:border-text-500/70 hover:border-text-500/50 dark:border-white/[0.14]">
+        <DictationCanvas canvasRef={dictation.canvasRef} />
         <div className="flex flex-col gap-1.5 px-3 py-[7px]">
           <ComposerAttachments attachedElements={elements} setAttachedElements={setElements} files={files} setFiles={setFiles} pastedContent={pastedContent} setPastedContent={setPastedContent} />
           <div className="flex items-end gap-1.5">
@@ -137,24 +139,13 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, ha
             >
               <ClaudeIcon name="Add" className="h-4 w-4" />
             </button>
-            <div className="relative min-w-0 flex-1 self-center text-text-100">
-              <textarea
-                ref={textareaRef}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                onPaste={handlePaste}
-                onKeyDown={onKeyDown}
-                placeholder={voice.voiceState === "recording" ? tInput.voiceRecording : t.placeholder}
-                aria-label={t.placeholder}
-                rows={1}
-                className="custom-scrollbar block w-full resize-none overflow-hidden border-0 bg-transparent py-0 text-[13px] font-normal leading-[19px] text-text-100 antialiased outline-none placeholder:text-text-500"
-                style={{ minHeight: "19px" }}
-              />
+            <div className="flex min-w-0 flex-1 self-center">
+              <DictationTextarea dictation={dictation} textareaRef={textareaRef} value={message} onChange={setMessage} onPaste={handlePaste} onKeyDown={onKeyDown} placeholder={t.placeholder} />
             </div>
-            {hasContent && (
+            {(hasContent || recording) && (
               <button
                 type="button"
-                onClick={() => send(message)}
+                onClick={submit}
                 aria-label={tInput.sendMessage}
                 data-tooltip={tInput.sendMessage}
                 data-tooltip-kbd={enterNewline ? "Ctrl+Enter" : "Enter"}
@@ -165,6 +156,7 @@ export function HomeComposer({ format, onFormat, duration, onDuration, onAsk, ha
             )}
             <MicButton voice={voice} />
           </div>
+          <DictationError error={dictation.error} />
         </div>
       </div>
       <div className="flex items-center justify-between gap-1.5 px-1 pt-1.5">

@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Film, Mic, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, Film, X } from "lucide-react";
+import { DictationError, DictationField } from "@/components/ui/chat-input/Dictation";
+import { useDictation } from "@/components/ui/chat-input/useDictation";
+import { MicButton } from "@/components/ui/chat-input/VoiceControls";
 import { useTranslations } from "@/lib/i18n";
-import { ensureMicPermission, transcribeBlob, VoiceRecorder } from "@/lib/transcribe";
-import { cn } from "@/lib/utils";
 import type { VideoSelection } from "@/lib/video/editorSelection";
 import { formatTimecode } from "../timecode";
 import { selectionWhat, selectionWhen } from "../videoSelectionLabel";
@@ -15,10 +16,6 @@ export function AskNyxsBox({ x, y, selection, initialText, onSend, onClose }: { 
   const t = useTranslations().videoTimeline;
   const ref = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(initialText ?? "");
-  const [recording, setRecording] = useState<"off" | "on" | "busy">("off");
-  const recorder = useRef<VoiceRecorder | null>(null);
-  // A box closed while recording lets the microphone go.
-  useEffect(() => () => recorder.current?.cancel(), []);
   // Kept inside the window once its size is known, as the context menu is.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -28,36 +25,18 @@ export function AskNyxsBox({ x, y, selection, initialText, onSend, onClose }: { 
     el.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
   }, [x, y]);
 
-  const dictate = async () => {
-    if (recording === "busy") return;
-    if (recording === "on") {
-      setRecording("busy");
-      try {
-        const said = (await transcribeBlob(await recorder.current!.stop())).trim();
-        if (said) setText((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${said}`);
-      } catch {
-        // Nothing was heard or the service failed: the box keeps what was typed.
-      }
-      recorder.current = null;
-      setRecording("off");
-      return;
-    }
-    if (!(await ensureMicPermission())) return;
-    const r = new VoiceRecorder();
-    try {
-      await r.start();
-      recorder.current = r;
-      setRecording("on");
-    } catch {
-      setRecording("off");
-    }
-  };
-
-  const send = () => {
-    const said = text.trim();
+  const send = (draft: string) => {
+    const said = draft.trim();
     if (!said) return;
     onSend(said);
     onClose();
+  };
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dictation = useDictation({ textareaRef, value: text, onChange: setText, onSend: send });
+  const { voice, recording } = dictation;
+  const submit = () => {
+    if (recording) void voice.stopVoice("send");
+    else send(text);
   };
   const when = selectionWhen(selection, formatTimecode);
 
@@ -80,38 +59,29 @@ export function AskNyxsBox({ x, y, selection, initialText, onSend, onClose }: { 
             {when && ` · ${when}`}
           </span>
         </p>
-        <textarea
+        <DictationField
+          dictation={dictation}
+          textareaRef={textareaRef}
           autoFocus
           value={text}
           placeholder={t.askPlaceholder}
-          onChange={(e) => setText(e.target.value)}
+          onChange={setText}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Escape") onClose();
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              send();
+              submit();
             }
           }}
-          rows={3}
-          className="w-full resize-none rounded-[6px] border border-bg-300 bg-bg-0 p-2 text-[13px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent"
         />
+        <DictationError error={dictation.error} />
         <div className="mt-2 flex items-center gap-2">
-          <button
-            type="button"
-            aria-label={recording === "on" ? t.askStopDictating : t.askDictate}
-            aria-pressed={recording === "on"}
-            data-tooltip={recording === "on" ? t.askStopDictating : t.askDictate}
-            disabled={recording === "busy"}
-            onClick={() => void dictate()}
-            className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] hover:bg-bg-200 disabled:opacity-50", recording === "on" ? "text-[#d97757]" : "text-text-300 hover:text-text-100")}
-          >
-            <Mic className={cn("h-4 w-4", recording !== "off" && "animate-pulse")} />
-          </button>
+          <MicButton voice={voice} menu="start" />
           <button type="button" onClick={onClose} aria-label={t.askCancel} className="ml-auto flex h-7 w-7 items-center justify-center rounded-[6px] text-text-300 hover:bg-bg-200">
             <X className="h-4 w-4" />
           </button>
-          <button type="button" disabled={!text.trim()} onClick={send} aria-label={t.askSend} className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-text-100 text-bg-0 disabled:opacity-40">
+          <button type="button" disabled={!text.trim() && !recording} onClick={submit} aria-label={t.askSend} className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-text-100 text-bg-0 disabled:opacity-40">
             <ArrowUp className="h-4 w-4" />
           </button>
         </div>

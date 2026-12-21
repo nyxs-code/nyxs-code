@@ -1,34 +1,14 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { useTranslations } from "@/lib/i18n";
 import { useCloseOnBlur } from "@/lib/useCloseOnBlur";
 import { deviceOptions } from "@/lib/audioDevices";
 import { Icons } from "./icons";
 import type { VoiceInput } from "./useVoiceInput";
 
-const WAVE_BARS = 18;
-
-/** Scrolling level meter shown while dictating: bars for sound, dots for silence. */
-export const VoiceWaveform: React.FC<{ getLevel: () => number }> = ({ getLevel }) => {
-    const [levels, setLevels] = useState<number[]>(() => Array(WAVE_BARS).fill(0));
-    useEffect(() => {
-        const id = setInterval(() => setLevels((prev) => [...prev.slice(1), getLevel()]), 80);
-        return () => clearInterval(id);
-    }, [getLevel]);
-    return (
-        <div className="flex items-center gap-[3px] h-5 mb-0.5 mr-1 shrink-0" aria-hidden>
-            {levels.map((l, i) => (
-                <span
-                    key={i}
-                    className="w-[2px] rounded-full bg-text-200 transition-[height] duration-75"
-                    style={{ height: l < 0.06 ? 2 : Math.min(18, 4 + l * 22) }}
-                />
-            ))}
-        </div>
-    );
-};
-
-/** The mic: hold or click to dictate, right-click to pick the microphone. */
-export const MicButton: React.FC<{ voice: VoiceInput }> = ({ voice }) => {
+/** The mic: hold or click to dictate, right-click to pick the microphone. The only one in Nyxs: every
+ *  box that takes dictation shows it (with `useDictation`). `menu` is the side its list opens
+ *  towards: "end" at the right of a box, "start" when it is at the left of a small one. */
+export const MicButton: React.FC<{ voice: VoiceInput; menu?: "start" | "end" }> = ({ voice, menu = "end" }) => {
     const t = useTranslations().chatInput;
     const { voiceState, micMenuOpen, setMicMenuOpen, mics, micId, chooseMic, onMicPointerDown, onMicPointerUp, onMicClick, openMicMenu } = voice;
     useCloseOnBlur(micMenuOpen, () => setMicMenuOpen(false));
@@ -37,7 +17,7 @@ export const MicButton: React.FC<{ voice: VoiceInput }> = ({ voice }) => {
             {micMenuOpen && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setMicMenuOpen(false)} onContextMenu={(e) => { e.preventDefault(); setMicMenuOpen(false); }} />
-                    <div data-mod-menu data-webview-hole className="absolute bottom-full right-0 mb-2 z-50 w-80 bg-bg-200 border border-bg-300 rounded-[8px] shadow-2xl p-1.5" role="menu" aria-label={t.voiceSelectMic}>
+                    <div data-mod-menu data-webview-hole className={`absolute bottom-full ${menu === "start" ? "left-0" : "right-0"} mb-2 z-50 w-80 bg-bg-200 border border-bg-300 rounded-[8px] shadow-2xl p-1.5`} role="menu" aria-label={t.voiceSelectMic}>
                         <div className="px-2 pt-1 pb-1.5 text-[11px] font-medium text-text-400">{t.voiceSelectMic}</div>
                         {deviceOptions(mics, t.voiceDefaultMic, t.voiceMicFallback).map((m) => (
                             <button

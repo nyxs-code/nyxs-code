@@ -1,5 +1,4 @@
-import React, { useCallback, useState, useRef, useEffect, useLayoutEffect } from "react";
-import { TOGGLE_DICTATION_EVENT } from "@/lib/keyBindings";
+import React, { useCallback, useState, useRef, useEffect } from "react";
 import type { SlashCommand } from "@/lib/slashCommand";
 import type { FileMatch } from "@/lib/fileMention";
 import { MascotPerch } from "@/components/NyxsMascot";
@@ -26,8 +25,8 @@ import { MicButton } from "./chat-input/VoiceControls";
 import { VoiceCallButton } from "./chat-input/VoiceCallButton";
 import { VoiceOrb } from "./chat-input/VoiceOrb";
 import { useVoiceCall } from "@/lib/claudeVoice/call";
+import { DictationCanvas, DictationError } from "./chat-input/Dictation";
 import { DictationWords } from "./chat-input/DictationWords";
-import { useDictationDots } from "./chat-input/useDictationDots";
 import { useInputDraft } from "./chat-input/useInputDraft";
 import { useComposerSuggestions } from "./chat-input/useComposerSuggestions";
 import { useComposerAttachments } from "./chat-input/useComposerAttachments";
@@ -36,13 +35,10 @@ import { ComposerTextOverlay } from "./chat-input/ComposerTextOverlay";
 import { useComposerMentions } from "./chat-input/useComposerMentions";
 import { useComposerHistory } from "./chat-input/useComposerHistory";
 import { useSettings } from "@/lib/useSettings";
-import { useVoiceInput, type VoiceSend } from "./chat-input/useVoiceInput";
-import type { TranscribeErrorReason } from "@/lib/transcribe";
-import { openMicSettings } from "@/lib/micAccess";
+import { useDictation } from "./chat-input/useDictation";
 import type { CloudPlace } from "@/lib/cloud/cloudPlace";
 import { isCloudPath } from "@/lib/remote";
 import { livePreview } from "@/lib/attachmentPreviews";
-import { LiveDraft, joinDraft } from "@/lib/liveDraft";
 import { isComposingKey } from "@/lib/imeKeys";
 import { useAutoHeight } from "@/lib/useAutoHeight";
 
@@ -238,32 +234,12 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         refreshSuggestions(next, 1);
     };
 
-    // Live dictation writes into the draft as the words come, around what the user edits.
-    const liveRef = useRef<LiveDraft | null>(null);
-    const messageRef = useRef(message);
-    // In the commit itself: a later effect would put an older text back over words that arrived
-    // in between, and they would look like an edit of the user's.
-    useLayoutEffect(() => { messageRef.current = message; }, [message]);
-
     const clearAfterSend = () => {
-        // Words that came and were sent in one go never reached a commit: the box goes from empty
-        // to empty, the effect above doesn't run and the next dictation would start from them.
-        messageRef.current = "";
+        dictation.forget();
         clearDraft();
         setMentionOpen(false);
         setSlashOpen(false);
         if (textareaRef.current) textareaRef.current.style.height = "auto";
-    };
-
-    const appendTranscript = (text: string) => {
-        if (!text) return;
-        setMessage((prev) => {
-            const sep = prev && !/\s$/.test(prev) ? " " : "";
-            const next = prev + sep + text;
-            pendingCursorRef.current = next.length;
-            return next;
-        });
-        textareaRef.current?.focus();
     };
 
     // Transcribing takes a moment and the turn may end meanwhile: whether the draft is queued
@@ -271,78 +247,28 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
     const streamingRef = useRef(isStreaming);
     useEffect(() => { streamingRef.current = isStreaming; }, [isStreaming]);
 
-    // Why the last dictation failed, so the box says it instead of pretending nothing happened.
-    const [voiceError, setVoiceError] = useState<TranscribeErrorReason | null>(null);
-    const voiceErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const handleVoiceError = useCallback((reason: TranscribeErrorReason) => {
-        setVoiceError(reason);
-        if (voiceErrorTimer.current) clearTimeout(voiceErrorTimer.current);
-        voiceErrorTimer.current = setTimeout(() => setVoiceError(null), reason === "mic-blocked" ? 20_000 : 5000);
-    }, []);
-    useEffect(() => () => { if (voiceErrorTimer.current) clearTimeout(voiceErrorTimer.current); }, []);
-    const voiceErrorText = voiceError
-        ? { "no-mic": t.voiceNoMic, "mic-refused": t.voiceMicRefused, "mic-blocked": t.voiceMicBlocked, "not-signed-in": t.voiceSignIn, empty: t.voiceEmpty, failed: t.voiceFailed }[voiceError]
-        : "";
-
-    const handleLiveText = (text: string) => {
-        const current = messageRef.current;
-        const live = liveRef.current ?? (liveRef.current = new LiveDraft(current));
-        const next = live.update(text, current);
-        if (next === current) return;
-        messageRef.current = next;
-        // The caret follows the words, unless the user is fixing something further back.
-        const caret = pendingCursorRef.current ?? textareaRef.current?.selectionStart ?? current.length;
-        pendingCursorRef.current = caret < current.length ? caret : next.length;
-        setMessage(next);
-    };
-
-    // `send` (Enter while listening) sends the draft plus the transcript once it arrives.
-    const handleTranscript = (text: string, send: VoiceSend) => {
-        setVoiceError(null);
-        const live = liveRef.current;
-        liveRef.current = null;
-        // The final transcript replaces the live words; what the user edited stays as is.
-        const draft = live ? live.update(text, messageRef.current) : joinDraft(messageRef.current, text);
-        if (!send) {
-            if (!live) { appendTranscript(text); return; }
-            if (draft !== messageRef.current) {
-                messageRef.current = draft;
-                pendingCursorRef.current = draft.length;
-                setMessage(draft);
-            }
-            textareaRef.current?.focus();
-            return;
-        }
-        if (!draft.trim() && files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0) return;
-        const payload = { message: draft, files, pastedContent, model: selectedModel, isThinkingEnabled, elements: attachedElements.length ? attachedElements : undefined };
-        if (!streamingRef.current) sendNow(payload);
-        else if (onSteer && (send === "steer" || !onQueue)) onSteer(payload);
-        else if (onQueue) onQueue(payload);
-        else {
-            messageRef.current = draft;
-            pendingCursorRef.current = draft.length;
-            setMessage(draft);
-            return;
-        }
-        clearAfterSend();
-    };
-
-    const voice = useVoiceInput({ textareaRef, onTranscript: handleTranscript, onLiveText: handleLiveText, onError: handleVoiceError, claude: !!voiceChatId });
-    const { voiceState, stopVoice, getVoiceLevel } = voice;
-    // The dictation shortcut (Ctrl+D by default) toggles the mic of the box being typed in.
-    const composerRef = useRef<HTMLDivElement>(null);
-    const toggleVoiceRef = useRef(voice.toggleVoice);
-    useEffect(() => { toggleVoiceRef.current = voice.toggleVoice; });
-    useEffect(() => {
-        const el = composerRef.current;
-        if (!el) return;
-        const onToggle = () => { if (voiceState !== "transcribing") toggleVoiceRef.current(); };
-        el.addEventListener(TOGGLE_DICTATION_EVENT, onToggle);
-        return () => el.removeEventListener(TOGGLE_DICTATION_EVENT, onToggle);
-    }, [voiceState]);
+    const inCloud = lockWorkspace ? isCloudPath(workspace) : !!cloud?.chosen;
+    const dictation = useDictation({
+        textareaRef,
+        value: message,
+        onChange: setMessage,
+        // `send` (Enter while listening) sends the draft plus the transcript once it arrives.
+        onSend: (draft, send) => {
+            if (!draft.trim() && files.length === 0 && pastedContent.length === 0 && attachedElements.length === 0) return;
+            const payload = { message: draft, files, pastedContent, model: selectedModel, isThinkingEnabled, elements: attachedElements.length ? attachedElements : undefined };
+            if (!streamingRef.current) sendNow(payload);
+            else if (onSteer && (send === "steer" || !onQueue)) onSteer(payload);
+            else if (onQueue) onQueue(payload);
+            else return false;
+            clearAfterSend();
+        },
+        claude: !!voiceChatId || (!inCloud && models.find((m) => m.id === selectedModel)?.provider === "claude-code"),
+    });
+    const { voice } = dictation;
+    const { voiceState, stopVoice } = voice;
     const voiceCall = useVoiceCall();
     const inVoiceCall = !!voiceChatId && voiceCall.chatId === voiceChatId && voiceCall.phase !== "idle" && voiceCall.phase !== "error";
-    const { boxRef: dotsBoxRef, regionRef: dotsRegionRef, canvasRef: dotsCanvasRef, overlayRef: dotsOverlayRef, showWords: showDictatedWords } = useDictationDots(voiceState, getVoiceLevel, message);
+    const { boxRef: dotsBoxRef, regionRef: dotsRegionRef, canvasRef: dotsCanvasRef, overlayRef: dotsOverlayRef, showWords: showDictatedWords } = dictation;
 
     const handleSend = () => {
         if (isStreaming) return;
@@ -424,7 +350,6 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         }
     };
 
-    const inCloud = lockWorkspace ? isCloudPath(workspace) : !!cloud?.chosen;
     const rowRef = useRef<HTMLDivElement>(null);
     useFoldingLabels(rowRef);
 
@@ -440,12 +365,11 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         {/* Out of the composer's box: the mascot stands on that box's top edge, and the orb would
             lift it away from it. */}
         {voiceChatId && !sideChat && <VoiceOrb chatId={voiceChatId} />}
-        <div ref={composerRef} data-composer data-composer-draft={hasContent || undefined} className={`relative w-full ${widthClass} mx-auto transition-all duration-300 font-sans`}>
+        <div ref={dictation.hostRef} data-composer data-composer-draft={hasContent || undefined} className={`relative w-full ${widthClass} mx-auto transition-all duration-300 font-sans`}>
             {mascot && <MascotPerch mood={mascot} />}
             {topBar}
             <div ref={dotsBoxRef}className="!box-content flex flex-col mx-2 md:mx-0 items-stretch transition-[border-color,box-shadow] duration-[120ms] ease-[cubic-bezier(.32,.72,0,1)] relative z-10 rounded-[8px] cursor-text border border-black/[0.22] dark:border-white/[0.14] shadow-[0_2px_14px_0_rgba(0,0,0,0.05)] hover:border-text-500/50 focus-within:border-text-500/70 bg-bg-100 font-sans antialiased">
-                {/* Under the text: the box is a stacking context (z-10), so -z-10 still paints over its background. */}
-                <canvas ref={dotsCanvasRef}aria-hidden className="pointer-events-none absolute left-0 top-0 -z-10 rounded-[8px]" />
+                <DictationCanvas canvasRef={dotsCanvasRef} />
                 {slashOpen && slashItems.length > 0 && (
                     <SlashMenu slashItems={slashItems} slashIndex={slashIndex} setSlashIndex={setSlashIndex} slashHovering={slashHovering} setSlashHovering={setSlashHovering} selectSlash={selectSlash} />
                 )}
@@ -552,17 +476,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                         {voiceChatId && !sideChat && <VoiceCallButton chatId={voiceChatId} />}
                     </div>
 
-                    {voiceError && (
-                        <div role="status" aria-live="polite" className="flex items-center gap-1.5 text-[12px] text-danger">
-                            <Icons.AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                            <span>{voiceErrorText}</span>
-                            {voiceError === "mic-blocked" && (
-                                <button type="button" onClick={openMicSettings} className="shrink-0 font-medium underline underline-offset-2 hover:no-underline">
-                                    {t.voiceMicOpenSettings}
-                                </button>
-                            )}
-                        </div>
-                    )}
+                    <DictationError error={dictation.error} />
                 </div>
             </div>
             <div ref={rowRef} className="flex items-center justify-between gap-1.5 mx-2 md:mx-0 px-1 pt-1.5 data-[wrap]:flex-wrap">

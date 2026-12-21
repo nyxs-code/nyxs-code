@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ensureMicPermission, transcribeBlob, VoiceRecorder } from "@/lib/transcribe";
-import { ArrowUp, AtSign, ChevronLeft, ChevronUp, Ellipsis, Mic, Move, ListFilter, MessageCircle, Plus, RotateCcw, Send, SmilePlus, Trash2, X } from "@/components/artifacts/design/claudeIcons";
+import { useRef, useState, type CSSProperties } from "react";
+import { DictationError, DictationField } from "@/components/ui/chat-input/Dictation";
+import { useDictation } from "@/components/ui/chat-input/useDictation";
+import { MicButton } from "@/components/ui/chat-input/VoiceControls";
+import { ArrowUp, AtSign, ChevronLeft, ChevronUp, Ellipsis, Move, ListFilter, MessageCircle, Plus, RotateCcw, Send, SmilePlus, Trash2, X } from "@/components/artifacts/design/claudeIcons";
 import { Check, ChevronDown, ChevronRight } from "@/components/artifacts/design/claudeIconsBasic";
 import { getLanguage } from "@/lib/i18n";
 import { relativeTime, useMinuteClock } from "@/lib/time";
@@ -138,34 +140,15 @@ export function CommentComposer({ draft, view, onCancel, onPost, t }: { draft: C
   // The box moves: dragged by its top line, or moved with the arrow keys.
   const [moved, setMoved] = useState({ dx: 0, dy: 0 });
   const grab = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
-  // Dictating a comment: a recording, transcribed into the box when it stops.
-  const [recording, setRecording] = useState<"off" | "on" | "busy">("off");
-  const recorder = useRef<VoiceRecorder | null>(null);
-  // A box closed while recording lets the microphone go.
-  useEffect(() => () => recorder.current?.cancel(), []);
-  const dictate = async () => {
-    if (recording === "busy") return;
-    if (recording === "on") {
-      setRecording("busy");
-      try {
-        const said = (await transcribeBlob(await recorder.current!.stop())).trim();
-        if (said) setText((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${said}`);
-      } catch {
-        // Nothing was heard or the service failed: the box keeps what was typed.
-      }
-      recorder.current = null;
-      setRecording("off");
-      return;
-    }
-    if (!(await ensureMicPermission())) return;
-    const r = new VoiceRecorder();
-    try {
-      await r.start();
-      recorder.current = r;
-      setRecording("on");
-    } catch {
-      setRecording("off");
-    }
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const post = (written: string) => {
+    if (written.trim()) onPost(written.trim(), toNyxs || /@Nyxs\b/i.test(written));
+  };
+  const dictation = useDictation({ textareaRef, value: text, onChange: setText, onSend: post });
+  const { voice, recording } = dictation;
+  const submit = () => {
+    if (recording) void voice.stopVoice("send");
+    else post(text);
   };
   const x = draft.x * view.zoom + view.x + 12 + moved.dx;
   const y = draft.y * view.zoom + view.y + moved.dy;
@@ -214,28 +197,27 @@ export function CommentComposer({ draft, view, onCancel, onPost, t }: { draft: C
           <Move className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="relative">
-        <textarea
-          autoFocus
-          value={text}
-          placeholder={t.addCommentPlaceholder}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape") onCancel();
-            if (mentioning && (e.key === "Enter" || e.key === "Tab")) {
-              e.preventDefault();
-              mention();
-              return;
-            }
-            if (e.key === "Enter" && !e.shiftKey && text.trim()) {
-              e.preventDefault();
-              onPost(text.trim(), toNyxs || /@Nyxs\b/i.test(text));
-            }
-          }}
-          rows={3}
-          className="w-full resize-none rounded-[6px] border border-bg-300 bg-bg-0 p-2 text-[13px] text-text-100 outline-none placeholder:text-text-400 focus:border-accent"
-        />
+      <DictationField
+        dictation={dictation}
+        textareaRef={textareaRef}
+        autoFocus
+        value={text}
+        placeholder={t.addCommentPlaceholder}
+        onChange={setText}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") onCancel();
+          if (mentioning && (e.key === "Enter" || e.key === "Tab")) {
+            e.preventDefault();
+            mention();
+            return;
+          }
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+      >
         {mentioning && (
           <div role="listbox" aria-label={t.mention} className="absolute left-2 top-full z-10 mt-1 rounded-[6px] border border-bg-300 bg-bg-100 p-1 shadow-lg">
             <button type="button" role="option" aria-selected onMouseDown={(e) => e.preventDefault()} onClick={mention} className="flex items-center gap-2 rounded-[5px] bg-bg-200 px-2 py-1 text-[12px] text-text-100">
@@ -244,22 +226,13 @@ export function CommentComposer({ draft, view, onCancel, onPost, t }: { draft: C
             </button>
           </div>
         )}
-      </div>
+      </DictationField>
+      <DictationError error={dictation.error} />
       <div className="mt-2 flex items-center gap-2">
         <button type="button" aria-label={t.mention} data-tooltip={t.mention} onClick={mention} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-text-300 hover:bg-bg-200 hover:text-text-100">
           <AtSign className="h-4 w-4" />
         </button>
-        <button
-          type="button"
-          aria-label={recording === "on" ? t.stopDictating : t.dictateComment}
-          aria-pressed={recording === "on"}
-          data-tooltip={recording === "on" ? t.stopDictating : t.dictateComment}
-          disabled={recording === "busy"}
-          onClick={() => void dictate()}
-          className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] hover:bg-bg-200 disabled:opacity-50", recording === "on" ? "text-[#d97757]" : "text-text-300 hover:text-text-100")}
-        >
-          <Mic className={cn("h-4 w-4", recording !== "off" && "animate-pulse")} />
-        </button>
+        <MicButton voice={voice} menu="start" />
         <button type="button" role="checkbox" aria-checked={toNyxs} onClick={() => setToNyxs(!toNyxs)} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 py-1 text-[12px] text-text-200 hover:bg-bg-200">
           <span className={cn("flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border", toNyxs ? "border-accent bg-accent text-white" : "border-text-500")}>{toNyxs && <Check className="h-3 w-3" strokeWidth={3} />}</span>
           {t.sendToNyxs}
@@ -268,7 +241,7 @@ export function CommentComposer({ draft, view, onCancel, onPost, t }: { draft: C
         <button type="button" onClick={onCancel} aria-label={t.cancel} className="ml-auto flex h-7 w-7 items-center justify-center rounded-[6px] text-text-300 hover:bg-bg-200">
           <X className="h-4 w-4" />
         </button>
-        <button type="button" disabled={!text.trim()} onClick={() => onPost(text.trim(), toNyxs || /@Nyxs\b/i.test(text))} aria-label={t.send} className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-text-100 text-bg-0 disabled:opacity-40">
+        <button type="button" disabled={!text.trim() && !recording} onClick={submit} aria-label={t.send} className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-text-100 text-bg-0 disabled:opacity-40">
           <ArrowUp className="h-4 w-4" />
         </button>
       </div>

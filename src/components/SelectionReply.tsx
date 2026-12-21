@@ -17,8 +17,9 @@ import {
   type TextHighlight,
 } from "@/lib/chatHighlights";
 import { isComposingKey } from "@/lib/imeKeys";
-import { useVoiceInput, type VoiceSend } from "@/components/ui/chat-input/useVoiceInput";
-import { MicButton, VoiceWaveform } from "@/components/ui/chat-input/VoiceControls";
+import { DictationCanvas, DictationError, DictationTextarea } from "@/components/ui/chat-input/Dictation";
+import { useDictation } from "@/components/ui/chat-input/useDictation";
+import { MicButton } from "@/components/ui/chat-input/VoiceControls";
 import { useComposerAttachments } from "@/components/ui/chat-input/useComposerAttachments";
 import { ComposerAttachments } from "@/components/ui/chat-input/Attachments";
 import type { AttachedFile, PastedSnippet } from "@/components/ui/chat-input/types";
@@ -110,24 +111,22 @@ export function SelectionReply({
     close();
   };
 
-  // Same dictation as the main chat input. A transcript that lands after the box closed is dropped.
-  const voice = useVoiceInput({
+  // What arrives after the box closed is dropped.
+  const dictation = useDictation({
     textareaRef: inputRef,
-    onTranscript: (text: string, send: VoiceSend) => {
-      if (!replyingRef.current) return;
-      const next = text ? draft + (draft && !/\s$/.test(draft) ? " " : "") + text : draft;
-      if (send) {
-        deliver(next);
-        return;
-      }
-      setDraft(next);
-      inputRef.current?.focus();
+    value: draft,
+    onChange: (next) => {
+      if (replyingRef.current) setDraft(next);
+    },
+    onSend: (text) => {
+      if (replyingRef.current) deliver(text);
     },
   });
-  const { voiceState, cancelVoice, stopVoice, getVoiceLevel } = voice;
+  const { voice, cancel: cancelDictation } = dictation;
+  const { voiceState, stopVoice } = voice;
 
   const close = useCallback(() => {
-    cancelVoice();
+    cancelDictation();
     releasePreviews(filesRef.current);
     filesRef.current = [];
     setFiles([]);
@@ -137,7 +136,7 @@ export function SelectionReply({
     setReplying(false);
     setDraft("");
     setColorMenu(false);
-  }, [cancelVoice]);
+  }, [cancelDictation]);
 
   const replyingRef = useRef(replying);
   useEffect(() => { replyingRef.current = replying; }, [replying]);
@@ -335,72 +334,76 @@ export function SelectionReply({
       ref={popoverRef}
       role="dialog"
       aria-label={t.reply}
-      className="fixed z-50 rounded-[8px] border border-bg-300 bg-bg-100 p-2 shadow-lg animate-fade-in"
+      className="fixed z-50 animate-fade-in"
       style={{ left: Math.max(MARGIN, popoverLeft), top: popoverTop, width: Math.min(POPOVER_WIDTH, window.innerWidth - MARGIN * 2) }}
     >
-      <p className="mb-1.5 border-l-2 border-bg-300 pl-2 text-[12.5px] leading-snug text-text-300 line-clamp-3 whitespace-pre-wrap break-words">
-        {picked.text}
-      </p>
-      <ComposerAttachments
-        attachedElements={elements}
-        setAttachedElements={setElements}
-        files={files}
-        setFiles={setFiles}
-        pastedContent={pastedContent}
-        setPastedContent={setPastedContent}
-      />
-      <div className="flex items-end gap-1.5">
-        <button
-          type="button"
-          onClick={pickFiles}
-          aria-label={tInput.attachFile}
-          className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-text-400 hover:text-text-200 hover:bg-bg-200 active:scale-95 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-        <textarea
-          ref={inputRef}
-          value={draft}
-          rows={1}
-          placeholder={voiceState === "recording" ? tInput.voiceRecording : t.replyPlaceholder}
-          onChange={(e) => setDraft(e.target.value)}
-          onPaste={handlePaste}
-          onKeyDown={(e) => {
-            if (isComposingKey(e)) return;
-            if (e.key === "Escape") {
-              e.preventDefault();
-              close();
-            } else if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          className={`min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-[14px] leading-relaxed text-text-100 placeholder:text-text-500 ${voiceState === "recording" ? "placeholder:italic" : ""} outline-none custom-scrollbar`}
+      <div ref={dictation.boxRef} className="relative isolate rounded-[8px] border border-bg-300 bg-bg-100 p-2 shadow-lg">
+        <DictationCanvas canvasRef={dictation.canvasRef} />
+        <p className="mb-1.5 border-l-2 border-bg-300 pl-2 text-[12.5px] leading-snug text-text-300 line-clamp-3 whitespace-pre-wrap break-words">
+          {picked.text}
+        </p>
+        <ComposerAttachments
+          attachedElements={elements}
+          setAttachedElements={setElements}
+          files={files}
+          setFiles={setFiles}
+          pastedContent={pastedContent}
+          setPastedContent={setPastedContent}
         />
-        {voiceState === "recording" && <VoiceWaveform getLevel={getVoiceLevel} />}
-        {(hasContent || voiceState === "recording") && (
+        <div className="flex items-end gap-1.5">
           <button
             type="button"
-            onClick={send}
-            aria-label={t.saveAndSend}
-            className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-text-300 hover:text-text-100 hover:bg-bg-200 active:scale-95 transition-colors animate-fade-in"
+            onClick={pickFiles}
+            aria-label={tInput.attachFile}
+            className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-text-400 hover:text-text-200 hover:bg-bg-200 active:scale-95 transition-colors"
           >
-            <CornerDownLeft className="w-4 h-4" />
+            <Plus className="w-4 h-4" />
           </button>
-        )}
-        <MicButton voice={voice} />
+          <div className="flex min-w-0 flex-1 self-center px-1">
+            <DictationTextarea
+              dictation={dictation}
+              textareaRef={inputRef}
+              value={draft}
+              onChange={setDraft}
+              placeholder={t.replyPlaceholder}
+              onPaste={handlePaste}
+              onKeyDown={(e) => {
+                if (isComposingKey(e)) return;
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  close();
+                } else if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+            />
+          </div>
+          {(hasContent || voiceState === "recording") && (
+            <button
+              type="button"
+              onClick={send}
+              aria-label={t.saveAndSend}
+              className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-text-300 hover:text-text-100 hover:bg-bg-200 active:scale-95 transition-colors animate-fade-in"
+            >
+              <CornerDownLeft className="w-4 h-4" />
+            </button>
+          )}
+          <MicButton voice={voice} />
+        </div>
+        <DictationError error={dictation.error} />
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files) handleFiles(e.target.files);
+            e.target.value = "";
+            void focusComposer();
+          }}
+        />
       </div>
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files) handleFiles(e.target.files);
-          e.target.value = "";
-          void focusComposer();
-        }}
-      />
     </div>,
     document.body,
   );

@@ -64,8 +64,9 @@ struct Incoming {
     closed: Option<u16>,
 }
 
-fn emit(app: &AppHandle, ev: Incoming) {
-    let _ = app.emit_to("main", EVENT, ev);
+/// To the page that opened the socket: Nyxs' window or Nyxs Video's.
+fn emit(app: &AppHandle, page: &str, ev: Incoming) {
+    let _ = app.emit_to(page, EVENT, ev);
 }
 
 /// The address of `kind`'s service with `query`; the organization comes from the sign-in.
@@ -101,7 +102,13 @@ fn set_read_timeout(ws: &WebSocket<MaybeTlsStream<TcpStream>>) {
 
 /// The socket's life: what the page sends goes out, what comes in goes to the page, until
 /// either side closes it.
-fn pump(app: AppHandle, id: u64, mut ws: WebSocket<MaybeTlsStream<TcpStream>>, rx: Receiver<Out>) {
+fn pump(
+    app: AppHandle,
+    page: String,
+    id: u64,
+    mut ws: WebSocket<MaybeTlsStream<TcpStream>>,
+    rx: Receiver<Out>,
+) {
     set_read_timeout(&ws);
     let code = loop {
         let mut closing = false;
@@ -131,6 +138,7 @@ fn pump(app: AppHandle, id: u64, mut ws: WebSocket<MaybeTlsStream<TcpStream>>, r
         match ws.read() {
             Ok(Message::Text(t)) => emit(
                 &app,
+                &page,
                 Incoming {
                     id,
                     text: Some(t.to_string()),
@@ -140,6 +148,7 @@ fn pump(app: AppHandle, id: u64, mut ws: WebSocket<MaybeTlsStream<TcpStream>>, r
             ),
             Ok(Message::Binary(b)) => emit(
                 &app,
+                &page,
                 Incoming {
                     id,
                     text: None,
@@ -159,6 +168,7 @@ fn pump(app: AppHandle, id: u64, mut ws: WebSocket<MaybeTlsStream<TcpStream>>, r
     with_sockets(|s| s.remove(&id));
     emit(
         &app,
+        &page,
         Incoming {
             id,
             text: None,
@@ -208,6 +218,7 @@ fn keyterms_header(terms: &[String]) -> Option<String> {
 #[tauri::command(async)]
 pub fn claude_voice_open(
     app: AppHandle,
+    webview: tauri::Webview,
     kind: String,
     query: HashMap<String, String>,
     keyterms: Option<Vec<String>>,
@@ -244,7 +255,8 @@ pub fn claude_voice_open(
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = channel();
     with_sockets(|s| s.insert(id, tx));
-    std::thread::spawn(move || pump(app, id, ws, rx));
+    let page = webview.label().to_string();
+    std::thread::spawn(move || pump(app, page, id, ws, rx));
     Ok(id)
 }
 

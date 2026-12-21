@@ -28,6 +28,6 @@ describe("comment pins", () => {
     const left = parseFloat(box.style.left);
     fireEvent.keyDown(screen.getByRole("button", { name: t.moveCommentBox }), { key: "ArrowRight", shiftKey: true });
     expect(parseFloat(box.style.left)).toBe(left + 40);
-    expect(screen.getByRole("button", { name: t.dictateComment })).toBeTruthy();
+    expect(screen.getByRole("button", { name: getTranslations("en-US").chatInput.voiceHoldToRecord })).toBeTruthy();
   });
 });
