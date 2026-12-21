@@ -7,7 +7,7 @@ import * as ops from "@/lib/video/timelineOps";
 import type { Asset, Timeline } from "@/lib/video/timelineSchema";
 import { music, proxy, record, type MusicMood, type RecordRequest, waveform } from "@/lib/video/videoApi";
 import { targetFor } from "@/lib/video/videoControl";
-import { loudness, placeCues, readCues, sfx, SFX_KINDS, soundLibrary } from "@/lib/video/sfxTool";
+import { footsteps, GENERATED_KINDS, loudness, makeSounds, placeCues, placeSteps, readAutoSteps, readCues, SFX_KINDS, soundLibrary, SURFACES } from "@/lib/video/sfxTool";
 import { placeMusic, voiceRangesOf } from "@/lib/video/soundPresets";
 import { type VideoToolDef, schema } from "./toolDef";
 import { compOf, edit, waitedLine, noticeLine, transcriptFor } from "./shared";
@@ -147,7 +147,7 @@ export const MEDIA_TOOLS: VideoToolDef[] = [
   },
   {
     name: "sfx",
-    description: "Makes sound effects and puts them on SFX audio tracks, many in one call, each with its hit exactly on its frame (a whoosh's peak, a riser's end). They are real recordings from the user's sound library, made once with their ElevenLabs key and reused by every project (synthesized when there is no key and no take yet). describe asks for a sound no kind covers, in English words; its kind still sets how loud it sits. They come leveled to sit under a voice; volume trims one. Beds (water, rain, wind, fire, crowd, birds, crickets, sea, leaves, suspense) are backgrounds: give them seconds. Repeats of a kind vary on their own.",
+    description: "Makes sound effects and puts them on SFX audio tracks, many in one call, each with its hit exactly on its frame (a whoosh's peak, a riser's end). They are real recordings from the user's sound library, made once with their ElevenLabs key and reused by every project (synthesized when there is no key and no take yet). describe asks for a sound no kind covers, in English words; its kind still sets how loud it sits. They come leveled to sit under a voice; volume trims one. Beds (water, rain, wind, fire, crowd, birds, crickets, sea, leaves, suspense) are backgrounds: give them seconds. Repeats of a kind vary on their own. Generated sounds are made by code, free and to the sample: kinds click and step (with surface) always, and thud, whoosh and chime with generated: true. auto_steps puts a step on every landing of a foot of everyone walking in the 3D scenes, on a Steps track, each on its ground: give surface, and zones for the stretches with another.",
     inputSchema: schema(
       {
         sounds: {
@@ -155,7 +155,7 @@ export const MEDIA_TOOLS: VideoToolDef[] = [
           items: {
             type: "object",
             properties: {
-              kind: { type: "string", enum: [...SFX_KINDS] },
+              kind: { type: "string", enum: [...SFX_KINDS, ...GENERATED_KINDS] },
               frame: { type: "number", description: "Composition frame of the hit (0 to 3 frames before its word)." },
               at_seconds: { type: "number", description: "Instead of frame." },
               seconds: { type: "number", description: "Length, for those that can be longer or shorter." },
@@ -163,21 +163,56 @@ export const MEDIA_TOOLS: VideoToolDef[] = [
               volume: { type: "number", description: "0 to 2, 1 by default." },
               seed: { type: "number" },
               describe: { type: "string", description: "Only for a sound no kind covers: what it is, in English (\"a wooden ship's mast snapping in a storm\"). Recorded once and kept." },
+              generated: { type: "boolean", description: "Made by code instead of the library: thud, whoosh, chime (click and step always are)." },
+              surface: { type: "string", enum: [...SURFACES], description: "A step's ground (tile by default)." },
             },
             required: ["kind"],
           },
         },
         replace: { type: "boolean", description: "First removes the effects this tool placed before, to lay them out again." },
+        auto_steps: {
+          type: "object",
+          description: "A step on every landing of a foot in the 3D scenes, at its exact frame, louder near the camera and to its side of the picture. Placing them again replaces the steps placed before.",
+          properties: {
+            surface: { type: "string", enum: [...SURFACES], description: "The ground, tile by default." },
+            zones: {
+              type: "array",
+              description: "Other grounds: by frames [from, to], by area [[x, z], [x, z]] of the world, by who (a cast name). The last that fits wins.",
+              items: {
+                type: "object",
+                properties: {
+                  surface: { type: "string", enum: [...SURFACES] },
+                  frames: { type: "array", items: { type: "number" } },
+                  area: { type: "array", items: { type: "array", items: { type: "number" } } },
+                  who: { type: "string" },
+                },
+                required: ["surface"],
+              },
+            },
+            who: { type: "array", items: { type: "string" }, description: "Only these cast members." },
+            room: { type: "boolean", description: "The same short room on every step; on by default for generated wood and tile." },
+            generated: { type: "boolean", description: "false: each step is cut out of the user's recorded take of its ground (sound library), at the same frames; a ground with no take is made by code and said." },
+            volume: { type: "number", description: "0 to 2, 1 by default." },
+          },
+        },
       },
-      ["sounds"],
+      [],
     ),
     readOnly: false,
     run: async (input, ctx) => {
       const t = await targetFor(ctx);
-      const { cues, sounds } = readCues(input.sounds, compOf(t));
+      const comp = compOf(t);
+      const auto = readAutoSteps(input.auto_steps);
+      if (input.sounds === undefined && !auto) throw new VideoToolError("Pass sounds: [{kind, frame}], or auto_steps.");
+      const asked = input.sounds === undefined ? null : readCues(input.sounds, comp);
       await ensureRuntime(ctx.toolCallId);
-      const made = await withJob(ctx, (jobId) => sfx(t.workspace, t.slug, sounds, jobId));
-      return edit(ctx, (tl, c, target) => placeCues(tl, c, cues, made, input.replace === true, target.playhead()));
+      const made = asked ? await withJob(ctx, (jobId) => makeSounds(t.workspace, t.slug, asked.sounds, comp.fps, jobId)) : null;
+      const walked = auto ? await withJob(ctx, (jobId) => footsteps(t.workspace, t.slug, { ...auto.request, compositionId: comp.id }, jobId)) : null;
+      return edit(ctx, (tl, c, target) => {
+        const a = asked && made ? placeCues(tl, c, asked.cues, made, input.replace === true, target.playhead()) : null;
+        const b = walked && auto ? placeSteps(a?.timeline ?? tl, c, walked, target.playhead(), auto.volume) : null;
+        return { ...(b ?? a)!, message: [a?.message, b?.message].filter(Boolean).join("\n") };
+      });
     },
   },
   {

@@ -794,6 +794,8 @@ pub fn run() {
             video::video_record,
             video::video_music,
             video::video_sfx,
+            video::video_foley,
+            video::video_footsteps,
             video::video_sound_library,
             video::video_asset_library,
             video::video_loudness,

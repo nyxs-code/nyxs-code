@@ -523,6 +523,39 @@ pub fn check(
     Ok(result_of(in_turn(&dir, job, || run_task(task, report))?))
 }
 
+/// The footsteps of a composition's directed scenes (`review.mjs` `steps`): one small frame of each
+/// scene clip, whose cast logs every landing. For the generated steps of `foley.rs`.
+pub fn steps(
+    runtime: &Path,
+    workspace: &str,
+    slug: &str,
+    job: &str,
+    request: Value,
+    report: Report,
+) -> Result<Value, String> {
+    let dir = project::project_dir(workspace, slug)?;
+    if !project::is_light(&dir) {
+        return Err("Steps are read from the scenes of a Nyxs Video project.".into());
+    }
+    let output = review_file(workspace, slug, job, "jpg")?;
+    let mut fields = project_fields(runtime, workspace, slug, &dir, "steps")?;
+    fields["output"] = json!(output.to_string_lossy());
+    let mut request = request;
+    fill_composition(&mut request, &dir)?;
+    let request = with_fields(request, fields)?;
+    let task = Task {
+        runtime,
+        script: "review.mjs",
+        project: &dir,
+        workspace,
+        slug,
+        job,
+        request,
+        timeout: SHEET_TIMEOUT,
+    };
+    Ok(result_of(in_turn(&dir, job, || run_task(task, report))?))
+}
+
 /// A small, low-fps clip of a frame range for review; a timeline edit needs no new bundle.
 pub fn proxy(
     runtime: &Path,
@@ -871,6 +904,7 @@ pub enum Kind {
     Music,
     Sfx,
     Loudness,
+    Steps,
 }
 
 /// Runs a task for the app, with `video-tool-progress` events under `job_id`.
@@ -902,6 +936,7 @@ pub fn run(
         Kind::Music => music,
         Kind::Sfx => sfx,
         Kind::Loudness => loudness,
+        Kind::Steps => steps,
     };
     runner(&runtime, workspace, slug, &job, request, &report)
 }
