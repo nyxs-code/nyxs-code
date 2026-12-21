@@ -1344,5 +1344,13 @@ const App: React.FC = () => {
   );
 };
 
+// On Windows the browser gives a <video> a surface of its own on the graphics card, made again every
+// time the video grows 2 px: a slow zoom made several a second, each one stopping the whole window
+// until the card finished, and it is the likely cause of the graphics process hanging for seconds
+// in such a video. Drawn with the page instead, the picture is the same and nothing is made again.
+const videoStyle = document.createElement("style");
+videoStyle.textContent = "video { will-change: filter; }";
+document.head.appendChild(videoStyle);
+
 const container = document.getElementById("root");
 if (container) createRoot(container).render(<App />);
