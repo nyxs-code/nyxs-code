@@ -70,6 +70,7 @@ export const VIDEO_TOOL_CATALOG: readonly { name: string; readOnly: boolean }[] 
   { name: "cutout", readOnly: false },
   { name: "replace_media", readOnly: false },
   { name: "import_media", readOnly: false },
+  { name: "remove_media", readOnly: false },
   { name: "add_scene", readOnly: false },
   { name: "check_scene", readOnly: true },
   { name: "detach_audio", readOnly: false },

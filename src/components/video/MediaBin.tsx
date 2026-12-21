@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Check, Loader2, Plus, RectangleVertical, Upload } from "lucide-react";
+import { Check, Loader2, Plus, RectangleVertical, Trash2, Upload } from "lucide-react";
 import { getLanguage, getTranslations, useTranslations } from "@/lib/i18n";
 import { describeError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import type { Asset } from "@/lib/video/timelineSchema";
 import { useLightCopy } from "@/lib/video/lightCopies";
-import { getPlayhead, timelineActions, useComposition, useTimelineStore } from "@/lib/video/timelineStore";
+import { getPlayhead, getTimelineState, timelineActions, useComposition, useTimelineStore } from "@/lib/video/timelineStore";
 import { importMedia } from "@/lib/video/videoApi";
+import { assetUses, removeAssets } from "@/lib/video/removeAssets";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { droppedSubtitles, importSubtitles } from "./library/captionLanguageActions";
 import { FilterChip, PanelHeader, PanelSearch } from "./library/PanelChrome";
 import { setAssetDragData } from "./timeline/dnd";
+import { ContextMenu, type MenuItem } from "./timeline/TimelineMenus";
 import { openRecordPanel } from "./record/recordPanelState";
 import { FootageResults } from "./search/FootageResults";
 import { longEnough, openShorts } from "./shorts/shortsActions";
@@ -43,6 +47,11 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
   const [importing, setImporting] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(NONE);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; ids: string[] } | null>(null);
+  const [asking, setAsking] = useState<string[] | null>(null);
 
   const runImport = async (getPaths: () => Promise<string[]>) => {
     setError(null);
@@ -72,6 +81,63 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
   // What can be seen as a picture is a tile; a sound or a font says more as a line with its name.
   const pictures = shown.filter((a) => a.kind === "video" || a.kind === "image");
   const others = shown.filter((a) => a.kind === "audio" || a.kind === "font");
+  const order = [...pictures, ...others].map((a) => a.id);
+  // What was removed, by an undo elsewhere or the agent, is no longer selected.
+  const picked = order.filter((id) => selected.has(id));
+
+  /** A click picks one, Ctrl adds or takes one out, Shift picks the run from the last click. */
+  const select = (e: React.MouseEvent, id: string) => {
+    if (e.shiftKey && anchor && order.includes(anchor)) {
+      const [a, b] = [order.indexOf(anchor), order.indexOf(id)].sort((x, y) => x - y);
+      setSelected(new Set(order.slice(a, b + 1)));
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      const next = new Set(selected);
+      if (!next.delete(id)) next.add(id);
+      setSelected(next);
+    } else setSelected(new Set([id]));
+    setAnchor(id);
+  };
+
+  const openMenu = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // On a picked card it acts on all the picked ones; on another, on that one alone.
+    const ids = selected.has(id) ? picked : [id];
+    if (!selected.has(id)) {
+      setSelected(new Set([id]));
+      setAnchor(id);
+    }
+    setMenu({ x: e.clientX, y: e.clientY, ids });
+  };
+
+  /** Removes at once what no clip plays; otherwise the dialog says what goes with it first. */
+  const askRemove = (ids: string[]) => {
+    const tl = getTimelineState().timeline;
+    if (!tl || !ids.length) return;
+    const uses = assetUses(tl, ids);
+    if (uses.clipIds.length || uses.fontTexts) setAsking(ids);
+    else remove(ids);
+  };
+
+  const remove = (ids: string[]) => {
+    // One step of undo: Ctrl+Z brings the media back with its clips where they were.
+    timelineActions.apply((tl) => removeAssets(tl, ids).timeline);
+    setSelected(NONE);
+    setAnchor(null);
+    // The card under the focus is gone: without this Ctrl+Z would find no one to take it.
+    listRef.current?.focus({ preventScroll: true });
+  };
+
+  const menuItems = (ids: string[]): (MenuItem | null)[] => {
+    const one = ids.length === 1 ? assets.find((a) => a.id === ids[0]) : undefined;
+    return [
+      ...(one && one.kind !== "font" ? [{ label: t.addToTimeline, icon: Plus, onSelect: () => addAtPlayhead(one) }, null] : []),
+      { label: t.removeMedia, icon: Trash2, kbd: "Del", danger: true, onSelect: () => askRemove(ids) },
+    ];
+  };
+
   const filters: { id: Filter; label: string }[] = [
     { id: "all", label: t.filterAll },
     { id: "video", label: t.filterVideo },
@@ -139,7 +205,25 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
           <FootageResults workspace={workspace} slug={slug} assets={assets} comp={comp} words={words} />
         </div>
       )}
-      <div className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-3 custom-scrollbar", searching && "hidden")}>
+      <div
+        ref={listRef}
+        tabIndex={-1}
+        className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-3 outline-none custom-scrollbar", searching && "hidden")}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setSelected(NONE);
+        }}
+        onKeyDown={(e) => {
+          if ((e.key === "Delete" || e.key === "Backspace") && picked.length && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            askRemove(picked);
+          } else if (e.key === "Escape" && picked.length) {
+            e.preventDefault();
+            e.stopPropagation();
+            setSelected(NONE);
+          }
+        }}
+      >
         {assets.length === 0 ? (
           <button
             type="button"
@@ -156,7 +240,7 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
               <div className="@container">
                 <div className="grid grid-cols-2 gap-x-2 gap-y-2.5 @[400px]:grid-cols-3">
                   {pictures.map((a) => (
-                    <AssetTile key={a.id} asset={a} used={used.has(a.id)} workspace={workspace} slug={slug} />
+                    <AssetTile key={a.id} asset={a} used={used.has(a.id)} picked={selected.has(a.id)} workspace={workspace} slug={slug} onPick={(e) => select(e, a.id)} onMenu={(e) => openMenu(e, a.id)} />
                   ))}
                 </div>
               </div>
@@ -164,7 +248,7 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
             {others.length > 0 && (
               <div className={cn("-mx-1.5", pictures.length > 0 && "mt-3")}>
                 {others.map((a) => (
-                  <AssetRow key={a.id} asset={a} used={used.has(a.id)} />
+                  <AssetRow key={a.id} asset={a} used={used.has(a.id)} picked={selected.has(a.id)} onPick={(e) => select(e, a.id)} onMenu={(e) => openMenu(e, a.id)} />
                 ))}
               </div>
             )}
@@ -176,11 +260,40 @@ export function MediaBin({ workspace, slug }: { workspace: string; slug: string 
           <span className="text-[12.5px] text-text-200">{t.dropHere}</span>
         </div>
       )}
+      {/* On the body: the cards sit in containers, which would hold a fixed menu inside them. */}
+      {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.ids)} onClose={() => setMenu(null)} />, document.body)}
+      {asking && <RemoveDialog ids={asking} onCancel={() => setAsking(null)} onConfirm={() => {
+        setAsking(null);
+        remove(asking);
+      }} />}
     </div>
   );
 }
 
 const EMPTY: Asset[] = [];
+const NONE: ReadonlySet<string> = new Set();
+
+/** Says what goes with the media before it's removed: its clips, and the texts left without their font. */
+function RemoveDialog({ ids, onConfirm, onCancel }: { ids: string[]; onConfirm(): void; onCancel(): void }) {
+  const t = useTranslations().videoPanel;
+  const tl = getTimelineState().timeline;
+  const uses = tl ? assetUses(tl, ids) : { clipIds: [], fontTexts: 0 };
+  const name = ids.length === 1 ? tl?.assets.find((a) => a.id === ids[0])?.name : undefined;
+  const n = uses.clipIds.length;
+  const clips = !n ? "" : name !== undefined ? (n === 1 ? t.removeMediaUsedOne : t.removeMediaUsed) : n === 1 ? t.removeMediaManyUsedOne : t.removeMediaManyUsed;
+  const fonts = uses.fontTexts ? t.removeMediaFont.replace("{n}", String(uses.fontTexts)) : "";
+  return (
+    <ConfirmDialog
+      title={name !== undefined ? t.removeMediaTitle.replace("{name}", name) : t.removeMediaTitleMany.replace("{n}", String(ids.length))}
+      message={[clips.replace("{n}", String(n)), fonts].filter(Boolean).join(" ")}
+      confirmLabel={t.removeConfirm}
+      cancelLabel={t.cancel}
+      danger
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
+  );
+}
 
 /** A pause this long while typing is the end of a word or of the search: typing never waits for results. */
 const PAUSE_MS = 180;
@@ -216,7 +329,7 @@ const soundLength = (secs: number) =>
   secs < 10 ? `${secs.toLocaleString(getLanguage(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s` : formatDuration(secs, 1);
 
 /** A sound or a font, in a line. */
-function AssetRow({ asset, used }: { asset: Asset; used: boolean }) {
+function AssetRow({ asset, used, picked, onPick, onMenu }: { asset: Asset; used: boolean } & Pickable) {
   const t = useTranslations().videoPanel;
   const placeable = asset.kind !== "font";
   return (
@@ -224,7 +337,14 @@ function AssetRow({ asset, used }: { asset: Asset; used: boolean }) {
       draggable={placeable}
       onDragStart={(e) => setAssetDragData(e.dataTransfer, asset.id)}
       onDoubleClick={placeable ? () => addAtPlayhead(asset) : undefined}
-      className={cn("group flex h-8 items-center gap-2 rounded-[6px] px-1.5 text-[12px] text-text-200 hover:bg-bg-200/70", placeable && "cursor-grab active:cursor-grabbing")}
+      onClick={onPick}
+      onContextMenu={onMenu}
+      data-picked={picked || undefined}
+      className={cn(
+        "group flex h-8 items-center gap-2 rounded-[6px] px-1.5 text-[12px] text-text-200",
+        picked ? "bg-accent/12" : "hover:bg-bg-200/70",
+        placeable && "cursor-grab active:cursor-grabbing",
+      )}
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center text-text-400">
         {asset.kind === "font" ? <span className="text-[13px] leading-none" style={{ fontFamily: asset.name }}>Aa</span> : <ClipIcon type={asset.kind} className="h-3.5 w-3.5" />}
@@ -237,7 +357,13 @@ function AssetRow({ asset, used }: { asset: Asset; used: boolean }) {
   );
 }
 
-function AssetTile({ asset, used, workspace, slug }: { asset: Asset; used: boolean; workspace: string; slug: string }) {
+interface Pickable {
+  picked: boolean;
+  onPick(e: React.MouseEvent): void;
+  onMenu(e: React.MouseEvent): void;
+}
+
+function AssetTile({ asset, used, picked, onPick, onMenu, workspace, slug }: { asset: Asset; used: boolean; workspace: string; slug: string } & Pickable) {
   const thumb = useAssetThumbnail(workspace, slug, asset);
   const preview = useAssetPreview(workspace, slug, asset);
   const t = useTranslations().videoPanel;
@@ -257,10 +383,16 @@ function AssetTile({ asset, used, workspace, slug }: { asset: Asset; used: boole
       draggable
       onDragStart={(e) => setAssetDragData(e.dataTransfer, asset.id)}
       onDoubleClick={() => addAtPlayhead(asset)}
+      onClick={onPick}
+      onContextMenu={onMenu}
+      data-picked={picked || undefined}
       className="group min-w-0 cursor-grab active:cursor-grabbing"
     >
       <div
-        className="relative aspect-[16/10] overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-200))] group-hover:ring-1 group-hover:ring-text-400"
+        className={cn(
+          "relative aspect-[16/10] overflow-hidden rounded-[6px] bg-[var(--studio-well,var(--bg-200))]",
+          picked ? "ring-2 ring-accent" : "group-hover:ring-1 group-hover:ring-text-400",
+        )}
         onPointerMove={seconds ? scrub : undefined}
         onPointerLeave={seconds ? preview.reset : undefined}
       >

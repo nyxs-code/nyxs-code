@@ -3,6 +3,7 @@
 import { invoke } from "@/lib/ipc";
 import * as edits from "@/lib/video/agentEdits";
 import { VideoToolError } from "@/lib/video/agentEdits";
+import { removeAssets } from "@/lib/video/removeAssets";
 import type { SceneClip } from "@/lib/video/timelineSchema";
 import { importMedia, listProjects } from "@/lib/video/videoApi";
 import { targetFor, type VideoTarget } from "@/lib/video/videoControl";
@@ -65,6 +66,29 @@ export const SCENE_TOOLS: VideoToolDef[] = [
         return {
           timeline: added.length ? { ...tl, assets: [...tl.assets, ...added] } : tl,
           message: `Imported (no clips yet; add them with add_clip):\n${assets.map((a) => `${a.id} ${a.kind} "${a.name}"${a.durationInFrames ? ` ${a.durationInFrames}f@${a.fps}` : ""}${a.width ? ` ${a.width}×${a.height}` : ""}`).join("\n")}${silent}`,
+        };
+      });
+    },
+  },
+  {
+    name: "remove_media",
+    description:
+      "Takes assets out of the project, as the media bin's \"Remove from project\" does: every clip that plays one of them goes too, in all compositions and on locked tracks, and texts in a removed font fall back to the default font. One undo step brings it all back. Files stay in media/ (the user's originals were never there). The answer says how many clips went; when the user didn't ask for those clips to go, tell them.",
+    inputSchema: schema({ asset_ids: { type: "array", items: { type: "string" }, description: "The assets' ids, as snapshot lists them." } }, ["asset_ids"]),
+    readOnly: false,
+    run: async ({ asset_ids }, ctx) => {
+      const ids = Array.isArray(asset_ids) ? asset_ids.map(String).map((id) => id.trim()).filter(Boolean) : [];
+      if (!ids.length) throw new VideoToolError("Pass the assets to remove in asset_ids.");
+      return edit(ctx, (tl) => {
+        const unknown = ids.filter((id) => !tl.assets.some((a) => a.id === id));
+        if (unknown.length) throw new VideoToolError(`No asset ${unknown.map((id) => `"${id}"`).join(", ")}. Assets: ${tl.assets.map((a) => `${a.id} (${a.kind} "${a.name}")`).join(", ") || "none"}.`);
+        const r = removeAssets(tl, ids);
+        const clips = r.clipIds.length ? `${r.clipIds.length} clip${r.clipIds.length === 1 ? "" : "s"} that used ${r.removed.length === 1 ? "it" : "them"} (${r.clipIds.join(", ")})` : "no clips (none used them)";
+        const fonts = r.fontTexts ? ` ${r.fontTexts} text${r.fontTexts === 1 ? "" : "s"} written in a removed font now show the default font.` : "";
+        return {
+          timeline: r.timeline,
+          clipIds: [],
+          message: `Removed ${r.removed.map((a) => `${a.id} "${a.name}"`).join(", ")} from the project and ${clips}.${fonts} The files stay in media/; undo brings everything back.`,
         };
       });
     },

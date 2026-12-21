@@ -4321,6 +4321,15 @@ export interface Translations {
     playerLoading: string;
     playerCopyMaking: string;
     playerCopyQueued: string;
+    removeMedia: string;
+    removeMediaTitle: string;
+    removeMediaTitleMany: string;
+    removeMediaUsedOne: string;
+    removeMediaUsed: string;
+    removeMediaManyUsedOne: string;
+    removeMediaManyUsed: string;
+    removeMediaFont: string;
+    removeConfirm: string;
   };
   videoAgent: {
     frameThumbnailAlt: string;
