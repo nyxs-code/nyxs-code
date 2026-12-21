@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { withSavedAssets } from "@/lib/video/timelineStore";
 import { assetFrame } from "@/lib/video/videoApi";
 import type { Asset } from "@/lib/video/timelineSchema";
 
@@ -30,7 +31,7 @@ export function useAssetPreview(workspace: string, slug: string, asset: Asset) {
         const at = f.next;
         f.next = null;
         f.busy = true;
-        assetFrame(workspace, slug, asset.id, Math.round(at * 4) / 4, true)
+        withSavedAssets(() => assetFrame(workspace, slug, asset.id, Math.round(at * 4) / 4, true))
           .then((path) => {
             if (f.alive) setUrl(convertFileSrc(path));
           })

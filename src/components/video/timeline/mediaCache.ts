@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { invoke } from "@/lib/ipc";
 import { LruMap } from "@/lib/lruMap";
+import { withSavedAssets } from "@/lib/video/timelineStore";
 
 export interface MediaProject {
   workspace: string;
@@ -18,7 +19,7 @@ function thumbnail(p: MediaProject, assetId: string): Promise<string | undefined
   const key = `${p.workspace}\n${p.slug}\n${assetId}`;
   let hit = thumbs.get(key);
   if (!hit) {
-    hit = invoke<string[]>("video_thumbnails", { workspace: p.workspace, slug: p.slug, assetId, count: 1 })
+    hit = withSavedAssets(() => invoke<string[]>("video_thumbnails", { workspace: p.workspace, slug: p.slug, assetId, count: 1 }))
       .then((paths) => (paths[0] ? convertFileSrc(paths[0]) : undefined))
       .catch(() => {
         thumbs.delete(key);
@@ -33,7 +34,7 @@ function waveform(p: MediaProject, assetId: string, buckets: number): Promise<nu
   const key = `${p.workspace}\n${p.slug}\n${assetId}\n${buckets}`;
   let hit = waves.get(key);
   if (!hit) {
-    hit = invoke<number[]>("video_waveform", { workspace: p.workspace, slug: p.slug, assetId, buckets }).catch(() => {
+    hit = withSavedAssets(() => invoke<number[]>("video_waveform", { workspace: p.workspace, slug: p.slug, assetId, buckets })).catch(() => {
       waves.delete(key);
       return [];
     });
@@ -72,7 +73,7 @@ function frameBlock(p: MediaProject, assetId: string, from: number, count: numbe
   const key = `${p.workspace}\n${p.slug}\n${assetId}\n${from}\n${count}`;
   let hit = frameBlocks.get(key);
   if (!hit) {
-    hit = invoke<string[]>("video_frames", { workspace: p.workspace, slug: p.slug, assetId, from, count })
+    hit = withSavedAssets(() => invoke<string[]>("video_frames", { workspace: p.workspace, slug: p.slug, assetId, from, count }))
       .then((paths) => new Map(paths.map((path, i) => [from + i, convertFileSrc(path)] as const)))
       .catch(() => {
         frameBlocks.delete(key);

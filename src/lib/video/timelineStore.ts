@@ -520,6 +520,18 @@ function rememberHash(hash: string | null | void): void {
   if (hash) knownHashes = [...knownHashes.filter((h) => h !== hash), hash].slice(-5);
 }
 
+/** Runs a backend call that finds an asset in timeline.json on disk, and once more after saving when
+ *  it fails: an asset just imported is in the document a moment before the save writes it, and a
+ *  card that asked in between kept its icon instead of the picture. */
+export async function withSavedAssets<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch {
+    await flushSave();
+    return call();
+  }
+}
+
 /** Writes the document now if it changed since the last write (also called on close). The backend
  *  writes off its main thread, where two saves could cross: each waits for the one before to answer,
  *  and one still waiting when a newer one comes is dropped, so an older document never lands last. */
