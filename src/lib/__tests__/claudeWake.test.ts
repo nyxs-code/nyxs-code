@@ -9,6 +9,7 @@ const fake = vi.hoisted(() => ({
   channels: new Map<string, { onmessage: (e: ProcessEvent) => void }>(),
   current: "",
   onUser: (_msg: Json) => {},
+  snapshot: async (): Promise<string | undefined> => undefined,
 }));
 
 vi.mock("@tauri-apps/api/core", () => {
@@ -30,6 +31,8 @@ vi.mock("@tauri-apps/api/core", () => {
         if (msg.type === "user") queueMicrotask(() => fake.onUser(msg));
         return undefined;
       }
+      if (cmd === "agent_shadow_snapshot") return fake.snapshot();
+      if (cmd === "agent_shadow_changed") return ["out.txt"];
       if (cmd === "claude_code_close_input") {
         fake.closed.push(args.runId as string);
         return undefined;
@@ -217,6 +220,39 @@ describe("a process kept waiting for Claude Code to speak again", () => {
     await streamClaudeCode({ model: opus, history: [{ role: "user", content: "start" }], workspace: "E:\\ws", planMode: false, effort: "high", onChunk: () => {}, onMessages: (m) => saved.push(...(m as unknown as Json[])) });
     const proc = await followUp("s-sched", saved, () => result("s-sched"));
     expect(proc.expectsWake).toBe(true);
+  });
+});
+
+describe("the snapshot after a turn's last command", () => {
+  it("doesn't keep a finished reply working, and its changes are still recorded", async () => {
+    let n = 0;
+    let taken = (_tree: string) => {};
+    // The one before the command is quick; the one after it, in a big folder, isn't.
+    fake.snapshot = () => (n++ === 0 ? Promise.resolve("t0") : new Promise((r) => (taken = r)));
+    fake.onUser = () => {
+      out({ type: "system", subtype: "init", session_id: "s-slow", tools: [] });
+      toolUse("slow-1", "Bash", { command: "npm run build" });
+      toolResult("slow-1", "ok");
+      textDelta("Done.");
+      result("s-slow");
+    };
+    const changes: Json[] = [];
+    vi.useFakeTimers();
+    try {
+      const turn = streamClaudeCode({ model: opus, history: [{ role: "user", content: "build" }], workspace: "E:\\ws", planMode: false, effort: "high", onChunk: () => {}, onShellChange: (c) => changes.push(c as unknown as Json) });
+      let ended = false;
+      void turn.then(() => (ended = true));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(n).toBe(2);
+      expect(ended).toBe(true);
+      expect(changes).toEqual([]);
+      taken("t1");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(changes).toMatchObject([{ before: "t0", after: "t1", files: ["out.txt"] }]);
+    } finally {
+      vi.useRealTimers();
+      fake.snapshot = async () => undefined;
+    }
   });
 });
 

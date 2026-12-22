@@ -1,4 +1,5 @@
 import type { LanguageModelV3, LanguageModelV3StreamPart } from "@ai-sdk/provider";
+import { letGo } from "./sseEnd";
 
 /** The error a stalled stream ends with; its text is what `isTransientStreamError` retries. */
 export function stallError(ms: number): DOMException {
@@ -40,6 +41,12 @@ export function withStallTimeout<M extends LanguageModelV3>(model: M, ms: number
             out.close();
           } else {
             out.enqueue(next.value);
+            // Nothing comes after it, but a provider may leave the connection open: the step ends
+            // here rather than failing at the limit with its reply already whole.
+            if (next.value.type === "finish") {
+              out.close();
+              letGo(reader, () => stop.abort());
+            }
           }
         } catch (err) {
           out.error(err);

@@ -64,6 +64,16 @@ describe("withStallTimeout", () => {
     expect(types).toEqual(["text-start", "text-delta", "text-end", "finish"]);
   });
 
+  it("ends with the reply when the provider leaves the connection open after it", async () => {
+    vi.useFakeTimers();
+    const { model, signal } = hanging([...text("Hi"), finish("stop")]);
+    const { stream } = await withStallTimeout(model, 60_000).doStream({ prompt: [] } as never);
+    expect((await readAll(stream)).map((p) => p.type)).toEqual(["text-start", "text-delta", "text-end", "finish"]);
+    expect(signal()?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(signal()?.aborted).toBe(true);
+  });
+
   it("passes the user's stop on to the provider", async () => {
     const { model, signal } = hanging(text("Hi"));
     const stop = new AbortController();

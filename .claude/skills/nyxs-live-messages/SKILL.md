@@ -32,6 +32,17 @@ another update was waiting for React lost its usage, its `responseMessages` (whe
 resumes the session) and its last text. After a compaction the chat then got stuck or lost its
 context ("keeps every change made while React has yet to apply another one").
 
+## "Working…" with the reply already whole
+
+First tell which it is: the status line's tok/s comes from the turn's clock (`genSpeed.ts`), which
+is dropped when the turn ends. Still showing a speed, the turn is really open and something in it
+waits; without one, a stale copy is on screen (the rule above). What waited, found 2026-12-21:
+
+- A provider that sends `[DONE]` (or its finish) and leaves the connection open: the AI SDK waits
+  for the close. `withStreamEnd` (`sseEnd.ts`) and `withStallTimeout` end the step at the reply's end.
+- The snapshot after a turn's last command, in a big folder: Claude Code's turn waits for it 3 s
+  at most (`SHELL_FINISH_WAIT_MS`). Nothing at a turn's end may wait without a limit.
+
 ## When changing this
 
 - Keep live copies keyed by chat and message (`keyOf`), and only for replies that stream.

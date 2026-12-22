@@ -102,10 +102,20 @@ async function readyRemoteMachine(t: ClaudeCodeTurn): Promise<void> {
 }
 
 const INTERRUPT_GRACE_MS = 4000;
+/** How long a finished turn waits for the snapshot after its last command. */
+const SHELL_FINISH_WAIT_MS = 3000;
 /** What its errors call it. */
 const AGENT = "Claude Code";
 /** The head of a session whose last turn left nothing in the chat: no reply's message is it. */
 const STOPPED_HEAD = "stopped";
+
+/** Waits for `work`, at most `ms`; it goes on by itself after that. */
+async function settledWithin(work: Promise<void> | undefined, ms: number): Promise<void> {
+  if (!work) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work.catch(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]);
+  clearTimeout(timer);
+}
 
 /** Runs one turn on `proc`: sends `content` as the user's message, or, when it is null, takes
  *  over the turn Claude Code already started on its own (see onUnattended). */
@@ -196,8 +206,10 @@ async function runTurn(t: ClaudeCodeTurn, proc: LiveProcess, content: Json[] | n
   } finally {
     setCompacting(c, false);
     setRetrying(c, null);
-    // Before the turn's end is reported, so a rewind right after it already has its commands.
-    await c.shell?.finish();
+    // Before the turn's end is reported, so a rewind right after it already has its commands. In a
+    // big folder the snapshot takes far longer than that's worth: the reply was whole and still said
+    // "Working…". Past the wait the turn ends, and the changes are recorded when it's done.
+    await settledWithin(c.shell?.finish(), SHELL_FINISH_WAIT_MS);
     for (const off of releaseOnEnd) off?.();
     if (st.settleTimer) clearTimeout(st.settleTimer);
     if (st.steerTimer) clearTimeout(st.steerTimer);
