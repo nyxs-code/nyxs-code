@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import { warmModelRegistry } from "@/lib/modelBasics";
 import { agentCliDefaultEnabled, agentCliOf, fetchAgentCliModels, hasAgentCliPlaceholder, AGENT_CLI_PROVIDERS } from "@/lib/agentCli";
 import { useNyxsModel } from "@/lib/nyxsProvider";
-import { fetchClaudeCodeModels, startClaudeCodeMaintenance } from "@/lib/claudeCode";
+import { fetchClaudeCodeModels, onClaudeCodeUpdated, startClaudeCodeMaintenance } from "@/lib/claudeCode";
 import { startCodexMaintenance } from "@/lib/codexUpdate";
 import { listenForRequests, startMcpBridge } from "@/lib/mcpBridge";
 import { PROVIDERS, type ProviderId } from "@/lib/models";
@@ -23,6 +23,17 @@ export function useProviderModels(settings: Settings, setSettings: Dispatch<SetS
   useEffect(() => { void warmModelRegistry(); }, []);
   useNyxsModel(setSettings);
 
+  const refreshClaudeModels = useCallback(() => {
+    void fetchClaudeCodeModels().then(
+      (models) =>
+        setSettings((prev) => {
+          const cfg = prev["claude-code"];
+          const valid = new Set(models.map((m) => m.id));
+          return { ...prev, "claude-code": { ...cfg, models, enabled: (cfg.enabled ?? []).filter((id) => valid.has(id)) } };
+        }),
+      () => { /* keep the saved list */ },
+    );
+  }, [setSettings]);
   const claudeModelsRefreshed = useRef(false);
   const claudeCodeReady = Boolean(settings["claude-code"]?.apiKey?.trim() && settings["claude-code"]?.models?.length);
   useEffect(() => {
@@ -30,17 +41,12 @@ export function useProviderModels(settings: Settings, setSettings: Dispatch<SetS
     return afterStartup(() => {
       if (claudeModelsRefreshed.current) return;
       claudeModelsRefreshed.current = true;
-      void fetchClaudeCodeModels().then(
-        (models) =>
-          setSettings((prev) => {
-            const cfg = prev["claude-code"];
-            const valid = new Set(models.map((m) => m.id));
-            return { ...prev, "claude-code": { ...cfg, models, enabled: (cfg.enabled ?? []).filter((id) => valid.has(id)) } };
-          }),
-        () => { /* keep the saved list */ },
-      );
+      refreshClaudeModels();
     });
-  }, [claudeCodeReady, setSettings]);
+  }, [claudeCodeReady, refreshClaudeModels]);
+  // A new version of the CLI can bring new models, and move "opus" to one: without this the
+  // picker kept the old name until Nyxs was started again.
+  useEffect(() => (claudeCodeReady ? onClaudeCodeUpdated(refreshClaudeModels) : undefined), [claudeCodeReady, refreshClaudeModels]);
   useEffect(() => {
     if (!claudeCodeReady) return;
     let stop: (() => void) | null = null;

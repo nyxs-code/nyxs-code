@@ -8,9 +8,19 @@ export interface ModelPrice {
 }
 
 const PRICING: Array<{ match: RegExp; price: ModelPrice }> = [
-  { match: /opus-4|claude-opus/i, price: { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 } },
-  { match: /sonnet-4|claude-3[.-]?7-sonnet|claude-sonnet/i, price: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } },
-  { match: /haiku-4|claude-3[.-]?5-haiku|claude-haiku/i, price: { input: 0.8, output: 4, cacheRead: 0.08, cacheWrite: 1 } },
+  // Claude: each family's older versions first; its last row prices the current one and any newer
+  // one, which the saved copy of models.dev can take a day to list.
+  { match: /opus-4(?:[.-][01])?(?![.\d]|-\d{1,2}(?!\d))/i, price: { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 } },
+  { match: /opus-4|opus-5(?![.-]\d)/i, price: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 } },
+  { match: /claude-opus/i, price: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 } },
+  { match: /sonnet-4|claude-3[.-]?[57]-sonnet/i, price: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } },
+  { match: /sonnet-5(?![.-]\d)/i, price: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 } },
+  { match: /claude-sonnet/i, price: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 } },
+  { match: /claude-3[.-]?5-haiku/i, price: { input: 0.8, output: 4, cacheRead: 0.08, cacheWrite: 1 } },
+  { match: /haiku-4/i, price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 } },
+  { match: /claude-haiku/i, price: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 } },
+  { match: /fable-5(?:[.-]1)?(?![.\d]|-\d)/i, price: { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 } },
+  { match: /claude-fable/i, price: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 } },
   { match: /claude-3-opus/i, price: { input: 15, output: 75 } },
   { match: /claude-3-haiku/i, price: { input: 0.25, output: 1.25 } },
 

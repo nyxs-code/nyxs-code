@@ -12,7 +12,7 @@ const google = (apiModel: string) => m("google", apiModel);
 
 describe("thinking on Claude through Anthropic's API", () => {
   it("sets the depth with effort on the models that think adaptively", () => {
-    for (const id of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-4-6"]) {
+    for (const id of ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-4-6"]) {
       expect(supportsThinking(anthropic(id)), id).toBe(true);
       expect(thinkingOptions(anthropic(id), "medium", false), id).toEqual({
         providerOptions: { anthropic: { effort: "medium", thinking: { type: "adaptive", display: "summarized" } } },
@@ -67,6 +67,27 @@ describe("thinking on Claude through Anthropic's API", () => {
     await generateText({ model: client("claude-opus-4-8"), prompt: "hola", maxRetries: 0, providerOptions }).catch(() => undefined);
     expect(body.thinking).toEqual({ type: "adaptive", display: "summarized" });
     expect(body.output_config).toEqual({ effort: "xhigh" });
+  });
+
+  it("lets the 5.6 models drop reasoning that no longer matches instead of refusing the turn", async () => {
+    const { createAnthropic } = await import("@ai-sdk/anthropic");
+    let body: Record<string, unknown> = {};
+    let betas = "";
+    const client = createAnthropic({
+      apiKey: "test",
+      fetch: (async (_url: string, init: RequestInit) => {
+        body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        betas = new Headers(init.headers).get("anthropic-beta") ?? "";
+        throw new Error("captured");
+      }) as unknown as typeof fetch,
+    });
+    for (const id of ["claude-opus-5-6", "claude-sonnet-5-6"]) {
+      const providerOptions = thinkingOptions(anthropic(id), "extra", false).providerOptions as Parameters<typeof generateText>[0]["providerOptions"];
+      await generateText({ model: client(id), prompt: "hola", maxRetries: 0, providerOptions }).catch(() => undefined);
+      expect(body.thinking, id).toEqual({ type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } });
+      expect(body.output_config, id).toEqual({ effort: "xhigh" });
+      expect(betas, id).toContain("thinking-binding-controls-2026-08-01");
+    }
   });
 
   it("sends nothing to the Claude models that can't think", () => {

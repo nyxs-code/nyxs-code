@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const DEFAULT_MODEL = "claude-opus-4-8";
+export const DEFAULT_MODEL = "claude-opus-5-6";
 
 export const DEFAULT_CLEANUP_PERIOD_DAYS = 30;
 

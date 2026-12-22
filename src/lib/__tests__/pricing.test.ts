@@ -2,16 +2,40 @@ import { describe, it, expect } from "vitest";
 import { estimateCostUsd, modelPricing, hasPricing, formatUsd } from "@/lib/pricing";
 
 describe("estimateCostUsd", () => {
-  it("prices Opus 4 input/output per 1M", () => {
-    expect(estimateCostUsd("claude-opus-4-8", { inputTokens: 1_000_000, outputTokens: 0 })).toBeCloseTo(15);
-    expect(estimateCostUsd("claude-opus-4-8", { inputTokens: 0, outputTokens: 1_000_000 })).toBeCloseTo(75);
+  it("prices Opus 4.8 input/output per 1M", () => {
+    expect(estimateCostUsd("claude-opus-4-8", { inputTokens: 1_000_000, outputTokens: 0 })).toBeCloseTo(5);
+    expect(estimateCostUsd("claude-opus-4-8", { inputTokens: 0, outputTokens: 1_000_000 })).toBeCloseTo(25);
     expect(estimateCostUsd("claude-opus-4-8", { inputTokens: 500_000, outputTokens: 200_000 })).toBeCloseTo(
-      15 * 0.5 + 75 * 0.2,
+      5 * 0.5 + 25 * 0.2,
     );
   });
 
   it("prices Sonnet 4", () => {
     expect(estimateCostUsd("claude-sonnet-4-6", { inputTokens: 1_000_000, outputTokens: 1_000_000 })).toBeCloseTo(18);
+  });
+
+  it("prices each Claude version as Anthropic lists it, and a newer one as the current", () => {
+    const listed: Record<string, [number, number]> = {
+      "claude-opus-5-6": [4, 20],
+      "claude-opus-5-5": [4, 20],
+      "claude-opus-6": [4, 20],
+      "claude-opus-5": [5, 25],
+      "anthropic/claude-opus-4.8": [5, 25],
+      "claude-opus-4-5-20251101": [5, 25],
+      "claude-opus-4-1-20250805": [15, 75],
+      "claude-opus-4-20250514": [15, 75],
+      "claude-sonnet-5-6": [2, 10],
+      "claude-sonnet-5": [2, 10],
+      "claude-sonnet-4-5": [3, 15],
+      "claude-3-7-sonnet-20250219": [3, 15],
+      "claude-haiku-5-5": [0.1, 0.5],
+      "claude-haiku-4-5-20251001": [1, 5],
+      "claude-fable-5-2": [8, 40],
+      "claude-fable-5-1": [10, 50],
+      "claude-fable-5": [10, 50],
+      "claude-3-opus-20240229": [15, 75],
+    };
+    for (const [id, [input, output]] of Object.entries(listed)) expect(modelPricing(id), id).toMatchObject({ input, output });
   });
 
   it("discounts cached-read tokens and removes them from full-price input", () => {
@@ -20,7 +44,7 @@ describe("estimateCostUsd", () => {
       outputTokens: 0,
       cacheReadTokens: 800_000,
     });
-    expect(cost).toBeCloseTo((200_000 * 15 + 800_000 * 1.5) / 1e6);
+    expect(cost).toBeCloseTo((200_000 * 5 + 800_000 * 0.5) / 1e6);
   });
 
   it("matches the most specific pattern first", () => {
