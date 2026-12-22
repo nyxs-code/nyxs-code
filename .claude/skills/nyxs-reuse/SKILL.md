@@ -50,6 +50,8 @@ Pieces go where both windows can load them: `src/components/ui/` or `src/lib/`, 
 | Settings pages and rows | `SettingsShell`, `PaneGroup`, `PaneRow`, `SettingsToggle` | own rows or switches |
 | Menus | skill nyxs-menus; in the editors `CascadeMenu` | a new popover |
 | Dialogs and buttons | `ConfirmDialog`, `Button` (skill nyxs-dialogs) | `fixed inset-0` by hand |
+| A notice under a reply that didn't end as it should | `ReplyWarning` (`components/message/`) | another amber strip |
+| Comments on lines of code | `lib/diffComments.ts` + `CommentCard`, `ReviewBar` (Changes and Files share them) | a second list of comments |
 | Hints | `data-tooltip` (skill nyxs-tooltips) | `title`, own bubbles |
 | The account's menu | `AccountMenu` | another one per window |
 | Window buttons | `WindowControls` | own minimize and close |
