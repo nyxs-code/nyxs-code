@@ -17,15 +17,19 @@ import {
   type DiffComment,
 } from "@/lib/diffComments";
 
-/** The "+" in a diff line's gutter, shown while the line is hovered. */
-export function CommentButton({ onClick }: { onClick: () => void }) {
+/** The "+" in a line's gutter, shown while the line is hovered (`shown`: where the pointer can't
+ *  tell, as under the Files panel's text box). */
+export function CommentButton({ onClick, shown }: { onClick: () => void; shown?: boolean }) {
   const t = useTranslations().diffComments;
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={t.add}
-      className="absolute left-0.5 top-0.5 z-[1] flex h-4 w-4 items-center justify-center rounded-[4px] bg-accent text-white opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 transition-opacity"
+      className={cn(
+        "absolute left-0.5 top-0.5 z-[1] flex h-4 w-4 items-center justify-center rounded-[4px] bg-accent text-white group-hover/line:opacity-100 focus-visible:opacity-100 transition-opacity",
+        shown ? "opacity-100" : "opacity-0",
+      )}
     >
       <Plus className="h-3 w-3" />
     </button>
@@ -86,7 +90,7 @@ function CommentEditor({ id, workspace }: { id: string; workspace: string }) {
   );
 }
 
-function CommentCard({ comment, workspace }: { comment: DiffComment; workspace: string }) {
+export function CommentCard({ comment, workspace }: { comment: DiffComment; workspace: string }) {
   const t = useTranslations().diffComments;
   if (comment.editing) return <CommentEditor id={comment.id} workspace={workspace} />;
   return (

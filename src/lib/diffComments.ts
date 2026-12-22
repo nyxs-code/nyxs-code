@@ -19,6 +19,8 @@ export interface DiffComment {
   text: string;
   /** Its text is being written (see `diffDraft`). */
   editing?: boolean;
+  /** Written on the file itself, in the Files panel, and not on its changes. */
+  onFile?: boolean;
 }
 
 /** Asks the app to open the changes panel, at a file when one is given (detail: its path). */
@@ -92,7 +94,7 @@ export function addDiffComment(workspace: string, c: Omit<DiffComment, "id" | "e
 }
 
 /** Starts a comment on a line, with the box to write it open. */
-export function startDiffComment(workspace: string, c: Pick<DiffComment, "path" | "side" | "line" | "code">, file: DiffFile): void {
+export function startDiffComment(workspace: string, c: Pick<DiffComment, "path" | "side" | "line" | "code" | "onFile">, file?: DiffFile): void {
   // A box left without a word gives way to the new one.
   const left = (o: DiffComment) => !o.text && !diffDraft(o.id).text.trim();
   if (diffComments(workspace).some((o) => !o.text && !left(o) && o.path === c.path && o.side === c.side && o.line === c.line)) return;
@@ -168,8 +170,9 @@ async function locate(workspace: string, list: DiffComment[], files?: DiffFile[]
 
 const latest = new Map<string, number>();
 
-/** Moves the comments to where their lines are after the changes were read again. */
-export async function placeDiffComments(workspace: string, files: DiffFile[]): Promise<void> {
+/** Moves the comments to where their lines are after the changes were read again. Without `files`
+ *  (a file changed while it's open in the Files panel), only the ones on lines a file has now. */
+export async function placeDiffComments(workspace: string, files?: DiffFile[]): Promise<void> {
   if (!diffComments(workspace).length) return;
   const turn = (latest.get(workspace) ?? 0) + 1;
   latest.set(workspace, turn);
@@ -205,9 +208,10 @@ const SEND_WAIT_MS = 1500;
  *  It goes like a message the user typed (queued while the agent works). Their lines are looked
  *  for first, since the agent may have changed the files after the view read them, and a comment
  *  whose line couldn't be checked goes without its number. */
-export function sendDiffReview(workspace: string, labels: { intro: string; removedLine: string }): boolean {
+export function sendDiffReview(workspace: string, labels: { intro: string; introFiles?: string; removedLine: string }): boolean {
   const list = saved(workspace);
   if (!list.length) return false;
+  const intro = (list.every((c) => c.onFile) && labels.introFiles) || labels.intro;
   const toCheck = new Set(list.filter((c) => c.side === "new" && anchors.has(c.id)).map((c) => c.id));
   const given = new Promise<null>((done) => setTimeout(() => done(null), SEND_WAIT_MS));
   const located = Promise.race([locate(workspace, list), given]);
@@ -217,7 +221,7 @@ export function sendDiffReview(workspace: string, labels: { intro: string; remov
       const checked = !toCheck.has(c.id) || (!!found && !found.unread.has(c.id));
       return checked ? { ...c, ...found?.places.get(c.id) } : { ...c, line: null };
     });
-    window.dispatchEvent(new CustomEvent<string>(VISUAL_PROMPT_EVENT, { detail: formatDiffReview(placed, labels) }));
+    window.dispatchEvent(new CustomEvent<string>(VISUAL_PROMPT_EVENT, { detail: formatDiffReview(placed, { ...labels, intro }) }));
   });
   return true;
 }

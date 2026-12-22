@@ -3235,6 +3235,7 @@ const t: Translations = {
     send: "Kirim",
     intro: "Komentar tentang perubahan:",
     removedLine: "(baris yang dihapus)",
+    introFiles: "Komentar tentang kode:",
   },
   reviewCard: {
     title: "Tinjauan kode",

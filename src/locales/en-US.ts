@@ -3235,6 +3235,7 @@ const t: Translations = {
     send: "Send",
     intro: "Comments on the changes:",
     removedLine: "(removed line)",
+    introFiles: "Comments on the code:",
   },
   reviewCard: {
     title: "Code review",

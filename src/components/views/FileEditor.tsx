@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
 import type { Written } from "@/tools/context";
 import { tokenize, langFromPath, type Token } from "@/lib/highlight";
@@ -9,6 +9,9 @@ import { subscribeSettings } from "@/lib/settingsRuntime";
 import { fileActivity } from "@/lib/fileActivity";
 import { noteUserAction } from "@/lib/remote";
 import { CODE_TEXT } from "@/lib/appearance";
+import { placeDiffComments, sendDiffReview, startDiffComment, useDiffComments, type DiffComment } from "@/lib/diffComments";
+import { FileLooseComments, ReviewBar } from "@/components/diff/DiffComments";
+import { LineNotes } from "./LineNotes";
 
 const LINE = `leading-[1.54] font-mono ${CODE_TEXT}`;
 const AUTO_SAVE_MS = 800;
@@ -21,16 +24,37 @@ const sameTokens = (a: Token[], b: Token[]) => a.length === b.length && a.every(
 /** One row of the highlighted code under the text box. Memoized by what it shows: a keystroke
  *  tokenizes the file again, and only the rows whose tokens changed are drawn again. */
 const CodeLine = memo(
-  function CodeLine({ n, tokens }: { n: number; tokens: Token[] }) {
+  function CodeLine({ n, tokens, hovered, notes, workspace, onComment }: {
+    n: number;
+    tokens: Token[];
+    hovered: boolean;
+    notes: DiffComment[] | undefined;
+    workspace: string | null;
+    onComment: (n: number) => void;
+  }) {
     return (
-      <div className="relative">
-        <span className="absolute right-full w-12 select-none pr-4 text-right tabular-nums text-text-500">{n}</span>
-        {tokens.length === 0 ? " " : tokens.map((tok, j) => <span key={j} className={tok.cls}>{tok.text}</span>)}
+      <div className="group/line relative">
+        <span aria-hidden className="absolute right-full w-12 select-none pr-4 text-right tabular-nums text-text-500">{n}</span>
+        {workspace && <LineNotes workspace={workspace} notes={notes} hovered={hovered} onAdd={() => onComment(n)} />}
+        <span aria-hidden>{tokens.length === 0 ? " " : tokens.map((tok, j) => <span key={j} className={tok.cls}>{tok.text}</span>)}</span>
       </div>
     );
   },
-  (a, b) => a.n === b.n && sameTokens(a.tokens, b.tokens),
+  (a, b) =>
+    a.n === b.n && a.hovered === b.hovered && a.notes === b.notes && a.workspace === b.workspace && a.onComment === b.onComment && sameTokens(a.tokens, b.tokens),
 );
+
+/** The row at `y`, from the top of the code. Rows are in order and as tall as their text wraps. */
+function rowAt(rows: HTMLCollection, y: number): number {
+  let low = 0;
+  let high = rows.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if ((rows[mid] as HTMLElement).offsetTop <= y) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
 
 /** What the Files panel needs to ask before leaving the file: changes that would be lost (auto
  *  save off), and a save that says whether it landed. */
@@ -42,8 +66,12 @@ export interface LeaveGuard {
 /** A file in the Files panel, editable: a transparent text
  *  box over the highlighted code. Saves on its own after a pause (or with Save, when auto save is
  *  off in Settings), and never overwrites a change made on disk meanwhile without asking. */
-export function FileEditor({ path, diskText, diskMtime, readOnly, onLeaveGuard }: {
+export function FileEditor({ path, rel, workspace = null, diskText, diskMtime, readOnly, onLeaveGuard }: {
   path: string;
+  /** Its path in the project, as its comments name it. */
+  rel?: string;
+  /** The project its line comments go with; without one, lines can't be commented. */
+  workspace?: string | null;
   diskText: string;
   diskMtime: number | null;
   readOnly: boolean;
@@ -151,6 +179,29 @@ export function FileEditor({ path, diskText, diskMtime, readOnly, onLeaveGuard }
   const shownText = useDeferredValue(text);
   const lines = useMemo(() => toLines(tokenize(shownText, langFromPath(path))), [shownText, path]);
 
+  // Comments on lines, the same ones as in Changes: written here they are sent together with those.
+  const commentable = rel && workspace ? workspace : null;
+  const tComments = useTranslations().diffComments;
+  const allNotes = useDiffComments(commentable);
+  const notesByLine = useMemo(() => {
+    const out = new Map<number, DiffComment[]>();
+    for (const c of allNotes) if (c.path === rel && c.side === "new" && c.line !== null) out.set(c.line, [...(out.get(c.line) ?? []), c]);
+    return out;
+  }, [allNotes, rel]);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const textRef = useRef(text);
+  useEffect(() => { textRef.current = text; }, [text]);
+  const comment = useCallback(
+    (n: number) => {
+      if (commentable && rel) startDiffComment(commentable, { path: rel, side: "new", line: n, code: textRef.current.split("\n")[n - 1] ?? "", onFile: true });
+    },
+    [commentable, rel],
+  );
+  // The lines moved, here or on disk: the comments go with them.
+  useEffect(() => {
+    if (commentable) void placeDiffComments(commentable);
+  }, [commentable, diskText, saved]);
+
   // The text box is as tall as the file and the panel scrolls, so the panel follows the caret.
   const scrollRef = useRef<HTMLDivElement>(null);
   const preRef = useRef<HTMLPreElement>(null);
@@ -172,6 +223,11 @@ export function FileEditor({ path, diskText, diskMtime, readOnly, onLeaveGuard }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
       void save();
+      return;
+    }
+    // As in Changes: every comment goes to the agent.
+    if (commentable && e.key === "Enter" && (e.ctrlKey || e.metaKey) && sendDiffReview(commentable, tComments)) {
+      e.preventDefault();
       return;
     }
     if (readOnly || e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -211,13 +267,28 @@ export function FileEditor({ path, diskText, diskMtime, readOnly, onLeaveGuard }
           ) : null}
         </div>
       )}
+      {commentable && <ReviewBar workspace={commentable} />}
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar">
-        <div className="pb-4 pl-12">
+        {commentable && rel && (
+          <FileLooseComments workspace={commentable} path={rel} isDrawn={(side, line) => side === "old" || line <= lines.length} />
+        )}
+        <div
+          className="pb-4 pl-12"
+          onMouseMove={(e) => {
+            const rows = preRef.current?.children;
+            if (!commentable || !rows?.length) return;
+            const n = rowAt(rows, e.clientY - preRef.current!.getBoundingClientRect().top) + 1;
+            if (n !== hovered) setHovered(n);
+          }}
+          onMouseLeave={() => setHovered(null)}
+        >
           <div className="relative">
             {/* Long lines wrap, like the chat, so there is no sideways scroll. The text box wraps
                 the same way over it, and each number sits beside its row, however tall it gets. */}
-            <pre ref={preRef} aria-hidden className={`m-0 whitespace-pre-wrap break-words pr-6 ${LINE}`}>
-              {lines.map((line, i) => <CodeLine key={i} n={i + 1} tokens={line} />)}
+            <pre ref={preRef} className={`m-0 whitespace-pre-wrap break-words pr-6 ${LINE}`}>
+              {lines.map((line, i) => (
+                <CodeLine key={i} n={i + 1} tokens={line} hovered={hovered === i + 1} notes={notesByLine.get(i + 1)} workspace={commentable} onComment={comment} />
+              ))}
             </pre>
             <textarea
               ref={areaRef}

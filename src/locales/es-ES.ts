@@ -3268,6 +3268,7 @@ const t: Translations = {
     send: "Enviar",
     intro: "Comentarios sobre los cambios:",
     removedLine: "(línea eliminada)",
+    introFiles: "Comentarios sobre el código:",
   },
   reviewCard: {
     title: "Revisión de código",

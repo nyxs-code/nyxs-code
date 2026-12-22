@@ -3219,6 +3219,7 @@ export interface Translations {
     send: string;
     intro: string;
     removedLine: string;
+    introFiles: string;
   };
   reviewCard: {
     title: string;

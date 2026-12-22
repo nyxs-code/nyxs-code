@@ -3235,6 +3235,7 @@ const t: Translations = {
     send: "भेजें",
     intro: "बदलावों पर टिप्पणियाँ:",
     removedLine: "(हटाई गई पंक्ति)",
+    introFiles: "कोड पर टिप्पणियाँ:",
   },
   reviewCard: {
     title: "कोड समीक्षा",

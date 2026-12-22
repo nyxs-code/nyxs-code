@@ -102,7 +102,7 @@ export function FilePreview({ path, label, refreshKey, workspace, onLeaveGuard }
       </div>
       {editable && loaded?.kind === "text" ? (
         <div className="flex-1 min-h-0">
-          <FileEditor key={path} path={path} diskText={loaded.text} diskMtime={loaded.mtime} readOnly={readOnly} onLeaveGuard={onLeaveGuard} />
+          <FileEditor key={path} path={path} rel={label} workspace={workspace} diskText={loaded.text} diskMtime={loaded.mtime} readOnly={readOnly} onLeaveGuard={onLeaveGuard} />
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar">
