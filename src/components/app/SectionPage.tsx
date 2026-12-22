@@ -14,8 +14,8 @@ const ProjectsPage = lazyDialog(() => import("@/components/projects/ProjectsPage
 /** The full page of a section other than the chats. */
 export function SectionPage({
   section, workspace, startChatWithPrompt, projectsApi, modelOptions, effectiveModel, recentsSessions, recentsArchived, resumeSession,
-  refreshSessions, newSession, navToCode, sidebarHandlers, artifactNav, runRoutine, t, tApp,
-}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newSession" | "navToCode" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "t" | "tApp">) {
+  refreshSessions, newSession, navToCode, sidebarHandlers, artifactNav, runRoutine, streamingIds, blockedIds, t, tApp,
+}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newSession" | "navToCode" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "streamingIds" | "blockedIds" | "t" | "tApp">) {
   const unarchive = async (s: SessionSummary) => {
     if (s.cloud) cloudSessions().archive(s.id, false);
     else await sessionActions.unarchiveSession(s, { refreshSessions });
@@ -65,6 +65,10 @@ export function SectionPage({
           onStartChat={startChatWithPrompt}
           models={modelOptions}
           defaultModel={effectiveModel}
+          workingIds={streamingIds}
+          blockedIds={blockedIds}
+          hasSession={(id) => streamingIds.has(id) || recentsSessions.some((s) => s.id === id) || recentsArchived.some((s) => s.id === id)}
+          onOpenSession={(id, ws) => { void resumeSession(id, ws); }}
         />
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-4">

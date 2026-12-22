@@ -2273,6 +2273,15 @@ export interface Translations {
     tplFlakyName: string;
     tplFlakyDesc: string;
     tplFlakyPrompt: string;
+    runRunning: string;
+    runNeedsYou: string;
+    runDone: string;
+    runFailed: string;
+    runStopped: string;
+    notRunFolder: string;
+    notRunPaused: string;
+    notRunSkipped: string;
+    openRun: string;
   };
   onboarding: {
     stepsLabel: string;

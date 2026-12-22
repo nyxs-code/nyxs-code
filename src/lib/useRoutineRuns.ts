@@ -5,6 +5,7 @@ import { setRoutineModels, startScheduler, type RoutineModels } from "@/lib/sche
 import type { ScheduledTask } from "@/lib/scheduledTasks";
 import { getModel } from "@/lib/models";
 import { isCloudPath } from "@/lib/remote";
+import { noteRoutineNotRun } from "@/lib/routineStatus";
 import { hasKey, type Settings } from "@/lib/settings";
 
 /** How long a run waits for its folder to be the open one, after it was opened. */
@@ -63,7 +64,10 @@ export function useRoutineRuns({
         return new Promise<void>((r) => setTimeout(r, 0));
       };
       // A paused project's routines don't run (Settings › Advanced of the project).
-      if (routinePaused(folder)) return Promise.resolve();
+      if (routinePaused(folder)) {
+        noteRoutineNotRun(task.id, "paused");
+        return Promise.resolve();
+      }
       // One in the cloud runs there: its folder doesn't have to be the open one.
       if (!folder || folder === workspaceRef.current || isCloudPath(folder)) return begin();
       const opened = () =>
@@ -84,6 +88,7 @@ export function useRoutineRuns({
         });
         if (ok && (await opened())) return begin();
         console.warn(`[routines] "${task.name}" didn't run: its folder couldn't be opened (${folder})`);
+        noteRoutineNotRun(task.id, "folder");
         noticeRoutineNotRun({ name: task.name, folder });
       });
       queueRef.current = turn.catch(() => undefined);

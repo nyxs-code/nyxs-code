@@ -47,6 +47,8 @@ import { usePromptSuggestion } from "@/lib/usePromptSuggestion";
 import { setShownChats } from "@/lib/streamBuffer";
 import { setNotifyContext } from "@/lib/notify";
 import { markScheduledChat } from "@/lib/notificationPrefs";
+import { noteRoutineStarted, noteRoutineTurnEnded } from "@/lib/routineStatus";
+import { lastWrapUpOf } from "@/lib/turnWrapUp";
 import { usePublishFolderSessions } from "@/lib/folderSessions";
 import { useSessionWorktrees } from "@/lib/useSessionWorktrees";
 import { setSessionEnvironments } from "@/lib/environments";
@@ -488,7 +490,7 @@ export default function App() {
     title: string,
     prompt: string,
     // A scheduled task can pick its own model and permission mode.
-    opts: { model?: string; permissionMode?: PermissionMode; scheduled?: boolean; workspace?: string } = {},
+    opts: { model?: string; permissionMode?: PermissionMode; scheduled?: boolean; workspace?: string; onStarted?: (chatId: string, folder: string | null) => void } = {},
   ) => {
     const model = opts.model && modelOptions.some((m) => m.id === opts.model) ? opts.model : effectiveModel;
     const folder = opts.workspace ?? workspace;
@@ -506,6 +508,7 @@ export default function App() {
     const id = newChatId(chats);
     // Its alerts go by Settings › Notifications › Scheduled tasks.
     if (opts.scheduled) markScheduledChat(id);
+    opts.onStarted?.(id, workspace);
     const chat: Chat = { id, title, workspace, messages: [], model, permissionMode: opts.permissionMode ?? modeRef.current };
     hydratedRef.current.add(id);
     setChats((prev) => [chat, ...prev]);
@@ -522,7 +525,7 @@ export default function App() {
   const importCliSession = (session: CliSessionSummary, messages: CliMessage[]) => continueCliSession(session, messages, { workspace, chats, effectiveModel, modeRef, hydratedRef, setChats, setActiveId, setSection, refreshSessions });
 
   const startRoutine = (task: ScheduledTask) =>
-    startChatWithPrompt(task.name || "Routine", task.prompt, { model: task.model, permissionMode: task.permissionMode, scheduled: true, ...(isCloudPath(task.workspace) && { workspace: task.workspace }) });
+    startChatWithPrompt(task.name || "Routine", task.prompt, { model: task.model, permissionMode: task.permissionMode, scheduled: true, onStarted: (chatId, folder) => noteRoutineStarted(task.id, chatId, folder), ...(isCloudPath(task.workspace) && { workspace: task.workspace }) });
 
   // A clicked notification opens its session, Settings closed (see agent/notify.rs).
   const openFromNotification = (id: string) => {
@@ -655,8 +658,9 @@ export default function App() {
       projectTurnEnded(chatId, outcome);
       // A goal set with /goal: checked, and another turn while it isn't met.
       void goalTurnEnded(chatId, outcome, goalEnvRef.current(), failure);
-      // The session's mods hear the reply, and the ones the agent wrote load now.
       const last = liveChatsRef.current.find((c) => c.id === chatId)?.messages.at(-1);
+      noteRoutineTurnEnded(chatId, outcome, { error: failure?.message, replyStop: last?.replyStop, needsYou: !!lastWrapUpOf(last)?.blocked });
+      // The session's mods hear the reply, and the ones the agent wrote load now.
       void (async () => {
         if (last?.role === "assistant" && typeof last.content === "string") await modHost.responded(chatId, last.content);
         await modHost.turnEnded(chatId);
@@ -1091,7 +1095,7 @@ export default function App() {
           section={section} workspace={workspace} startChatWithPrompt={startChatWithPrompt} projectsApi={projectsApi} modelOptions={modelOptions}
           effectiveModel={effectiveModel} recentsSessions={recentsSessions} recentsArchived={recentsArchived} resumeSession={resumeSession}
           refreshSessions={refreshSessions} newSession={newSession} navToCode={navToCode} sidebarHandlers={sidebarHandlers}
-          artifactNav={artifactNav} runRoutine={runRoutine} t={t} tApp={tApp}
+          artifactNav={artifactNav} runRoutine={runRoutine} streamingIds={streamingIds} blockedIds={blockedIds} t={t} tApp={tApp}
         />
         {section === "code" && (cloudChat ? (
           <CloudChatPane

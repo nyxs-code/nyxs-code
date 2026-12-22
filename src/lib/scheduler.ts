@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@/lib/ipc";
+import { noteRoutineNotRun } from "@/lib/routineStatus";
 import type { ScheduledTask } from "./scheduledTasks";
 
 // The scheduled tasks' clock runs in the backend (routines.rs), which decides what is due and gives
@@ -85,6 +86,7 @@ async function start({ runId, task }: Run): Promise<void> {
 /** Runs the missed runs waiting for an answer, or lets them go (`run: false`). */
 export async function answerMissedRuns(run: boolean): Promise<void> {
   const runIds = missed.map((m) => m.runId);
+  if (!run) for (const m of missed) noteRoutineNotRun(m.task.id, "skipped");
   setMissed([]);
   if (!runIds.length) return;
   try {

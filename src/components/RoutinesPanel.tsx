@@ -3,7 +3,7 @@ import {
   ArrowUpDown, ChevronDown, Clock, ListFilter, Loader2, MessageCircle, MoreHorizontal, Plus, Search, Settings, Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getLanguage, useTranslations, type Translations } from "@/lib/i18n";
+import { useTranslations, type Translations } from "@/lib/i18n";
 import { useConfirm } from "@/lib/useConfirm";
 import { workspaceName } from "@/lib/workspace";
 import type { PermissionMode } from "@/lib/configSchema";
@@ -27,7 +27,10 @@ import { SelectRow, SettingGroup, SettingsToggle } from "@/components/settings/s
 import { describeTrigger, fromCron } from "@/lib/scheduleTriggers";
 import { Dropdown, MenuItem, MenuSeparator, PillTabs, SearchBox } from "@/components/customize/ui";
 import { ScheduledTaskDialog, type TaskFields } from "@/components/scheduled/ScheduledTaskDialog";
+import { LastRun } from "@/components/scheduled/LastRun";
 import { StopwatchArt } from "@/components/scheduled/StopwatchArt";
+import { formatWhen } from "@/components/scheduled/when";
+import { useRoutineRunLog } from "@/lib/routineStatus";
 import { WavyDivider } from "@/components/ui/WavyDivider";
 import { TEMPLATES, taskIcon, type TaskTemplate } from "@/components/scheduled/templates";
 
@@ -50,16 +53,6 @@ function describeCron(cron: string, t: S): string {
     },
     t.weekdaysEvery.split(","),
   );
-}
-
-function formatWhen(ms: number): string {
-  return new Date(ms).toLocaleString(getLanguage(), {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 function IconTile({ icon: Icon, hoverPlus }: { icon: TaskTemplate["icon"]; hoverPlus?: boolean }) {
@@ -138,14 +131,25 @@ export function RoutinesPanel({
   onStartChat,
   models = [],
   defaultModel,
+  workingIds,
+  blockedIds,
+  hasSession,
+  onOpenSession,
 }: {
   onRun?: (task: ScheduledTask) => void;
   /** Opens a new chat that starts with this message ("Create with Nyxs"). */
   onStartChat?: (title: string, prompt: string) => void;
   models?: Model[];
   defaultModel?: string;
+  /** The sessions with a reply running, and the ones waiting for a permission or an answer. */
+  workingIds?: ReadonlySet<string>;
+  blockedIds?: readonly string[];
+  /** Whether a run's session is still there to open. */
+  hasSession?: (id: string) => boolean;
+  onOpenSession?: (id: string, workspace?: string | null) => void;
 }) {
   const t = useTranslations().scheduled;
+  const runLog = useRoutineRunLog();
   const [data, setData] = useState<RoutinesData>({ teams: [], tasks: [] });
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("yours");
@@ -412,6 +416,8 @@ export function RoutinesPanel({
           <div>
             {tasks.map((task) => {
               const Icon = taskIcon(task.template);
+              const run = runLog[task.id];
+              const runChat = run?.chatId;
               const schedule = taskCrons(task).map((c) => describeCron(c, t)).join(" · ");
               return (
                 <div
@@ -444,6 +450,14 @@ export function RoutinesPanel({
                         <span className="text-text-500"> · {t.nextRun.replace("{when}", formatWhen(task.nextRunAt))}</span>
                       )}
                     </ScheduleLine>
+                    {run && (
+                      <LastRun
+                        run={run}
+                        working={!!runChat && !!workingIds?.has(runChat)}
+                        blocked={!!runChat && !!blockedIds?.includes(runChat)}
+                        onOpen={runChat && onOpenSession && hasSession?.(runChat) ? () => onOpenSession(runChat, run.workspace) : undefined}
+                      />
+                    )}
                   </span>
                   <span onClick={(e) => e.stopPropagation()}>
                     <Dropdown

@@ -18,6 +18,7 @@ vi.mock("@/lib/scheduledTasks", async (importOriginal) => ({
 
 const { RoutinesPanel } = await import("../RoutinesPanel");
 const { getTranslations, setLanguage } = await import("@/lib/i18n");
+const { noteRoutineStarted, noteRoutineTurnEnded } = await import("@/lib/routineStatus");
 const es = getTranslations("es-ES").scheduled;
 
 const task: ScheduledTask = {
@@ -53,6 +54,28 @@ describe("RoutinesPanel", () => {
     expect(screen.getByRole("tab", { name: es.templates })).toBeTruthy();
     expect(screen.getByRole("button", { name: es.newTask })).toBeTruthy();
     expect(screen.getByText(es.descWeekdays.replace("{time}", "9:00"))).toBeTruthy();
+  });
+
+  it("says how the last run went, and opens its session without opening the form", async () => {
+    noteRoutineStarted("task-1", "chat-1", "/ws");
+    noteRoutineTurnEnded("chat-1", "error", { error: "Sin conexión" });
+    const onOpenSession = vi.fn();
+    const props = { hasSession: () => true, onOpenSession };
+    let view!: ReturnType<typeof render>;
+    await act(async () => void (view = render(<RoutinesPanel {...props} />)));
+    expect(view.container.textContent).toContain(es.runFailed.split("{when}")[0]);
+    expect(view.container.textContent).toContain("Sin conexión");
+    await click(screen.getByRole("button", { name: es.openRun }));
+    expect(onOpenSession).toHaveBeenCalledWith("chat-1", "/ws");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await act(async () => view.rerender(<RoutinesPanel {...props} workingIds={new Set(["chat-1"])} />));
+    expect(view.container.textContent).toContain(es.runRunning);
+    await act(async () => view.rerender(<RoutinesPanel {...props} workingIds={new Set(["chat-1"])} blockedIds={["chat-1"]} />));
+    expect(view.container.textContent).toContain(es.runNeedsYou);
+    // Its session was deleted: nothing to open.
+    await act(async () => view.rerender(<RoutinesPanel {...props} hasSession={() => false} />));
+    expect(screen.queryByRole("button", { name: es.openRun })).toBeNull();
   });
 
   it("shows the templates under the empty state", async () => {
