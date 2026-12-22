@@ -13,6 +13,353 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.24",
+    "date": "December 22, 2026",
+    "added": [
+      "Claude Opus 5.6 and Sonnet 5.6, with your Anthropic key or through Claude Code.",
+      "Undo /clear: a button in the emptied chat, or the session's menu, brings the conversation back, even after a restart. Redo clear returns to what you wrote after it.",
+      "Comment on the lines of a file open in Files: click the + beside a line, then send all your comments to the agent at once with Ctrl+Enter.",
+      "Each scheduled task says how its last run went: running, waiting for your answer, done, failed with its error, or why it didn't run, with its session a click away.",
+      "A notice says when the model's safety filter stopped a reply; before, the turn just ended with no explanation."
+    ],
+    "improved": [
+      "A goal pauses when the safety filter stops a reply, instead of asking for the same thing over and over.",
+      "New Claude Code models show in the model menu as soon as Claude Code updates, with no need to restart Nyxs."
+    ],
+    "fixed": [
+      "Commands no longer wait seconds or minutes before starting on Windows: from the second day in a project, the daily cleanup of the undo copies ran with every copy.",
+      "A finished reply no longer stays on \"Working…\" when the provider leaves the connection open or the last command ran in a very large folder.",
+      "The cost of a Claude model released that day is no longer shown several times too high.",
+      "A long command that uses curl is no longer labeled as a web search."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Claude Opus 5.6 is here",
+            "es-ES": "Llega Claude Opus 5.6",
+            "fr-FR": "Claude Opus 5.6 est là",
+            "de-DE": "Claude Opus 5.6 ist da",
+            "it-IT": "Arriva Claude Opus 5.6",
+            "pt-BR": "Chegou o Claude Opus 5.6",
+            "id-ID": "Claude Opus 5.6 hadir",
+            "ja-JP": "Claude Opus 5.6 が登場",
+            "ko-KR": "Claude Opus 5.6 등장",
+            "hi-IN": "Claude Opus 5.6 आ गया"
+          },
+          "desc": {
+            "en-US": "And Sonnet 5.6. Pick them in the model menu, with your key or Claude Code.",
+            "es-ES": "Y Sonnet 5.6. Elígelos en el menú de modelos, con tu clave o Claude Code.",
+            "fr-FR": "Et Sonnet 5.6. Choisissez-les dans le menu, avec votre clé ou Claude Code.",
+            "de-DE": "Und Sonnet 5.6. Wähle sie im Modellmenü, per Schlüssel oder Claude Code.",
+            "it-IT": "E Sonnet 5.6. Sceglili nel menu dei modelli, con la tua chiave o Claude Code.",
+            "pt-BR": "E o Sonnet 5.6. Escolha no menu de modelos, com sua chave ou Claude Code.",
+            "id-ID": "Juga Sonnet 5.6. Pilih di menu model, dengan kunci Anda atau Claude Code.",
+            "ja-JP": "Sonnet 5.6 も。モデルメニューから、キーでも Claude Code でも選べます。",
+            "ko-KR": "Sonnet 5.6도 함께. 모델 메뉴에서 키나 Claude Code로 고르세요.",
+            "hi-IN": "साथ में Sonnet 5.6। मॉडल मेन्यू में चुनें, अपनी कुंजी या Claude Code से।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "think",
+                "label": {
+                  "en-US": "Opus 5.6",
+                  "es-ES": "Opus 5.6",
+                  "fr-FR": "Opus 5.6",
+                  "de-DE": "Opus 5.6",
+                  "it-IT": "Opus 5.6",
+                  "pt-BR": "Opus 5.6",
+                  "id-ID": "Opus 5.6",
+                  "ja-JP": "Opus 5.6",
+                  "ko-KR": "Opus 5.6",
+                  "hi-IN": "Opus 5.6"
+                }
+              },
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "main.ts",
+                  "es-ES": "main.ts",
+                  "fr-FR": "main.ts",
+                  "de-DE": "main.ts",
+                  "it-IT": "main.ts",
+                  "pt-BR": "main.ts",
+                  "id-ID": "main.ts",
+                  "ja-JP": "main.ts",
+                  "ko-KR": "main.ts",
+                  "hi-IN": "main.ts"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Done",
+                  "es-ES": "Listo",
+                  "fr-FR": "Terminé",
+                  "de-DE": "Fertig",
+                  "it-IT": "Fatto",
+                  "pt-BR": "Pronto",
+                  "id-ID": "Selesai",
+                  "ja-JP": "完了",
+                  "ko-KR": "완료",
+                  "hi-IN": "हो गया"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Undo /clear",
+            "es-ES": "Deshaz /clear",
+            "fr-FR": "Annulez /clear",
+            "de-DE": "/clear rückgängig",
+            "it-IT": "Annulla /clear",
+            "pt-BR": "Desfaça o /clear",
+            "id-ID": "Urungkan /clear",
+            "ja-JP": "/clear を元に戻す",
+            "ko-KR": "/clear 실행 취소",
+            "hi-IN": "/clear वापस लें"
+          },
+          "desc": {
+            "en-US": "Cleared by mistake? One click brings it all back, even after a restart.",
+            "es-ES": "¿Vaciaste sin querer? Un clic lo recupera todo, incluso tras reiniciar.",
+            "fr-FR": "Vidé par erreur ? Un clic ramène tout, même après un redémarrage.",
+            "de-DE": "Aus Versehen geleert? Ein Klick holt alles zurück, auch nach Neustart.",
+            "it-IT": "Svuotata per sbaglio? Un clic riporta tutto, anche dopo un riavvio.",
+            "pt-BR": "Limpou sem querer? Um clique traz tudo de volta, mesmo após reiniciar.",
+            "id-ID": "Terhapus tak sengaja? Satu klik mengembalikannya, bahkan setelah restart.",
+            "ja-JP": "うっかり消しても、ワンクリックで元どおり。再起動後でも戻せます。",
+            "ko-KR": "실수로 비웠나요? 클릭 한 번이면 재시작 뒤에도 모두 돌아와요.",
+            "hi-IN": "ग़लती से साफ़ हो गया? एक क्लिक में सब वापस, रीस्टार्ट के बाद भी।"
+          },
+          "scene": {
+            "kind": "reactions",
+            "steps": [
+              {
+                "pose": "surprised",
+                "text": {
+                  "en-US": "/clear",
+                  "es-ES": "/clear",
+                  "fr-FR": "/clear",
+                  "de-DE": "/clear",
+                  "it-IT": "/clear",
+                  "pt-BR": "/clear",
+                  "id-ID": "/clear",
+                  "ja-JP": "/clear",
+                  "ko-KR": "/clear",
+                  "hi-IN": "/clear"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "text": {
+                  "en-US": "undo it!",
+                  "es-ES": "¡deshazlo!",
+                  "fr-FR": "annule !",
+                  "de-DE": "rückgängig!",
+                  "it-IT": "annulla!",
+                  "pt-BR": "desfaz!",
+                  "id-ID": "urungkan!",
+                  "ja-JP": "元に戻して！",
+                  "ko-KR": "되돌려 줘!",
+                  "hi-IN": "वापस लाओ!"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Comment on any line",
+            "es-ES": "Comenta cualquier línea",
+            "fr-FR": "Commentez chaque ligne",
+            "de-DE": "Zeilen kommentieren",
+            "it-IT": "Commenta ogni riga",
+            "pt-BR": "Comente qualquer linha",
+            "id-ID": "Komentari baris mana pun",
+            "ja-JP": "どの行にもコメント",
+            "ko-KR": "어느 줄에나 댓글",
+            "hi-IN": "किसी भी लाइन पर टिप्पणी"
+          },
+          "desc": {
+            "en-US": "In Files, click the + beside a line. All your comments go to the agent at once.",
+            "es-ES": "En Archivos, pulsa el + junto a una línea. Todos van juntos al agente.",
+            "fr-FR": "Dans Fichiers, cliquez sur le + d'une ligne. Tout part d'un coup à l'agent.",
+            "de-DE": "In „Dateien“ auf das + neben der Zeile klicken. Alle gehen zusammen raus.",
+            "it-IT": "In File, clic sul + accanto a una riga. Vanno tutti insieme all'agente.",
+            "pt-BR": "Em Arquivos, clique no + ao lado da linha. Todos vão juntos ao agente.",
+            "id-ID": "Di File, klik + di samping baris. Semua komentar terkirim sekaligus.",
+            "ja-JP": "「ファイル」で行の横の + をクリック。まとめてエージェントに届きます。",
+            "ko-KR": "파일에서 줄 옆의 +를 누르세요. 댓글이 한 번에 에이전트로 가요.",
+            "hi-IN": "फ़ाइल में लाइन के पास + दबाएँ। सब टिप्पणियाँ साथ में एजेंट को जाती हैं।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "const total = 0;",
+              "es-ES": "const total = 0;",
+              "fr-FR": "const total = 0;",
+              "de-DE": "const total = 0;",
+              "it-IT": "const total = 0;",
+              "pt-BR": "const total = 0;",
+              "id-ID": "const total = 0;",
+              "ja-JP": "const total = 0;",
+              "ko-KR": "const total = 0;",
+              "hi-IN": "const total = 0;"
+            },
+            "attach": [
+              {
+                "icon": "message",
+                "label": "main.ts:12"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "How did your tasks go?",
+            "es-ES": "¿Cómo fueron tus tareas?",
+            "fr-FR": "Vos tâches, ça a marché ?",
+            "de-DE": "Wie liefen die Aufgaben?",
+            "it-IT": "Com'è andata?",
+            "pt-BR": "Como foram as tarefas?",
+            "id-ID": "Bagaimana tugas Anda?",
+            "ja-JP": "タスクの結果がわかる",
+            "ko-KR": "예약 작업 결과 확인",
+            "hi-IN": "काम कैसा रहा?"
+          },
+          "desc": {
+            "en-US": "Scheduled tasks say if the last run finished, failed or needs your answer.",
+            "es-ES": "Las tareas programadas dicen si acabaron, fallaron o esperan tu respuesta.",
+            "fr-FR": "Les tâches planifiées disent si c'est fini, raté ou s'il faut votre réponse.",
+            "de-DE": "Geplante Aufgaben zeigen: fertig, fehlgeschlagen oder wartet auf dich.",
+            "it-IT": "Le attività pianificate dicono se è finita, fallita o attende una risposta.",
+            "pt-BR": "As tarefas agendadas dizem se terminaram, falharam ou esperam resposta.",
+            "id-ID": "Tugas terjadwal memberi tahu: selesai, gagal, atau menunggu jawaban Anda.",
+            "ja-JP": "前回の実行が完了、失敗、返答待ちのどれかをタスクごとに表示します。",
+            "ko-KR": "마지막 실행이 끝났는지, 실패했는지, 답변을 기다리는지 보여 줘요.",
+            "hi-IN": "शेड्यूल काम बताते हैं: पूरा हुआ, विफल रहा या आपका जवाब चाहिए।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "sleep",
+                "label": {
+                  "en-US": "8:59",
+                  "es-ES": "8:59",
+                  "fr-FR": "8:59",
+                  "de-DE": "8:59",
+                  "it-IT": "8:59",
+                  "pt-BR": "8:59",
+                  "id-ID": "8:59",
+                  "ja-JP": "8:59",
+                  "ko-KR": "8:59",
+                  "hi-IN": "8:59"
+                }
+              },
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "9:00 · Running",
+                  "es-ES": "9:00 · En marcha",
+                  "fr-FR": "9:00 · En cours",
+                  "de-DE": "9:00 · Läuft",
+                  "it-IT": "9:00 · In corso",
+                  "pt-BR": "9:00 · Rodando",
+                  "id-ID": "9:00 · Berjalan",
+                  "ja-JP": "9:00 · 実行中",
+                  "ko-KR": "9:00 · 실행 중",
+                  "hi-IN": "9:00 · जारी"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Done",
+                  "es-ES": "Terminada",
+                  "fr-FR": "Terminée",
+                  "de-DE": "Fertig",
+                  "it-IT": "Finita",
+                  "pt-BR": "Concluída",
+                  "id-ID": "Selesai",
+                  "ja-JP": "完了",
+                  "ko-KR": "완료",
+                  "hi-IN": "पूरा हुआ"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그 밖에",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Smaller changes in this version.",
+            "es-ES": "Cambios más pequeños de esta versión.",
+            "fr-FR": "Petits changements de cette version.",
+            "de-DE": "Kleinere Änderungen dieser Version.",
+            "it-IT": "Modifiche minori di questa versione.",
+            "pt-BR": "Mudanças menores desta versão.",
+            "id-ID": "Perubahan kecil di versi ini.",
+            "ja-JP": "このバージョンの小さな変更。",
+            "ko-KR": "이번 버전의 작은 변화.",
+            "hi-IN": "इस वर्ज़न के छोटे बदलाव।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "new",
+                "text": {
+                  "en-US": "A notice when a model's safety filter stops a reply.",
+                  "es-ES": "Un aviso si el filtro de seguridad detiene una respuesta.",
+                  "fr-FR": "Un avis si le filtre de sécurité arrête une réponse.",
+                  "de-DE": "Hinweis, wenn der Sicherheitsfilter eine Antwort stoppt.",
+                  "it-IT": "Un avviso se il filtro di sicurezza ferma una risposta.",
+                  "pt-BR": "Um aviso se o filtro de segurança parar uma resposta.",
+                  "id-ID": "Pemberitahuan saat filter keamanan menghentikan balasan.",
+                  "ja-JP": "安全フィルターが応答を止めたらお知らせします。",
+                  "ko-KR": "안전 필터가 응답을 멈추면 알려 줘요.",
+                  "hi-IN": "सुरक्षा फ़िल्टर जवाब रोके तो सूचना मिलती है।"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "Commands on Windows no longer wait minutes to start.",
+                  "es-ES": "En Windows los comandos ya no tardan minutos en empezar.",
+                  "fr-FR": "Sous Windows, les commandes ne tardent plus à démarrer.",
+                  "de-DE": "Befehle starten unter Windows ohne minutenlanges Warten.",
+                  "it-IT": "Su Windows i comandi non aspettano più minuti per partire.",
+                  "pt-BR": "No Windows, os comandos não levam mais minutos a iniciar.",
+                  "id-ID": "Di Windows, perintah tidak lagi menunggu lama untuk mulai.",
+                  "ja-JP": "Windows でコマンドの開始に何分も待たされません。",
+                  "ko-KR": "Windows에서 명령이 몇 분씩 기다리지 않고 시작돼요.",
+                  "hi-IN": "Windows पर कमांड शुरू होने में अब मिनटों नहीं लगते।"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.23",
     "date": "December 21, 2026",
     "added": [

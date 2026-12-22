@@ -1,4 +1,23 @@
 {
+ "0.9.24": {
+  "added": [
+   "Claude Opus 5.6 dan Sonnet 5.6, dengan kunci Anthropic Anda atau lewat Claude Code.",
+   "Urungkan /clear: tombol di chat yang dikosongkan, atau menu sesi, mengembalikan percakapan, bahkan setelah aplikasi dimulai ulang. Ulangi pengosongan kembali ke yang Anda tulis sesudahnya.",
+   "Beri komentar pada baris file yang terbuka di File: klik + di samping baris, lalu kirim semua komentar ke agen sekaligus dengan Ctrl+Enter.",
+   "Setiap tugas terjadwal menunjukkan hasil terakhirnya: berjalan, menunggu jawaban Anda, selesai, gagal beserta errornya, atau alasan tidak berjalan, dan sesinya tinggal satu klik.",
+   "Pemberitahuan muncul saat filter keamanan model menghentikan balasan; sebelumnya giliran berakhir tanpa penjelasan."
+  ],
+  "improved": [
+   "Sasaran dijeda saat filter keamanan menghentikan balasan, alih-alih meminta hal yang sama berulang kali.",
+   "Model baru Claude Code muncul di menu begitu Claude Code diperbarui, tanpa memulai ulang Nyxs."
+  ],
+  "fixed": [
+   "Di Windows, perintah tidak lagi menunggu beberapa detik atau menit sebelum mulai: sejak hari kedua di sebuah proyek, pembersihan harian salinan untuk urungkan berjalan di setiap salinan.",
+   "Balasan yang sudah selesai tidak lagi tertahan di \"Bekerja…\" saat penyedia membiarkan koneksi terbuka atau perintah terakhir berjalan di folder yang sangat besar.",
+   "Biaya model Claude yang baru dirilis tidak lagi tampil beberapa kali lipat terlalu tinggi.",
+   "Perintah panjang yang memakai curl tidak lagi tampil sebagai pencarian web."
+  ]
+ },
  "0.9.23": {
   "added": [
    "Bagikan artefak lewat email, sebagai editor atau pembaca, dengan pesan opsional: undangannya sampai lewat email dan di Artefak › Dibagikan dengan Anda.",

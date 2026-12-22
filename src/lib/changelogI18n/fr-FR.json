@@ -1,4 +1,23 @@
 {
+ "0.9.24": {
+  "added": [
+   "Claude Opus 5.6 et Sonnet 5.6, avec votre clé Anthropic ou via Claude Code.",
+   "Annuler /clear : un bouton dans la conversation vidée, ou le menu de la session, ramène vos messages, même après un redémarrage. Rétablir le vidage revient à ce que vous avez écrit ensuite.",
+   "Commentez les lignes d'un fichier ouvert dans Fichiers : cliquez sur le + à côté d'une ligne, puis envoyez tous vos commentaires à l'agent d'un coup avec Ctrl+Enter.",
+   "Chaque tâche planifiée dit comment s'est passée sa dernière exécution : en cours, en attente de votre réponse, terminée, en échec avec son erreur, ou pourquoi elle n'a pas eu lieu, avec sa session à un clic.",
+   "Un avis indique quand le filtre de sécurité du modèle a arrêté une réponse ; avant, le tour se terminait sans explication."
+  ],
+  "improved": [
+   "Un objectif se met en pause quand le filtre de sécurité arrête une réponse, au lieu de redemander sans cesse la même chose.",
+   "Les nouveaux modèles de Claude Code apparaissent dans le menu dès sa mise à jour, sans redémarrer Nyxs."
+  ],
+  "fixed": [
+   "Sous Windows, les commandes n'attendent plus des secondes ou des minutes avant de démarrer : dès le deuxième jour dans un projet, le nettoyage quotidien des copies d'annulation se lançait à chaque copie.",
+   "Une réponse terminée ne reste plus sur « Au travail… » quand le fournisseur laisse la connexion ouverte ou que la dernière commande a tourné dans un très gros dossier.",
+   "Le coût d'un modèle Claude tout juste sorti ne s'affiche plus plusieurs fois trop élevé.",
+   "Une longue commande qui utilise curl n'est plus présentée comme une recherche web."
+  ]
+ },
  "0.9.23": {
   "added": [
    "Partagez un artefact par e-mail, en éditeur ou en lecteur, avec un message facultatif : l'invitation arrive par e-mail et dans Artefacts › Partagés avec vous.",

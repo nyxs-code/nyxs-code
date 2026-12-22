@@ -1,4 +1,23 @@
 {
+ "0.9.24": {
+  "added": [
+   "Claude Opus 5.6 und Sonnet 5.6, mit deinem Anthropic-Schlüssel oder über Claude Code.",
+   "/clear rückgängig machen: Ein Button im geleerten Chat oder das Sitzungsmenü holt die Unterhaltung zurück, auch nach einem Neustart. „Leeren wiederholen“ führt zu dem zurück, was du danach geschrieben hast.",
+   "Kommentiere Zeilen einer in „Dateien“ geöffneten Datei: Klick auf das + neben einer Zeile und schick alle Kommentare mit Ctrl+Enter auf einmal an den Agenten.",
+   "Jede geplante Aufgabe zeigt, wie ihre letzte Ausführung lief: läuft, wartet auf deine Antwort, fertig, mit Fehler fehlgeschlagen oder warum sie ausfiel, und ihre Sitzung ist einen Klick entfernt.",
+   "Ein Hinweis sagt, wenn der Sicherheitsfilter des Modells eine Antwort gestoppt hat; vorher endete der Zug ohne Erklärung."
+  ],
+  "improved": [
+   "Ein Ziel pausiert, wenn der Sicherheitsfilter eine Antwort stoppt, statt immer wieder dasselbe zu verlangen.",
+   "Neue Claude-Code-Modelle stehen im Modellmenü, sobald Claude Code aktualisiert ist, ohne Nyxs neu zu starten."
+  ],
+  "fixed": [
+   "Unter Windows warten Befehle nicht mehr Sekunden oder Minuten, bevor sie starten: Ab dem zweiten Tag in einem Projekt lief die tägliche Bereinigung der Rückgängig-Kopien bei jeder Kopie.",
+   "Eine fertige Antwort bleibt nicht mehr auf „Arbeitet…“ stehen, wenn der Anbieter die Verbindung offen lässt oder der letzte Befehl in einem sehr großen Ordner lief.",
+   "Die Kosten eines gerade erschienenen Claude-Modells werden nicht mehr um ein Mehrfaches zu hoch angezeigt.",
+   "Ein langer Befehl, der curl nutzt, wird nicht mehr als Websuche angezeigt."
+  ]
+ },
  "0.9.23": {
   "added": [
    "Teile ein Artefakt per E-Mail, als Editor oder Leser, mit optionaler Nachricht: Die Einladung kommt per E-Mail und unter Artefakte › Mit dir geteilt an.",

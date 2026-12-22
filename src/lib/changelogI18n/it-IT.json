@@ -1,4 +1,23 @@
 {
+ "0.9.24": {
+  "added": [
+   "Claude Opus 5.6 e Sonnet 5.6, con la tua chiave Anthropic o tramite Claude Code.",
+   "Annulla /clear: un pulsante nella chat svuotata, o il menu della sessione, riporta la conversazione, anche dopo un riavvio. Ripeti svuotamento torna a ciò che hai scritto dopo.",
+   "Commenta le righe di un file aperto in File: fai clic sul + accanto a una riga e invia tutti i commenti all'agente in una volta con Ctrl+Enter.",
+   "Ogni attività pianificata dice com'è andata l'ultima esecuzione: in corso, in attesa di una tua risposta, finita, non riuscita con il suo errore o perché non è partita, con la sessione a un clic.",
+   "Un avviso dice quando il filtro di sicurezza del modello ha fermato una risposta; prima il turno finiva senza spiegazioni."
+  ],
+  "improved": [
+   "Un obiettivo va in pausa quando il filtro di sicurezza ferma una risposta, invece di chiedere sempre la stessa cosa.",
+   "I nuovi modelli di Claude Code compaiono nel menu appena Claude Code si aggiorna, senza riavviare Nyxs."
+  ],
+  "fixed": [
+   "Su Windows i comandi non aspettano più secondi o minuti prima di partire: dal secondo giorno in un progetto, la pulizia quotidiana delle copie per annullare partiva a ogni copia.",
+   "Una risposta finita non resta più su «Sto lavorando…» quando il provider lascia aperta la connessione o l'ultimo comando è girato in una cartella molto grande.",
+   "Il costo di un modello Claude appena uscito non appare più di parecchie volte troppo alto.",
+   "Un comando lungo che usa curl non compare più come ricerca web."
+  ]
+ },
  "0.9.23": {
   "added": [
    "Condividi un artefatto via email, come editor o lettore, con un messaggio facoltativo: l'invito arriva via email e in Artefatti › Condivisi con te.",

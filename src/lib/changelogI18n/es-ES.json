@@ -1,4 +1,23 @@
 {
+ "0.9.24": {
+  "added": [
+   "Claude Opus 5.6 y Sonnet 5.6, con tu clave de Anthropic o a través de Claude Code.",
+   "Deshacer /clear: un botón en el chat vacío, o el menú de la sesión, recupera la conversación, incluso tras reiniciar. Rehacer vaciado vuelve a lo que escribiste después.",
+   "Comenta las líneas de un archivo abierto en Archivos: haz clic en el + junto a una línea y envía todos tus comentarios al agente de una vez con Ctrl+Enter.",
+   "Cada tarea programada dice cómo fue su última ejecución: en marcha, a la espera de tu respuesta, terminada, fallida con su error o por qué no se ejecutó, con su sesión a un clic.",
+   "Un aviso dice cuándo el filtro de seguridad del modelo detuvo una respuesta; antes el turno acababa sin explicación."
+  ],
+  "improved": [
+   "Un objetivo se pausa cuando el filtro de seguridad detiene una respuesta, en vez de pedir lo mismo una y otra vez.",
+   "Los modelos nuevos de Claude Code salen en el menú en cuanto Claude Code se actualiza, sin reiniciar Nyxs."
+  ],
+  "fixed": [
+   "En Windows los comandos ya no esperan segundos o minutos antes de empezar: desde el segundo día en un proyecto, la limpieza diaria de las copias para deshacer se lanzaba con cada copia.",
+   "Una respuesta terminada ya no se queda en «Trabajando…» cuando el proveedor deja la conexión abierta o el último comando corrió en una carpeta muy grande.",
+   "El coste de un modelo de Claude recién salido ya no aparece varias veces más alto.",
+   "Un comando largo que usa curl ya no sale como búsqueda web."
+  ]
+ },
  "0.9.23": {
   "added": [
    "Comparte un artefacto por correo, como editor o lector, con un mensaje opcional: la invitación llega por correo y a Artefactos › Compartido contigo.",
