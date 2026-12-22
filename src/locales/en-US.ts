@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "Assistant",
     handoffIntro: "Continue the work from this conversation, which I had with another AI coding assistant. Read it, then pick up where it left off.",
     handoffProject: "Project: {path}",
+    undoClear: "Undo clear",
+    redoClear: "Redo clear",
   },
   messageExtra: {
     attachedImage: "attached image",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "Start a development server for this project in the BACKGROUND (run_in_background): use package.json's dev/start script if there is one, or if it's static HTML serve it with a local server (e.g. `npx serve`). Tell me the port/URL it's running on. Do it directly, don't ask me.",
     replyStoppedSafety: "The model's safety filter stopped this reply. Rephrase the message or try another model.",
     replyStoppedSchema: "The reply was stopped: the model couldn't match the required format. Send the message again.",
+    conversationCleared: "You cleared this conversation.",
+    undoClear: "Undo",
   },
   menu: {
     recommended: "Recommended",

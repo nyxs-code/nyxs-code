@@ -67,6 +67,9 @@ export interface E2EState {
   cloudPc?: (status: { state: string; detail?: string; progress?: number; kind?: string }) => Promise<void>;
 }
 
+/** What `/clear` took out of each session. */
+const cleared = new Map<string, string>();
+
 type Args = Record<string, unknown>;
 type Handler = (args: Args, state: E2EState) => unknown;
 
@@ -397,6 +400,8 @@ const handlers: Record<string, Handler> = {
     s.metas.set(id, String(json));
     return true;
   },
+  nyxs_session_read_cleared: ({ sessionId }) => cleared.get(String(sessionId)) ?? "",
+  nyxs_session_write_cleared: ({ sessionId, json }) => void cleared.set(String(sessionId), String(json)),
   // The scheduled tasks' clock: nothing is due.
   routines_take: () => ({ run: [], missed: [] }),
   routines_started: () => null,

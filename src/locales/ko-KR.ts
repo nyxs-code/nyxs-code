@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "어시스턴트",
     handoffIntro: "다른 AI 코딩 어시스턴트와 나눈 이 대화의 작업을 이어서 해 주세요. 읽은 뒤 중단된 지점부터 계속해 주세요.",
     handoffProject: "프로젝트: {path}",
+    undoClear: "비우기 취소",
+    redoClear: "다시 비우기",
   },
   messageExtra: {
     attachedImage: "첨부된 이미지",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "이 프로젝트의 개발 서버를 백그라운드로 시작해 주세요(run_in_background). package.json에 dev/start 스크립트가 있으면 그것을 쓰고, 정적 HTML이면 로컬 서버(예: `npx serve`)로 제공해 주세요. 실행 중인 포트/URL을 알려 주세요. 묻지 말고 바로 진행해 주세요.",
     replyStoppedSafety: "모델의 안전 필터가 이 응답을 중단했습니다. 메시지를 바꿔 쓰거나 다른 모델을 사용해 보세요.",
     replyStoppedSchema: "응답이 중단되었습니다: 모델이 요구된 형식을 맞추지 못했습니다. 메시지를 다시 보내 주세요.",
+    conversationCleared: "이 대화를 비웠습니다.",
+    undoClear: "실행 취소",
   },
   menu: {
     recommended: "추천",

@@ -16,6 +16,7 @@ import { chaptersOf } from "@/lib/chapters";
 import { canResendBefore, isMinimapTurn } from "@/lib/chatMessages";
 import type { Chat, CompactionMark } from "@/lib/chatStore";
 import { useAppearance } from "@/lib/appearance";
+import { ClearedNotice } from "@/components/message/ClearedNotice";
 import { useTranslations } from "@/lib/i18n";
 import type { RetryState } from "@/lib/useStreamingChats";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,8 @@ interface ChatTranscriptProps {
   /** Sends a reply about the text the user selected. */
   onReplyToSelection: ComponentProps<typeof SelectionReply>["onReply"];
   onHighlightsChange: (messageId: string, highlights: TextHighlight[]) => void;
+  /** Brings back what `/clear` took out; unset where a chat isn't cleared (the cloud). */
+  onUndoClear?: () => void;
   /** The mascot stands on the composer and rises over the end of the chat: leave it room, so
    *  the last message and its buttons don't end up behind it. */
   mascotRoom?: boolean;
@@ -108,6 +111,7 @@ export function ChatTranscript({
   onJumpToEnd,
   onReplyToSelection,
   onHighlightsChange,
+  onUndoClear,
   mascotRoom = false,
   cloudTail,
 }: ChatTranscriptProps) {
@@ -146,6 +150,7 @@ export function ChatTranscript({
           <CommandRunContext.Provider value={runEnv}>
             <div className={cn(widthClass, "mx-auto")}>
               {chat.projectRole === "coordinator" && messages.length <= visibleCount && <CoordinatorWelcome />}
+              {!messages.length && onUndoClear && <ClearedNotice chatId={chat.id} workspace={chat.workspace} onUndo={onUndoClear} />}
               {messages.length > visibleCount && (
                 <div className="flex justify-center mb-2">
                   <button

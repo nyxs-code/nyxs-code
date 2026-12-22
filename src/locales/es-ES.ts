@@ -2684,6 +2684,8 @@ const t: Translations = {
     mdAssistant: "Asistente",
     handoffIntro: "Continúa el trabajo de esta conversación, que tuve con otro asistente de programación con IA. Léela y sigue desde donde se quedó.",
     handoffProject: "Proyecto: {path}",
+    undoClear: "Deshacer vaciado",
+    redoClear: "Rehacer vaciado",
   },
   messageExtra: {
     attachedImage: "imagen adjunta",
@@ -2850,6 +2852,8 @@ const t: Translations = {
     startDevServerPrompt: "Levanta un servidor de desarrollo para este proyecto en SEGUNDO PLANO (run_in_background): usa el script dev/start del package.json si existe, o si es HTML estático sírvelo con un servidor local (p. ej. `npx serve`). Dime en qué puerto/URL queda corriendo. Hazlo directamente, no me preguntes.",
     replyStoppedSafety: "El filtro de seguridad del modelo detuvo esta respuesta. Reformula el mensaje o prueba con otro modelo.",
     replyStoppedSchema: "La respuesta se detuvo: el modelo no logró ajustarse al formato exigido. Envía el mensaje otra vez.",
+    conversationCleared: "Vaciaste esta conversación.",
+    undoClear: "Deshacer",
   },
   menu: {
     recommended: "Recomendado",

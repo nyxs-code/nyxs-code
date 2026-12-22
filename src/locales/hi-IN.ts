@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "सहायक",
     handoffIntro: "इस बातचीत का काम आगे बढ़ाएँ, जो मैंने किसी दूसरे AI कोडिंग सहायक के साथ की थी। इसे पढ़ें और जहाँ रुकी थी वहीं से जारी रखें।",
     handoffProject: "प्रोजेक्ट: {path}",
+    undoClear: "साफ़ करना वापस लें",
+    redoClear: "फिर से साफ़ करें",
   },
   messageExtra: {
     attachedImage: "संलग्न छवि",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "इस प्रोजेक्ट के लिए एक डेवलपमेंट सर्वर बैकग्राउंड में शुरू करें (run_in_background): package.json में dev/start स्क्रिप्ट हो तो उसे इस्तेमाल करें, या स्टैटिक HTML हो तो उसे लोकल सर्वर से चलाएँ (जैसे `npx serve`)। बताएँ कि वह किस पोर्ट/URL पर चल रहा है। सीधे कर दें, मुझसे न पूछें।",
     replyStoppedSafety: "मॉडल के सुरक्षा फ़िल्टर ने यह जवाब रोक दिया। संदेश को दूसरे शब्दों में लिखें या कोई और मॉडल आज़माएँ।",
     replyStoppedSchema: "जवाब रोक दिया गया: मॉडल ज़रूरी फ़ॉर्मैट का पालन नहीं कर सका। संदेश फिर से भेजें।",
+    conversationCleared: "आपने यह बातचीत साफ़ कर दी।",
+    undoClear: "वापस लाएँ",
   },
   menu: {
     recommended: "अनुशंसित",

@@ -2633,6 +2633,8 @@ export interface Translations {
     mdAssistant: string;
     handoffIntro: string;
     handoffProject: string;
+    undoClear: string;
+    redoClear: string;
   };
   messageExtra: {
     attachedImage: string;
@@ -2798,6 +2800,8 @@ export interface Translations {
     startDevServerPrompt: string;
     replyStoppedSafety: string;
     replyStoppedSchema: string;
+    conversationCleared: string;
+    undoClear: string;
   };
   menu: {
     recommended: string;

@@ -56,6 +56,7 @@ export function useCloudHandlers(local: SidebarHandlers, { activeId, open, close
       if (session) void navigator.clipboard.writeText(sessionMarkdown(session.row?.title ?? "", session.view.messages, labels));
     },
     onRewindSession: only(local.onRewindSession),
+    onStepClear: only(local.onStepClear),
     onNewSideChat: only(local.onNewSideChat),
     onForkSession: only(local.onForkSession),
     onScheduleSession: only(local.onScheduleSession),

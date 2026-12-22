@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "Assistente",
     handoffIntro: "Continue o trabalho desta conversa, que tive com outro assistente de programação com IA. Leia e siga de onde ela parou.",
     handoffProject: "Projeto: {path}",
+    undoClear: "Desfazer limpeza",
+    redoClear: "Refazer limpeza",
   },
   messageExtra: {
     attachedImage: "imagem anexada",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "Inicie um servidor de desenvolvimento para este projeto em SEGUNDO PLANO (run_in_background): use o script dev/start do package.json se existir ou, se for HTML estático, sirva-o com um servidor local (p. ex. `npx serve`). Diga em qual porta/URL ele está rodando. Faça direto, não me pergunte.",
     replyStoppedSafety: "O filtro de segurança do modelo interrompeu esta resposta. Reformule a mensagem ou tente outro modelo.",
     replyStoppedSchema: "A resposta foi interrompida: o modelo não conseguiu seguir o formato exigido. Envie a mensagem de novo.",
+    conversationCleared: "Você limpou esta conversa.",
+    undoClear: "Desfazer",
   },
   menu: {
     recommended: "Recomendado",

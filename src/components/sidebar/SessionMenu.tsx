@@ -23,6 +23,8 @@ import {
   Pin,
   PinOff,
   Plus,
+  RotateCcw,
+  RotateCw,
   Trash2,
   Undo2,
   Wand2,
@@ -31,6 +33,7 @@ import {
 } from "lucide-react";
 import { openSignIn } from "@/lib/auth";
 import { useCrossOffer } from "@/lib/cloud/useCrossOffer";
+import { useClearHistory } from "@/lib/clearedChats";
 import { useTranslations } from "@/lib/i18n";
 import type { SessionCopy } from "@/lib/sessionExport";
 import { isCloudPath } from "@/lib/remote";
@@ -51,6 +54,8 @@ export type SessionMenuAction =
   | "select"
   | "rename"
   | "rewind"
+  | "undoClear"
+  | "redoClear"
   | "pin"
   | "unpin"
   | "markUnread"
@@ -161,6 +166,7 @@ export function SessionMenu({
   above,
   canSplit,
   canRewind,
+  canStepClear = false,
   canSelect = true,
   canCross = false,
   projects,
@@ -175,6 +181,8 @@ export function SessionMenu({
   above: number;
   canSplit: boolean;
   canRewind: boolean;
+  /** Undoing and redoing a `/clear`, offered while there is one. */
+  canStepClear?: boolean;
   /** Picking several sessions, which only a list of them can do. */
   canSelect?: boolean;
   /** Going on with it in the cloud, or bringing it from there. */
@@ -189,6 +197,7 @@ export function SessionMenu({
   const tCloud = useTranslations().cloudSessions;
   const offer = useCrossOffer(target);
   const cross = canCross ? offer : null;
+  const cleared = useClearHistory(target.id, target.workspace, canStepClear && !target.cloud && !target.gone);
   const sideChatKeys = useShortcutLabel("sideChat");
   const ref = useRef<HTMLDivElement>(null);
   const top = useMenuTop(ref, y, above);
@@ -332,6 +341,8 @@ export function SessionMenu({
         {canSelect && <Row icon={ListChecks} label={tm.select} disabled={!saved} onHover={plain} onClick={() => pick("select")} />}
         <Row icon={Pencil} label={tm.rename} onHover={plain} onClick={() => pick("rename")} />
         {canRewind && !cloud && <Row icon={Undo2} label={tm.revertFiles} disabled={!saved} onHover={plain} onClick={() => pick("rewind")} />}
+        {cleared.undo && <Row icon={RotateCcw} label={tm.undoClear} disabled={target.working} onHover={plain} onClick={() => pick("undoClear")} />}
+        {cleared.redo && <Row icon={RotateCw} label={tm.redoClear} disabled={target.working} onHover={plain} onClick={() => pick("redoClear")} />}
         <Row icon={target.pinned ? PinOff : Pin} label={target.pinned ? tm.unpin : tm.pin} disabled={!saved} onHover={plain} onClick={() => pick(target.pinned ? "unpin" : "pin")} />
         <Row
           icon={target.unread ? MailOpen : Mail}

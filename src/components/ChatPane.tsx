@@ -31,7 +31,7 @@ import { useShownCustomTheme } from "@/lib/mods/shownTheme";
 type TranscriptProps = Omit<
   ComponentProps<typeof ChatTranscript>,
   | "chat" | "scrollRef" | "onScroll" | "visibleCount" | "onShowEarlier" | "onJumpToEnd"
-  | "busy" | "awaitingPermission" | "awaitingAnswer" | "compacting" | "compactingSince" | "retrying" | "remoteSetup" | "onCancelRemoteSetup" | "onHighlightsChange"
+  | "busy" | "awaitingPermission" | "awaitingAnswer" | "compacting" | "compactingSince" | "retrying" | "remoteSetup" | "onCancelRemoteSetup" | "onHighlightsChange" | "onUndoClear"
 >;
 type PromptsProps = Omit<ComponentProps<typeof TurnPrompts>, "pending" | "question" | "mascot">;
 
@@ -56,6 +56,7 @@ interface ChatPaneProps {
   onStop: () => void;
   onClose: () => void;
   onHighlightsChange: (chatId: string, messageId: string, highlights: TextHighlight[]) => void;
+  onUndoClear?: (chatId: string) => void;
   findOpen: boolean;
   onCloseFind: () => void;
   transcript: TranscriptProps;
@@ -98,7 +99,7 @@ function unfocusedInput(input: ComponentProps<typeof ClaudeChatInput>, chat: Cha
 /** One session's conversation and composer. Split view mounts two of these side by side; each
  *  keeps its own scroll place. */
 export function ChatPane({
-  chat, split, focused, streaming, side, compacting, compactingSince, pending, question, onFocus, onStop, onClose, onHighlightsChange,
+  chat, split, focused, streaming, side, compacting, compactingSince, pending, question, onFocus, onStop, onClose, onHighlightsChange, onUndoClear,
   findOpen, onCloseFind, transcript, prompts, input, topBar, notice, readOnly,
 }: ChatPaneProps) {
   const t = useTranslations().app;
@@ -205,6 +206,7 @@ export function ChatPane({
         remoteSetup={side?.remoteSetup}
         onCancelRemoteSetup={onStop}
         onHighlightsChange={(messageId, next) => onHighlightsChange(chat.id, messageId, next)}
+        onUndoClear={onUndoClear && (() => onUndoClear(chat.id))}
         chat={chat}
         scrollRef={scrollRef}
         onScroll={handleChatScroll}

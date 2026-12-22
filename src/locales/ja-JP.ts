@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "アシスタント",
     handoffIntro: "別の AI コーディングアシスタントと行ったこの会話の作業を引き継いでください。読んだうえで、中断したところから続けてください。",
     handoffProject: "プロジェクト: {path}",
+    undoClear: "クリアを元に戻す",
+    redoClear: "クリアをやり直す",
   },
   messageExtra: {
     attachedImage: "添付画像",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "このプロジェクトの開発サーバーをバックグラウンドで起動してください (run_in_background)。package.jsonにdev/startスクリプトがあればそれを使い、静的なHTMLならローカルサーバー（例: `npx serve`）で配信してください。動いているポート/URLを教えてください。確認せずにそのまま進めてください。",
     replyStoppedSafety: "モデルの安全フィルターがこの応答を停止しました。メッセージを言い換えるか、別のモデルをお試しください。",
     replyStoppedSchema: "応答が停止されました: モデルが必須の形式に合わせられませんでした。もう一度メッセージを送信してください。",
+    conversationCleared: "この会話をクリアしました。",
+    undoClear: "元に戻す",
   },
   menu: {
     recommended: "推奨",

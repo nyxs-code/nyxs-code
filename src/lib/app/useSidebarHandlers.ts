@@ -9,13 +9,14 @@ import * as sessionActions from "@/lib/sessionActions";
 import { useStableHandlers } from "@/lib/stableProps";
 import type { SidebarHandlers } from "@/components/app/handlerTypes";
 import type { AppScope } from "./appScope";
+import { stepSessionClear } from "./stepSessionClear";
 
 /** What the sidebar and its sessions' menus do. */
 export function useSidebarHandlers({
   setSessionSearchOpen, navigate, navSnapshot, showNewSession, newSession, setActiveId, navToCode, deleteChat, renameChat, renameSavedSession, resumeSession, sessions,
   sessionActionsEnv, chats, workspace, setSection, turnDoneRef, t, handleSendRef, effectiveModel, uncommittedFilesOf, setHelpOpen, setShortcutsOpen,
-  refreshSessions, ensureWorkspaceActive, leaveWorkspace, forgetWorkspace,
-}: Pick<AppScope, "setSessionSearchOpen" | "navigate" | "navSnapshot" | "showNewSession" | "newSession" | "setActiveId" | "navToCode" | "deleteChat" | "renameChat" | "renameSavedSession" | "resumeSession" | "sessions" | "sessionActionsEnv" | "chats" | "workspace" | "setSection" | "turnDoneRef" | "t" | "handleSendRef" | "effectiveModel" | "uncommittedFilesOf" | "setHelpOpen" | "setShortcutsOpen" | "refreshSessions" | "ensureWorkspaceActive" | "leaveWorkspace" | "forgetWorkspace">) {
+  refreshSessions, ensureWorkspaceActive, leaveWorkspace, forgetWorkspace, liveChatsRef, setChats,
+}: Pick<AppScope, "setSessionSearchOpen" | "navigate" | "navSnapshot" | "showNewSession" | "newSession" | "setActiveId" | "navToCode" | "deleteChat" | "renameChat" | "renameSavedSession" | "resumeSession" | "sessions" | "sessionActionsEnv" | "chats" | "workspace" | "setSection" | "turnDoneRef" | "t" | "handleSendRef" | "effectiveModel" | "uncommittedFilesOf" | "setHelpOpen" | "setShortcutsOpen" | "refreshSessions" | "ensureWorkspaceActive" | "leaveWorkspace" | "forgetWorkspace" | "liveChatsRef" | "setChats">) {
   "use no memo"; // App isn't compiled either: what it memoizes, it memoizes by hand.
   const sidebarHandlers = useStableHandlers<SidebarHandlers>({
     onOpenSearch: () => setSessionSearchOpen(true),
@@ -35,6 +36,9 @@ export function useSidebarHandlers({
       void sessionActions.deleteSessionsWithUndo([id], !!withNested, sessionActionsEnv).catch((e) => console.error("deleting session failed", e));
     },
     onRewindSession: (id) => { void sessionActions.rewindSavedSession(id, sessionActionsEnv()); },
+    onStepClear: (id, step) => {
+      void resumeSession(id, sessions.find((s) => s.id === id)?.workspace).then(() => stepSessionClear(step, id, { liveChatsRef, setChats }));
+    },
     onArchiveSession: (id) => { void sessionActions.archiveSession(id, sessionActionsEnv()); },
     onArchiveSessions: (ids) => {
       // One after the other: each may ask about its uncommitted files.

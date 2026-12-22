@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "Assistant",
     handoffIntro: "Poursuis le travail de cette conversation, que j'ai eue avec un autre assistant de programmation IA. Lis-la, puis reprends là où elle s'est arrêtée.",
     handoffProject: "Projet : {path}",
+    undoClear: "Annuler le vidage",
+    redoClear: "Rétablir le vidage",
   },
   messageExtra: {
     attachedImage: "image jointe",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "Lance un serveur de développement pour ce projet en ARRIÈRE-PLAN (run_in_background) : utilise le script dev/start de package.json s'il existe, ou si c'est du HTML statique, sers-le avec un serveur local (par ex. `npx serve`). Dis-moi sur quel port/URL il tourne. Fais-le directement, ne me pose pas de question.",
     replyStoppedSafety: "Le filtre de sécurité du modèle a arrêté cette réponse. Reformulez le message ou essayez un autre modèle.",
     replyStoppedSchema: "La réponse a été arrêtée : le modèle n'a pas réussi à respecter le format exigé. Renvoyez le message.",
+    conversationCleared: "Vous avez vidé cette conversation.",
+    undoClear: "Annuler",
   },
   menu: {
     recommended: "Recommandé",

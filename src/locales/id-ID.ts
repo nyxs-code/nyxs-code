@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "Asisten",
     handoffIntro: "Lanjutkan pekerjaan dari percakapan ini, yang saya lakukan dengan asisten pemrograman AI lain. Bacalah, lalu lanjutkan dari bagian terakhir.",
     handoffProject: "Proyek: {path}",
+    undoClear: "Urungkan pengosongan",
+    redoClear: "Ulangi pengosongan",
   },
   messageExtra: {
     attachedImage: "gambar terlampir",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "Jalankan server pengembangan untuk proyek ini di LATAR BELAKANG (run_in_background): pakai skrip dev/start di package.json jika ada, atau jika HTML statis, sajikan dengan server lokal (mis. `npx serve`). Beri tahu saya port/URL tempatnya berjalan. Langsung kerjakan, jangan tanya saya.",
     replyStoppedSafety: "Filter keamanan model menghentikan balasan ini. Ubah kalimat pesan Anda atau coba model lain.",
     replyStoppedSchema: "Balasan dihentikan: model tidak berhasil mengikuti format yang diwajibkan. Kirim lagi pesannya.",
+    conversationCleared: "Anda mengosongkan percakapan ini.",
+    undoClear: "Urungkan",
   },
   menu: {
     recommended: "Disarankan",

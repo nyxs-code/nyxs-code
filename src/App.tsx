@@ -919,6 +919,7 @@ export default function App() {
         onStop={handlers.onStop}
         onClose={handlers.onClose}
         onHighlightsChange={h.highlightsChange}
+        onUndoClear={h.undoClear}
         findOpen={findOpen}
         onCloseFind={h.closeFind}
         transcript={paneTranscript}
@@ -950,7 +951,7 @@ export default function App() {
   const localSidebarHandlers = useSidebarHandlers({
     setSessionSearchOpen, navigate, navSnapshot, showNewSession, newSession, setActiveId, navToCode, deleteChat, renameChat, renameSavedSession, resumeSession,
     sessions, sessionActionsEnv, chats, workspace, setSection, turnDoneRef, t, handleSendRef, effectiveModel, uncommittedFilesOf, setHelpOpen,
-    setShortcutsOpen, refreshSessions, ensureWorkspaceActive, leaveWorkspace, forgetWorkspace,
+    setShortcutsOpen, refreshSessions, ensureWorkspaceActive, leaveWorkspace, forgetWorkspace, liveChatsRef, setChats,
   });
   const sidebarHandlers = useCloudHandlers(localSidebarHandlers, {
     activeId,

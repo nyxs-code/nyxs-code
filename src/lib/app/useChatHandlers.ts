@@ -4,6 +4,7 @@ import type { ViewId } from "@/components/ViewsPanel";
 import type { EffortLevel } from "@/lib/effort";
 import type { PickedElement } from "@/lib/pickedElement";
 import { continueCutTurn } from "@/lib/chatWake";
+import { stepSessionClear } from "./stepSessionClear";
 import { useStableHandlers } from "@/lib/stableProps";
 import type { AppScope } from "./appScope";
 
@@ -60,6 +61,7 @@ export function useChatHandlers({
     closePane,
     highlightsChange: (chatId: string, messageId: string, next: NonNullable<ChatMessage["highlights"]>) =>
       patchMessage(chatId, messageId, (m) => ({ ...m, highlights: next.length ? next : undefined })),
+    undoClear: (chatId: string) => void stepSessionClear("undo", chatId, { liveChatsRef, setChats }),
     closeFind: () => setFindOpen(false),
     editGoal: (text: string) => fillInputRef.current?.(`/goal ${text}`),
     clearGoal: (chatId: string) => setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, goal: undefined } : c))),

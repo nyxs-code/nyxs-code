@@ -37,6 +37,17 @@ pub(super) fn session_meta_path(workspace: &str, session_id: &str) -> Result<Str
     ))
 }
 
+/// What `/clear` took out of the session, for its undo: kept beside the session's files, and deleted,
+/// restored and cleaned up with them.
+const CLEARED: &str = ".cleared.json";
+
+fn session_cleared_path(workspace: &str, session_id: &str) -> Result<String, String> {
+    Ok(vfs::join(
+        &sessions_dir(workspace)?,
+        &format!("{}{CLEARED}", safe_component(session_id)),
+    ))
+}
+
 /// The folder, in a project's data folder, with one empty file per deleted session. Written
 /// before the session's files are removed, so the delete holds against whatever writes the
 /// session afterwards: a save already on its way, another window, another Nyxs on the same
@@ -65,8 +76,8 @@ const TRASH: &str = ".trash";
 /// How long a deleted session's files are kept.
 const TRASH_KEEP: Duration = Duration::from_secs(7 * 86_400);
 
-/// A session's transcript and meta, each with its place in the trash.
-fn trash_pairs(workspace: &str, session_id: &str) -> Result<[(String, String); 2], String> {
+/// A session's transcript, meta and cleared messages, each with its place in the trash.
+fn trash_pairs(workspace: &str, session_id: &str) -> Result<[(String, String); 3], String> {
     let trash = vfs::join(&sessions_dir(workspace)?, TRASH);
     let id = safe_component(session_id);
     Ok([
@@ -77,6 +88,10 @@ fn trash_pairs(workspace: &str, session_id: &str) -> Result<[(String, String); 2
         (
             session_meta_path(workspace, session_id)?,
             vfs::join(&trash, &format!("{id}.meta.json")),
+        ),
+        (
+            session_cleared_path(workspace, session_id)?,
+            vfs::join(&trash, &format!("{id}{CLEARED}")),
         ),
     ])
 }
@@ -108,6 +123,7 @@ fn purge_trash(dir: &str, keep: Duration) {
         let Some(id) = file
             .name
             .strip_suffix(".meta.json")
+            .or_else(|| file.name.strip_suffix(CLEARED))
             .or_else(|| file.name.strip_suffix(".jsonl"))
         else {
             continue;
@@ -906,6 +922,39 @@ pub fn nyxs_session_write_meta(
     })
 }
 
+/// What `/clear` took out of the session, as `nyxs_session_write_cleared` was given it; "" for nothing.
+#[tauri::command(async)]
+pub fn nyxs_session_read_cleared(workspace: String, session_id: String) -> Result<String, String> {
+    read_session_file(&session_cleared_path(&workspace, &session_id)?)
+}
+
+/// Keeps what `/clear` took out of the session, whole each time; "" when there is nothing left to
+/// bring back.
+#[tauri::command(async)]
+pub fn nyxs_session_write_cleared(
+    workspace: String,
+    session_id: String,
+    json: String,
+) -> Result<(), String> {
+    with_session(&workspace, &session_id, || {
+        if session_is_deleted(&workspace, &session_id) {
+            return Ok(());
+        }
+        let path = session_cleared_path(&workspace, &session_id)?;
+        if json.is_empty() {
+            return match vfs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    Err(format!("Couldn't save the session: {e}"))
+                }
+                _ => Ok(()),
+            };
+        }
+        ensure_dir_of(&path)?;
+        vfs::write_atomic(&path, json.as_bytes())
+            .map_err(|e| format!("Couldn't save the session: {e}"))
+    })
+}
+
 /// A meta's version, which a save names to be made over that one only. "" for no meta.
 fn meta_version(bytes: &[u8]) -> String {
     if bytes.is_empty() {
@@ -1558,6 +1607,44 @@ mod list_tests {
     }
 
     #[test]
+    fn what_clear_took_out_goes_and_comes_back_with_the_session() {
+        std::env::set_var(
+            "NYXS_PROJECTS_ROOT",
+            std::env::temp_dir().join("nyxs-test-projects"),
+        );
+        let ws = format!(r"C:\nyxs-cleared-{}\App", std::process::id());
+        let id = "cleared-session".to_string();
+        let read = || nyxs_session_read_cleared(ws.clone(), id.clone()).unwrap();
+        let write =
+            |json: &str| nyxs_session_write_cleared(ws.clone(), id.clone(), json.into()).unwrap();
+        assert_eq!(read(), "");
+        nyxs_session_append(ws.clone(), id.clone(), "{\"n\":1}".into()).unwrap();
+        write("{\"past\":[1]}");
+        assert_eq!(read(), "{\"past\":[1]}");
+        // It isn't a session of its own.
+        assert_eq!(nyxs_list_sessions(ws.clone()).unwrap().len(), 1);
+
+        nyxs_session_delete(ws.clone(), id.clone()).unwrap();
+        assert_eq!(read(), "");
+        // A save that was on its way leaves nothing behind.
+        write("{\"past\":[2]}");
+        assert_eq!(read(), "");
+        assert!(nyxs_session_restore(ws.clone(), id.clone()).unwrap());
+        assert_eq!(read(), "{\"past\":[1]}");
+
+        write("");
+        assert!(!vfs::exists(&session_cleared_path(&ws, &id).unwrap()));
+        write("");
+        // Gone for good with the rest of a session deleted long ago.
+        write("{\"past\":[3]}");
+        nyxs_session_delete(ws.clone(), id.clone()).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        purge_trash(&sessions_dir(&ws).unwrap(), Duration::ZERO);
+        assert!(!vfs::exists(&trash_pairs(&ws, &id).unwrap()[2].1));
+        let _ = fs::remove_dir_all(sessions_dir(&ws).unwrap());
+    }
+
+    #[test]
     fn a_meta_changed_since_it_was_read_is_not_written_over() {
         std::env::set_var(
             "NYXS_PROJECTS_ROOT",
@@ -2007,6 +2094,7 @@ pub fn nyxs_list_sessions(workspace: String) -> Result<Vec<SessionSummary>, Stri
             // Written after its delete (a save racing it): it goes again.
             let _ = vfs::remove_file(&path);
             let _ = vfs::remove_file(&session_meta_path(&workspace, id)?);
+            let _ = vfs::remove_file(&session_cleared_path(&workspace, id)?);
             continue;
         }
         let meta = match metas.get(id) {
@@ -2120,6 +2208,7 @@ pub fn nyxs_cleanup_old_sessions(
 
             let _ = fs::remove_file(&path);
             let _ = fs::remove_file(&meta_path);
+            let _ = fs::remove_file(pdir.join(format!("{id}{CLEARED}")));
             let _ = fs::remove_dir_all(pdir.join("file-history").join(id));
             report.sessions_deleted += 1;
         }

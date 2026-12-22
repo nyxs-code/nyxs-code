@@ -30,6 +30,8 @@ export interface SessionMenuProps {
   onDeleteSession?: (id: string, withNested?: boolean) => void;
   onRenameSession?: (id: string, title: string) => void;
   onRewindSession?: (id: string) => void;
+  /** Undoes or redoes a `/clear` of the session, and opens it. */
+  onStepClear?: (id: string, step: "undo" | "redo") => void;
   onArchiveSession?: (id: string) => void;
   /** Split view: shows the session next to the open one. Unset hides "Open to the side" and
    *  dragging rows onto the chat. */
@@ -55,7 +57,7 @@ export interface SessionMenuProps {
  *  starts editing the name where it was opened; without `onSelect` there is no selection mode. */
 export function useSessionMenu({
   chats, activeChatId, streamingChatIds, sessions = [], archivedSessions = [], projects = [], currentWorkspace, onDeleteChat, onRenameChat,
-  onDeleteSession, onRenameSession, onRewindSession, onArchiveSession, onOpenToSide, onNewSideChat, onForkSession, onScheduleSession,
+  onDeleteSession, onRenameSession, onRewindSession, onStepClear, onArchiveSession, onOpenToSide, onNewSideChat, onForkSession, onScheduleSession,
   onSkillFromSession, onCrossSession, onCopySession, onMoveSession, uncommittedFilesOf, onRename, onSelect,
 }: SessionMenuProps & { onRename: (id: string) => void; onSelect?: (id: string) => void }) {
   const t = useTranslations().sidebar;
@@ -125,6 +127,8 @@ export function useSessionMenu({
       case "select": onSelect?.(id); break;
       case "rename": onRename(id); break;
       case "rewind": onRewindSession?.(id); break;
+      case "undoClear": onStepClear?.(id, "undo"); break;
+      case "redoClear": onStepClear?.(id, "redo"); break;
       case "pin": setPinned(id, true); break;
       case "unpin": setPinned(id, false); break;
       case "markUnread": setUnread(id, true); break;
@@ -146,6 +150,7 @@ export function useSessionMenu({
           above={chatMenu.above}
           canSplit={!!onOpenToSide && chatMenu.id !== activeChatId}
           canRewind={!!onRewindSession}
+          canStepClear={!!onStepClear}
           canSelect={!!onSelect}
           canCross={!!onCrossSession}
           projects={projects}

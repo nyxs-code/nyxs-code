@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "Assistente",
     handoffIntro: "Continua il lavoro di questa conversazione, che ho avuto con un altro assistente di programmazione IA. Leggila e riprendi da dove si è fermata.",
     handoffProject: "Progetto: {path}",
+    undoClear: "Annulla svuotamento",
+    redoClear: "Ripeti svuotamento",
   },
   messageExtra: {
     attachedImage: "immagine allegata",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "Avvia un server di sviluppo per questo progetto in BACKGROUND (run_in_background): usa lo script dev/start di package.json se c'è, oppure, se è HTML statico, servilo con un server locale (ad es. `npx serve`). Dimmi su quale porta/URL è in esecuzione. Fallo direttamente, non chiedermi nulla.",
     replyStoppedSafety: "Il filtro di sicurezza del modello ha fermato questa risposta. Riformula il messaggio o prova un altro modello.",
     replyStoppedSchema: "La risposta è stata fermata: il modello non è riuscito a rispettare il formato richiesto. Invia di nuovo il messaggio.",
+    conversationCleared: "Hai svuotato questa conversazione.",
+    undoClear: "Annulla",
   },
   menu: {
     recommended: "Consigliato",

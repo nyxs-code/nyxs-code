@@ -4,7 +4,7 @@ import type { Chat, CompactionMark } from "@/lib/chatStore";
 import { stripToolMarkers, textPayload } from "@/lib/chatMessages";
 import type { CompactRun } from "@/lib/compactAborts";
 import { compactChat } from "@/lib/compactChat";
-import { closeClaudeCodeChat } from "@/lib/claudeCode";
+import { clearChat } from "@/lib/clearedChats";
 import { openSideChat } from "@/lib/sideChat";
 import { askDemo } from "@/lib/demo/demoRecording";
 import { goalKickoff, isClearGoal, newGoal } from "@/lib/goal";
@@ -140,8 +140,7 @@ export async function runBuiltinCommand(name: string, args: string, ctx: Builtin
       if (chat) {
         // Runs once the chat's turn is over (it waits in the queue while one streams). The next
         // turn starts a new Claude Code session, so the old one's process goes now.
-        closeClaudeCodeChat(chat.id, chat.messages.map((m) => m.responseMessages));
-        ctx.patchChat(chat.id, { messages: [], contextTokens: 0, summary: "", compactedUpTo: 0, compactions: [], plan: "" });
+        void clearChat(chat, ctx.patchChat);
         clearSystemPromptCache();
       }
       return;

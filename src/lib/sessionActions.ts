@@ -4,6 +4,7 @@ import { shortFileList, uncommittedSessionFiles, uncommittedWorktreeFiles } from
 import { forkChat } from "@/lib/chatMessages";
 import { deleteChatFile, type Chat } from "@/lib/chatStore";
 import { closeClaudeCodeChat } from "@/lib/claudeCode";
+import { carryClearHistory } from "@/lib/clearedChats";
 import { warnUncommittedArchive } from "@/lib/featureSettings";
 import { showDeletedNotice } from "@/lib/deletedNotices";
 import type { FileHistoryState } from "@/lib/fileHistory";
@@ -275,6 +276,7 @@ export async function moveSession(id: string, to: string, env: SessionActionsEnv
   const moved: Chat = { ...chat, id: newId, workspace: to, worktree: undefined, fileHistory: undefined, parentId: undefined };
   await saveSession(to, moved, Date.now());
   carryMarks(id, newId);
+  await carryClearHistory({ id, workspace: from }, { id: newId, workspace: to });
   const wasActive = env.activeId === id;
   // What it made in a folder of its own stays there, though nothing is listed of it any more.
   if (isScratchFolder(from)) await invoke("nyxs_scratch_keep", { workspace: from });

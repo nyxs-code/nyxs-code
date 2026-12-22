@@ -2651,6 +2651,8 @@ const t: Translations = {
     mdAssistant: "Assistent",
     handoffIntro: "Setze die Arbeit aus dieser Unterhaltung fort, die ich mit einem anderen KI-Programmierassistenten geführt habe. Lies sie und mach dort weiter, wo sie aufgehört hat.",
     handoffProject: "Projekt: {path}",
+    undoClear: "Leeren rückgängig machen",
+    redoClear: "Leeren wiederholen",
   },
   messageExtra: {
     attachedImage: "angehängtes Bild",
@@ -2817,6 +2819,8 @@ const t: Translations = {
     startDevServerPrompt: "Starte einen Entwicklungsserver für dieses Projekt im HINTERGRUND (run_in_background): Nimm das dev/start-Skript aus package.json, falls vorhanden, oder liefere statisches HTML mit einem lokalen Server aus (z. B. `npx serve`). Sag mir, auf welchem Port/welcher URL er läuft. Mach es direkt, frag mich nicht.",
     replyStoppedSafety: "Der Sicherheitsfilter des Modells hat diese Antwort gestoppt. Formuliere die Nachricht um oder versuche ein anderes Modell.",
     replyStoppedSchema: "Die Antwort wurde gestoppt: Das Modell konnte das verlangte Format nicht einhalten. Sende die Nachricht noch einmal.",
+    conversationCleared: "Du hast diese Unterhaltung geleert.",
+    undoClear: "Rückgängig",
   },
   menu: {
     recommended: "Empfohlen",

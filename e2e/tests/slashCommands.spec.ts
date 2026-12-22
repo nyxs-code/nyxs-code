@@ -22,6 +22,16 @@ test("the / menu filters as you type and /clear empties the chat", async ({ page
   await expect(page.getByText("Hola", { exact: true })).toHaveCount(0);
   // A builtin runs in the app: the model wasn't asked anything.
   expect(model.requests).toHaveLength(1);
+
+  // It can be taken back, and the conversation goes on from where it was.
+  await expect(page.getByText("You cleared this conversation.")).toBeVisible();
+  if (process.env.NYXS_SHOTS) await page.screenshot({ path: `${process.env.NYXS_SHOTS}/clear.png` });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("Respuesta para borrar.")).toBeVisible();
+  model.queue({ text: "Seguimos." });
+  await sendPrompt(page, "Otra cosa");
+  await expect(page.getByText("Seguimos.")).toBeVisible();
+  expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain("Respuesta para borrar.");
 });
 
 test("a prompt command sends its text, with the arguments filled in", async ({ page, app, model }) => {

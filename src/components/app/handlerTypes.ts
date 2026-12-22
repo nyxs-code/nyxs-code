@@ -9,7 +9,7 @@ export type TitleBarHandlers = HandlersOf<ComponentProps<typeof TitleBarBase>, "
 export type SidebarHandlers = HandlersOf<
   ComponentProps<typeof Sidebar>,
   | "onOpenSearch" | "onSectionChange" | "onNewChat" | "onSelectChat" | "onDeleteChat" | "onRenameChat" | "onRenameSession"
-  | "onOpenSettings" | "onOpenUsage" | "onSelectSession" | "onDeleteSession" | "onRewindSession" | "onArchiveSession" | "onArchiveSessions"
+  | "onOpenSettings" | "onOpenUsage" | "onSelectSession" | "onDeleteSession" | "onRewindSession" | "onStepClear" | "onArchiveSession" | "onArchiveSessions"
   | "onDeleteSessions" | "onNewSideChat" | "onForkSession" | "onScheduleSession" | "onSkillFromSession" | "onCopySession"
   | "onMoveSession" | "uncommittedFilesOf" | "onOpenHelp" | "onOpenShortcuts" | "onOpenPrivacy" | "onOpenArchived" | "onNewSessionIn" | "onOpenFolder" | "onRemoveProject"
 >;
