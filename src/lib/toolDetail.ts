@@ -385,10 +385,18 @@ export function describeComputerCall(i: Record<string, unknown>): string {
   return `${action}${text}${xy}`;
 }
 
+const FETCH_COMMAND = /^[\s&(]*(?:curl(?:\.exe)?|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\s/i;
+const LOCAL_HOST = /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])$/;
+
+/** The address a command reads from the web, when reading it is all the command does. One that also
+ *  does other work, or asks a server on this computer, is null and shows as the command it is: a
+ *  script with a `curl` somewhere showed as a web search for the first address written in it. */
 export function detectWebFetch(cmd: string): string | null {
-  if (!/\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b/i.test(cmd)) return null;
-  const url = /https?:\/\/[^\s"'`)]+/i.exec(cmd);
-  return url ? url[0] : "";
+  const line = cmd.trim().replace(/[\\`]\r?\n/g, " ");
+  if (!FETCH_COMMAND.test(line)) return null;
+  if (/[\n;&]/.test(line.replace(/^&/, "").replace(/"[^"]*"|'[^']*'/g, "").replace(/\d?>&\d/g, ""))) return null;
+  const url = /https?:\/\/[^\s"'`)]+/i.exec(line)?.[0];
+  return url && !LOCAL_HOST.test(hostOf(url)) ? url : null;
 }
 
 export function describeToolCall(toolName: string, input: unknown): ToolCallLabel {
