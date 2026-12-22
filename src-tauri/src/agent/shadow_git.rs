@@ -582,7 +582,7 @@ fn cited_trees(root: &Path) -> Result<HashSet<String>, String> {
 /// snapshot's objects.
 fn prune_blocking(workspace: &str, root: &Path, grace: &str) -> Result<(), String> {
     let cited = cited_trees(root)?;
-    let _guard = local_lock(workspace);
+    let guard = local_lock(workspace);
     let dir = shadow_dir(workspace);
     if !dir.join("HEAD").is_file() {
         return Ok(());
@@ -616,6 +616,10 @@ fn prune_blocking(workspace: &str, root: &Path, grace: &str) -> Result<(), Strin
     if !updates.is_empty() {
         git(&["update-ref", "--stdin"], Some(updates.as_bytes()))?;
     }
+    // Commands wait for the snapshot before them, and this can take a minute in a big repository.
+    // Git lets one write while it runs: it keeps what is newer than `grace`, and never takes the
+    // index's lock.
+    drop(guard);
     // One thread: it runs in the background while the user works.
     git(
         &[
@@ -630,19 +634,25 @@ fn prune_blocking(workspace: &str, root: &Path, grace: &str) -> Result<(), Strin
     Ok(())
 }
 
-/// Starts a pruning of the project's snapshots repository in the background, at most once a day.
-fn prune_if_due(workspace: &str) {
-    let mark = shadow_dir(workspace).join(PRUNED_MARK);
+/// Whether the repository in `dir` is due for a pruning, marking it as done now when it is.
+fn claim_pruning(dir: &Path) -> bool {
+    let mark = dir.join(PRUNED_MARK);
     let due = fs::metadata(&mark)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok())
         .is_none_or(|age| age >= PRUNE_EVERY);
-    if !due {
-        return;
-    }
-    // Marked first, so the snapshots taken meanwhile don't start another one.
-    if fs::write(&mark, b"").is_err() {
+    // Marked first, so the snapshots taken meanwhile don't start another one. The time is set by
+    // hand: Windows leaves it as it was when an empty file is written empty again, so from the
+    // second day on every snapshot started a pruning and commands waited minutes behind them.
+    due && fs::File::create(&mark)
+        .and_then(|f| f.set_modified(std::time::SystemTime::now()))
+        .is_ok()
+}
+
+/// Starts a pruning of the project's snapshots repository in the background, at most once a day.
+fn prune_if_due(workspace: &str) {
+    if !claim_pruning(&shadow_dir(workspace)) {
         return;
     }
     let Some(root) = crate::project_paths::project_data_dir(workspace)
@@ -1717,6 +1727,27 @@ mod tests {
         prune_blocking(wss, &root, "now").unwrap();
         assert!(!has(wss, &t2));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_repository_is_pruned_once_a_day_not_once_and_then_always() {
+        let dir = std::env::temp_dir().join(format!("nyxs-shadow-mark-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        assert!(claim_pruning(&dir), "never pruned");
+        assert!(!claim_pruning(&dir));
+
+        // The mark of the last pruning, as it was written: an empty file.
+        let mark = dir.join(PRUNED_MARK);
+        fs::write(&mark, b"").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&mark)
+            .and_then(|f| f.set_modified(std::time::SystemTime::now() - PRUNE_EVERY * 2))
+            .unwrap();
+        assert!(claim_pruning(&dir), "two days old");
+        assert!(!claim_pruning(&dir), "just pruned");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
