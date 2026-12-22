@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "지난 턴이 일찍 끝났습니다: {cause} · 계속",
     checkFailedCause: "목표 확인을 실행하지 못했습니다",
     pausedByUsage: "사용 한도에 도달했습니다 · 초기화되면 메시지를 보내세요",
+    pausedByRefusal: "모델의 안전 필터로 멈췄어요 · 다르게 표현해 보내면 계속해요",
   },
   shortcutsModal: {
     title: "키보드 단축키",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "개발 서버 시작",
     addDevServerPrompt: "프로젝트 루트의 `.claude/launch.json`에 개발 서버를 추가해 주세요(없으면 만들어 주세요). Claude Code 형식은 `{shape}`입니다(`cwd`는 선택 사항). package.json과 프로젝트 구조를 보고 알맞은 명령과 포트를 고르고, 이미 있는 항목은 그대로 두고, 무엇을 추가했는지 알려 주세요.",
     startDevServerPrompt: "이 프로젝트의 개발 서버를 백그라운드로 시작해 주세요(run_in_background). package.json에 dev/start 스크립트가 있으면 그것을 쓰고, 정적 HTML이면 로컬 서버(예: `npx serve`)로 제공해 주세요. 실행 중인 포트/URL을 알려 주세요. 묻지 말고 바로 진행해 주세요.",
+    replyStoppedSafety: "모델의 안전 필터가 이 응답을 중단했습니다. 메시지를 바꿔 쓰거나 다른 모델을 사용해 보세요.",
+    replyStoppedSchema: "응답이 중단되었습니다: 모델이 요구된 형식을 맞추지 못했습니다. 메시지를 다시 보내 주세요.",
   },
   menu: {
     recommended: "추천",

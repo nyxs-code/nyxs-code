@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "the last turn ended early: {cause} · continuing",
     checkFailedCause: "the goal check couldn't run",
     pausedByUsage: "Usage limit reached · write a message once it resets",
+    pausedByRefusal: "Stopped by the model's safety filter · put it another way to keep going",
   },
   shortcutsModal: {
     title: "Keyboard shortcuts",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "Start the dev server",
     addDevServerPrompt: "Add a development server to `.claude/launch.json` at the root of the project (create it if it doesn't exist), in Claude Code's format: `{shape}` (`cwd` is optional). Look at package.json and the project's structure to choose the right command and port, keep the entries that are already there and tell me which one you added.",
     startDevServerPrompt: "Start a development server for this project in the BACKGROUND (run_in_background): use package.json's dev/start script if there is one, or if it's static HTML serve it with a local server (e.g. `npx serve`). Tell me the port/URL it's running on. Do it directly, don't ask me.",
+    replyStoppedSafety: "The model's safety filter stopped this reply. Rephrase the message or try another model.",
+    replyStoppedSchema: "The reply was stopped: the model couldn't match the required format. Send the message again.",
   },
   menu: {
     recommended: "Recommended",

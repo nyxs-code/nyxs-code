@@ -58,6 +58,7 @@ vi.mock("@/lib/interruptedTurns", () => ({
 }));
 
 import { missingKeyMessage, runAssistantTurn, type TurnEnv } from "@/lib/assistantTurn";
+import { isEmptyReply } from "@/lib/chatMessages";
 import { LocalizedError } from "@/lib/localizedError";
 
 function setup() {
@@ -150,6 +151,16 @@ describe("runAssistantTurn", () => {
     expect(env.cancelPrompts).toHaveBeenCalledWith("c1");
     expect(env.reindexRag).not.toHaveBeenCalled();
     expect(fake.notified).toEqual(["done"]);
+  });
+
+  it("keeps on the reply why the provider stopped it, also with nothing written", async () => {
+    const { env, turn, messages } = setup();
+    fake.run = async (o) => (o.onReplyStopped as (s: unknown) => void)({ reason: "safety", category: "cyber" });
+    await runAssistantTurn(turn, env);
+    const reply = messages()[1];
+    expect(reply).toMatchObject({ role: "assistant", content: "", streaming: false, replyStop: { reason: "safety", category: "cyber" } });
+    // What tidies up empty replies leaves it, or its notice would go away.
+    expect(isEmptyReply(reply)).toBe(false);
   });
 
   it("says the work is done once, after the last background sub-agent's turn", async () => {

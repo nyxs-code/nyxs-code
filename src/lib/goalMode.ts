@@ -287,7 +287,7 @@ function reprompt(chatId: string, env: GoalEnv, goal: ChatGoal, cause: string, a
   return true;
 }
 
-/** After every turn of a chat with a goal: a stopped or failed turn pauses it; while background
+/** After every turn of a chat with a goal: a stopped, failed or refused turn pauses it; while background
  *  work the agent started still runs the check waits for it (checking in now and then);
  *  otherwise a finished turn is checked, and while the goal isn't met (and the user
  *  isn't already sending something) the agent gets another turn, up to MAX_GOAL_TURNS. */
@@ -309,6 +309,15 @@ export async function goalTurnEnded(chatId: string, outcome: TurnOutcome, env: G
     const pausedBy = failure?.usageLimit ? "usage" : "error";
     patchGoal(env, chatId, { status: "paused", pausedBy, waiting: undefined, interruptions: undefined });
     addNotice(env, chatId, goalNotice({ state: "paused", pausedBy, turns: goal.turns, ...progress(goal, chat) }));
+    return;
+  }
+  // The provider's safety filter stopped the reply: sent on, the agent asks for the same thing and is
+  // refused again, a paid turn each time up to the limit. Only the user can put it another way.
+  if ([...chat.messages].reverse().find((m) => m.role === "assistant")?.replyStop?.reason === "safety") {
+    if (goal.status !== "active") return;
+    patchGoal(env, chatId, { status: "paused", pausedBy: "refused", waiting: undefined, interruptions: undefined });
+    addNotice(env, chatId, goalNotice({ state: "paused", pausedBy: "refused", turns: goal.turns, ...progress(goal, chat) }));
+    notifyDone(env, chatId);
     return;
   }
   // A message the user wrote since the last check-in lets the idle check-ins start over.

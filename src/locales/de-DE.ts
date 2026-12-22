@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "die letzte Runde endete vorzeitig: {cause} · es geht weiter",
     checkFailedCause: "die Zielprüfung konnte nicht laufen",
     pausedByUsage: "Nutzungslimit erreicht · schreib eine Nachricht, sobald es zurückgesetzt ist",
+    pausedByRefusal: "Vom Sicherheitsfilter des Modells gestoppt · formuliere es um, um weiterzumachen",
   },
   shortcutsModal: {
     title: "Tastenkürzel",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "Entwicklungsserver starten",
     addDevServerPrompt: "Füge `.claude/launch.json` im Stammverzeichnis des Projekts einen Entwicklungsserver hinzu (lege die Datei an, falls es sie nicht gibt), im Format von Claude Code: `{shape}` (`cwd` ist optional). Sieh dir package.json und die Struktur des Projekts an, um den richtigen Befehl und Port zu wählen, behalte die vorhandenen Einträge und sag mir, welchen du hinzugefügt hast.",
     startDevServerPrompt: "Starte einen Entwicklungsserver für dieses Projekt im HINTERGRUND (run_in_background): Nimm das dev/start-Skript aus package.json, falls vorhanden, oder liefere statisches HTML mit einem lokalen Server aus (z. B. `npx serve`). Sag mir, auf welchem Port/welcher URL er läuft. Mach es direkt, frag mich nicht.",
+    replyStoppedSafety: "Der Sicherheitsfilter des Modells hat diese Antwort gestoppt. Formuliere die Nachricht um oder versuche ein anderes Modell.",
+    replyStoppedSchema: "Die Antwort wurde gestoppt: Das Modell konnte das verlangte Format nicht einhalten. Sende die Nachricht noch einmal.",
   },
   menu: {
     recommended: "Empfohlen",

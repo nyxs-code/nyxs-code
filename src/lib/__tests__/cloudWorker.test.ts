@@ -121,6 +121,16 @@ beforeEach(() => {
 });
 
 describe("cloud worker turn", () => {
+  it("prints an event when the provider stops the reply", async () => {
+    const { events } = io();
+    const chat = (async (o) => {
+      o.onReplyStopped?.({ reason: "safety", category: "cyber" });
+      return "";
+    }) as StreamChat;
+    await runCloudTurn(args(), { chat, exec: fakeGit().exec, now: () => Date.UTC(2026, 10, 26) });
+    expect(events().find((e) => e.type === "reply_stopped")?.data).toEqual({ reason: "safety", category: "cyber" });
+  });
+
   it("clones, runs the turn, prints the contract's events and opens a draft PR", async () => {
     const { out, events } = io();
     const git = fakeGit();

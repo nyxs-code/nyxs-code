@@ -829,6 +829,7 @@ const t: Translations = {
     noticeRetryMeta: "el último turno se cortó: {cause} · sigue",
     checkFailedCause: "la comprobación del objetivo no respondió",
     pausedByUsage: "Se alcanzó el límite de uso · escribe un mensaje cuando se reinicie",
+    pausedByRefusal: "Lo detuvo el filtro de seguridad del modelo · escríbelo de otra forma para seguir",
   },
   shortcutsModal: {
     title: "Atajos de teclado",
@@ -2847,6 +2848,8 @@ const t: Translations = {
     startDevServerShown: "Levantar servidor de desarrollo",
     addDevServerPrompt: "Añade un servidor de desarrollo a `.claude/launch.json` en la raíz del proyecto (créalo si no existe) con el formato de Claude Code: `{shape}` (`cwd` es opcional). Mira el package.json y la estructura del proyecto para elegir el comando y el puerto correctos, conserva las entradas que ya haya y dime cuál añadiste.",
     startDevServerPrompt: "Levanta un servidor de desarrollo para este proyecto en SEGUNDO PLANO (run_in_background): usa el script dev/start del package.json si existe, o si es HTML estático sírvelo con un servidor local (p. ej. `npx serve`). Dime en qué puerto/URL queda corriendo. Hazlo directamente, no me preguntes.",
+    replyStoppedSafety: "El filtro de seguridad del modelo detuvo esta respuesta. Reformula el mensaje o prueba con otro modelo.",
+    replyStoppedSchema: "La respuesta se detuvo: el modelo no logró ajustarse al formato exigido. Envía el mensaje otra vez.",
   },
   menu: {
     recommended: "Recomendado",

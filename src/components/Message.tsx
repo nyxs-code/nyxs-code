@@ -75,7 +75,9 @@ import { isWrapUpTool, withoutRepeatAfterWrapUp } from "@/lib/turnWrapUp";
 import type { ThreadStatus } from "@/lib/projects/types";
 import { CutOffNotice } from "./message/CutOffNotice";
 import { OutputLimitNotice } from "./message/OutputLimitNotice";
+import { ReplyStoppedNotice } from "./message/ReplyStoppedNotice";
 import type { OutputLimitHit } from "@/lib/agentTurn";
+import type { ReplyStop } from "@/lib/replyStop";
 import { isComposingKey } from "@/lib/imeKeys";
 import { ClaudeIcon } from "@/components/ui/ClaudeIcon";
 import { ariaKeys, useShortcutLabel } from "@/lib/keyBindings";
@@ -142,6 +144,9 @@ export interface ChatMessage {
 
   /** The model ran out of output tokens in this reply. */
   outputLimit?: OutputLimitHit;
+
+  /** The provider stopped this reply: its safety filter, or a format the model never met. */
+  replyStop?: ReplyStop;
 
   /** The app closed or crashed while this reply ran and didn't carry it on by itself: the model
    *  it ran on, so "Continue" picks it up there. */
@@ -998,6 +1003,7 @@ function MessageBody({
         )}
         {isUser && message.device && <FromDevice device={message.device} />}
         {!isUser && !streaming && message.outputLimit && <OutputLimitNotice hit={message.outputLimit} />}
+        {!isUser && !streaming && message.replyStop && <ReplyStoppedNotice stop={message.replyStop} />}
         {!isUser && !streaming && message.cutOff && (
           <CutOffNotice bySleep={message.cutOff.reason === "sleep"} onContinue={canContinue && chatId && onContinue ? () => onContinue(chatId) : undefined} />
         )}

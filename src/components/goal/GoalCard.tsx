@@ -84,7 +84,9 @@ export function GoalCard({
             ? t.unchecked
             : goal.pausedBy === "usage"
               ? t.pausedByUsage
-              : t.pausedByUser;
+              : goal.pausedBy === "refused"
+                ? t.pausedByRefusal
+                : t.pausedByUser;
   } else if (goal.status === "active" && goal.turns === 0) nowLine = t.notChecked;
 
   return (

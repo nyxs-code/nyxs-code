@@ -108,8 +108,9 @@ export function stripToolMarkers(text: string): string {
 export const isMinimapTurn = (m: { role: string; notice?: unknown; content?: string }) =>
   m.role === "user" && !m.notice && !!m.content?.trim();
 
-/** A reply that ended without writing anything or calling a tool. */
-export const isEmptyReply = (m: ChatMessage) => m.role === "assistant" && !m.content.trim() && !m.toolData;
+/** A reply that ended without writing anything or calling a tool. One the provider stopped isn't:
+ *  its notice says why. */
+export const isEmptyReply = (m: ChatMessage) => m.role === "assistant" && !m.content.trim() && !m.toolData && !m.replyStop;
 
 /** Drops the reply `id` if it ended up empty. */
 export function withoutEmptyReply(messages: ChatMessage[], id: string): ChatMessage[] {

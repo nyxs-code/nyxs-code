@@ -814,6 +814,7 @@ export interface Translations {
     noticeRetryMeta: string;
     checkFailedCause: string;
     pausedByUsage: string;
+    pausedByRefusal: string;
   };
   shortcutsModal: {
     title: string;
@@ -2795,6 +2796,8 @@ export interface Translations {
     startDevServerShown: string;
     addDevServerPrompt: string;
     startDevServerPrompt: string;
+    replyStoppedSafety: string;
+    replyStoppedSchema: string;
   };
   menu: {
     recommended: string;

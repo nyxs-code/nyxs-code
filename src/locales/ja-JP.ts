@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "前のターンが途中で終わりました: {cause} · 続行",
     checkFailedCause: "目標の確認を実行できませんでした",
     pausedByUsage: "使用量の上限に達しました · リセット後にメッセージを送ってください",
+    pausedByRefusal: "モデルの安全フィルターで停止しました · 言い換えて送ると再開します",
   },
   shortcutsModal: {
     title: "キーボードショートカット",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "開発サーバーを起動",
     addDevServerPrompt: "プロジェクトのルートにある`.claude/launch.json`に開発サーバーを追加してください（なければ作成）。Claude Codeの形式は`{shape}`です（`cwd`は省略可）。package.jsonとプロジェクトの構成を見て適切なコマンドとポートを選び、既存の項目は残し、どれを追加したか教えてください。",
     startDevServerPrompt: "このプロジェクトの開発サーバーをバックグラウンドで起動してください (run_in_background)。package.jsonにdev/startスクリプトがあればそれを使い、静的なHTMLならローカルサーバー（例: `npx serve`）で配信してください。動いているポート/URLを教えてください。確認せずにそのまま進めてください。",
+    replyStoppedSafety: "モデルの安全フィルターがこの応答を停止しました。メッセージを言い換えるか、別のモデルをお試しください。",
+    replyStoppedSchema: "応答が停止されました: モデルが必須の形式に合わせられませんでした。もう一度メッセージを送信してください。",
   },
   menu: {
     recommended: "推奨",

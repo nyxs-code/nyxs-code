@@ -171,6 +171,35 @@ describe("the goal loop", () => {
     expect(failed.chat().messages.at(-1)?.notice?.goal).toMatchObject({ state: "paused", pausedBy: "error" });
   });
 
+  it("pauses when the safety filter stopped the reply, without checking or sending the agent on", async () => {
+    const refused = { id: "a", role: "assistant" as const, content: "", replyStop: { reason: "safety" as const } };
+    const { env, turns, chat } = setup({ goal: { ...newGoal("x"), turns: 2 }, messages: [refused] }, { met: false, reason: "r" });
+    await goalTurnEnded("c", "done", env);
+    expect(env.judge).not.toHaveBeenCalled();
+    expect(turns).toHaveLength(0);
+    expect(chat().goal).toMatchObject({ status: "paused", pausedBy: "refused", turns: 2 });
+    expect(chat().messages.at(-1)?.notice?.goal).toMatchObject({ state: "paused", pausedBy: "refused" });
+    expect(env.notifyDone).toHaveBeenCalledOnce();
+
+    // Refused again after the user's message: still paused, without a second notice.
+    env.setChats((prev) => prev.map((c) => ({ ...c, messages: [...c.messages, { id: "u", role: "user", content: "again" }, { ...refused, id: "a2" }] })));
+    await goalTurnEnded("c", "done", env);
+    expect(chat().goal).toMatchObject({ status: "paused", pausedBy: "refused" });
+    expect(chat().messages.filter((m) => m.notice)).toHaveLength(1);
+
+    // Once a reply gets through, the goal is checked and goes on.
+    env.setChats((prev) => prev.map((c) => ({ ...c, messages: [...c.messages, { id: "u2", role: "user", content: "another way" }, { id: "a3", role: "assistant", content: "Done." }] })));
+    await goalTurnEnded("c", "done", env);
+    expect(env.judge).toHaveBeenCalledOnce();
+    expect(chat().goal).toMatchObject({ status: "active", turns: 3 });
+  });
+
+  it("goes on after a reply that missed its format, which can work the next time", async () => {
+    const { env, turns } = setup({ goal: newGoal("x"), messages: [{ id: "a", role: "assistant", content: "", replyStop: { reason: "schema" } }] }, { met: false, reason: "r" });
+    await goalTurnEnded("c", "done", env);
+    expect(turns).toHaveLength(1);
+  });
+
   it("picks a paused goal up again after the user's next turn", async () => {
     const { env, turns, chat } = setup({ goal: { ...newGoal("x"), status: "paused", pausedBy: "user", turns: 2 } }, { met: false, reason: "r" });
     await goalTurnEnded("c", "done", env);

@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "le dernier tour s'est arrêté trop tôt : {cause} · on continue",
     checkFailedCause: "la vérification de l'objectif n'a pas pu se faire",
     pausedByUsage: "Limite d'utilisation atteinte · écrivez un message une fois réinitialisée",
+    pausedByRefusal: "Arrêté par le filtre de sécurité du modèle · reformulez pour continuer",
   },
   shortcutsModal: {
     title: "Raccourcis clavier",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "Démarrer le serveur de développement",
     addDevServerPrompt: "Ajoute un serveur de développement à `.claude/launch.json` à la racine du projet (crée-le s'il n'existe pas), au format de Claude Code : `{shape}` (`cwd` est facultatif). Regarde package.json et la structure du projet pour choisir la bonne commande et le bon port, garde les entrées déjà présentes et dis-moi laquelle tu as ajoutée.",
     startDevServerPrompt: "Lance un serveur de développement pour ce projet en ARRIÈRE-PLAN (run_in_background) : utilise le script dev/start de package.json s'il existe, ou si c'est du HTML statique, sers-le avec un serveur local (par ex. `npx serve`). Dis-moi sur quel port/URL il tourne. Fais-le directement, ne me pose pas de question.",
+    replyStoppedSafety: "Le filtre de sécurité du modèle a arrêté cette réponse. Reformulez le message ou essayez un autre modèle.",
+    replyStoppedSchema: "La réponse a été arrêtée : le modèle n'a pas réussi à respecter le format exigé. Renvoyez le message.",
   },
   menu: {
     recommended: "Recommandé",

@@ -1,5 +1,6 @@
 import { stoppedToolMarker, toolEndMarker, toolStartMarker } from "./toolMarkers";
 import { runsToolCalls } from "./orphanToolCalls";
+import { replyStopOf, type ReplyStop } from "./replyStop";
 import type { TextStreamPart, ToolSet } from "ai";
 import { createReasoningRouter } from "./reasoningStream";
 import { subscribeToolProgress } from "./toolProgress";
@@ -62,6 +63,8 @@ export interface TurnStreamState {
   contextUsed: number;
   lastStepInput: number;
   finishReason: string | undefined;
+  /** The provider stopped the last finished step (its safety filter, an unmet schema). */
+  replyStop: ReplyStop | undefined;
   reasoningChars: number;
   textChars: number;
   stepCount: number;
@@ -94,6 +97,7 @@ export function newTurnStreamState(): TurnStreamState {
     contextUsed: 0,
     lastStepInput: 0,
     finishReason: undefined,
+    replyStop: undefined,
     reasoningChars: 0,
     textChars: 0,
     stepCount: 0,
@@ -284,6 +288,7 @@ export async function processTurnStream(
       case "finish-step": {
         router.newStep();
         state.stepText = "";
+        state.replyStop = replyStopOf(part);
         // A step cut by the output limit keeps its calls, but the SDK runs none: their cards
         // would otherwise show the edit they never made ("Created index.html +2467").
         state.lastStepCutCalls = 0;

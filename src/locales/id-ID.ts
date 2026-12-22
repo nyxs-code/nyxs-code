@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "giliran terakhir berhenti lebih awal: {cause} · lanjut",
     checkFailedCause: "pemeriksaan tujuan tidak dapat berjalan",
     pausedByUsage: "Batas penggunaan tercapai · tulis pesan setelah direset",
+    pausedByRefusal: "Dihentikan filter keamanan model · tulis dengan cara lain untuk lanjut",
   },
   shortcutsModal: {
     title: "Pintasan keyboard",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "Jalankan server pengembangan",
     addDevServerPrompt: "Tambahkan server pengembangan ke `.claude/launch.json` di root proyek (buat jika belum ada), dengan format Claude Code: `{shape}` (`cwd` opsional). Lihat package.json dan struktur proyek untuk memilih perintah dan port yang tepat, pertahankan entri yang sudah ada, dan beri tahu saya entri mana yang kamu tambahkan.",
     startDevServerPrompt: "Jalankan server pengembangan untuk proyek ini di LATAR BELAKANG (run_in_background): pakai skrip dev/start di package.json jika ada, atau jika HTML statis, sajikan dengan server lokal (mis. `npx serve`). Beri tahu saya port/URL tempatnya berjalan. Langsung kerjakan, jangan tanya saya.",
+    replyStoppedSafety: "Filter keamanan model menghentikan balasan ini. Ubah kalimat pesan Anda atau coba model lain.",
+    replyStoppedSchema: "Balasan dihentikan: model tidak berhasil mengikuti format yang diwajibkan. Kirim lagi pesannya.",
   },
   menu: {
     recommended: "Disarankan",

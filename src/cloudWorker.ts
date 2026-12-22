@@ -348,6 +348,7 @@ export async function runCloudTurn(args: HeadlessArgs, deps: CloudDeps = { chat:
             usage = stats;
           },
           onOutputLimit: (hit) => void emit("output_limit", { ...hit }),
+          onReplyStopped: (stop) => void emit("reply_stopped", { ...stop }),
           onMessages: (msgs, segment) => {
             messages = segment ? [...messages, ...msgs] : msgs;
             void flush();

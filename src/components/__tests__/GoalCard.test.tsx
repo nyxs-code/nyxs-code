@@ -41,6 +41,14 @@ describe("the goal card", () => {
     expect(screen.getByRole("status").textContent).toBe(t.pausedByUser);
   });
 
+  it("says the safety filter paused it, on the card and in the chat", () => {
+    render(card({ ...newGoal("x"), status: "paused", pausedBy: "refused", turns: 2 }));
+    expect(screen.getByRole("status").textContent).toBe(t.pausedByRefusal);
+    cleanup();
+    const { container } = render(<GoalNoticeLine notice={{ state: "paused", pausedBy: "refused", turns: 2 }} />);
+    expect(container.textContent).toContain(t.pausedByRefusal);
+  });
+
   it("turns green and sends sparks when the goal is met on screen", () => {
     const goal = { ...newGoal("x", Date.now() - 52 * MIN), turns: 3 };
     const { container, rerender } = render(card(goal));

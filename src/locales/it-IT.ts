@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "l'ultimo turno si è interrotto prima: {cause} · si continua",
     checkFailedCause: "la verifica dell'obiettivo non è riuscita",
     pausedByUsage: "Limite di utilizzo raggiunto · scrivi un messaggio quando si azzera",
+    pausedByRefusal: "Fermato dal filtro di sicurezza del modello · riformula per continuare",
   },
   shortcutsModal: {
     title: "Scorciatoie da tastiera",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "Avvia il server di sviluppo",
     addDevServerPrompt: "Aggiungi un server di sviluppo a `.claude/launch.json` nella radice del progetto (crealo se non esiste), nel formato di Claude Code: `{shape}` (`cwd` è facoltativo). Guarda package.json e la struttura del progetto per scegliere il comando e la porta giusti, mantieni le voci già presenti e dimmi quale hai aggiunto.",
     startDevServerPrompt: "Avvia un server di sviluppo per questo progetto in BACKGROUND (run_in_background): usa lo script dev/start di package.json se c'è, oppure, se è HTML statico, servilo con un server locale (ad es. `npx serve`). Dimmi su quale porta/URL è in esecuzione. Fallo direttamente, non chiedermi nulla.",
+    replyStoppedSafety: "Il filtro di sicurezza del modello ha fermato questa risposta. Riformula il messaggio o prova un altro modello.",
+    replyStoppedSchema: "La risposta è stata fermata: il modello non è riuscito a rispettare il formato richiesto. Invia di nuovo il messaggio.",
   },
   menu: {
     recommended: "Consigliato",

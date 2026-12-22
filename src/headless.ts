@@ -192,6 +192,15 @@ export async function runHeadless(args: HeadlessArgs, deps: HeadlessDeps = { cha
             : `! the model ran out of output tokens while thinking and was asked to act${limit}`,
         );
       },
+      onReplyStopped: (stop) => {
+        void event({ type: "reply_stopped", ...stop });
+        const category = stop.category ? ` (${stop.category})` : "";
+        void say(
+          stop.reason === "safety"
+            ? `! the provider's safety filter stopped the reply${category}`
+            : "! the reply was stopped: it didn't match the required output format",
+        );
+      },
       // Each call carries the turn's messages so far (an injected message splits them in parts).
       onMessages: (msgs, segment) => {
         messages = segment ? [...messages, ...msgs] : msgs;

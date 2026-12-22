@@ -23,6 +23,7 @@ import { BUILTIN_VIDEO_TOOL_NAMES, loadVideoTools } from "./videoToolCatalog";
 import { helperProgressSummarizer, trackSubagentProgress, type ProgressTracker } from "./subagentProgress";
 import { withWorktree, worktreeSupported } from "./worktree";
 import { googleDataProviderOptions, keepsGoogleData } from "./googleDataPolicy";
+import { replyStopNote, replyStopOf, type ReplyStop } from "./replyStop";
 import { isInside, normalizePath, resolvePath } from "@/tools/paths";
 
 /** Worktree ids must be unique beyond this process: the counter starts over on every launch, and
@@ -447,11 +448,13 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
       }
       let finalText = "";
       let cutOff = false;
+      let stopped: ReplyStop | undefined;
       if (!subError) {
         const steps = await sub.steps;
         const last = steps[steps.length - 1];
         finalText = last?.text ?? "";
         cutOff = last?.finishReason === "length";
+        stopped = last && replyStopOf(last);
         const signal = own.signal;
         if (last?.finishReason === "tool-calls" && !signal?.aborted) {
           try {
@@ -485,6 +488,7 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
       const report = finalText.trim() || text.trim() || "(the sub-agent finished without producing a report)";
       // Without the note the agent that delegated would take a report cut mid-sentence as whole.
       if (cutOff) return `${report}\n\n[The sub-agent's last reply was cut off: it ran out of output tokens.]`;
+      if (stopped) return `${report}\n\n${replyStopNote(stopped)}`;
       if (!subError) return report;
       const reason = subError instanceof Error ? subError.message : String(subError);
       return `${report}\n\n[The sub-agent stopped early because of an error: ${reason.slice(0, 400)}]`;

@@ -13,8 +13,8 @@ export interface ChatGoal {
    *  can't be met at all. */
   status: "active" | "paused" | "met" | "failed";
   /** Why it paused, when it did: the user stopped it, a turn failed, the turn limit, the check
-   *  couldn't run, the plan's usage limit. */
-  pausedBy?: "user" | "error" | "limit" | "unchecked" | "usage";
+   *  couldn't run, the plan's usage limit, the provider's safety filter. */
+  pausedBy?: "user" | "error" | "limit" | "unchecked" | "usage" | "refused";
   /** Turns in a row that ended before the goal could be checked and were sent on again. */
   interruptions?: number;
   /** What the latest check said. */

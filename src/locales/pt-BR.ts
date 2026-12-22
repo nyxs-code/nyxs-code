@@ -796,6 +796,7 @@ const t: Translations = {
     noticeRetryMeta: "o último turno terminou antes: {cause} · seguindo",
     checkFailedCause: "a verificação do objetivo não pôde rodar",
     pausedByUsage: "Limite de uso atingido · escreva uma mensagem quando ele for reiniciado",
+    pausedByRefusal: "Interrompido pelo filtro de segurança do modelo · reformule para continuar",
   },
   shortcutsModal: {
     title: "Atalhos de teclado",
@@ -2814,6 +2815,8 @@ const t: Translations = {
     startDevServerShown: "Iniciar o servidor de desenvolvimento",
     addDevServerPrompt: "Adicione um servidor de desenvolvimento a `.claude/launch.json` na raiz do projeto (crie-o se não existir), no formato do Claude Code: `{shape}` (`cwd` é opcional). Veja o package.json e a estrutura do projeto para escolher o comando e a porta certos, mantenha as entradas que já existem e me diga qual você adicionou.",
     startDevServerPrompt: "Inicie um servidor de desenvolvimento para este projeto em SEGUNDO PLANO (run_in_background): use o script dev/start do package.json se existir ou, se for HTML estático, sirva-o com um servidor local (p. ex. `npx serve`). Diga em qual porta/URL ele está rodando. Faça direto, não me pergunte.",
+    replyStoppedSafety: "O filtro de segurança do modelo interrompeu esta resposta. Reformule a mensagem ou tente outro modelo.",
+    replyStoppedSchema: "A resposta foi interrompida: o modelo não conseguiu seguir o formato exigido. Envie a mensagem de novo.",
   },
   menu: {
     recommended: "Recomendado",

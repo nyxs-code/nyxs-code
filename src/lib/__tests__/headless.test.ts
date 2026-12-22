@@ -121,6 +121,20 @@ describe("headless mode", () => {
     expect(model.doStreamCalls).toHaveLength(3);
   });
 
+  it("says when the provider's safety filter stopped the reply", async () => {
+    const out = io();
+    const model = new MockLanguageModelV3({
+      doStream: async () => ({ stream: simulateReadableStream({ chunks: [...text("First,"), finish("content-filter")] as never }) }),
+    });
+    await runHeadless(
+      { prompt: "hi", format: "json", cwd: "E:\\ws", model: MODEL_ID },
+      { chat: (o) => runAgentTurn(o, { isTauri: false, buildModel: () => model, extraTools: tools }), now: clock() },
+    );
+    const events = out.stdout.trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(events).toContainEqual(expect.objectContaining({ type: "reply_stopped", reason: "safety" }));
+    expect(events.at(-1)).toMatchObject({ type: "result", text: "First," });
+  });
+
   it("records a failed run too, and exits with 1", async () => {
     const out = io();
     await runHeadless(

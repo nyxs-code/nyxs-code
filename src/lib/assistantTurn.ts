@@ -470,6 +470,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
         patchReply((m) => ({ ...m, usage: stats }));
       },
       onOutputLimit: (outputLimit) => patchReply((m) => ({ ...m, outputLimit })),
+      onReplyStopped: (replyStop) => patchReply((m) => ({ ...m, replyStop })),
       // A session with an effort of its own (CreateSession set one) keeps it in every turn.
       effort: turn.effort ?? env.liveChat(chatId)?.effort ?? env.effort(),
       sessionKey: chatId,

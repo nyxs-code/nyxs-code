@@ -686,6 +686,85 @@ describe("runAgentTurn", () => {
     });
   });
 
+  describe("when the provider stops the reply", () => {
+    it("says so when nothing had been written, and doesn't ask again", async () => {
+      const { model, prompts } = scripted(() => [finish("content-filter")]);
+      const onReplyStopped = vi.fn();
+      const { out, saved } = await run(model, {}, { onReplyStopped });
+      expect(prompts).toHaveLength(1);
+      expect(out).toBe("");
+      // An empty reply in the history would be refused on every later turn: it says what happened.
+      expect(saved.at(-1)).toEqual([{ role: "assistant", content: expect.stringContaining("safety filter stopped this reply") }]);
+      expect(onReplyStopped).toHaveBeenCalledOnce();
+      expect(onReplyStopped).toHaveBeenCalledWith({ reason: "safety" });
+    });
+
+    it("says so after what had been written, which stays", async () => {
+      const { model, prompts } = scripted(() => [...text("The first step is"), finish("content-filter")]);
+      const onReplyStopped = vi.fn();
+      const onOutputLimit = vi.fn();
+      const { out, saved } = await run(model, {}, { onReplyStopped, onOutputLimit });
+      expect(prompts).toHaveLength(1);
+      expect(out).toContain("The first step is");
+      expect(JSON.stringify(saved.at(-1))).toContain("The first step is");
+      expect(saved.at(-1)!.at(-1)).toEqual({ role: "assistant", content: expect.stringContaining("safety filter stopped this reply") });
+      expect(onReplyStopped).toHaveBeenCalledOnce();
+      expect(onReplyStopped).toHaveBeenCalledWith({ reason: "safety" });
+      expect(onOutputLimit).not.toHaveBeenCalled();
+    });
+
+    it("runs none of the stopped step's calls and shows them stopped", async () => {
+      const execute = vi.fn(async () => "written");
+      const write = tool({ description: "write", inputSchema: z.object({ file_path: z.string() }), execute });
+      const { model } = scripted(() => [call("w1", "Write", { file_path: "a.ts" }), finish("content-filter")]);
+      const onReplyStopped = vi.fn();
+      const { out } = await run(model, { Write: write }, { onReplyStopped });
+      expect(execute).not.toHaveBeenCalled();
+      expect(out).toContain("⟦TOOLEND⟧w1⟦SEP⟧stop⟦/TOOLEND⟧");
+      expect(onReplyStopped).toHaveBeenCalledOnce();
+    });
+
+    it("tells the agent that delegated when it was its sub-agent's reply", async () => {
+      const { model, prompts } = scripted((p, n) => {
+        if (n === 1) return [call("a1", "Agent", { description: "check", prompt: "check the other file", fork: true }), finish("tool-calls")];
+        return lastUserText(p).includes("check the other file") ? [...text("Half a rep"), finish("content-filter")] : [...text("Done."), finish("stop")];
+      });
+      const onReplyStopped = vi.fn();
+      await run(model, {}, { workspace: "/ws", onReplyStopped }, { isTauri: true } as never);
+      const result = JSON.stringify(prompts.at(-1));
+      expect(result).toContain("Half a rep");
+      expect(result).toContain("safety filter stopped this reply");
+      expect(onReplyStopped).not.toHaveBeenCalled();
+    });
+
+    it("reads Anthropic's own refusal, with its category, and a reply that missed its schema", async () => {
+      const { createAnthropic } = await import("@ai-sdk/anthropic");
+      const answering = (delta: Chunk) => {
+        const events: Chunk[] = [
+          { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-opus-5-6", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } },
+          { type: "message_delta", delta: { stop_sequence: null, ...delta }, usage: { output_tokens: 1 } },
+          { type: "message_stop" },
+        ];
+        const body = events.map((e) => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+        const client = createAnthropic({ apiKey: "test", fetch: (async () => new Response(body, { headers: { "content-type": "text/event-stream" } })) as unknown as typeof fetch });
+        return client("claude-opus-5-6") as unknown as MockLanguageModelV3;
+      };
+      const onReplyStopped = vi.fn();
+      await run(answering({ stop_reason: "refusal", stop_details: { type: "refusal", category: "cyber", explanation: "x" } }), {}, { onReplyStopped });
+      expect(onReplyStopped).toHaveBeenLastCalledWith({ reason: "safety", category: "cyber" });
+      await run(answering({ stop_reason: "schema_enforcement_failed" }), {}, { onReplyStopped });
+      expect(onReplyStopped).toHaveBeenLastCalledWith({ reason: "schema" });
+      expect(onReplyStopped).toHaveBeenCalledTimes(2);
+    });
+
+    it("says nothing when the reply finished", async () => {
+      const { model } = scripted(() => [...text("All done."), finish("stop")]);
+      const onReplyStopped = vi.fn();
+      await run(model, {}, { onReplyStopped });
+      expect(onReplyStopped).not.toHaveBeenCalled();
+    });
+  });
+
   it("runs the auto-fix pass only when the turn ends with checker errors pending", async () => {
     const diag = '<diagnostics tool="tsc">\nheader\n\nsrc/a.ts(1,1): error TS2322: bad type\n</diagnostics>';
     let fixed = false;

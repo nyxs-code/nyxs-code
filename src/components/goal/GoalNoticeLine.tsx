@@ -64,7 +64,7 @@ export function GoalNoticeLine({ notice }: { notice: GoalNotice }) {
       Icon = CirclePause;
       tone = "text-warning";
       label = t.titlePaused;
-      detail = `· ${notice.pausedBy === "unchecked" ? t.unchecked : notice.pausedBy === "usage" ? t.pausedByUsage : t.pausedByError}`;
+      detail = `· ${notice.pausedBy === "unchecked" ? t.unchecked : notice.pausedBy === "usage" ? t.pausedByUsage : notice.pausedBy === "refused" ? t.pausedByRefusal : t.pausedByError}`;
       break;
   }
   const colored = notice.state === "met" || notice.state === "failed" || notice.state === "limit" || notice.state === "paused";

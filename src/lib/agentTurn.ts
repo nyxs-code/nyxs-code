@@ -14,6 +14,7 @@ import { compactionBudget } from "./contextBudget";
 import { trackShellChanges, type ShellChange } from "./shellChanges";
 import { trackBackgroundShells, type BackgroundShellEvent } from "./backgroundWake";
 import { callModel, type CallModelResult } from "./callModel";
+import { replyStopNote, type ReplyStop } from "./replyStop";
 import { newTurnStreamState, processTurnStream, streamErrorMessage, type TurnStreamSinks } from "./turnStream";
 import { seenNestedDirs } from "../tools/Read/nested";
 import { recordPromptState } from "./promptCacheDebug";
@@ -136,6 +137,8 @@ export interface StreamChatOptions {
   maxSteps?: number;
   /** The model ran out of output tokens this turn. Called once, when the turn ends. */
   onOutputLimit?: (hit: OutputLimitHit) => void;
+  /** The provider stopped the turn's last reply. Called once, when the turn ends. */
+  onReplyStopped?: (stop: ReplyStop) => void;
 }
 
 /** A turn where the model reached its output-token limit. */
@@ -199,6 +202,7 @@ async function agentTurn(
     onMessages,
     onCacheStats,
     onOutputLimit,
+    onReplyStopped,
     effort = "medium",
     onCompacted,
     onCompacting,
@@ -764,6 +768,8 @@ async function agentTurn(
     }
   }
 
+  if (st.replyStop && !signal?.aborted) turnMessages.push({ role: "assistant", content: replyStopNote(st.replyStop) });
+
   // ── Persist and report ───────────────────────────────────────────────────
   if (signal?.aborted) persistInterrupted();
   else if (onMessages && turnMessages.length > injected.length) {
@@ -783,6 +789,8 @@ async function agentTurn(
       ...(needsExplicitMaxOutput && ownLimit ? { limit: compatMaxOutputTokens } : {}),
     });
   }
+
+  if (st.replyStop && !signal?.aborted) onReplyStopped?.(st.replyStop);
 
   const stats = turnCacheStats(st, model);
   onCacheStats?.(stats);
