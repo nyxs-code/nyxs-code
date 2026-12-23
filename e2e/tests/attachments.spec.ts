@@ -96,3 +96,36 @@ test("files held over the chat cover it with the drop sign until they leave", as
   await drag("dragleave");
   await expect(sign).toHaveCount(0);
 });
+
+test("the side chat takes a pasted screenshot and a dropped file, and only it gets them", async ({ page, app, model }) => {
+  await app();
+  await sendPrompt(page, "Hola");
+  await expect(page.getByText("OK", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+j");
+  const box = page.getByRole("textbox", { name: "Ask about this chat…" });
+  await expect(box).toBeVisible();
+  const side = page.locator("[data-file-drop-zone]").filter({ has: box });
+
+  await box.evaluate(async (el) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 180 });
+    canvas.getContext("2d")!.fillRect(0, 0, 320, 180);
+    const shot = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"));
+    const pasted = new DataTransfer();
+    pasted.items.add(new File([shot], "captura.png", { type: "image/png" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: pasted, bubbles: true, cancelable: true }));
+    const dropped = new DataTransfer();
+    dropped.items.add(new File(["apuntes del lateral"], "notes.txt", { type: "text/plain" }));
+    for (const type of ["dragenter", "drop"]) el.dispatchEvent(new DragEvent(type, { dataTransfer: dropped, bubbles: true, cancelable: true }));
+  });
+  await expect(chip(page, "notes.txt")).toHaveCount(1);
+  await expect(side.locator('p[data-tooltip="notes.txt"]')).toBeVisible();
+
+  // Answered only if the question carries both: any other side request gets "OK".
+  model.queueSide(/apuntes del lateral[\s\S]*\[Image 1\]/, { text: "Vista la captura." });
+  await box.fill("¿Qué ves?");
+  await box.press("Enter");
+  await expect(side.getByText("Vista la captura.")).toBeVisible();
+  await expect(side.getByRole("img", { name: "captura.png" })).toBeVisible();
+  // The main chat got none of it.
+  expect(lastUserText(model)).not.toContain("apuntes del lateral");
+});

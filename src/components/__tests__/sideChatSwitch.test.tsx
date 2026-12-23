@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SideTurn } from "@/lib/sideChat";
 
-let asked: { signal: AbortSignal; onDelta: (d: string) => void } | null = null;
+let asked: { signal: AbortSignal; onDelta: (d: string) => void; turns: SideTurn[] } | null = null;
 vi.mock("@/lib/sideChat", async (orig) => ({
   ...(await orig<typeof import("@/lib/sideChat")>()),
-  askSideQuestion: (o: { signal: AbortSignal; onDelta: (d: string) => void }) => {
+  askSideQuestion: (o: { signal: AbortSignal; onDelta: (d: string) => void; turns: SideTurn[] }) => {
     asked = o;
     return new Promise<boolean>(() => {});
   },
@@ -40,6 +41,36 @@ function askIn(chatId: string, question: string) {
   fireEvent.keyDown(box, { key: "Enter", keyCode: 13 });
   return view;
 }
+
+describe("what's attached to a side question", () => {
+  /** Pastes into the side chat's box and sends what's in it. */
+  async function pasteAndSend(chatId: string, clipboardData: object) {
+    asked = null;
+    act(() => setSideChatFor(chatId));
+    const view = render(<SideChatPane chatId={chatId} {...props} />);
+    const box = view.container.querySelector("textarea")!;
+    fireEvent.paste(box, { clipboardData });
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 13 });
+    await vi.waitFor(() => expect(asked).not.toBeNull());
+    return view;
+  }
+
+  it("sends a pasted screenshot, also without a word, and shows it in the conversation", async () => {
+    URL.createObjectURL ??= () => "blob:x";
+    URL.revokeObjectURL ??= () => {};
+    const shot = new File([new Uint8Array([1, 2, 3])], "captura.png", { type: "image/png" });
+    const view = await pasteAndSend("img", { items: [{ kind: "file", getAsFile: () => shot }], getData: () => "" });
+    const image = { mediaType: "image/png", dataUrl: "data:image/png;base64,AQID", name: "captura.png" };
+    expect(asked!.turns).toEqual([expect.objectContaining({ role: "user", images: [image] })]);
+    await vi.waitFor(() => expect(view.container.querySelector(`img[src="${image.dataUrl}"]`)).not.toBeNull());
+  });
+
+  it("sends a long pasted text", async () => {
+    const log = "error ".repeat(100);
+    await pasteAndSend("txt", { items: [], getData: () => log });
+    expect(asked!.turns[0].modelText).toContain(log);
+  });
+});
 
 describe("each session's side chat", () => {
   it("keeps its answer in its own session when another session opens", () => {

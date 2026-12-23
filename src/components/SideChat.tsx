@@ -3,7 +3,9 @@ import { MessageCircleQuestion, PanelRight, X } from "lucide-react";
 import { Message, type ChatMessage } from "@/components/Message";
 import { PanelActions } from "@/components/panel/PanelActions";
 import { ScrollToBottom } from "@/components/ScrollToBottom";
-import { ClaudeChatInput } from "@/components/ui/claude-style-chat-input";
+import { ClaudeChatInput, type SendPayload } from "@/components/ui/claude-style-chat-input";
+import { releasePreviews } from "@/lib/attachmentPreviews";
+import { outgoingMessage } from "@/lib/outgoingMessage";
 import { useChatScroll } from "@/lib/useChatScroll";
 import { useTranslations } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
@@ -23,11 +25,22 @@ import {
   stopSideAnswer,
   takePendingQuestion,
   useSideChat,
+  type SideTurn,
 } from "@/lib/sideChat";
 import { cn } from "@/lib/utils";
 import { cornerStyle, MARGIN, useChatArea } from "@/components/chatAreaCorner";
 
 const clean = (s: string) => s.replace(/⟦(TOOL|TOOLEND|REASONING)⟧[\s\S]*?(⟦\/\1⟧|$)|⟦(?:TODO|PLAN)⟧/g, "");
+
+const plainQuestion = (message: string): SendPayload => ({ message, files: [], pastedContent: [], model: "", isThinkingEnabled: false });
+
+/** What the composer sent as the side chat's question; null when it was empty. */
+async function attachedQuestion(p: SendPayload): Promise<SideTurn | null> {
+  const out = await outgoingMessage(p, undefined, { saveFiles: false });
+  if (!out) return null;
+  const { content, documents, pasted } = out.userMessage;
+  return { role: "user", content, documents, pasted, modelText: out.modelText, images: out.modelImages };
+}
 
 /** The main composer's props the side chat shares: the models and where to manage them. */
 export type SideChatInputBase = Pick<ComponentProps<typeof ClaudeChatInput>, "models" | "onOpenSettings" | "onManageModels" | "workspace" | "widthClass">;
@@ -57,6 +70,9 @@ function SideChatBody({ chatId, messages, modelId, settings, input }: SideChatPr
         id: `side-${key}-${i}`,
         role: turn.role,
         content: turn.content,
+        images: turn.images,
+        documents: turn.documents,
+        pasted: turn.pasted,
         streaming: session.busy && turn.role === "assistant" && i === session.turns.length - 1,
       })),
     [session.turns, session.busy, key],
@@ -67,10 +83,15 @@ function SideChatBody({ chatId, messages, modelId, settings, input }: SideChatPr
   const ctxRef = useRef({ messages, model, settings });
   useEffect(() => { ctxRef.current = { messages, model, settings }; });
 
-  const ask = async (question: string) => {
-    const q = question.trim();
-    if (!q || sideSessionOf(key).busy) return;
-    const asked = [...sideSessionOf(key).turns, { role: "user" as const, content: q }];
+  const ask = async (p: SendPayload) => {
+    const text = p.message.trim();
+    if (sideSessionOf(key).busy) return;
+    const question = p.files.length || p.pastedContent.length ? await attachedQuestion(p) : text ? { role: "user" as const, content: text } : null;
+    if (!question) return;
+    // Another question went first while this one's files were read: thrown, the composer gets it back.
+    if (sideSessionOf(key).busy) throw new Error("The side chat is answering another question");
+    releasePreviews(p.files);
+    const asked = [...sideSessionOf(key).turns, question];
     setSideTurns(key, [...asked, { role: "assistant", content: "" }], true);
     const ctrl = new AbortController();
     setSideAbort(key, ctrl);
@@ -105,11 +126,11 @@ function SideChatBody({ chatId, messages, modelId, settings, input }: SideChatPr
   // A question that came with /btw is sent once the side chat is on screen.
   useEffect(() => {
     const q = takePendingQuestion();
-    if (q) void askRef.current(q);
+    if (q) void askRef.current(plainQuestion(q));
   }, []);
 
   return (
-    <>
+    <div data-file-drop-zone className="relative flex min-h-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scrollRef} onScroll={handleChatScroll} className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-4 py-3">
           {/* One element always: useChatScroll watches the first child's size to follow the answer. */}
@@ -131,7 +152,7 @@ function SideChatBody({ chatId, messages, modelId, settings, input }: SideChatPr
           widthClass="max-w-none"
           selectedModel={model}
           onModelChange={(id) => setSideModel(key, id)}
-          onSendMessage={(p) => { void ask(p.message); }}
+          onSendMessage={ask}
           isStreaming={session.busy}
           onStop={() => stopSideAnswer(key)}
           placeholder={t.placeholder}
@@ -142,7 +163,7 @@ function SideChatBody({ chatId, messages, modelId, settings, input }: SideChatPr
           sideChat
         />
       </div>
-    </>
+    </div>
   );
 }
 

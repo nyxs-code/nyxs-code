@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { loadAgent } from "./agentLoader";
+import type { ChatTurn, ImageAttachment } from "./ai";
 import { streamClaudeCode } from "./claudeCode";
-import { getModel, PROVIDERS } from "./models";
+import type { DocumentAttachment } from "./fileAttachments";
+import { getModel, PROVIDERS, supportsImages } from "./models";
 import type { Settings } from "./settings";
 
 /** The side chat (/btw): a quick question that reads the open chat
@@ -10,7 +12,13 @@ import type { Settings } from "./settings";
  *  window, and switching sessions hides it until that session is back. */
 export interface SideTurn {
   role: "user" | "assistant";
+  /** As the side chat shows it. */
   content: string;
+  /** What the model gets instead when something was attached: the text with it. */
+  modelText?: string;
+  images?: ImageAttachment[];
+  documents?: DocumentAttachment[];
+  pasted?: string[];
 }
 
 export type SideCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -178,7 +186,7 @@ export function nearestCorner(x: number, y: number, width: number, height: numbe
 }
 
 const SIDE_SYSTEM = `You answer a quick side question about the conversation below, which the user is having with a coding agent.
-You can read the conversation, but you can't run tools, read files or change anything, and nothing you say goes back into that conversation.
+You can read the conversation and what the user attaches to a question (pictures, text files), but you can't run tools, open other files or change anything, and nothing you say goes back into that conversation.
 Answer directly and briefly, in the language the user writes in. If the answer needs something the conversation doesn't show, say what's missing.`;
 
 const MAX_TURNS = 40;
@@ -198,6 +206,19 @@ export function sideContext(messages: { role: string; content: string }[]): stri
   return out;
 }
 
+/** The side chat's questions and answers as text, each picture named where it was asked about,
+ *  and those pictures in that order. */
+export function sideHistory(turns: SideTurn[]): { text: string; images: ImageAttachment[] } {
+  const images: ImageAttachment[] = [];
+  const text = turns
+    .map((t) => {
+      const names = (t.images ?? []).map((img) => `[Image ${images.push(img)}]`);
+      return `[${t.role === "user" ? "Question" : "Answer"}]: ${[t.modelText ?? t.content, names.join(" ")].filter(Boolean).join("\n")}`;
+    })
+    .join("\n\n");
+  return { text, images };
+}
+
 /** Asks the side question with the chat's own model; the answer streams through `onDelta`.
  *  Returns false when the model's provider can't take a one-off question (agent CLIs other than
  *  Claude Code run a whole session per call). */
@@ -211,13 +232,14 @@ export async function askSideQuestion(opts: {
 }): Promise<boolean> {
   const model = getModel(opts.modelId, opts.settings);
   if (!model) return false;
-  const history = opts.turns.map((t) => `[${t.role === "user" ? "Question" : "Answer"}]: ${t.content}`).join("\n\n");
-  const prompt = `<conversation>\n${opts.context || "(empty)"}\n</conversation>\n\n${history}`;
+  const history = sideHistory(opts.turns);
+  const prompt = `<conversation>\n${opts.context || "(empty)"}\n</conversation>\n\n${history.text}`;
+  const images = history.images.length ? history.images : undefined;
 
   if (model.provider === "claude-code") {
     await streamClaudeCode({
       model: { ...model, effortLevels: [] },
-      history: [{ role: "user", content: `${SIDE_SYSTEM}\n\n${prompt}` }],
+      history: [{ role: "user", content: `${SIDE_SYSTEM}\n\n${prompt}`, images }],
       workspace: null,
       signal: opts.signal,
       planMode: false,
@@ -229,11 +251,15 @@ export async function askSideQuestion(opts: {
   }
   if (PROVIDERS[model.provider]?.kind === "agent-cli") return false;
 
-  const { callModel, buildModel } = await loadAgent();
+  const { callModel, buildModel, describeAttachedImages, toModelMessage } = await loadAgent();
+  const question: ChatTurn = { role: "user", content: prompt, images };
+  // A model that can't see pictures gets them described, as in the main chat.
+  const allowImages = supportsImages(model);
+  const descriptions = images && !allowImages ? await describeAttachedImages([question]) : undefined;
   const result = callModel({
     model: buildModel(model, opts.settings),
     system: SIDE_SYSTEM,
-    messages: [{ role: "user", content: prompt }],
+    messages: [toModelMessage(question, allowImages, descriptions)],
     maxOutputTokens: 4000,
     maxRetries: 1,
     abortSignal: opts.signal,

@@ -16,6 +16,14 @@ describe("outgoingMessage", () => {
     expect(await outgoingMessage(payload("   "))).toBeNull();
   });
 
+  it("gives the text files and says the others can't be opened where nothing is saved", async () => {
+    const file = (name: string, content: BlobPart, type: string) => ({ id: name, file: new File([content], name, { type }), type, preview: null, uploadStatus: "complete" });
+    const files = [file("log.txt", "boom", "text/plain"), file("a.pdf", new Uint8Array([0, 1, 2]), "application/pdf")];
+    const out = (await outgoingMessage({ ...payload("mira"), files }, undefined, { saveFiles: false }))!;
+    expect(out.modelText).toContain("boom");
+    expect(out.modelText).toContain("could not be saved for you to open");
+  });
+
   it("shows the typed text and gives the model the pasted text too", async () => {
     const out = (await outgoingMessage(payload("  arregla esto ", ["error en la línea 3"])))!;
     expect(out.userMessage).toMatchObject({ role: "user", content: "arregla esto", pasted: ["error en la línea 3"] });

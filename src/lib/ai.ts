@@ -366,7 +366,7 @@ async function streamTurn(chatOptions: StreamChatOptions): Promise<string> {
 export type { StreamChatOptions, AgentTurnDeps } from "./agentTurn";
 export { runAgentTurn, defaultAgentTurnDeps } from "./agentTurn";
 export type { ChatTurn, CacheStats, ImageAttachment } from "./turnInput";
-export { serializeModelMessages, serializeTurnsForSummary } from "./turnInput";
+export { describeAttachedImages, serializeModelMessages, serializeTurnsForSummary, toModelMessage } from "./turnInput";
 export { MissingKeyError, warmModelRegistry, withPromptCacheKey, pickHelperModel, buildModel } from "./modelClient";
 // For the app's own model calls (side chat, suggestions, recaps), which load the agent first.
 export { callModel } from "./callModel";

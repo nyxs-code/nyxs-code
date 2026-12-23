@@ -12,7 +12,8 @@ interface ComposerAttachmentsOptions {
     attachFilesRef?: React.RefObject<((files: File[]) => void) | null>;
     /** Files dropped anywhere on the chat around the box (its `data-file-drop-zone`) land here. */
     acceptDrops?: boolean;
-    /** A file or folder of the Files panel dropped on the chat: its `@mention`, for the box. */
+    /** A file or folder of the Files panel dropped on the chat: its `@mention`, for the box. Without
+     *  it (the side chat, which can't open them), they aren't taken. */
     onMention?: (mention: string) => void;
 }
 
@@ -22,6 +23,7 @@ export function useComposerAttachments({ textareaRef, setFiles, setPastedContent
     const [dropZone, setDropZone] = useState<Element | null>(null);
     /** The chat a file of the Files panel is being dragged over. */
     const [mentionZone, setMentionZone] = useState<Element | null>(null);
+    const takesMentions = acceptDrops && !!onMention;
     const onMentionRef = useRef(onMention);
     useEffect(() => { onMentionRef.current = onMention; });
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -72,7 +74,7 @@ export function useComposerAttachments({ textareaRef, setFiles, setPastedContent
     // A file or folder dragged from the Files panel: its mention goes in at the caret, also when it
     // is dropped on the box itself (instead of the text where it falls).
     useEffect(() => {
-        const element = acceptDrops && textareaRef.current?.closest("[data-file-drop-zone]");
+        const element = takesMentions && textareaRef.current?.closest("[data-file-drop-zone]");
         if (!element) return;
         // Entering a child comes before leaving the previous one: the count is 0 only outside.
         let inside = 0;
@@ -117,7 +119,7 @@ export function useComposerAttachments({ textareaRef, setFiles, setPastedContent
             element.removeEventListener("drop", drop);
             window.removeEventListener("dragend", reset, true);
         };
-    }, [acceptDrops, textareaRef]);
+    }, [takesMentions, textareaRef]);
 
     const handlePaste = (e: React.ClipboardEvent) => {
         const items = e.clipboardData.items;

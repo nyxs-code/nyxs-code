@@ -156,8 +156,8 @@ work around them on your own; if a task seems to need it, ask the user first.
   of the **chat area** (`[data-side-chat-area]`, between the sidebar and the side panel), never
   over the sidebar or the panel.
 - It mirrors the main chat: messages through the same `Message` component, the same
-  `ClaudeChatInput` (with `sideChat`, which only hides attach, permission mode and context meter,
-  since it runs no tools), and the same scrolling (`useChatScroll`: follows the answer only while
+  `ClaudeChatInput` (with `sideChat`, which only hides permission mode, context meter and what the
+  "+" menu has besides attaching files, since it runs no tools), and the same scrolling (`useChatScroll`: follows the answer only while
   the user is at the end, so they can scroll up while it writes). Don't give it its own input,
   message look or scroll logic.
 - Each session has its own. Switching sessions hides it; coming back shows it again.

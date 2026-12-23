@@ -103,8 +103,8 @@ interface ClaudeChatInputProps {
     draftKey?: string;
     /** The composer that takes app-wide input: "Attach as context". Off for the unfocused pane of a split view, so it doesn't land in both. */
     primary?: boolean;
-    /** The side chat's composer: the same box, without what it can't use (it reads text only and
-     *  runs no tools): attachments, the permission mode and the context meter. */
+    /** The side chat's composer: the same box with its attachments, without what it can't use (it
+     *  runs no tools): the rest of the + menu, the permission mode and the context meter. */
     sideChat?: boolean;
     /** Nyxs Video's chat: the same box with its attachments, without what belongs to a coding
      *  session (folder, permission mode, slash commands, context meter). */
@@ -228,7 +228,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
 
     useAutoHeight(textareaRef, message, MAX_TEXT_HEIGHT);
 
-    const { dropZone, mentionZone, fileInputRef, focusComposer, pickFiles, handleFiles, handlePaste } = useComposerAttachments({ textareaRef, setFiles, setPastedContent, attachFilesRef, acceptDrops: !sideChat, onMention: insertAtCaret });
+    const { dropZone, mentionZone, fileInputRef, focusComposer, pickFiles, handleFiles, handlePaste } = useComposerAttachments({ textareaRef, setFiles, setPastedContent, attachFilesRef, acceptDrops: true, onMention: sideChat ? undefined : insertAtCaret });
 
     /** "Slash commands" of the + menu: a `/` at the start of the box, its list open. */
     const openSlashCommands = () => {
@@ -324,7 +324,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
         if (handleMentionKey(e as React.KeyboardEvent<HTMLTextAreaElement>)) return;
         if (handleHistoryKey(e as React.KeyboardEvent<HTMLTextAreaElement>)) return;
         // Ctrl+U: "Add files or photos" of the + menu.
-        if (!sideChat && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "u") {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "u") {
             e.preventDefault();
             pickFiles();
             return;
@@ -394,7 +394,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                     />
 
                     <div className="flex items-end gap-1.5">
-                        {videoChat ? (
+                        {videoChat || sideChat ? (
                             <button
                                 type="button"
                                 onClick={pickFiles}
@@ -403,7 +403,7 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
                             >
                                 <ClaudeIcon name="Add" className="h-4 w-4" />
                             </button>
-                        ) : !sideChat && (
+                        ) : (
                             <PlusMenu
                                 sessionKey={draftKey}
                                 workspace={workspace}

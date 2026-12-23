@@ -20,14 +20,16 @@ export interface OutgoingMessage {
 }
 
 /** Turns what the chat box sends into the chat message and what the model gets. Null when
- *  there is nothing to send. `shown` replaces the text in the chat (a command's label). */
-export async function outgoingMessage(payload: SendPayload, shown?: string): Promise<OutgoingMessage | null> {
+ *  there is nothing to send. `shown` replaces the text in the chat (a command's label). Without
+ *  `saveFiles`, files that aren't text or images aren't saved for the agent to open: the side
+ *  chat has no tools to open them with, and is told so. */
+export async function outgoingMessage(payload: SendPayload, shown?: string, { saveFiles = true } = {}): Promise<OutgoingMessage | null> {
   const text = payload.message.trim();
   const pasted = payload.pastedContent.map((p) => p.content);
   const pastedJoined = pasted.join("\n\n");
   const combined = withPasted(text, pasted);
   const images = await toImageAttachments(payload.files);
-  const documents = await toDocumentAttachments(payload.files, saveAttachment);
+  const documents = await toDocumentAttachments(payload.files, saveFiles ? saveAttachment : undefined);
   const elements = payload.elements ?? [];
   const video = payload.video;
   if (!combined && !images.length && !documents.length && !elements.length && !video?.drawing) return null;

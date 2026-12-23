@@ -129,10 +129,12 @@ describe("files dragged onto the chat", () => {
     expect(attached("right")).not.toBeNull();
   });
 
-  it("never land in the side chat, which takes no files", () => {
+  it("attach in the side chat too", () => {
     render(<section data-file-drop-zone data-testid="chat">{composer({ sideChat: true })}</section>);
     drag("dragenter", at("chat"));
-    expect(overlay()).toBeNull();
+    expect(overlay()).not.toBeNull();
+    drag("drop", at("chat"));
+    expect(attached()).not.toBeNull();
   });
 });
 
