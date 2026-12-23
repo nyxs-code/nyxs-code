@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, 
 import { AbsoluteFill, Internals, cancelRender, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
 import * as THREE from "three";
 import { newSetShadow, type SetShadow } from "./card";
+import { isLoading } from "./loading";
 import { cameraAt, type CameraKey, type CameraState, type Shake } from "./camera";
 import { lightAt, sunDirection, type Light, type LightPlan } from "./light";
 import { clamp, rad, type Vec3 } from "./math";
@@ -380,6 +381,8 @@ const Draw: React.FC<{ ink?: InkOptions; finish: FrameFinish } & InPreview> = ({
   const warm = useRef<"cold" | "warming" | "warm">(isRendering ? "warm" : "cold");
   const drewHidden = useRef(false);
   useFrame((s) => {
+    // A render waits for all of it: a picture without what is still loading would be thrown away.
+    if (isRendering && isLoading(s.scene)) return;
     const shown = screen.current;
     // Under the smooth preview (engine/scenePreviewClip.tsx): it renders again when the scene moves on.
     if (!isRendering && shown?.closest("[data-nyxs-still]")) return;

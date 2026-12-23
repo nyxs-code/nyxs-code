@@ -160,8 +160,12 @@ export function characterFindings(all, { captions = [], shots = [] } = {}) {
   return merge(found);
 }
 
-/** Faults of one picture: cut by its edges, under a caption, behind someone. */
+/** Metres of a leg under the floor from which the limb is plainly missing. */
+const BURIED_HIGH = 0.12;
+
+/** Faults of one picture: a leg under the floor, cut by its edges, under a caption, behind someone. */
 function inPicture(id, n, f, people, page, note) {
+  if (n.low > 0) note("buried", n.low >= BURIED_HIGH ? "high" : "medium", id, n, f, `${who(n)} has a leg ${Math.round(n.low * 100)} cm under the floor; to sit on the ground, \`sit: 1\` with \`seat={0}\` and y 0`, 2);
   const wide = headWide(n);
   const cut = Math.max(-n.head[0], n.head[2] - 1, 0) / wide;
   if (cut > 0.12) note("head-cut", cut > 0.3 ? "high" : "medium", id, n, f, `the head of ${who(n)} is cut by the side of the picture`, 4);

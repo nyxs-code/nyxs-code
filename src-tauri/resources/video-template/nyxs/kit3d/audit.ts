@@ -7,6 +7,8 @@ import type { Body, HandTouch } from "./contactField";
 
 /** review.mjs finds the notes among the page's logs by this. */
 export const AUDIT_MARK = "[nyxs-audit]";
+/** How a scene plan's issues start in the page's logs: nyxs/review.mjs reads them from there. */
+export const PLAN_MARK = "[nyxs-plan]";
 
 /** Set by nyxs/review.mjs for a check. */
 export const auditing = () => Boolean((globalThis as { process?: { env?: Record<string, string> } }).process?.env?.NYXS_AUDIT);
@@ -57,6 +59,8 @@ export type NotedFigure = {
   /** Each foot's place along the stride, changing only while it steps. */
   legs: readonly [number, number];
   sit: number;
+  /** Metres its lowest joint is under the floor, 0 when none is (buried.ts). */
+  buried: number;
   /** Degrees it is turned from the camera: 0 faces it, 180 shows its back. */
   turn: number;
   /** What each hand (left, right) holds and touches (`contactField.ts`'s `touches`). */
@@ -107,6 +111,7 @@ export function noteFigure(o: NotedFigure) {
         at: o.foot.toArray().map(round),
         legs: o.legs.map(round),
         sit: round(o.sit),
+        ...(o.buried ? { low: round(o.buried) } : {}),
         turn: round(o.turn),
         back: Math.abs(o.turn) > 120 || undefined,
         // For lib/auditHands.mjs: metres of the world, and the camera to see them with.

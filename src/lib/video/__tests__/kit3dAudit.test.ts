@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // A scene inside `<Sequence from={100}>`, as a short made of several places: its world (and its camera,
 // from useCurrentFrame) is at its own frame, the whole composition 100 frames further on.
 const at = vi.hoisted(() => ({ sequenceFrom: 100, world: 0 }));
+vi.mock("@react-three/fiber", () => ({ useFrame: () => undefined }));
 vi.mock("remotion", () => ({
   random: () => 0.5,
   Internals: { useTimelinePosition: () => at.sequenceFrom + at.world },
@@ -12,11 +13,24 @@ vi.mock("remotion", () => ({
 
 const KIT = "../../../../src-tauri/resources/video-template/nyxs/kit3d";
 const { AUDIT_MARK, noteFigure, useFigureFrames } = await import(/* @vite-ignore */ `${KIT}/audit.ts`);
+const { buriedBy } = await import(/* @vite-ignore */ `${KIT}/buried.ts`);
 const THREE = await import("three");
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+describe("a leg under the floor", () => {
+  const at = (...ys: number[]) => ys.map((y) => new THREE.Vector3(0, y, 0));
+  it("is told by the lowest joint, past a sole pressed into the grass", () => {
+    const neck = new THREE.Vector3(0, 0.6, 0);
+    expect(buriedBy(at(0.4, 0.1, -0.04), neck)).toBe(0);
+    expect(buriedBy(at(0.1, -0.3, -0.12), neck)).toBeCloseTo(0.3);
+  });
+  it("isn't one when the whole body is hidden below", () => {
+    expect(buriedBy(at(-1, -1.4), new THREE.Vector3(0, -0.5, 0))).toBe(0);
+  });
 });
 
 describe("a figure in a scene that doesn't start at 0", () => {

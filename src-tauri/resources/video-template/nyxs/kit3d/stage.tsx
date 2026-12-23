@@ -5,6 +5,7 @@ import { useDelayRender, useRemotionEnvironment } from "remotion";
 import * as THREE from "three";
 import { edgeGeometry, litCardMaterial } from "./card";
 import { ContactShadow } from "./shadow";
+import { gateOf, type Load } from "./loading";
 import { rnd, rnd1, type Vec3 } from "./math";
 import { paint, type Paint } from "./paint";
 import { NO_INK } from "./pipeline";
@@ -495,34 +496,52 @@ const ToonBarrel: React.FC<Place & { height?: number; color?: string }> = ({ hei
   );
 };
 
-/** Picks up something that loads (a font, an image), holding the render and redrawing when it arrives. */
+/**
+ * Picks up something that loads (a font, an image), holding the render until it is in the picture. A render draws
+ * the world once for all of them (`loading.ts`); the editor redraws as each one arrives.
+ */
 export function useLoaded<T>(key: string, load: () => Promise<T>): T | null {
   const { delayRender, continueRender, cancelRender } = useDelayRender();
   const { isRendering } = useRemotionEnvironment();
   const advance = useThree((s) => s.advance);
   const invalidate = useThree((s) => s.invalidate);
+  const scene = useThree((s) => s.scene);
   const [value, setValue] = useState<{ key: string; v: T } | null>(null);
-  const [pending] = useState(() => ({ handle: delayRender(`Loading ${key}`) as number | null }));
+  const [pending] = useState(() => {
+    const p: Load & { handle: number | null } = {
+      handle: delayRender(`Loading ${key}`),
+      release: () => {
+        if (p.handle !== null) continueRender(p.handle);
+        p.handle = null;
+      },
+    };
+    return p;
+  });
   useEffect(() => {
     let gone = false;
     pending.handle ??= delayRender(`Loading ${key}`);
+    const gate = isRendering ? gateOf(scene, () => advance(0)) : null;
+    gate?.wait(pending);
     load().then(
       (v) => !gone && setValue({ key, v }),
       (e: unknown) => !gone && cancelRender(e instanceof Error ? e : new Error(`Couldn't load ${key}`)),
     );
     return () => {
       gone = true;
-      if (pending.handle !== null) continueRender(pending.handle);
-      pending.handle = null;
+      if (gate) gate.leave(pending);
+      else pending.release();
     };
   }, [key]);
   useEffect(() => {
     if (!value) return;
+    // Late, for a key that isn't this one's any more: the one asked for now is still on its way.
+    if (value.key !== key) return;
     // The frame may have been drawn already without it.
-    if (isRendering) advance(0);
-    else invalidate();
-    if (pending.handle !== null) continueRender(pending.handle);
-    pending.handle = null;
+    if (isRendering) gateOf(scene, () => advance(0)).arrive(pending);
+    else {
+      invalidate();
+      pending.release();
+    }
   }, [value]);
   return value?.key === key ? value.v : null;
 }

@@ -165,9 +165,9 @@ async function drawFrames(renderer, opened, frames, { opts, projectDir, graphics
   await turn.between();
   const browser = await renderer.openBrowser("chrome", { chromiumOptions: options.chromiumOptions });
   try {
-    for (const frameRange of runs) {
-      await renderer.renderFrames({
-        ...shared, frameRange, everyNthFrame: step, outputDir: null, muted: true, puppeteerInstance: browser,
+    const draw = (which) =>
+      renderer.renderFrames({
+        ...shared, ...which, outputDir: null, muted: true, puppeteerInstance: browser,
         concurrency: graphics.concurrency(renderConcurrency(os.cpus().length, { timeline: inputProps.timeline })),
         onStart: () => {},
         onFrameUpdate: () => {},
@@ -178,14 +178,10 @@ async function drawFrames(renderer, opened, frames, { opts, projectDir, graphics
         },
         onBrowserLog: logged,
       });
-    }
-    await pool(alone, graphics.concurrency(Math.max(2, Math.min(4, os.cpus().length >> 2))), async (frame) => {
-      const part = path.join(dir, `.still-${frame}-${process.pid}.jpeg`);
-      await renderer.renderStill({ ...shared, output: part, frame, overwrite: true, puppeteerInstance: browser, onBrowserLog: logged });
-      fs.renameSync(part, framePath(dir, frame));
-      reportDrawing(++done, frames.length);
-      await turn.between();
-    });
+    for (const frameRange of runs) await draw({ frameRange, everyNthFrame: step });
+    // Scattered frames too go to pages that stay open: opening one builds the whole scene again, which in a crowded
+    // 3D world costs many times what a frame does.
+    if (alone.length) await draw({ frames: alone });
   } finally {
     await browser.close({ silent: true }).catch(() => {});
     if (said.length) fs.writeFileSync(planFile(dir), JSON.stringify(mergePlan(planOf(dir), said)));

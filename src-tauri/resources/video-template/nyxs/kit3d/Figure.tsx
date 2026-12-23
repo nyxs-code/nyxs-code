@@ -97,6 +97,7 @@ import { EXPRESSIONS, POSES, babbleAt, blinkAt, breathe, handOf, mixFace, mixHan
 import { DEFAULT_DESIGN, INK, shade, type Design, type Drawing, type Held, type HeldAt, type Shoes, type Worn } from "./puppet";
 import { NO_INK } from "./pipeline";
 import { FIGURE_SEAT, type P } from "./rig";
+import { buriedBy, useBuriedNote } from "./buried";
 import { useWorldInside } from "./World";
 import { useFigureSteps } from "./stepsNote";
 import { BreathIn } from "./vapour";
@@ -112,6 +113,10 @@ const HIP_Y = 250;
 const SQUAT_DROP = 118;
 const FOOT_Y = 34;
 const LEG = 112;
+/** A seat this low (metres) is the ground or a cushion on it: the legs go out in front instead of hanging. */
+const GROUND_SEAT = 0.15;
+/** Units from the ground to where a figure's feet would be when it sits on it: its thighs lie on the ground. */
+const GROUND_UNDER = 220;
 const BONE = 102;
 const PALM = 30;
 const INK_W = 9;
@@ -1148,7 +1153,7 @@ export type FigureProps = {
   wear?: readonly Worn[];
   /** Extra details drawn on the character. */
   extra?: readonly Drawing[];
-  /** Height (m) of the seat the character sits on when in a `sit` pose; `0.45` matches `<Chair />`. */
+  /** Height (m) of the seat the character sits on when in a `sit` pose; `0.45` matches `<Chair />`, `0` is the ground, legs out in front. */
   seat?: number;
   /** Seat anchor `[x, seatSurfaceY, z]` in world space; overrides `position` and `seat` while sitting. */
   seatAt?: Vec3;
@@ -1262,6 +1267,8 @@ export const Figure: React.FC<FigureProps> = ({
     neck: THREE.Vector3;
     legs: [number, number];
     sit: number;
+    /** Hips, knees and ankles in the figure's own space. */
+    joints: THREE.Vector3[];
     /** What each hand holds, by name, when it is a 3D thing. */
     held: [string | null, string | null];
     /** Where each foot stands in the figure's own space, and whether it bears weight there. */
@@ -1310,6 +1317,7 @@ export const Figure: React.FC<FigureProps> = ({
       distance: camera.position.distanceTo(middle),
       legs: n.legs,
       sit: n.sit,
+      buried: buriedBy(n.joints.map((v) => v.clone().applyMatrix4(root.current!.matrixWorld)), world(n.neck)),
       turn,
       grips: [0, 1].map((i) => (hands[i] ? touched[hands.slice(0, i + 1).filter(Boolean).length - 1] : {})),
       feet: n.feet.map((f) => ({ at: f.spot.clone().applyMatrix4(root.current!.matrixWorld), planted: f.planted })),
@@ -1323,6 +1331,10 @@ export const Figure: React.FC<FigureProps> = ({
 
   const basePose = resolvePoseAt(pose, frame);
   const sit = clamp(basePose.sit ?? 0);
+  const seatHeight = seatAt && seatAt[1] > 0 ? seatAt[1] : seat;
+  const grounded = sit > 0.01 && seatHeight < GROUND_SEAT;
+  /** How far the seat moves the body: up onto one higher than its legs, down to the ground. */
+  const seatLift = (grounded ? seatHeight - unit * GROUND_UNDER : Math.max(0, seatHeight - unit * FIGURE_SEAT)) * sit;
   const walked = walk
     ? walkAt(walk, frame, unit)
     : path && path.length > 0 && sit < (seatAt ? 0.02 : 0.5)
@@ -1375,11 +1387,11 @@ export const Figure: React.FC<FigureProps> = ({
       ? (() => {
           // Sitting down from in front of the seat, the hips go back onto it along the path; then it stays there.
           const on = path && path.length > 0 ? pathAt(path, frame) : seatAt;
-          return [on[0], Math.max(0, (seatAt[1] > 0 ? seatAt[1] : seat) - unit * FIGURE_SEAT) * sit, on[2]] as Vec3;
+          return [on[0], seatLift, on[2]] as Vec3;
         })()
       : path && path.length > 0
         ? pathAt(path, frame)
-        : [position[0], position[1] + Math.max(0, seat - unit * FIGURE_SEAT) * sit, position[2]];
+        : [position[0], position[1] + seatLift, position[2]];
 
   // Turning on the spot it steps round instead of pivoting on its feet, and never turns more than 15 degrees a frame.
   const turning = typeof turn === "function" && !(going && going.on > 0.01) ? turnStepsAt(turn, frame) : null;
@@ -1499,17 +1511,18 @@ export const Figure: React.FC<FigureProps> = ({
     const h = new THREE.Vector3(k * tw * 0.27, HIP_Y + 30 + lift, 0);
     // When sitting (`sit > 0`), thighs reach forward (+z) and knees bend straight down (-y) without ground-clamping the foot.
     const thighDir = sit > 0.01
-      ? along(k, l.out * 0.35, l.swing).lerp(new THREE.Vector3(k * 0.08, -0.12, 0.98).normalize(), sit).normalize()
+      ? along(k, l.out * 0.35, l.swing).lerp((grounded ? new THREE.Vector3(k * (0.12 + Math.sin(rad(l.out)) * 0.5), 0.1, 0.98) : new THREE.Vector3(k * 0.08, -0.12, 0.98)).normalize(), sit).normalize()
       : along(k, l.out * 0.6, l.swing);
     const shinDir = sit > 0.01
-      ? along(k, l.out * 0.2, l.swing + l.bend).lerp(new THREE.Vector3(k * 0.04, -0.98, 0.12).normalize(), sit).normalize()
+      ? along(k, l.out * 0.2, l.swing + l.bend).lerp((grounded ? new THREE.Vector3(k * (0.12 + Math.sin(rad(l.out)) * 0.5), -0.06, 0.98) : new THREE.Vector3(k * 0.04, -0.98, 0.12)).normalize(), sit).normalize()
       : along(k, l.out * 0.3, l.swing + l.bend);
     const kn = new THREE.Vector3(k * tw * 0.27, HIP_Y, 0).addScaledVector(thighDir, LEG);
     const f = kn.clone().addScaledVector(shinDir, LEG);
     if (sit < 0.5) f.y = Math.max(FOOT_Y + 30, f.y);
     kn.y += lift;
     f.y += lift;
-    return { h, kn, f, tilt: sit > 0.5 ? 0 : 0 };
+    // On the ground the heel rests on it and the toes point up.
+    return { h, kn, f, tilt: grounded ? -72 * sit : 0 };
   };
   // An arm hanging by the body is opened just enough that its hand and forearm stay out of the clothes (a wide
   // dress swallowed them). Arms brought in front or raised are left as their pose says.
@@ -1987,6 +2000,7 @@ export const Figure: React.FC<FigureProps> = ({
         return h?.object?.name ?? h?.shape ?? "the thing in its hand";
       }) as [string | null, string | null],
       feet: [],
+      joints: [],
     };
   }
   const on = going?.on ?? 0;
@@ -2050,7 +2064,10 @@ export const Figure: React.FC<FigureProps> = ({
         }
         return st.legs;
       })();
+  const joints = legs.flatMap((g) => [new THREE.Vector3(g.h.x, HIP_Y + lift, 0), g.kn, g.f]);
+  useBuriedNote(name, root, joints, NECK);
   if (noted.current) {
+    noted.current.joints = joints;
     // A foot bears weight on the ground while it steps, or standing with the ankle at its height (or at a plant's).
     // Its spot is on the sole's level: walking, the one that stays as the foot rolls (`footSpot`).
     const standing = !steps && sit < 0.05 && p.bob < 0.005;
@@ -2072,9 +2089,9 @@ export const Figure: React.FC<FigureProps> = ({
     const inBody = legs.map((g) => [g.h, g.kn, g.f].map((v) => v.clone().applyMatrix4(toBody)));
     const swing = going ? going.on * 7 * Math.sin(going.phase * Math.PI * 4 - 1.4) : 0;
     // Seated, where the seat's top is in the body's own units: the figure was lifted onto it (or not, on a low one).
-    const seatTop = (seatAt && seatAt[1] > 0 ? seatAt[1] : seat) / unit - rawPos[1] / unit - lift;
+    const seatTop = seatHeight / unit - rawPos[1] / unit - lift;
     const knee = inBody[0][1].clone().add(inBody[1][1]).multiplyScalar(0.5);
-    drapeOver(torso, torsoRest, inBody, 27 * limbW, HIP_Y + 30, swing, sit > 0.01 ? { sit, seatTop, knee } : undefined);
+    drapeOver(torso, torsoRest, inBody, 27 * limbW, HIP_Y + 30, swing, sit > 0.01 ? { sit, seatTop, knee, grounded } : undefined);
   }
   // The neck runs from inside the collar to inside the chin, so neither end shows.
   const neckFrom = NECK - 22;
@@ -2268,7 +2285,7 @@ function intoTorso(g: THREE.BufferGeometry, p: THREE.Vector3, r: number) {
  * in front of the shins; what is behind the seat's front edge stops on the seat's top. Hanging straight from the hips,
  * a seated coat, robe or dress went down through the seat and the chair (short 15, 2026-12-10).
  */
-function drapeOver(g: THREE.BufferGeometry, base: Float32Array, legs: THREE.Vector3[][], legR: number, hipY: number, swing: number, seated?: { sit: number; seatTop: number; knee: THREE.Vector3 }) {
+function drapeOver(g: THREE.BufferGeometry, base: Float32Array, legs: THREE.Vector3[][], legR: number, hipY: number, swing: number, seated?: { sit: number; seatTop: number; knee: THREE.Vector3; grounded: boolean }) {
   const pos = g.attributes.position as THREE.BufferAttribute;
   const hem = g.userData.hem as number;
   const rows = new Map<number, [number, number]>();
@@ -2334,7 +2351,7 @@ function drapeOver(g: THREE.BufferGeometry, base: Float32Array, legs: THREE.Vect
       pos.setXYZ(i, x, y, hung);
       continue;
     }
-    const { sit, seatTop, knee } = seated;
+    const { sit, seatTop, knee, grounded } = seated;
     // How much of the front this point is: 1 down its middle, 0 at the sides and behind.
     const deep = torsoSize(g, Math.max(y, hem + 22))?.rz ?? 1;
     const ahead = smoother(clamp(z / deep));
@@ -2344,7 +2361,8 @@ function drapeOver(g: THREE.BufferGeometry, base: Float32Array, legs: THREE.Vect
     const zs = Math.max(hung, lerp(hung, kneeFront * ahead, lap));
     // Over the seat (behind its front edge, a little behind the knees) nothing goes under its top.
     // Kept in order a few units over it: all flat on one height, the ink's normals went wild in black spots.
-    const ys = zs < knee.z - 20 && y < seatTop + 10 ? seatTop + 2 + 8 * clamp((y - hem) / Math.max(1, seatTop + 10 - hem)) : y;
+    // On the ground there is nothing in front to hang over: all of it stops there.
+    const ys = (grounded || zs < knee.z - 20) && y < seatTop + 10 ? seatTop + 2 + 8 * clamp((y - hem) / Math.max(1, seatTop + 10 - hem)) : y;
     pos.setXYZ(i, x, lerp(y, ys, sit), lerp(hung, zs, sit));
   }
   pos.needsUpdate = true;

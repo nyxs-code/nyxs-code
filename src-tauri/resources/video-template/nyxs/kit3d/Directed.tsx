@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect } from "react";
 import * as Remotion from "remotion";
 import type { CameraKey } from "./camera";
+import { PLAN_MARK } from "./audit";
 import { StageSolids } from "./contact";
 import { issuesAt, type Scene } from "./direct";
 import { Figure } from "./Figure";
@@ -12,8 +13,6 @@ import { useDirectedSteps } from "./stepsNote";
 import { actorTurn, turnFor } from "./turnSteps";
 import { World, useWorld, type WorldProps } from "./World";
 
-/** How the plan's issues start in the page's logs: nyxs/review.mjs reads them from there. */
-export const PLAN_MARK = "[nyxs-plan]";
 
 /** Set by nyxs/review.mjs when it draws frames to look at. */
 const planning = () => Boolean((globalThis as { process?: { env?: Record<string, string> } }).process?.env?.NYXS_PLAN);
