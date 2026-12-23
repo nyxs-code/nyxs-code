@@ -451,7 +451,7 @@ const handlers: Record<string, Handler> = {
     s.transcripts.delete(String(sessionId));
     s.metas.delete(String(sessionId));
   },
-  nyxs_list_sessions: (_a, s) => sessionRows(s, (folder) => !folder?.startsWith(SCRATCH)),
+  nyxs_list_sessions: ({ workspace }, s) => sessionRows(s, (folder) => norm(folder ?? WORKSPACE) === norm(workspace ?? WORKSPACE)),
   nyxs_scratch_new: () => `${SCRATCH}/scratch-2026-12-19-${String(++scratchFolders).padStart(6, "0")}`,
   nyxs_list_scratch_sessions: (_a, s) =>
     [...new Set(sessionFolders.values())]

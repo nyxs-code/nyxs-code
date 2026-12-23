@@ -82,7 +82,7 @@ export interface AppScope {
   recentWorkspaces: string[];
   ensureWorkspaceActive: (path: string) => Promise<boolean>;
   leaveWorkspace: () => Promise<boolean>;
-  forgetWorkspace: (path: string) => void;
+  forgetWorkspace: (path: string) => Promise<boolean>;
   pendingTrust: PendingTrust | null;
   respondTrust: (ok: boolean) => void;
   pendingOnboarding: { name: string } | null;

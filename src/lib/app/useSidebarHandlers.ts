@@ -5,6 +5,7 @@ import { startRoutineDraft } from "@/lib/scheduledTasks";
 import { textPayload } from "@/lib/chatMessages";
 import { setCloudChosen, setCloudRepo } from "@/lib/cloud/cloudPlace";
 import { rememberNewSessionFolder } from "@/lib/newSessionFolder";
+import { sameFolder } from "@/lib/sameFolder";
 import * as sessionActions from "@/lib/sessionActions";
 import { useStableHandlers } from "@/lib/stableProps";
 import type { SidebarHandlers } from "@/components/app/handlerTypes";
@@ -100,8 +101,14 @@ export function useSidebarHandlers({
     },
     onOpenFolder: (ws) => { void invoke("agent_open_path", { path: ws }).catch(() => {}); },
     onRemoveProject: (ws) => {
-      forgetWorkspace(ws);
-      refreshSessions();
+      const env = sessionActionsEnv();
+      const shown = env.liveChats().find((c) => c.id === env.activeId)?.workspace;
+      void forgetWorkspace(ws).then((gone) => {
+        if (!gone) return;
+        // The session on screen was of that project: a new one takes its place.
+        if (shown && sameFolder(shown, ws)) setActiveId(null);
+        refreshSessions();
+      });
     },
   });
   return sidebarHandlers;

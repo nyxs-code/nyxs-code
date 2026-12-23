@@ -1,3 +1,4 @@
+import { folderKey } from "@/lib/sameFolder";
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
 
@@ -33,12 +34,8 @@ export interface RoomMessage {
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const NONE: RoomMessage[] = [];
 
-/** One room per folder, whichever way its path is written (as `normalized_project_key` in Rust). */
-export function roomKey(workspace: string): string {
-  const p = workspace.trim().replace(/^\\\\\?\\/, "");
-  if (/^[a-z]:/i.test(p) || p.includes("\\")) return p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
-  return p.replace(/\/+$/, "") || p;
-}
+/** One room per folder, whichever way its path is written. */
+export const roomKey = folderKey;
 
 const rooms = new Map<string, RoomMessage[]>();
 const listeners = new Set<() => void>();

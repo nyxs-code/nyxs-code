@@ -6,6 +6,8 @@ import { getLanguage } from "@/lib/i18n";
 import { translationsNow } from "@/lib/i18nLocales";
 import { getMergedSnapshot } from "@/lib/settingsRuntime";
 import { rememberModePerFolder } from "@/lib/featureSettings";
+import { forgetNewSessionFolder } from "@/lib/newSessionFolder";
+import { folderKey as sameFolderKey, sameFolder } from "@/lib/sameFolder";
 import { isScratchFolder } from "@/lib/scratch";
 
 const STORAGE_KEY = "optimicer.workspace.v1";
@@ -117,15 +119,52 @@ function saveRecentWorkspaces(list: string[]): void {
   }
 }
 
+// The folders the user took off the list. One comes back only when they choose it or start a session
+// there: opening an old session or running a scheduled task in it leaves it off.
+const REMOVED_KEY = "nyxs.removedWorkspaces.v1";
+const MAX_REMOVED = 200;
+
+function removedWorkspaces(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(accountKey(REMOVED_KEY)) || "[]");
+    return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function markRemoved(path: string, removed: boolean): void {
+  const key = sameFolderKey(path);
+  const before = removedWorkspaces();
+  if (!removed && !before.includes(key)) return;
+  const rest = before.filter((k) => k !== key);
+  try {
+    localStorage.setItem(accountKey(REMOVED_KEY), JSON.stringify((removed ? [key, ...rest] : rest).slice(0, MAX_REMOVED)));
+  } catch {
+    // Not kept: the folder is only off the list as it is now.
+  }
+}
+
+/** Lists a folder the app opened by itself (an old session's, a scheduled task's), unless the user
+ *  took it off. */
+export function noteOpenedWorkspace(path: string): string[] {
+  return removedWorkspaces().includes(sameFolderKey(path)) ? loadRecentWorkspaces() : addRecentWorkspace(path);
+}
+
+/** Lists a folder the user chose, also one they had taken off. */
 export function addRecentWorkspace(path: string): string[] {
-  const next = [path, ...loadRecentWorkspaces().filter((p) => p !== path)].slice(0, MAX_RECENTS);
+  markRemoved(path, false);
+  const next = [path, ...loadRecentWorkspaces().filter((p) => !sameFolder(p, path))].slice(0, MAX_RECENTS);
   saveRecentWorkspaces(next);
   return next;
 }
 
-export function removeRecentWorkspace(path: string): string[] {
-  const next = loadRecentWorkspaces().filter((p) => p !== path);
+/** `missing`: the folder isn't there any more, the user didn't take it off. */
+export function removeRecentWorkspace(path: string, { missing = false } = {}): string[] {
+  if (!missing) markRemoved(path, true);
+  const next = loadRecentWorkspaces().filter((p) => !sameFolder(p, path));
   saveRecentWorkspaces(next);
+  forgetNewSessionFolder(path);
   return next;
 }
 

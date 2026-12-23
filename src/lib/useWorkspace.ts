@@ -19,6 +19,7 @@ import {
   type ProjectTrustState,
   type TrustFinding,
 } from "@/lib/settingsRuntime";
+import { sameFolder } from "@/lib/sameFolder";
 import { chosenFolder, isScratchFolder, newScratchFolder } from "@/lib/scratch";
 import { loadProjectMemory } from "@/lib/skills";
 import { clearSystemPromptCache } from "@/lib/systemPrompt";
@@ -28,6 +29,7 @@ import {
   allowWorkspaceAccess,
   loadRecentWorkspaces,
   loadWorkspace,
+  noteOpenedWorkspace,
   pickWorkspace,
   removeRecentWorkspace,
   saveWorkspace,
@@ -115,11 +117,12 @@ export function useWorkspace(onSwitch: () => void) {
   };
 
   /** Makes `path` the open folder, asking to trust it first if needed. False when it no
-   *  longer exists or the user declined. */
-  const ensureWorkspaceActive = useCallback(async (path: string): Promise<boolean> => {
+   *  longer exists or the user declined. `chosen` false: it opens for a session or a task of it, so
+   *  one the user took off the list stays off. */
+  const ensureWorkspaceActive = useCallback(async (path: string, { chosen = true } = {}): Promise<boolean> => {
     if (path === loadWorkspace()) return true;
     if (!(await workspaceExists(path))) {
-      setRecentWorkspaces(removeRecentWorkspace(path));
+      setRecentWorkspaces(removeRecentWorkspace(path, { missing: true }));
       return false;
     }
     // Files would close on another folder: an unsaved file there asks first.
@@ -139,10 +142,18 @@ export function useWorkspace(onSwitch: () => void) {
     }
     await allowWorkspaceAccess(path);
     setWorkspace(path);
-    setRecentWorkspaces(addRecentWorkspace(path));
+    setRecentWorkspaces(chosen ? addRecentWorkspace(path) : noteOpenedWorkspace(path));
     clearSystemPromptCache();
     return true;
   }, [confirmTrust]);
+
+  const openForSession = useCallback((path: string) => ensureWorkspaceActive(path, { chosen: false }), [ensureWorkspaceActive]);
+
+  /** The user started a session in `path`: its folder is on the list, also one they had taken off. */
+  const listWorkspace = useCallback((path: string | null | undefined) => {
+    const folder = chosenFolder(path);
+    if (folder) setRecentWorkspaces((prev) => (prev.some((p) => sameFolder(p, folder)) ? prev : addRecentWorkspace(folder)));
+  }, []);
 
   /** No folder open: the next session starts from scratch. False when the user stays, for an
    *  unsaved file. */
@@ -186,9 +197,24 @@ export function useWorkspace(onSwitch: () => void) {
     return picked;
   }, [confirmTrust]);
 
-  const forgetWorkspace = useCallback((path: string) => {
-    setRecentWorkspaces(removeRecentWorkspace(path));
-  }, []);
+  /** Takes a folder off the list. The open one closes too, for the next on the list or for none:
+   *  still open, it was listed again as soon as the window got the focus back. False when the user
+   *  stays in it, for an unsaved file. */
+  const forgetWorkspace = useCallback(async (path: string): Promise<boolean> => {
+    const now = loadWorkspace();
+    if (!now || !sameFolder(now, path)) {
+      setRecentWorkspaces(removeRecentWorkspace(path));
+      return true;
+    }
+    if (!(await leaveViewGuarded("files"))) return false;
+    const rest = removeRecentWorkspace(path);
+    setRecentWorkspaces(rest);
+    for (const next of rest) if (await ensureWorkspaceActive(next)) return true;
+    setWorkspace(null);
+    saveWorkspace(null);
+    clearSystemPromptCache();
+    return true;
+  }, [ensureWorkspaceActive]);
 
   /** Drops a folder from the recent ones; returns whether it was the open folder (now closed). */
   const closeWorkspace = useCallback((path: string): boolean => {
@@ -227,7 +253,7 @@ export function useWorkspace(onSwitch: () => void) {
     let alive = true;
     const check = async () => {
       const ws = chosenFolder(loadWorkspace());
-      if (ws) setRecentWorkspaces((prev) => (prev.includes(ws) ? prev : addRecentWorkspace(ws)));
+      if (ws) setRecentWorkspaces((prev) => (prev.some((p) => sameFolder(p, ws)) ? prev : noteOpenedWorkspace(ws)));
 
       const recents = loadRecentWorkspaces();
       const checks = await Promise.all(recents.map(async (p) => [p, await workspaceExists(p)] as const));
@@ -235,7 +261,7 @@ export function useWorkspace(onSwitch: () => void) {
       const missing = checks.filter(([, ok]) => !ok).map(([p]) => p);
       if (missing.length) {
         let next = loadRecentWorkspaces();
-        for (const p of missing) next = removeRecentWorkspace(p);
+        for (const p of missing) next = removeRecentWorkspace(p, { missing: true });
         setRecentWorkspaces(next);
         if (ws && missing.includes(ws)) {
           setWorkspace(null);
@@ -271,6 +297,8 @@ export function useWorkspace(onSwitch: () => void) {
     workspace,
     recentWorkspaces,
     ensureWorkspaceActive,
+    openForSession,
+    listWorkspace,
     pickAndTrustWorkspace,
     closeWorkspace,
     forgetWorkspace,

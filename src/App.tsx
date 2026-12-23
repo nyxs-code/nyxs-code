@@ -213,6 +213,8 @@ export default function App() {
     workspace,
     recentWorkspaces,
     ensureWorkspaceActive,
+    openForSession,
+    listWorkspace,
     pickAndTrustWorkspace,
     closeWorkspace: closeRecentWorkspace,
     forgetWorkspace,
@@ -359,7 +361,7 @@ export default function App() {
 
   useSessionAutosave({ ready: chatsReady, chats, activeId, restorableMsgIds, withFileHistory, onSaved: refreshSessions });
 
-  const { resumeSession, showSession } = useResumeSession({ setSection, ensureWorkspaceActive, liveChatsRef, setActiveId, openSession });
+  const { resumeSession, showSession } = useResumeSession({ setSection, ensureWorkspaceActive: openForSession, liveChatsRef, setActiveId, openSession });
   const computerControlled = useComputerControlLayout(sidebarOpen, setSidebarOpen, activeId, showSession);
 
   const [confirm, confirmElement] = useConfirm();
@@ -536,7 +538,7 @@ export default function App() {
   };
   // For listeners subscribed once: the latest version of each, under a fixed identity.
   const latest = useStableHandlers({ startChatWithPrompt, openFromNotification, startRoutine });
-  const runRoutine = useRoutineRuns({ ready: chatsReady, models: modelOptions, selectedModel: effectiveModel, settings, workspace, start: latest.startRoutine, openFolder: ensureWorkspaceActive });
+  const runRoutine = useRoutineRuns({ ready: chatsReady, models: modelOptions, selectedModel: effectiveModel, settings, workspace, start: latest.startRoutine, openFolder: openForSession });
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
     const off = listen<string>("quick:prompt", (e) => {
@@ -781,6 +783,7 @@ export default function App() {
       setChats((prev) => [chat, ...prev]);
       claimDraftViews(chat.id);
       setActiveId(chat.id);
+      listWorkspace(chat.workspace);
     },
     refreshSessions,
     streamTurn: streamAssistantTurn,

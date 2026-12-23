@@ -24,6 +24,7 @@ vi.mock("@/lib/settingsRuntime", () => ({
 }));
 vi.mock("@/lib/workspace", () => ({
   addRecentWorkspace: () => [],
+  noteOpenedWorkspace: () => [],
   allowWorkspaceAccess: async () => {},
   loadRecentWorkspaces: () => [],
   loadWorkspace: () => open,
