@@ -1,4 +1,5 @@
 import type { LangCode } from "@/locales/types";
+import type { AppKind } from "@/lib/appKind";
 import type { MascotMood } from "@/lib/mascotMood";
 
 /**
@@ -28,6 +29,20 @@ export type CardIcon = (typeof CARD_ICONS)[number];
 export type CardTag = "new" | "improved" | "fixed";
 export type TerminalLine = { kind: "cmd" | "ok" | "add" | "out"; text: string };
 
+/** How a clip looks on the timeline: the editor's own colours (clipLook.ts). */
+export const CARD_CLIPS = ["video", "image", "audio", "music", "text", "captions", "shape", "scene"] as const;
+export type CardClipLook = (typeof CARD_CLIPS)[number];
+export interface CardClip {
+  /** 0 is the top one. */
+  track: 0 | 1 | 2;
+  /** Its place, as a share of the timeline (0 to 100). */
+  from: number;
+  to: number;
+  look: CardClipLook;
+  /** It comes in once the request is typed, or a moment after the start. */
+  after?: true;
+}
+
 export type CardScene =
   /** The mascot on a small message box, going through poses, each with a status line above. */
   | { kind: "mascot"; steps: { pose: CardPose; label?: Localized }[]; placeholder?: Localized }
@@ -41,6 +56,9 @@ export type CardScene =
   | { kind: "terminal"; lines: TerminalLine[] }
   /** Short tagged lines: the improvements or fixes that have no demo of their own. */
   | { kind: "list"; items: { tag: CardTag; text: Localized }[] }
+  /** Nyxs Video's timeline: clips on up to three tracks, those marked `after` coming in, with what the
+   *  user asked for typed in the message box under it. */
+  | { kind: "timeline"; clips: CardClip[]; ask?: Localized }
   /** One icon, for a novelty with nothing better to show. */
   | { kind: "icon"; icon: CardIcon };
 
@@ -81,6 +99,8 @@ export const CARD_LIMITS = {
   line: 32,
   items: 2,
   item: 64,
+  clips: 8,
+  ask: 28,
 } as const;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -151,6 +171,18 @@ function scene(x: unknown): CardScene {
       });
       return items.length ? { kind: "list", items } : fallback;
     }
+    case "timeline": {
+      const clips = list(x.clips, CARD_LIMITS.clips).filter(isObj).flatMap((c): CardClip[] => {
+        const { track, from, to } = c;
+        const placed = (track === 0 || track === 1 || track === 2) && typeof from === "number" && typeof to === "number" && from >= 0 && to <= 100 && from < to;
+        if (!placed) return [];
+        const look = (CARD_CLIPS as readonly unknown[]).includes(c.look) ? (c.look as CardClipLook) : "video";
+        return [{ track, from, to, look, ...(c.after === true ? { after: true as const } : {}) }];
+      });
+      if (!clips.length) return fallback;
+      const ask = localized(x.ask);
+      return ask ? { kind: "timeline", clips, ask } : { kind: "timeline", clips };
+    }
     case "icon":
       return { kind: "icon", icon: icon(x.icon) };
     default:
@@ -174,24 +206,27 @@ export function sanitizeCard(raw: unknown): UpdateCardSpec | null {
 }
 
 const OPEN = "<!-- nyxs-card ";
+/** Nyxs Video's own card, beside Nyxs Code's in the same notes: each app draws its own. */
+const OPEN_VIDEO = "<!-- nyxs-video-card ";
 const CLOSE = " -->";
 
 /** The card as the HTML comment the release notes end with: GitHub's release page hides it,
  *  and versions of Nyxs without the card skip a line that isn't a heading or a bullet.
  *  `--` can't appear inside a comment, so it is written as a JSON escape. Keep in step with
  *  `scripts/release-notes.mjs`. */
-export function cardComment(spec: UpdateCardSpec): string {
-  return `${OPEN}${JSON.stringify(spec).replace(/--/g, "-\\u002d")}${CLOSE}`;
+export function cardComment(spec: UpdateCardSpec, app: AppKind = "code"): string {
+  return `${app === "video" ? OPEN_VIDEO : OPEN}${JSON.stringify(spec).replace(/--/g, "-\\u002d")}${CLOSE}`;
 }
 
-export function cardFromNotes(notes: string | null | undefined): UpdateCardSpec | null {
+export function cardFromNotes(notes: string | null | undefined, app: AppKind = "code"): UpdateCardSpec | null {
   if (!notes) return null;
-  const start = notes.indexOf(OPEN);
+  const open = app === "video" ? OPEN_VIDEO : OPEN;
+  const start = notes.indexOf(open);
   if (start < 0) return null;
-  const end = notes.indexOf(CLOSE, start + OPEN.length);
+  const end = notes.indexOf(CLOSE, start + open.length);
   if (end < 0) return null;
   try {
-    return sanitizeCard(JSON.parse(notes.slice(start + OPEN.length, end)));
+    return sanitizeCard(JSON.parse(notes.slice(start + open.length, end)));
   } catch {
     return null;
   }
@@ -228,6 +263,8 @@ export function cardTexts(spec: UpdateCardSpec): { where: string; text: Localize
       out.push({ where: `${at} selector`, text: s.selector, max: CARD_LIMITS.selector });
     } else if (s.kind === "terminal") {
       s.lines.forEach((l, j) => out.push({ where: `${at} line ${j + 1}`, text: l.text, max: CARD_LIMITS.line }));
+    } else if (s.kind === "timeline") {
+      if (s.ask) out.push({ where: `${at} request`, text: s.ask, max: CARD_LIMITS.ask });
     } else if (s.kind === "list") {
       s.items.forEach((it, j) => out.push({ where: `${at} item ${j + 1}`, text: it.text, max: CARD_LIMITS.item }));
     }

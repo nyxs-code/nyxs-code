@@ -11,6 +11,8 @@ import { sceneDuration } from "./sceneTiming";
 export type CardStatus = "available" | "downloading" | "ready" | "error";
 
 interface Props {
+  /** The app it updates, as its name shows. */
+  app?: string;
   version: string | null;
   slides: CardSlide[];
   lang: LangCode;
@@ -28,7 +30,7 @@ interface Props {
  * the install button that turns into the download's progress. One fixed size: the demo stage
  * and the text area never grow, so what doesn't fit is caught by the audit, not by the layout.
  */
-export function UpdateCard({ version, slides, lang, status, progress, onInstall, onDismiss, onRetry, still }: Props) {
+export function UpdateCard({ app = "Nyxs", version, slides, lang, status, progress, onInstall, onDismiss, onRetry, still }: Props) {
   const t = useTranslations().update;
   const [index, setIndex] = useState(0);
   const [hovering, setHovering] = useState(false);
@@ -67,7 +69,7 @@ export function UpdateCard({ version, slides, lang, status, progress, onInstall,
           }}
         >
           <div className="absolute left-3 right-2 top-2 z-10 flex items-center gap-1.5 text-[12.5px]">
-            <span className="font-semibold text-text-100">Nyxs</span>
+            <span className="font-semibold text-text-100">{app}</span>
             {version && <span className="text-text-300">{version}</span>}
             <span className="px-1.5 rounded-[4px] bg-accent/15 text-accent text-[10.5px] font-semibold uppercase tracking-wide">{t.newBadge}</span>
             {!busy && (

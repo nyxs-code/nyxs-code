@@ -6,6 +6,7 @@ import { setLanguage } from "@/lib/i18n";
 import { CHANGELOG } from "@/lib/changelog";
 import { CARD_LANGS, scenePhases, type UpdateCardSpec } from "@/lib/updateCard";
 import { SAMPLE_CARD } from "@/lib/updateCardSample";
+import { SAMPLE_VIDEO_CARD } from "@/lib/updateCardVideoSample";
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN } from "@/lib/sidebarWidth";
 import { UpdateCard, type CardStatus } from "@/components/update/UpdateCard";
 import { auditCard } from "@/components/update/cardAudit";
@@ -14,7 +15,7 @@ import type { LangCode } from "@/locales/types";
 /**
  * The update card on its own, at a sidebar's width, to look at and to audit (dev only:
  * `npm run dev`, then /dev/update-card.html). Query: `card` (`sample`, `latest` or a version
- * in the changelog), `lang`, `width` (the sidebar's), `status`, and `slide` + `phase` to hold
+ * in the changelog; `video-sample` or `<version>-video` for Nyxs Video's), `lang`, `width` (the sidebar's), `status`, and `slide` + `phase` to hold
  * one step still. `window.__updateCard.audit()` draws every card, language, width, slide, step
  * and status, and lists what doesn't fit.
  */
@@ -27,8 +28,12 @@ const STATUSES: CardStatus[] = ["available", "downloading", "ready", "error"];
 // The platform, not the user agent: the E2E device says Windows on every OS.
 const AUDIT_SLACK = navigator.platform.startsWith("Win") ? 12 : 4;
 
-const CARDS: Record<string, UpdateCardSpec> = { sample: SAMPLE_CARD };
-for (const e of CHANGELOG) if (e.card) CARDS[e.version] = e.card;
+const CARDS: Record<string, UpdateCardSpec> = { sample: SAMPLE_CARD, "video-sample": SAMPLE_VIDEO_CARD };
+for (const e of CHANGELOG) {
+  if (e.card) CARDS[e.version] = e.card;
+  if (e.videoCard) CARDS[`${e.version}-video`] = e.videoCard;
+}
+const isVideoCard = (name: string) => name.startsWith("video-") || name.endsWith("-video");
 const LATEST = CHANGELOG.find((e) => e.card)?.card;
 if (LATEST) CARDS.latest = LATEST;
 
@@ -71,7 +76,7 @@ export function Harness() {
     };
     (window as unknown as { __updateCard: unknown }).__updateCard = {
       /** The versions that have a card, newest first. */
-      versions: () => Object.keys(cards).filter((n) => n !== "latest" && n !== "sample"),
+      versions: () => Object.keys(cards).filter((n) => n !== "latest" && !n.endsWith("sample")),
       /** Every combination; each problem says where it was found. */
       async audit(only?: string[]) {
         const found: string[] = [];
@@ -107,6 +112,7 @@ export function Harness() {
       <aside ref={cardRef} className="relative shrink-0 flex flex-col justify-end bg-bg-0 border-r border-bg-300 pb-12" style={{ width: view.width }}>
         <UpdateCard
           key={`${view.card}-${view.lang}`}
+          app={isVideoCard(view.card) ? "Nyxs Video" : undefined}
           version="0.8.53"
           slides={spec.slides}
           lang={view.lang}
@@ -160,4 +166,6 @@ export function Harness() {
 
 // Default dark theme (the page's `class="dark"`): the app's theme setup reads account data
 // through Tauri, which a plain browser tab doesn't have.
+// Its texts first: drawn without them, the buttons had none.
+await setLanguage((new URLSearchParams(location.search).get("lang") as LangCode) ?? "es-ES");
 createRoot(document.getElementById("root")!).render(<Harness />);

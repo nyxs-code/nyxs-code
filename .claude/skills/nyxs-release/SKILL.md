@@ -90,6 +90,8 @@ Fix failures before releasing.
   `check`, as in the website steps below), then `node scripts/sync-changelog-i18n.mjs` (it finds
   the website at `$NYXS_SITE_DIR` or `../nyxs-backend/landing`) and commit
   the JSON files with the release. A version left untranslated shows in English there.
+- Mark which lines are about videos (`video`) and give Nyxs Video its own card (`videoCard`): it shows
+  only those (`nyxs-update-card`, step 6).
 - Give the entry its update card (`card`): the animated slides the installed app shows when it
   offers this version. Follow the `nyxs-update-card` skill, and don't tag until its unit test
   and its audit pass (CI runs both).

@@ -3,7 +3,8 @@ import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ViewFailure } from "@/components/ViewErrorBoundary";
 // The type only: the list is half a megabyte, loaded when this opens and not at start-up.
 import type { ChangelogEntry } from "@/lib/changelog";
-import { formatChangelogDate, loadChangelogTranslation, localizeEntry, type ChangelogTranslation } from "@/lib/changelogTranslations";
+import { isVideoApp } from "@/lib/appKind";
+import { codeEntry, formatChangelogDate, loadChangelogTranslation, localizeEntry, videoEntry, type ChangelogTranslation } from "@/lib/changelogTranslations";
 import { useLanguageSetting, useTranslations } from "@/lib/i18n";
 import { DEFAULT_LANG, isLangCode } from "@/lib/i18nLocales";
 
@@ -94,7 +95,11 @@ export function ChangelogModal({ open, onClose }: { open: boolean; onClose: () =
       </DialogHeader>
       <div className="overflow-y-auto custom-scrollbar px-5 pb-5 space-y-4">
         {entries
-          ? entries.map((entry) => <Entry key={entry.version} entry={localizeEntry(entry, data)} lang={lang} />)
+          ? entries.map((entry) => {
+              const said = localizeEntry(entry, data);
+              const shown = isVideoApp() ? videoEntry(said) : codeEntry(said);
+              return shown && <Entry key={entry.version} entry={shown} lang={lang} />;
+            })
           : failure && <ViewFailure error={failure} onRetry={() => setTries((n) => n + 1)} onClose={close} />}
       </div>
     </Dialog>

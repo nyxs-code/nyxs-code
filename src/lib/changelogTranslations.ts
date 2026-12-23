@@ -37,6 +37,24 @@ export function localizeEntry(entry: ChangelogEntry, translation: ChangelogTrans
   return { ...entry, added: pick("added"), improved: pick("improved"), fixed: pick("fixed") };
 }
 
+/** The entry with only what is about videos, for Nyxs Video; null when it has nothing. After
+ *  `localizeEntry`: the lines are told by their place, the same in every language. */
+export function videoEntry(entry: ChangelogEntry): ChangelogEntry | null {
+  const { video } = entry;
+  if (!video) return null;
+  const pick = (k: keyof ChangelogLists) => entry[k]?.filter((_, i) => video[k]?.includes(i));
+  return { ...entry, added: pick("added"), improved: pick("improved"), fixed: pick("fixed") };
+}
+
+/** The entry without them, for Nyxs Code; null when it was only about videos. */
+export function codeEntry(entry: ChangelogEntry): ChangelogEntry | null {
+  const { video } = entry;
+  if (!video) return entry;
+  const pick = (k: keyof ChangelogLists) => entry[k]?.filter((_, i) => !video[k]?.includes(i));
+  const left = { ...entry, added: pick("added"), improved: pick("improved"), fixed: pick("fixed") };
+  return left.added?.length || left.improved?.length || left.fixed?.length ? left : null;
+}
+
 /** The entry's date ("November 30, 2026") as the language writes dates, or as it is when it
  *  can't be read. */
 export function formatChangelogDate(date: string, lang: string): string {

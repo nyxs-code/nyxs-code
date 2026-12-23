@@ -41,10 +41,10 @@ if (entry.fixed?.length) {
 }
 if (!lines.length) fail(`the ${version} entry in src/lib/changelog.ts has no added, improved or fixed items.`);
 
-// The update card's slides, hidden from the release page in an HTML comment. Same format as
-// cardComment() in src/lib/updateCard.ts: `--` can't appear inside a comment.
-if (entry.card) {
-  lines.push("", `<!-- nyxs-card ${JSON.stringify(entry.card).replace(/--/g, "-\\u002d")} -->`);
+// The update cards' slides, Nyxs Code's and Nyxs Video's, hidden from the release page in HTML
+// comments. Same format as cardComment() in src/lib/updateCard.ts: `--` can't appear in a comment.
+for (const [name, card] of [["nyxs-card", entry.card], ["nyxs-video-card", entry.videoCard]]) {
+  if (card) lines.push("", `<!-- ${name} ${JSON.stringify(card).replace(/--/g, "-\\u002d")} -->`);
 }
 
 process.stdout.write(lines.join("\n"));

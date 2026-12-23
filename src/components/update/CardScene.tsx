@@ -3,13 +3,14 @@ import {
   Sparkles, Terminal, PanelRight, Bot, Mic, Palette, FolderOpen, Search, RefreshCw, MessageSquare, Gauge, Layers,
   Image, FileText, MousePointer2, Globe, GitBranch, Bell, Keyboard, Shield, Zap, Wrench, Plus, Lock, ArrowRight,
 } from "lucide-react";
+import { CLIP_LOOK } from "@/components/video/timeline/clipLook";
 import { NyxsMascot } from "@/components/NyxsMascot";
 import { useTranslations } from "@/lib/i18n";
 import { pickLang, type CardIcon, type CardScene, type CardTag } from "@/lib/updateCard";
 import type { LangCode } from "@/locales/types";
 import { cn } from "@/lib/utils";
 import { useWindowAwake } from "@/lib/windowInFront";
-import { LINE_MS, REACT_HOLD_MS, STEP_MS, TYPE_MS } from "./sceneTiming";
+import { CLIP_IN_MS, LINE_MS, REACT_HOLD_MS, STEP_MS, TYPE_MS } from "./sceneTiming";
 
 const CARD_ICON: Record<CardIcon, ComponentType<{ className?: string }>> = {
   sparkles: Sparkles, terminal: Terminal, panel: PanelRight, bot: Bot, mic: Mic, palette: Palette, folder: FolderOpen,
@@ -218,6 +219,62 @@ function ListScene({ scene, lang }: { scene: Extract<CardScene, { kind: "list" }
   );
 }
 
+/** A piece of the editor's timeline: its clips in their colours, the playhead crossing them, and what
+ *  was asked for typed under it before the new ones come in. */
+function TimelineScene({ scene, lang, still }: { scene: Extract<CardScene, { kind: "timeline" }>; lang: LangCode; still?: number }) {
+  const text = scene.ask ? [...pickLang(scene.ask, lang)] : [];
+  const [typed, setTyped] = useState(0);
+  const [done, setDone] = useState(false);
+  const awake = useWindowAwake();
+  useEffect(() => {
+    if (still !== undefined || !awake || done) return;
+    const typing = typed < text.length;
+    const t = setTimeout(() => (typing ? setTyped((n) => n + 1) : setDone(true)), typing ? TYPE_MS : CLIP_IN_MS);
+    return () => clearTimeout(t);
+  }, [still, awake, done, typed, text.length]);
+  const all = still !== undefined || done;
+  let entering = 0;
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5">
+      <div data-box="timeline" data-clip className="relative flex w-[min(206px,calc(100%-24px))] flex-col gap-[3px] overflow-hidden rounded-[6px] border border-bg-300 bg-bg-100 p-1.5">
+        {([0, 1, 2] as const).map((track) => (
+          <div key={track} className={cn("relative rounded-[3px] bg-text-100/[0.04]", scene.ask ? "h-[13px]" : "h-[20px]")}>
+            {scene.clips.filter((c) => c.track === track && (all || !c.after)).map((c) => {
+              const look = CLIP_LOOK[c.look];
+              return (
+                <span
+                  key={c.from}
+                  className={cn("absolute inset-y-0 overflow-hidden rounded-[3px]", look.box, c.after && "update-card-pop")}
+                  style={{ left: `${c.from}%`, width: `calc(${c.to - c.from}% - 1px)`, animationDelay: c.after ? `${entering++ * 160}ms` : undefined }}
+                >
+                  {look.wave && (
+                    <svg viewBox="0 0 100 10" preserveAspectRatio="none" className={cn("h-full w-full", look.wave)} aria-hidden>
+                      <path d={WAVE} fill="none" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+                    </svg>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        ))}
+        <span className="update-card-playhead absolute inset-x-1.5 inset-y-0 border-l border-text-100" aria-hidden />
+      </div>
+      {scene.ask && (
+        <MiniBox fit="request">
+          <span className="text-text-100">{(still !== undefined ? text : text.slice(0, typed)).join("")}</span>
+          <span className="update-card-caret -ml-1 w-px h-3 shrink-0 bg-text-100" />
+        </MiniBox>
+      )}
+    </div>
+  );
+}
+
+/** The sound of a clip, drawn once: heights that look like a voice's, not a pattern. */
+const WAVE = Array.from({ length: 50 }, (_, i) => {
+  const h = 1 + ((i * 37 + (i % 7) * 13) % 8) * 0.5;
+  return `M${i * 2 + 1} ${(5 - h).toFixed(1)}V${(5 + h).toFixed(1)}`;
+}).join("");
+
 /** A slide's demo, drawn in the card's stage (about 236×120 px at the narrowest sidebar). */
 export function CardSceneView({ scene, lang, still }: { scene: CardScene; lang: LangCode; still?: number }) {
   switch (scene.kind) {
@@ -233,6 +290,8 @@ export function CardSceneView({ scene, lang, still }: { scene: CardScene; lang: 
       return <TerminalScene scene={scene} still={still} />;
     case "list":
       return <ListScene scene={scene} lang={lang} />;
+    case "timeline":
+      return <TimelineScene scene={scene} lang={lang} still={still} />;
     case "icon": {
       const Icon = CARD_ICON[scene.icon];
       return (

@@ -54,7 +54,17 @@ don't fight for the last pixel.
    evaluates the array as JavaScript.
 5. Check it (next section) and fix until everything passes.
 
-6. **Nyxs Video's start shows the slides about video as banners** for a week after the version first
+6. **Nyxs Video has its own card and its own What's new, about videos only.** It never shows Nyxs
+   Code's (the user, 2026-12-22). In the same entry of `changelog.ts`:
+   - `video: { added: [0, 2], fixed: [1] }`: which lines of each list are about videos, by their
+     place. A line that isn't there doesn't show in Nyxs Video, so mark every one that is.
+   - `videoCard: { v: 1, slides: [...] }`: its card, with the `timeline`, `list` and `icon` scenes;
+     never `mascot` or `reactions` (that app has no mascot; a test fails). Example:
+     `src/lib/updateCardVideoSample.ts`. In the harness it is `?card=<version>-video`, and the audit
+     takes `"<version>-video"`. With nothing about videos, leave both out: the version is offered
+     with a plain notice.
+   - What is only about videos goes in `videoCard`, not in `card`.
+7. **Nyxs Video's start shows slides of its card as banners** for a week after the version first
    runs. Add the version to `BANNERS` in `src/components/videoApp/home/news.ts`: the slide's place in
    the card (its title comes from there), a line of two rows at 160 px (`videoApp`, 10 languages) and
    a picture in `home/pictures/`. A version left out shows no banners.
@@ -161,6 +171,19 @@ scene: { kind: "terminal", lines: [
 
 Up to 2 items, each with a tag (`new`, `improved`, `fixed`, translated by the app) above a
 text of at most two lines (≤ 64 characters). The "And also" slide.
+
+### `timeline`: Nyxs Video's timeline
+
+Clips on up to three tracks (`track` 0 on top; `from` and `to`, 0 to 100, of the width; `look`: video,
+image, audio, music, text, captions, shape, scene, in the editor's own colours), with the playhead
+crossing them. Those with `after: true` come in a moment later. `ask` (≤ 28, localized) types a
+request in the message box under it before they do. At most 8 clips.
+
+```js
+scene: { kind: "timeline", ask: { "en-US": "add calm music", /* … */ }, clips: [
+  { track: 1, from: 0, to: 100, look: "video" }, { track: 2, from: 0, to: 100, look: "music", after: true },
+] }
+```
 
 ### `icon`: one icon
 

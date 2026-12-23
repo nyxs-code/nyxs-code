@@ -3,14 +3,18 @@ import { Download, X, Loader2, RotateCw, TriangleAlert } from "lucide-react";
 import { useUpdater } from "@/lib/updater";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { cardComment, cardFromNotes } from "@/lib/updateCard";
+import { isVideoApp } from "@/lib/appKind";
 import { SAMPLE_CARD } from "@/lib/updateCardSample";
+import { SAMPLE_VIDEO_CARD } from "@/lib/updateCardVideoSample";
 import { slidesFromNotes } from "@/lib/updateNotes";
 import { UpdateCard } from "@/components/update/UpdateCard";
 
 const DEV_SAMPLE_NOTES = `## What's New
 - A new crochet raccoon mascot sits on the message box in every session.
 
-${cardComment(SAMPLE_CARD)}`;
+${cardComment(SAMPLE_CARD)}
+
+${cardComment(SAMPLE_VIDEO_CARD, "video")}`;
 
 /** In a dev build, `VITE_DEV_UPDATE_CARD=1` when starting it (or this localStorage key set to
  *  "1") shows the card with the sample card and a simulated install, so it can be checked
@@ -52,10 +56,14 @@ export function UpdateAlert() {
   const t = tr.update;
   if (!u.visible || u.status === "idle") return null;
 
-  const slides = cardFromNotes(u.notes)?.slides ?? slidesFromNotes(u.notes, tr);
+  // Nyxs Video shows its own novelties and nothing else: a version without any is offered with the
+  // plain notice below.
+  const video = isVideoApp();
+  const slides = video ? (cardFromNotes(u.notes, "video")?.slides ?? []) : (cardFromNotes(u.notes)?.slides ?? slidesFromNotes(u.notes, tr));
   if (slides.length > 0) {
     return (
       <UpdateCard
+        app={video ? "Nyxs Video" : undefined}
         version={u.version}
         slides={slides}
         lang={getLanguage()}
@@ -68,7 +76,8 @@ export function UpdateAlert() {
     );
   }
 
-  // No notes at all: a failed install with nothing pending, or a release published without them.
+  // No notes at all: a failed install with nothing pending, a release published without them, or in
+  // Nyxs Video one with nothing about videos.
   const downloading = u.status === "downloading";
   const ready = u.status === "ready";
   const error = u.status === "error";

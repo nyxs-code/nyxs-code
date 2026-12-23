@@ -25,7 +25,7 @@ test("update cards fit in every language", async ({ page }) => {
     const cards = (window as unknown as { __updateCard: { versions: () => string[]; audit: (only: string[]) => Promise<string[]> } }).__updateCard;
     const versions = cards.versions().slice(0, newest);
     if (versions.length < newest) return [`only ${versions.length} versions have a card`];
-    return cards.audit(["sample", ...versions]);
+    return cards.audit(["sample", "video-sample", ...versions]);
   }, NEWEST);
   expect(problems).toEqual([]);
 });

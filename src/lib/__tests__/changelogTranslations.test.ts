@@ -39,3 +39,16 @@ describe("loadChangelogTranslation", () => {
     for (const e of CHANGELOG) expect(formatChangelogDate(e.date, "es-ES")).not.toBe(e.date);
   });
 });
+
+describe("Nyxs Video's part of the changelog", () => {
+  it("names lines that exist, in order and once", () => {
+    for (const { version, video, ...lists } of CHANGELOG) {
+      for (const k of ["added", "improved", "fixed"] as const) {
+        const marked = video?.[k];
+        if (!marked) continue;
+        expect(marked.length, `${version} ${k}`).toBeGreaterThan(0);
+        expect(marked, `${version} ${k}`).toEqual([...new Set(marked)].sort((a, b) => a - b).filter((i) => i < (lists[k]?.length ?? 0)));
+      }
+    }
+  });
+});
