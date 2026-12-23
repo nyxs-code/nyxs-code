@@ -1,7 +1,7 @@
 import { truncateMiddle } from "@/tools/limits";
 import { normalizePath } from "@/tools/paths";
 import { memoryStopNote, type MemoryStop } from "@/lib/commandMemory";
-import { movedLine, type Moved } from "@/lib/commandBackground";
+import { movedLine, stuckAdvice, type Moved } from "@/lib/commandBackground";
 
 export interface RunResult {
   stdout: string;
@@ -13,15 +13,17 @@ export interface RunResult {
   stderr_log?: string;
   /** Stopped because one of its processes used far more memory than the computer has. */
   memory_stop?: MemoryStop;
-  /** Still running, moved to the background (by the user or its time limit). */
+  /** Still running, moved to the background (by the user, its time limit or an error it is stuck after). */
   background?: Moved;
 }
 
 /** A command that moved to the background: what it printed so far and where it goes on. */
 export function formatMovedResult(res: RunResult, moved: Moved, timeoutMs: number, max: number): string {
   const how = moved.by_timeout ? `It reached its time limit of ${Math.round(timeoutMs / 1000)} s` : "The user moved it";
-  const head =
-    `${movedLine(moved, timeoutMs)}\n` +
+  const head = moved.stuck
+    ? `${movedLine(moved, timeoutMs)}\n` +
+      `Nyxs moved it to the background, where it keeps running as shell ${moved.shell_id}. ${stuckAdvice(moved.stuck, "KillShell")}\nOutput so far:`
+    : `${movedLine(moved, timeoutMs)}\n` +
     `${how}, so it was moved to the background instead of being stopped: it keeps running as shell ${moved.shell_id}. ` +
     `Use BashOutput with this ID to read what it prints from now on, or KillShell to stop it; you'll be told when it ends. ` +
     `Go on with something else meanwhile.\nOutput so far:`;

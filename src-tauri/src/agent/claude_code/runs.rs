@@ -386,6 +386,13 @@ pub fn claude_code_shutdown_all() {
 
 /// Kills a run's process tree in the background: `taskkill` takes its time, and this command
 /// runs on the app's main thread.
+/// The process of a run on this computer.
+pub(super) fn run_pid(run_id: &str) -> Option<u32> {
+    let child = claude_runs().lock().ok()?.get(run_id)?.child.clone();
+    let child = child.lock().unwrap_or_else(|e| e.into_inner());
+    child.pid()
+}
+
 #[tauri::command]
 pub fn claude_code_kill(run_id: String) -> bool {
     let child = claude_runs()

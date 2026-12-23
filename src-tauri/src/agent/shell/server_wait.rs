@@ -72,7 +72,7 @@ fn accepts_connections(addrs: &[std::net::SocketAddr]) -> bool {
         .any(|a| std::net::TcpStream::connect_timeout(a, Duration::from_millis(250)).is_ok())
 }
 
-fn strip_ansi(text: &str) -> String {
+pub(super) fn strip_ansi(text: &str) -> String {
     static ANSI: OnceLock<regex::Regex> = OnceLock::new();
     ANSI.get_or_init(|| regex::Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").unwrap())
         .replace_all(text, "")

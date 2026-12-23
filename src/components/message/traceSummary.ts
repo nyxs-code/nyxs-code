@@ -9,6 +9,9 @@ const SEARCH_TOOLS = new Set(["Grep", "Glob", "WebSearch", "RetrieveContext", "r
 /** Reading a web page is reading, not searching: counted as pages, apart from files. */
 const PAGE_TOOLS = new Set(["WebFetch"]);
 
+/** Stopping a command left running. */
+const STOP_TOOLS = new Set(["KillShell", "KillBash", "TaskStop"]);
+
 type SummaryPart = { text: string; file?: boolean };
 
 /** "Ran 2 commands, created EditGroup.tsx" — what a finished turn did, readable while folded. */
@@ -25,6 +28,7 @@ export function traceSummary(
   let read = 0;
   let searched = 0;
   let pages = 0;
+  let stopped = 0;
   let other = 0;
   const created = new Set<string>();
   const edited = new Set<string>();
@@ -32,6 +36,7 @@ export function traceSummary(
   let removed = 0;
   for (const it of tools) {
     if (it.name === "Bash") ran++;
+    else if (STOP_TOOLS.has(it.name)) stopped++;
     else if (READ_TOOLS.has(it.name)) read++;
     else if (SEARCH_TOOLS.has(it.name)) searched++;
     else if (PAGE_TOOLS.has(it.name)) pages++;
@@ -54,6 +59,7 @@ export function traceSummary(
   };
   const phrases = [
     count(ran, t.sumRanOne, t.sumRan),
+    count(stopped, t.sumStoppedOne, t.sumStopped),
     count(read, t.sumReadOne, t.sumRead),
     count(searched, t.sumSearchOne, t.sumSearch),
     count(pages, t.sumPageOne, t.sumPage),

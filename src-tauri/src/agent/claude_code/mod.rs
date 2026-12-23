@@ -10,6 +10,7 @@ mod runs;
 mod sandbox;
 mod setup_token;
 mod sink;
+mod stuck_watch;
 mod task_output;
 
 pub use install::*;
@@ -21,4 +22,5 @@ pub use runs::*;
 pub use sandbox::*;
 pub use setup_token::*;
 pub(in crate::agent) use sink::as_json_or_str;
+pub use stuck_watch::*;
 pub use task_output::*;

@@ -64,8 +64,8 @@ export interface ToolDetail {
   /** A command Nyxs stopped for using far more memory than the computer has (commandMemory.ts). */
   memoryStop?: { usedGb: number; installedGb: number };
   /** A command that moved to the background and goes on as this shell (commandBackground.ts);
-   *  `limitMs` when its time limit moved it. */
-  background?: { shellId: string; limitMs?: number };
+   *  `limitMs` when its time limit moved it, `stuck` (the error) when it only waited after one. */
+  background?: { shellId: string; limitMs?: number; stuck?: string };
   /** AskDecision: the question and its options, and the one the user picked once they did. */
   decision?: Decision & { chosen?: string };
   /** AskUserQuestion in a cloud session: the computer it was answered from. */

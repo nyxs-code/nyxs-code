@@ -11,8 +11,10 @@ mod git_patch;
 mod host;
 mod memory_guard;
 mod port_owner;
+mod process_tree;
 mod run;
 mod server_wait;
+mod stuck;
 
 pub use background::*;
 pub(crate) use capture::*;
@@ -21,6 +23,7 @@ pub use git_patch::*;
 pub use port_owner::*;
 pub use run::*;
 pub use server_wait::*;
+pub(crate) use stuck::*;
 
 /// Fixtures shared by the tests of several submodules, and of `ps_host`.
 #[cfg(test)]

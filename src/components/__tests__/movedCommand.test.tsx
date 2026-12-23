@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/ipc", () => ({ invoke: vi.fn(async (cmd: string) => (cmd === "agent_bg_list" ? [] : true)) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
 import { invoke } from "@/lib/ipc";
 import { ToolChip } from "@/components/message/ToolChips";
+import { WorkTrace } from "@/components/message/WorkTrace";
+import { observeClaudeCodeMessage } from "@/lib/claudeCodeTasks";
 import { hasMovableCommand, moveCommandsToBackground, movedIn, noteMovableCommand } from "@/lib/commandBackground";
 import { formatMovedResult } from "@/tools/Bash/format";
 import { getLanguage, getTranslations } from "@/lib/i18n";
@@ -42,5 +44,40 @@ describe("a command moved to the background", () => {
     render(<ToolChip name="Bash" detail="npm run build" end={{ status: "ok" }} streaming={false} info={{ name: "Bash", detail: "npm run build", background: { shellId: "bash_7", limitMs: 120_000 } }} />);
     expect(screen.getByText(`· ${tr.commandBackground.movedAfterLimit.replace("{duration}", "2 min")}`)).toBeTruthy();
     expect(screen.getByRole("button", { name: tr.commandBackground.tasksLink })).toBeTruthy();
+  });
+
+  it("tells the agent it is stuck after an error, and to decide", () => {
+    const res = { stdout: "starting\n", stderr: "bash: dockerd: command not found\n", code: -1, timed_out: false };
+    const text = formatMovedResult(res, { shell_id: "bash_9", by_timeout: false, stuck: "bash: dockerd: command not found" }, 120_000, 20_000);
+    expect(movedIn(text)).toEqual({ shellId: "bash_9", stuck: "bash: dockerd: command not found" });
+    expect(text).toContain("stop it with KillShell");
+    expect(text).not.toContain("The user moved it");
+  });
+
+  it("says it with the work folded, and how the command is as it changes", () => {
+    const system = (msg: Record<string, unknown>) => observeClaudeCodeMessage("run-1", "s-1", { type: "system", task_id: "b7", ...msg });
+    system({ subtype: "task_started", tool_use_id: "t1", description: "Start Docker", task_type: "local_bash", is_backgrounded: false });
+    const background = { shellId: "b7", stuck: "bash: dockerd: command not found" };
+    render(
+      <WorkTrace
+        items={[{ kind: "tool", id: "t1", name: "Bash", detail: "dockerd; sleep 90" }]}
+        endMap={new Map([["t1", { status: "ok" as const }]])}
+        streaming={false}
+        toolData={{ t1: { name: "Bash", detail: "dockerd; sleep 90", background } }}
+        awaitingPermission={false}
+        reasoningData={{}}
+        reasoningTimes={{}}
+      />,
+    );
+    const t = tr.commandBackground;
+    expect(screen.getByText(t.stuck)).toBeTruthy();
+    expect(screen.getByText("bash: dockerd: command not found")).toBeTruthy();
+    expect(screen.getByRole("button", { name: t.tasksLink })).toBeTruthy();
+    act(() => system({ subtype: "task_updated", patch: { status: "killed" } }));
+    expect(screen.getByRole("status").textContent).toContain(t.stuckStopped);
+    // Unfolded, its own row says it instead.
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.queryByText(t.stuck)).toBeNull();
+    expect(screen.getByText(`· ${t.stuckRow}`)).toBeTruthy();
   });
 });

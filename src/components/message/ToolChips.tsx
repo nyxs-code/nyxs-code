@@ -18,6 +18,7 @@ import { isImageGenTool } from "@/tools/ImageGen/names";
 import { BackgroundMoveNote } from "./BackgroundMoveNote";
 import { deliveryIdIn, useDeliveryState } from "@/lib/sessionDelivery";
 import { SearchResults } from "./SearchResults";
+import { StuckState } from "./StuckNote";
 import { useMovedState } from "./useMovedState";
 import {
   TOOL_ICONS,
@@ -93,7 +94,7 @@ function ToolChipView({
   const stopped = done && (end?.status === "stopped" || !!memoryStop);
   // Moved to the background: it goes on there, so it reads neither as done nor as stopped.
   const moved = done && !memoryStop ? info?.background : undefined;
-  const movedState = useMovedState(moved?.shellId, moved?.limitMs);
+  const movedState = useMovedState(moved?.shellId, moved?.limitMs, !!moved?.stuck);
   // A message sent to another session: where it is now (queued, delivered, read, replied).
   const delivery = useDeliveryState(done && !failed ? deliveryIdIn(info?.output) : undefined);
 
@@ -149,7 +150,7 @@ function ToolChipView({
         <span className="text-[12.5px] font-medium text-text-300 shrink-0">{failed || stopped || moved ? name : past}</span>
       )}
       {stopped && <span className="text-[11.5px] text-text-400 shrink-0">· {tMsg.toolStopped}</span>}
-      {movedState && <span className="text-[11.5px] text-text-400 shrink-0">· {movedState}</span>}
+      {movedState && <span className={cn("text-[11.5px] shrink-0", moved?.stuck ? "text-warning" : "text-text-400")}>· {movedState}</span>}
       {delivery && (
         <span className={cn("text-[11.5px] shrink-0", delivery === "replied" ? "text-success" : "text-text-400")}>
           · {{ queued: tMsg.deliveryQueued, delivered: tMsg.deliveryDelivered, read: tMsg.deliveryRead, replied: tMsg.deliveryReplied }[delivery]}
@@ -188,6 +189,10 @@ function ToolChipView({
 
   const memoryNote = memoryStop ? (
     <MemoryStopNote usedGb={memoryStop.usedGb} installedGb={memoryStop.installedGb} />
+  ) : moved?.stuck ? (
+    <p className="mt-0.5 mb-1 text-[12.5px] leading-[19px] text-text-400">
+      <StuckState shellId={moved.shellId} title={detail} />
+    </p>
   ) : moved ? (
     <BackgroundMoveNote shellId={moved.shellId} title={detail} />
   ) : null;

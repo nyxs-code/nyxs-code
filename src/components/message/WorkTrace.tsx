@@ -1,10 +1,12 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { isVideoApp } from "@/lib/appKind";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { TextShimmer } from "@/components/ui/text-shimmer";
 import type { ToolDetail } from "@/lib/agentTools";
 import { sameToolEnd, type ToolEnd } from "./parse";
+import { StuckNote } from "./StuckNote";
 import { ToolChip } from "./ToolChips";
 import { EditGroupChip, LineCounts } from "./EditGroup";
 import { FILE_EDIT_TOOLS } from "./toolFormat";
@@ -159,13 +161,17 @@ function NoticeRow({ notice, onOpen }: { notice: TraceNotice; onOpen?: () => voi
   return (
     <div className="flex items-baseline gap-2 py-0.5 min-w-0 text-[12.5px]">
       <span className="shrink-0 text-text-400">{label}</span>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="min-w-0 truncate text-left text-text-200 decoration-text-400 underline-offset-2 hover:underline"
-      >
-        {notice.title}
-      </button>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="min-w-0 truncate text-left text-text-200 decoration-text-400 underline-offset-2 hover:underline"
+        >
+          {notice.title}
+        </button>
+      ) : (
+        <span className="min-w-0 truncate text-text-200">{notice.title}</span>
+      )}
     </div>
   );
 }
@@ -266,13 +272,19 @@ function WorkTraceView({
         {summary && <LineCounts added={summary.added} removed={summary.removed} />}
         <ChevronRight className={cn("w-3 h-3 shrink-0 transition-transform", open && "rotate-90")} />
       </button>
+      {!open &&
+        tools.map((it) => {
+          const moved = toolData[it.id]?.background;
+          return moved?.stuck ? <StuckNote key={it.id} shellId={moved.shellId} error={moved.stuck} title={it.detail} /> : null;
+        })}
       {open && (
         <div className="ml-[7px] flex flex-col animate-fade-in">
           {notices.map((n, i) => (
             <div key={`notice-${i}`} className="work-tree-row min-w-0">
               <NoticeRow
                 notice={n}
-                onOpen={() => {
+                // Nyxs Video has no background tasks view.
+                onOpen={isVideoApp() ? undefined : () => {
                   if (n.id) focusBackgroundTask(n.id, n.title);
                   onOpenView?.("background");
                 }}

@@ -1,11 +1,12 @@
 //! Running a command to completion with its output captured, a timeout and cancelling.
 
 use super::background::{adopt, BgChild, BgInfo};
-use super::capture::{capture, capture_to, kill_tree, Capture, Sink};
+use super::capture::{capture_to, kill_tree, Capture, Sink};
 use super::env::shell_command;
 #[cfg(target_os = "windows")]
 use super::host::{persistent_shell_enabled, run_on_host};
 use super::memory_guard::{self, MemoryStop};
+use super::stuck::{Stream, StuckWatch};
 use crate::agent::command_gate::{self, CommandOrigin};
 use crate::agent::output_log::LogRequest;
 use crate::agent::*;
@@ -30,12 +31,24 @@ pub struct RunResult {
     background: Option<Moved>,
 }
 
-/// A command moved to the background: the shell it now is, and whether its time limit moved it
-/// (otherwise the user did, with Ctrl+B).
+/// A command moved to the background: the shell it now is, and what moved it (the user, with
+/// Ctrl+B, when it's neither of these).
 #[derive(Serialize)]
 pub(super) struct Moved {
     shell_id: String,
     by_timeout: bool,
+    /// The error it printed before it went quiet (see stuck.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stuck: Option<String>,
+}
+
+/// What moved a command to the background.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum MovedBy {
+    User,
+    Timeout,
+    /// It printed this error and only waits since.
+    Stuck(String),
 }
 
 /// What only the agent's own commands get (the Bash tool): the memory watch, and being moved to
@@ -59,7 +72,7 @@ pub(super) fn moved_result(
     stdout: String,
     stderr: String,
     shell_id: String,
-    by_timeout: bool,
+    by: MovedBy,
 ) -> RunResult {
     RunResult {
         stdout,
@@ -72,10 +85,30 @@ pub(super) fn moved_result(
         memory_stop: None,
         background: Some(Moved {
             shell_id,
-            by_timeout,
+            by_timeout: by == MovedBy::Timeout,
+            stuck: match by {
+                MovedBy::Stuck(error) => Some(error),
+                _ => None,
+            },
         }),
     }
 }
+
+/// How long a command that printed an error may go quiet before it's taken for stuck.
+pub(super) fn quiet_limit() -> Duration {
+    #[cfg(test)]
+    {
+        let ms = TEST_QUIET_MS.load(Ordering::Acquire);
+        if ms > 0 {
+            return Duration::from_millis(ms);
+        }
+    }
+    super::stuck::QUIET
+}
+
+#[cfg(test)]
+pub(super) static TEST_QUIET_MS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 
 fn movable_runs() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
     static RUNS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
@@ -488,7 +521,7 @@ fn move_to_background(
     err: Capture,
     info: BgInfo,
     memory_guard: bool,
-    by_timeout: bool,
+    by: MovedBy,
 ) -> RunResult {
     let root = child.id();
     let adoption = adopt(info, BgChild::Local(child), memory_guard.then_some(root));
@@ -506,7 +539,7 @@ fn move_to_background(
             std::thread::sleep(Duration::from_millis(50));
         }
     });
-    moved_result(stdout, stderr, shell_id, by_timeout)
+    moved_result(stdout, stderr, shell_id, by)
 }
 
 fn run_to_completion(
@@ -530,8 +563,20 @@ fn run_to_completion(
     #[cfg(not(target_os = "windows"))]
     let spawned = cmd.spawn();
     let mut child = spawned.map_err(|e| format!("Couldn't start the command: {e}"))?;
-    let out = capture_to(child.stdout.take(), log, "stdout", opts.stdout_to.take());
-    let err = capture(child.stderr.take(), log, "stderr");
+    // Only one that can move: there is nothing else to do with a stuck one but stop it.
+    let stuck = opts
+        .to_background
+        .is_some()
+        .then(|| Arc::new(Mutex::new(StuckWatch::new(quiet_limit()))));
+    let watch = |side: Stream| stuck.clone().map(|w| (w, side));
+    let out = capture_to(
+        child.stdout.take(),
+        log,
+        "stdout",
+        opts.stdout_to.take(),
+        watch(Stream::Out),
+    );
+    let err = capture_to(child.stderr.take(), log, "stderr", None, watch(Stream::Err));
     // From a thread of its own: an input bigger than the pipe would block until the command
     // reads it, and one that never reads must still time out. Dropping the pipe closes it.
     if let (Some(data), Some(mut pipe)) = (stdin, child.stdin.take()) {
@@ -575,8 +620,17 @@ fn run_to_completion(
         }
         if !cancelled {
             if let Some(to) = &opts.to_background {
-                let asked = to.flag.load(Ordering::Acquire);
-                if asked || timed_out {
+                let by = if to.flag.load(Ordering::Acquire) {
+                    Some(MovedBy::User)
+                } else if timed_out {
+                    Some(MovedBy::Timeout)
+                } else {
+                    stuck.as_ref().and_then(|w| {
+                        let mut w = w.lock().unwrap_or_else(|e| e.into_inner());
+                        w.check(child.id(), &[]).map(MovedBy::Stuck)
+                    })
+                };
+                if let Some(by) = by {
                     forget_run();
                     memory.finish();
                     let info = opts.to_background.unwrap().info;
@@ -586,7 +640,7 @@ fn run_to_completion(
                         err,
                         info,
                         opts.memory_guard,
-                        !asked,
+                        by,
                     ));
                 }
             }
@@ -967,6 +1021,87 @@ mod tests {
         let (status, _, output) = ended_shell(&moved.shell_id);
         assert_eq!(status, "done");
         assert!(output.contains("second"), "{output:?}");
+    }
+
+    /// A command that prints an error and then waits is moved to the background; one that warns and
+    /// goes on and a slow quiet one aren't. With a quiet limit of a moment.
+    #[test]
+    fn only_a_command_waiting_after_an_error_is_moved() {
+        let _hosts = HostUser::enter();
+        TEST_QUIET_MS.store(1_500, Ordering::Release);
+        let run = |command: &str, id: &str| {
+            let started = Instant::now();
+            let r = run_command(
+                command.into(),
+                None,
+                Some(60_000),
+                None,
+                Some(id.into()),
+                None,
+                None,
+                AgentRequest {
+                    to_background: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            (r, started.elapsed())
+        };
+        #[cfg(target_os = "windows")]
+        let (stuck, warns, slow) = (
+            "Get-Item 'C:\\nope\\docker'; Start-Sleep -Seconds 12; 'late'",
+            "cmd /c 'echo warning: old thing 1>&2'; 1..6 | % { Start-Sleep -Milliseconds 700; \"step $_\" }",
+            "Start-Sleep -Seconds 5; 'done'",
+        );
+        #[cfg(not(target_os = "windows"))]
+        let (stuck, warns, slow) = (
+            "cat /nope/docker; sleep 12; echo late",
+            "echo 'warning: old thing' >&2; for i in 1 2 3 4 5 6; do sleep 0.7; echo step $i; done",
+            "sleep 5; echo done",
+        );
+        let (r, took) = run(stuck, "test-stuck");
+        let moved = r
+            .background
+            .unwrap_or_else(|| panic!("not noticed: {:?} {:?}", r.stdout, r.stderr));
+        let error = moved.stuck.expect("moved for something else");
+        assert!(
+            error.contains("Get-Item") || error.contains("/nope/docker"),
+            "{error:?}"
+        );
+        assert!(took < Duration::from_secs(11), "{took:?}");
+        // Nothing was cut: it goes on, and ends by itself.
+        let (status, _, output) = ended_shell(&moved.shell_id);
+        assert_eq!(status, "done");
+        assert!(output.contains("late"), "{output:?}");
+
+        for (command, id, last) in [(warns, "test-warns", "step 6"), (slow, "test-slow", "done")] {
+            let (r, _) = run(command, id);
+            assert!(r.background.is_none(), "{id} was moved");
+            assert!(r.stdout.contains(last), "{:?}", r.stdout);
+        }
+        TEST_QUIET_MS.store(0, Ordering::Release);
+    }
+
+    /// Quiet after an error, but at work: a build that printed one on the way.
+    #[test]
+    fn a_command_working_quietly_after_an_error_stays() {
+        let mut watch = StuckWatch::new(Duration::from_millis(400));
+        watch.feed(Stream::Err, b"fatal: no tag here\n");
+        // This very process, kept busy, stands for the command's.
+        let busy = Arc::new(AtomicBool::new(true));
+        let work = busy.clone();
+        let worker = std::thread::spawn(move || {
+            while work.load(Ordering::Acquire) {
+                std::hint::spin_loop();
+            }
+        });
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(1_500) {
+            assert_eq!(watch.check(std::process::id(), &[]), None);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        busy.store(false, Ordering::Release);
+        worker.join().unwrap();
     }
 
     #[test]

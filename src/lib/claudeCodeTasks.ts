@@ -132,6 +132,14 @@ export function stopClaudeCodeTasksOfRun(runId: string): void {
   if (changed) emit();
 }
 
+/** Where a task's output goes, for its row in Background tasks. */
+export function noteTaskOutputFile(id: string, file: string): void {
+  const t = tasks.get(id);
+  if (!t || t.outputFile) return;
+  t.outputFile = file;
+  emit();
+}
+
 /** The CLI confirmed a stop the user asked for; its own notice may come later or not at all. */
 export function markClaudeCodeTaskStopped(id: string): void {
   if (finishTask(id, "killed")) emit();
@@ -367,7 +375,14 @@ export function observeClaudeCodeMessage(runId: string, sessionId: string | unde
       }
       if (t && noteTokens(t, msg.usage)) changed = true;
     } else if (msg.subtype === "task_updated") {
-      const status = (msg.patch as Json | undefined)?.status;
+      const patch = msg.patch as Json | undefined;
+      const status = patch?.status;
+      // Moved there while it ran: from now on it's background work of its own.
+      const t = tasks.get(id);
+      if (patch?.is_backgrounded === true && t?.foreground) {
+        t.foreground = undefined;
+        changed = true;
+      }
       if (typeof status === "string" && TERMINAL.test(status) && finishTask(id, statusFrom(status))) changed = true;
     } else if (msg.subtype === "task_notification") {
       const t = tasks.get(id);

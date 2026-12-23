@@ -1,6 +1,9 @@
 //! Running a command on one of the pooled persistent PowerShell hosts (Windows).
 
-use super::run::{active_runs, finish_run, AgentOpts, MemoryWatch, RunResult};
+use super::run::{
+    active_runs, finish_run, quiet_limit, AgentOpts, MemoryWatch, MovedBy, RunResult,
+};
+use super::stuck::StuckWatch;
 use crate::agent::output_log::LogRequest;
 use crate::agent::*;
 use std::sync::atomic::AtomicBool;
@@ -39,7 +42,10 @@ pub(super) fn run_on_host(
     // A host runs one command at a time: its process tree is that command's.
     let memory = MemoryWatch::start(opts.memory_guard, host.pid(), &cancel);
     let timeout = Duration::from_millis(timeout_ms.unwrap_or(120_000));
-    let to_background = opts.to_background.as_ref().map(|t| (&*t.flag, true));
+    let to_background = opts
+        .to_background
+        .as_ref()
+        .map(|t| (&*t.flag, StuckWatch::new(quiet_limit())));
     let run = crate::agent::ps_host::run(
         &mut host,
         command,
@@ -77,14 +83,14 @@ pub(super) fn run_on_host(
             crate::agent::ps_host::kill_host(host);
             (-1, false, true)
         }
-        HostOutcome::Moved(by_timeout) => {
+        HostOutcome::Moved(by) => {
             let info = opts.to_background.expect("only a movable run moves").info;
             return Ok(follow_in_background(
                 host,
                 run.captured,
                 info,
                 opts.memory_guard,
-                by_timeout,
+                by,
             ));
         }
     };
@@ -107,7 +113,7 @@ fn follow_in_background(
     captured: super::run::Captured,
     info: super::background::BgInfo,
     memory_guard: bool,
-    by_timeout: bool,
+    by: MovedBy,
 ) -> RunResult {
     use super::background::{adopt, BgChild};
     use crate::agent::ps_host::{follow, kill_host, release, HostOutcome};
@@ -154,5 +160,5 @@ fn follow_in_background(
             std::thread::sleep(Duration::from_millis(50));
         }
     });
-    super::run::moved_result(captured.stdout, captured.stderr, shell_id, by_timeout)
+    super::run::moved_result(captured.stdout, captured.stderr, shell_id, by)
 }

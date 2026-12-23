@@ -1,3 +1,4 @@
+use super::shell::{MovedBy, Stream as From, StuckWatch};
 use super::*;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -159,7 +160,7 @@ pub(crate) enum HostOutcome {
     Cancelled,
     /// Still running, moved to the background: by its time limit (true) or the user. The host
     /// is in the middle of the command; `follow` reads the rest.
-    Moved(bool),
+    Moved(MovedBy),
 }
 
 pub(crate) struct HostRun {
@@ -216,9 +217,8 @@ fn script_location() -> Result<(PathBuf, String), String> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let dir = crate::project_paths::home_dir()
+    let dir = crate::app_kind::home()
         .ok_or("host: no home directory")?
-        .join(".nyxs")
         .join("shell");
     Ok((dir.join(format!("nyxs-host-{hash}.ps1")), text))
 }
@@ -632,8 +632,9 @@ impl Side {
     }
 }
 
-/// `to_background`: the flag the user raises to move the command to the background, and whether
-/// reaching the time limit moves it there too instead of stopping it.
+/// `to_background`: the flag the user raises to move the command to the background, and what
+/// notices it printed an error and only waits, which moves it there too. So does reaching the time
+/// limit, instead of stopping it.
 pub(crate) fn run(
     host: &mut Host,
     command: &str,
@@ -641,7 +642,7 @@ pub(crate) fn run(
     timeout: Duration,
     cancel: &AtomicBool,
     log: Option<&super::output_log::LogRequest>,
-    to_background: Option<(&AtomicBool, bool)>,
+    mut to_background: Option<(&AtomicBool, StuckWatch)>,
 ) -> Result<HostRun, String> {
     host.seq += 1;
     let tag = format!("{}_{}", host.id, host.seq);
@@ -660,9 +661,18 @@ pub(crate) fn run(
             break HostOutcome::Cancelled;
         }
         let late = start.elapsed() >= timeout;
-        if let Some((flag, on_timeout)) = to_background {
-            if flag.load(Ordering::Acquire) || (late && on_timeout) {
-                break HostOutcome::Moved(late && !flag.load(Ordering::Acquire));
+        if let Some((flag, stuck)) = to_background.as_mut() {
+            if flag.load(Ordering::Acquire) {
+                break HostOutcome::Moved(MovedBy::User);
+            }
+            if late {
+                break HostOutcome::Moved(MovedBy::Timeout);
+            }
+            // With its end markers read, it's done and not waiting.
+            if !out.done && !err.done {
+                if let Some(error) = stuck.check(host.pid(), &[]) {
+                    break HostOutcome::Moved(MovedBy::Stuck(error));
+                }
             }
         }
         if late {
@@ -678,6 +688,9 @@ pub(crate) fn run(
                     out.finish(true);
                     out.done = true;
                 } else {
+                    if let Some((_, w)) = to_background.as_mut() {
+                        w.feed(From::Out, &line);
+                    }
                     out.line(line);
                 }
             }
@@ -688,6 +701,9 @@ pub(crate) fn run(
                     err.finish(true);
                     err.done = true;
                 } else {
+                    if let Some((_, w)) = to_background.as_mut() {
+                        w.feed(From::Err, &line);
+                    }
                     err.line(line);
                 }
             }

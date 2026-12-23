@@ -18,6 +18,14 @@ impl CliChild {
         }
     }
 
+    /// Its process on this computer; None for one on another machine.
+    pub(crate) fn pid(&self) -> Option<u32> {
+        match self {
+            CliChild::Local(c) => Some(c.id()),
+            CliChild::Remote(_) => None,
+        }
+    }
+
     pub(crate) fn kill_tree(&mut self) {
         match self {
             CliChild::Local(c) => kill_tree(c),
@@ -245,13 +253,13 @@ pub(super) fn spawn_line_reader<R: Read + Send + 'static>(
     })
 }
 
-/// The folder a CLI works in: the project's, or without one a folder of its own under
+/// The folder a CLI works in: the project's, or without one a folder of its own under the app's,
 /// `~/.nyxs/<folder>` (per account), never Nyxs' install dir.
 pub(super) fn run_cwd(requested: Option<&str>, folder: &str) -> Result<PathBuf, String> {
     if let Some(dir) = requested.filter(|d| !d.trim().is_empty()) {
         return Ok(PathBuf::from(dir));
     }
-    let dir = account_scoped(home_dir()?.join(".nyxs")).join(folder);
+    let dir = account_scoped(app_home()?).join(folder);
     fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
     Ok(dir)
 }

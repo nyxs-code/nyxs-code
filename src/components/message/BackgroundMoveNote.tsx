@@ -1,14 +1,26 @@
+import { isVideoApp } from "@/lib/appKind";
 import { useTranslations } from "@/lib/i18n";
 import { focusBackgroundTask } from "@/components/views/bgFocus";
 import { useCommandRunEnv } from "./commandRun";
 
 /** Under a moved command: where it goes on, with a link to it in Background tasks. */
 export function BackgroundMoveNote({ shellId, title }: { shellId: string; title: string }) {
+  // Nyxs Video has no such view to go to.
+  if (isVideoApp()) return null;
+  return (
+    <p className="mt-0.5 mb-1 text-[12.5px] leading-[19px] text-text-400">
+      <StillInBackground shellId={shellId} title={title} />
+    </p>
+  );
+}
+
+/** "Still in Background tasks.", with the link. */
+export function StillInBackground({ shellId, title }: { shellId: string; title: string }) {
   const t = useTranslations().commandBackground;
   const { openView } = useCommandRunEnv();
   const [before, after = ""] = t.stillIn.split("{link}");
   return (
-    <p className="mt-0.5 mb-1 text-[12.5px] leading-[19px] text-text-400">
+    <>
       {before}
       <button
         type="button"
@@ -21,6 +33,6 @@ export function BackgroundMoveNote({ shellId, title }: { shellId: string; title:
         {t.tasksLink}
       </button>
       {after}
-    </p>
+    </>
   );
 }

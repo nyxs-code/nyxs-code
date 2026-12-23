@@ -74,6 +74,21 @@ The `initialize` control request carries `hooks` (`hooksFor`); the CLI then send
   (`runningTasksByChat`) and the Agents card (`AgentsCard.tsx`, matched by `toolUseId`) read it.
 - A summary is Markdown: strip it to plain text before showing it in a line.
 
+## A command that already failed and only waits
+
+Nyxs moves it to the background and tells the model, so nobody watches a dead wait. The CLI only
+tells how a command went at the end, but (checked with 2.1.356):
+
+- It writes the output, as it is printed, to `<temp>/claude…/<project>/<session>/tasks/<task>.output`.
+  Rust follows it (`stuck_watch.rs`) from `task_started`, which comes about 3 s into the command and
+  names the task. `PreToolUse` notes which processes were there before, so only the command's count.
+- `StuckWatch` (`agent/shell/stuck.rs`) decides, for Nyxs' own agent too: an error **by its form** at
+  the end of the output, 10 s with no new line (the same line again isn't new) and idle processes.
+  The word "error" alone is in 4 of 10 long commands: add a form with its test, never a word.
+- `background_tasks` with the `tool_use_id` moves it without cutting it; the result then says "by
+  user", so the `PostToolUse` hook adds why (`claudeCodeStuck.ts`). The model decides whether to stop it.
+- Not seen: other CLIs' commands, one on another machine (SSH), and errors the command hides (`2>/dev/null`).
+
 ## A reload of the page
 
 The processes go on in Rust; the page's memory doesn't. What brings each thing back

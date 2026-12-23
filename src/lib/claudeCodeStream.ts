@@ -9,6 +9,7 @@ import { takeCommandRefusal } from "./commandPermits";
 import type { AskQuestion, AskUserFn, FileEditTracker, PermissionGate, Todo } from "./agentTools";
 import { buildToolDetail, diffFromStructuredPatch, diffStatsOf, editStatsOfResult, resultDetail, type ToolDetail } from "./toolDetail";
 import { INBOX_SETTLE_MS, sendTo, type Json, type LiveProcess } from "./claudeCodeProcesses";
+import { takeStuckCommand } from "./claudeCodeStuck";
 import { editedPath, resultText, shortError, toolLabel, userContent } from "./claudeCodeText";
 import { toolEndMarker, toolStartMarker } from "./toolMarkers";
 import { STEER_DETACH_MS } from "./detachedAgents";
@@ -335,6 +336,9 @@ export function onToolResult(c: StreamTurn, block: ContentBlock, toolResult: unk
       if (patch) detail = { ...detail, ...diffStatsOf(patch), diff: patch };
     }
   }
+  // Its result only says it moved: the row shows what it printed, and why.
+  const stuck = takeStuckCommand(id, text);
+  if (stuck) detail = { ...detail, ...resultDetail(entry.name, stuck.output), background: { shellId: stuck.taskId, stuck: stuck.error } };
   entry.detail = detail;
   c.t.onTool?.(id, detail);
 }

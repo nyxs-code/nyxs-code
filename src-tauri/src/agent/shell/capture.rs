@@ -1,5 +1,6 @@
 //! Killing a command's process tree and capturing its output, keeping the head and tail.
 
+use super::stuck::{Stream, StuckWatch};
 use crate::agent::output_log::{LogRequest, Spill};
 use crate::agent::*;
 use std::sync::atomic::AtomicBool;
@@ -125,20 +126,23 @@ impl Capture {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 pub(super) fn capture<R: Read + Send + 'static>(
     reader: Option<R>,
     log: Option<&LogRequest>,
     stream: &str,
 ) -> Capture {
-    capture_to(reader, log, stream, None)
+    capture_to(reader, log, stream, None, None)
 }
 
 /// `capture`, with everything read going to `sink` when there is one, and nothing kept here.
+/// `watch` sees what is read too, to notice a command stuck after an error.
 pub(super) fn capture_to<R: Read + Send + 'static>(
     reader: Option<R>,
     log: Option<&LogRequest>,
     stream: &str,
     sink: Option<Sink>,
+    watch: Option<(Arc<Mutex<StuckWatch>>, Stream)>,
 ) -> Capture {
     let buf = Arc::new(Mutex::new(CaptureBuf::logged(log, stream)));
     let done = Arc::new(AtomicBool::new(reader.is_none()));
@@ -151,6 +155,10 @@ pub(super) fn capture_to<R: Read + Send + 'static>(
                 match reader.read(&mut chunk) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
+                        if let Some((watch, side)) = &watch {
+                            let mut watch = watch.lock().unwrap_or_else(|e| e.into_inner());
+                            watch.feed(*side, &chunk[..n]);
+                        }
                         let mut s = sink.lock().unwrap_or_else(|e| e.into_inner());
                         match s.as_mut() {
                             Some(forward) => forward(&chunk[..n]),

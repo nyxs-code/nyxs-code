@@ -3,6 +3,7 @@
 //! checks in a row so a passing spike isn't cut. The user can lift it for a session; the agent
 //! is told so it doesn't run the same command again as it was.
 
+use super::process_tree::tree_of;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -102,58 +103,12 @@ pub(crate) fn watch_with(
 /// The memory of the largest process among `root` and its descendants; None when `root` is gone.
 fn largest_in_tree(root: u32) -> Option<u64> {
     Some(
-        tree_of(root)?
+        tree_of(root, &[])?
             .into_iter()
             .filter_map(footprint)
             .max()
             .unwrap_or(0),
     )
-}
-
-/// `root` and every process under it, from a list of (pid, parent pid); None without `root`.
-#[cfg(any(target_os = "windows", target_os = "linux"))]
-fn tree_of(root: u32) -> Option<Vec<u32>> {
-    let procs = processes();
-    if !procs.iter().any(|&(pid, _)| pid == root) {
-        return None;
-    }
-    let mut tree = vec![root];
-    let mut i = 0;
-    while i < tree.len() {
-        let parent = tree[i];
-        for &(pid, ppid) in &procs {
-            if ppid == parent && pid != parent && !tree.contains(&pid) {
-                tree.push(pid);
-            }
-        }
-        i += 1;
-    }
-    Some(tree)
-}
-
-#[cfg(target_os = "windows")]
-fn processes() -> Vec<(u32, u32)> {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
-    };
-    let mut out = Vec::new();
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
-            return out;
-        }
-        let mut e: PROCESSENTRY32W = std::mem::zeroed();
-        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(snap, &mut e) != 0;
-        while more {
-            out.push((e.th32ProcessID, e.th32ParentProcessID));
-            more = Process32NextW(snap, &mut e) != 0;
-        }
-        CloseHandle(snap);
-    }
-    out
 }
 
 /// The memory the process has committed: what it holds in RAM plus what the page file keeps.
@@ -191,42 +146,6 @@ fn installed_bytes() -> Option<u64> {
     }
 }
 
-/// On macOS each process's children are asked for: no snapshot of the whole system is needed.
-#[cfg(target_os = "macos")]
-fn tree_of(root: u32) -> Option<Vec<u32>> {
-    fn children(pid: u32) -> Vec<u32> {
-        let mut buf = vec![0 as libc::pid_t; 4096];
-        let n = unsafe {
-            libc::proc_listchildpids(
-                pid as libc::pid_t,
-                buf.as_mut_ptr() as *mut libc::c_void,
-                (buf.len() * std::mem::size_of::<libc::pid_t>()) as libc::c_int,
-            )
-        };
-        if n <= 0 {
-            return Vec::new();
-        }
-        // A count of pids; the unused part of the buffer stays 0 and is dropped either way.
-        buf.truncate((n as usize).min(4096));
-        buf.into_iter()
-            .filter(|&p| p > 0)
-            .map(|p| p as u32)
-            .collect()
-    }
-    footprint(root)?;
-    let mut tree = vec![root];
-    let mut i = 0;
-    while i < tree.len() {
-        for child in children(tree[i]) {
-            if !tree.contains(&child) {
-                tree.push(child);
-            }
-        }
-        i += 1;
-    }
-    Some(tree)
-}
-
 #[cfg(target_os = "macos")]
 fn footprint(pid: u32) -> Option<u64> {
     let mut info: libc::rusage_info_v2 = unsafe { std::mem::zeroed() };
@@ -256,22 +175,6 @@ fn installed_bytes() -> Option<u64> {
     (r == 0 && size > 0).then_some(size)
 }
 
-#[cfg(target_os = "linux")]
-fn processes() -> Vec<(u32, u32)> {
-    let Ok(dir) = std::fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-    dir.filter_map(|e| {
-        let pid: u32 = e.ok()?.file_name().to_str()?.parse().ok()?;
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        // The name sits in parentheses and may hold spaces: the fields after it are safe.
-        let rest = &stat[stat.rfind(')')? + 1..];
-        let ppid = rest.split_whitespace().nth(1)?.parse().ok()?;
-        Some((pid, ppid))
-    })
-    .collect()
-}
-
 /// What the process holds in RAM plus what it has in swap.
 #[cfg(target_os = "linux")]
 fn footprint(pid: u32) -> Option<u64> {
@@ -297,11 +200,6 @@ fn installed_bytes() -> Option<u64> {
         .parse()
         .ok()?;
     Some(kb * 1024)
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-fn tree_of(_root: u32) -> Option<Vec<u32>> {
-    None
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
