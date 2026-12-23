@@ -1,4 +1,15 @@
 {
+ "0.9.27": {
+  "improved": [
+   "Menu folder pada sesi baru punya kotak pencarian untuk folder dan lingkungan Anda. Folder yang terakhir dipakai tampil lebih dulu, dan sisanya dengan satu klik.",
+   "Lingkungan punya submenu sendiri di menu itu, dan GitHub bisa dihubungkan dari sana.",
+   "Proyek yang Anda hapus dari daftar tetap tidak muncul saat Anda membuka sesi lamanya atau tugas terjadwal berjalan di dalamnya. Proyek itu kembali saat Anda memilihnya atau memulai sesi di sana."
+  ],
+  "fixed": [
+   "Obrolan dengan jawaban panjang tidak lagi berkedip setiap dua detik saat Anda membaca bagian akhirnya.",
+   "Proyek yang dihapus dari daftar tidak lagi kembali sendiri, dan \"Sesi baru\" tidak lagi dimulai di sana."
+  ]
+ },
  "0.9.26": {
   "improved": [
    "Obrolan panjang terbuka lebih cepat: Nyxs menampilkan yang muat di layar lebih dulu, lalu sisanya saat Anda menggulir ke atas. Memulai dengan obrolan panjang yang terbuka juga lebih cepat.",

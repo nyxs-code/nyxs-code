@@ -1,4 +1,15 @@
 {
+ "0.9.27": {
+  "improved": [
+   "O menu de pastas de uma nova sessão tem uma caixa de busca para suas pastas e ambientes. Ele mostra primeiro as últimas pastas usadas, e o resto com um clique.",
+   "Os ambientes têm um submenu próprio nesse menu, e o GitHub pode ser conectado por ali.",
+   "Um projeto removido da lista continua fora quando você abre uma sessão antiga dele ou uma tarefa agendada roda nele. Ele volta quando você o escolhe ou começa uma sessão ali."
+  ],
+  "fixed": [
+   "Conversas com respostas longas não piscam mais a cada dois segundos enquanto você lê o final.",
+   "Um projeto removido da lista não volta mais sozinho, e \"Nova sessão\" não começa mais nele."
+  ]
+ },
  "0.9.26": {
   "improved": [
    "Conversas longas abrem mais rápido: o Nyxs desenha primeiro o que cabe na tela e o resto conforme você rola para cima. Iniciar com uma conversa longa aberta também ficou mais rápido.",

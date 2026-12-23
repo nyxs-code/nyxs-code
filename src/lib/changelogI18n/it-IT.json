@@ -1,4 +1,15 @@
 {
+ "0.9.27": {
+  "improved": [
+   "Il menu delle cartelle di una nuova sessione ha una casella di ricerca per cartelle e ambienti. Mostra prima le ultime cartelle usate e il resto con un clic.",
+   "Gli ambienti hanno un sottomenu tutto loro in quel menu, e da lì si può collegare GitHub.",
+   "Un progetto tolto dalla lista resta fuori quando apri una sua vecchia sessione o vi viene eseguita un'attività programmata. Torna quando lo scegli o vi avvii una sessione."
+  ],
+  "fixed": [
+   "Le chat con risposte lunghe non lampeggiano più ogni due secondi mentre ne leggi la fine.",
+   "Un progetto tolto dalla lista non torna più da solo, e «Nuova sessione» non parte più da lì."
+  ]
+ },
  "0.9.26": {
   "improved": [
    "Le chat lunghe si aprono più in fretta: Nyxs disegna prima ciò che entra nello schermo e il resto man mano che scorri in su. È più veloce anche l'avvio con una chat lunga aperta.",

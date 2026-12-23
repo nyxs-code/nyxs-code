@@ -1,4 +1,15 @@
 {
+ "0.9.27": {
+  "improved": [
+   "El menú de carpetas de una sesión nueva tiene un buscador de carpetas y entornos. Muestra primero las últimas carpetas que usaste y el resto con un clic.",
+   "Los entornos tienen su propio submenú en ese menú, y desde ahí se puede conectar GitHub.",
+   "Un proyecto que quitas de la lista sigue fuera aunque abras una de sus sesiones antiguas o se ejecute en él una tarea programada. Vuelve cuando lo eliges o empiezas una sesión en él."
+  ],
+  "fixed": [
+   "Los chats con respuestas largas ya no pestañean cada dos segundos mientras lees el final.",
+   "Un proyecto quitado de la lista ya no vuelve solo, y «Nueva sesión» ya no empieza en él."
+  ]
+ },
  "0.9.26": {
   "improved": [
    "Los chats largos se abren más rápido: Nyxs dibuja primero lo que cabe en la pantalla y el resto a medida que subes. Arrancar con un chat largo abierto también es más rápido.",

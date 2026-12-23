@@ -1,4 +1,15 @@
 {
+ "0.9.27": {
+  "improved": [
+   "Das Ordnermenü einer neuen Sitzung hat ein Suchfeld für deine Ordner und Umgebungen. Es zeigt zuerst die zuletzt verwendeten Ordner und den Rest mit einem Klick.",
+   "Umgebungen haben in diesem Menü ein eigenes Untermenü, und GitHub lässt sich von dort verbinden.",
+   "Ein von der Liste entferntes Projekt bleibt weg, auch wenn du eine alte Sitzung davon öffnest oder eine geplante Aufgabe darin läuft. Es kommt zurück, wenn du es auswählst oder dort eine Sitzung startest."
+  ],
+  "fixed": [
+   "Chats mit langen Antworten flackern nicht mehr alle zwei Sekunden, während du ihr Ende liest.",
+   "Ein von der Liste entferntes Projekt kommt nicht mehr von selbst zurück, und „Neue Sitzung“ startet nicht mehr darin."
+  ]
+ },
  "0.9.26": {
   "improved": [
    "Lange Chats öffnen sich schneller: Nyxs zeichnet zuerst, was auf den Bildschirm passt, und den Rest, während du nach oben scrollst. Auch der Start mit einem langen offenen Chat ist schneller.",

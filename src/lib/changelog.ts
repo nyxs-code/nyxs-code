@@ -18,6 +18,176 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.27",
+    "date": "December 23, 2026",
+    "improved": [
+      "The folder menu of a new session has a search box for your folders and environments. It shows the last folders you used first, and the rest with one click.",
+      "Environments have a submenu of their own in that menu, and GitHub can be connected from there.",
+      "A project you take off the list stays off when you open one of its old sessions or a scheduled task runs in it. It comes back when you choose it or start a session there."
+    ],
+    "fixed": [
+      "Chats with long replies no longer blink every two seconds while you read their end.",
+      "A project taken off the list no longer comes back by itself, and New session no longer starts in it."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Find your folder fast",
+            "es-ES": "Encuentra tu carpeta",
+            "fr-FR": "Trouvez votre dossier",
+            "de-DE": "Ordner schnell finden",
+            "it-IT": "Trova la tua cartella",
+            "pt-BR": "Encontre sua pasta",
+            "id-ID": "Temukan folder Anda",
+            "ja-JP": "フォルダをすぐ検索",
+            "ko-KR": "폴더를 바로 찾기",
+            "hi-IN": "फ़ोल्डर तुरंत खोजें"
+          },
+          "desc": {
+            "en-US": "New sessions have a folder menu with search, your recent folders and environments.",
+            "es-ES": "El menú de carpetas tiene buscador, tus carpetas recientes y tus entornos.",
+            "fr-FR": "Le menu des dossiers a une recherche, vos dossiers récents et vos environnements.",
+            "de-DE": "Das Ordnermenü hat eine Suche, Ihre letzten Ordner und Ihre Umgebungen.",
+            "it-IT": "Il menu delle cartelle ha una ricerca, le cartelle recenti e gli ambienti.",
+            "pt-BR": "O menu de pastas tem busca, suas pastas recentes e seus ambientes.",
+            "id-ID": "Menu folder punya pencarian, folder terbaru, dan lingkungan Anda.",
+            "ja-JP": "フォルダのメニューに検索、最近のフォルダ、環境がまとまりました。",
+            "ko-KR": "폴더 메뉴에 검색, 최근 폴더, 환경이 모두 있습니다.",
+            "hi-IN": "फ़ोल्डर मेनू में खोज, हाल के फ़ोल्डर और एनवायरनमेंट हैं।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Finding folder",
+                  "es-ES": "Buscando",
+                  "fr-FR": "Recherche",
+                  "de-DE": "Suche Ordner",
+                  "it-IT": "Cerco cartella",
+                  "pt-BR": "Buscando",
+                  "id-ID": "Mencari",
+                  "ja-JP": "検索中",
+                  "ko-KR": "찾는 중",
+                  "hi-IN": "खोज रहा है"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Found it",
+                  "es-ES": "Aquí está",
+                  "fr-FR": "Trouvé",
+                  "de-DE": "Gefunden",
+                  "it-IT": "Trovata",
+                  "pt-BR": "Achei",
+                  "id-ID": "Ketemu",
+                  "ja-JP": "見つけた",
+                  "ko-KR": "찾았어요",
+                  "hi-IN": "मिल गया"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Removed stays removed",
+            "es-ES": "Lo que quitas, no vuelve",
+            "fr-FR": "Retiré, et pour de bon",
+            "de-DE": "Entfernt bleibt entfernt",
+            "it-IT": "Rimosso per davvero",
+            "pt-BR": "Removido de verdade",
+            "id-ID": "Dihapus, tak kembali",
+            "ja-JP": "外したら戻らない",
+            "ko-KR": "제거하면 끝",
+            "hi-IN": "हटाया तो हटा रहेगा"
+          },
+          "desc": {
+            "en-US": "A project you take off the list only comes back when you choose it again.",
+            "es-ES": "Un proyecto que quitas de la lista solo vuelve si lo eliges otra vez.",
+            "fr-FR": "Un projet retiré de la liste ne revient que si vous le choisissez à nouveau.",
+            "de-DE": "Ein entferntes Projekt kommt nur zurück, wenn Sie es wieder auswählen.",
+            "it-IT": "Un progetto tolto dalla lista torna solo se lo scegli di nuovo.",
+            "pt-BR": "Um projeto removido da lista só volta se você o escolher de novo.",
+            "id-ID": "Proyek yang dihapus dari daftar hanya kembali jika Anda memilihnya lagi.",
+            "ja-JP": "リストから外したプロジェクトは、選び直したときだけ戻ります。",
+            "ko-KR": "목록에서 뺀 프로젝트는 다시 선택할 때만 돌아옵니다.",
+            "hi-IN": "सूची से हटाया प्रोजेक्ट दोबारा चुनने पर ही लौटता है।"
+          },
+          "scene": {
+            "kind": "icon",
+            "icon": "folder"
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Two annoying problems, solved.",
+            "es-ES": "Dos problemas molestos, resueltos.",
+            "fr-FR": "Deux problèmes agaçants, réglés.",
+            "de-DE": "Zwei lästige Probleme, gelöst.",
+            "it-IT": "Due problemi fastidiosi, risolti.",
+            "pt-BR": "Dois problemas chatos, resolvidos.",
+            "id-ID": "Dua masalah mengganggu, beres.",
+            "ja-JP": "気になる問題を 2 つ解決しました。",
+            "ko-KR": "불편했던 문제 두 가지를 해결했습니다.",
+            "hi-IN": "दो परेशान करने वाली समस्याएँ हल।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "Long chats no longer blink",
+                  "es-ES": "Los chats largos ya no pestañean",
+                  "fr-FR": "Les longs chats ne clignotent plus",
+                  "de-DE": "Lange Chats flackern nicht mehr",
+                  "it-IT": "Le chat lunghe non lampeggiano più",
+                  "pt-BR": "Conversas longas não piscam mais",
+                  "id-ID": "Obrolan panjang tak lagi berkedip",
+                  "ja-JP": "長いチャットがちらつかない",
+                  "ko-KR": "긴 대화가 더는 깜빡이지 않음",
+                  "hi-IN": "लंबी चैट अब नहीं झपकती"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "New sessions start in your project",
+                  "es-ES": "Las sesiones nuevas van a tu proyecto",
+                  "fr-FR": "Les sessions démarrent dans votre projet",
+                  "de-DE": "Neue Sitzungen starten im richtigen Projekt",
+                  "it-IT": "Le nuove sessioni partono dal tuo progetto",
+                  "pt-BR": "Novas sessões começam no seu projeto",
+                  "id-ID": "Sesi baru dimulai di proyek Anda",
+                  "ja-JP": "新しいセッションは正しいプロジェクトで開始",
+                  "ko-KR": "새 세션이 올바른 프로젝트에서 시작",
+                  "hi-IN": "नए सेशन सही प्रोजेक्ट में शुरू"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.26",
     "date": "December 23, 2026",
     "improved": [

@@ -1,4 +1,15 @@
 {
+ "0.9.27": {
+  "improved": [
+   "Le menu des dossiers d'une nouvelle session a un champ de recherche pour vos dossiers et environnements. Il montre d'abord vos derniers dossiers, et le reste en un clic.",
+   "Les environnements ont leur propre sous-menu dans ce menu, et GitHub peut y être connecté.",
+   "Un projet retiré de la liste y reste absent quand vous ouvrez une de ses anciennes sessions ou qu'une tâche programmée s'y exécute. Il revient quand vous le choisissez ou y démarrez une session."
+  ],
+  "fixed": [
+   "Les chats aux longues réponses ne clignotent plus toutes les deux secondes pendant que vous en lisez la fin.",
+   "Un projet retiré de la liste ne revient plus tout seul, et « Nouvelle session » n'y démarre plus."
+  ]
+ },
  "0.9.26": {
   "improved": [
    "Les longs chats s'ouvrent plus vite : Nyxs affiche d'abord ce qui tient à l'écran, puis le reste à mesure que vous remontez. Le démarrage avec un long chat ouvert est lui aussi plus rapide.",
