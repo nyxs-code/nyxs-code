@@ -66,13 +66,36 @@ describe("useSessionAutosave", () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
     for (const text of ["a", "ab"]) {
       rerender({ chat: streaming(text) });
-      await act(() => vi.advanceTimersByTimeAsync(1000));
+      await act(() => vi.advanceTimersByTimeAsync(5000));
     }
     expect(saveSession).toHaveBeenCalledTimes(3);
     expect(onSaved).toHaveBeenCalledTimes(1);
     rerender({ chat: chatWith("abc") });
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(onSaved).toHaveBeenCalledTimes(2);
+  });
+
+  it("saves a reply being written every 5 s, and what the user sent at once", async () => {
+    vi.useFakeTimers();
+    const reply = (content: string, more = 0): Chat => {
+      const c = chatWith(content);
+      const extra = Array.from({ length: more }, (_, i) => ({ id: `u${i}`, role: "user", content: "hi" }) as Chat["messages"][number]);
+      return { ...c, messages: [...extra, ...c.messages.map((m) => ({ ...m, streaming: true }))] };
+    };
+    const { rerender } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    saveSession.mockClear();
+    // The chats get a reply's text once a second.
+    for (let i = 1; i <= 20; i++) {
+      rerender({ chat: reply("x".repeat(i)) });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+    }
+    expect(saveSession.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(saveSession.mock.calls.length).toBeLessThanOrEqual(4);
+    saveSession.mockClear();
+    rerender({ chat: reply("x", 1) });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(saveSession).toHaveBeenCalledOnce();
   });
 
   const savedIds = () => saveSession.mock.calls.map((c) => `${(c[1] as Chat).id} in ${String(c[0])}`);

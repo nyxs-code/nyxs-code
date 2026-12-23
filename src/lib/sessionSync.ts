@@ -19,15 +19,25 @@ export const sameStamp = (a: TranscriptStamp | null | undefined, b: TranscriptSt
   !!a && !!b && a.len === b.len && a.mtime === b.mtime;
 
 const synced = new Map<string, SyncedTranscript>();
+/** When each session's transcript was last known to change: this window writing it, or reading it. */
+const syncedAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 export const syncedTranscript = (sessionId: string): SyncedTranscript | undefined => synced.get(sessionId);
 
+/** Whether the session was saved (or read) within the last `ms`. */
+export const syncedWithin = (sessionId: string, ms: number): boolean => Date.now() - (syncedAt.get(sessionId) ?? -Infinity) < ms;
+
 export function setSyncedTranscript(sessionId: string, value: SyncedTranscript | undefined): void {
   const last = synced.get(sessionId);
   if (last === value || (last && value && sameStamp(last, value) && last.sig === value.sig)) return;
-  if (value) synced.set(sessionId, value);
-  else synced.delete(sessionId);
+  if (value) {
+    synced.set(sessionId, value);
+    syncedAt.set(sessionId, Date.now());
+  } else {
+    synced.delete(sessionId);
+    syncedAt.delete(sessionId);
+  }
   for (const fn of listeners) fn();
 }
 

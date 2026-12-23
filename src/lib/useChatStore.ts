@@ -10,7 +10,7 @@ import {
   type LiveMessages,
 } from "@/lib/liveMessages";
 import { onBeforeClose } from "@/lib/beforeClose";
-import { chatIndexJson, chatWritesDone, loadChatIndex, loadChatMessages, saveChatFile, saveChatIndex, type Chat } from "@/lib/chatStore";
+import { chatIndexJson, chatWritesDone, forgetChatFile, loadChatIndex, loadChatMessages, saveChatFile, saveChatIndex, type Chat } from "@/lib/chatStore";
 import {
   deserializeFileHistory,
   emptyFileHistoryState,
@@ -28,6 +28,7 @@ import {
   setSessionMerger,
   setSyncedTranscript,
   syncedTranscript,
+  syncedWithin,
   type SyncedTranscript,
 } from "@/lib/sessionSync";
 import { holdSessionSaves, markChatAsOnDisk } from "@/lib/useSessionAutosave";
@@ -37,6 +38,9 @@ const SAVE_DELAY_MS = 800;
 const MAX_SAVE_WAIT_MS = 5000;
 /** How often a chat with a reply in progress is saved here. */
 const STREAMING_SAVE_EVERY_MS = 15_000;
+/** The same, while its session goes on being saved: that copy is written every few seconds
+ *  (useSessionAutosave), and the next start brings from it what this one lacks. */
+const STREAMING_COPY_EVERY_MS = 60_000;
 /** The chats opened last whose messages stay in memory, the open one among them. */
 const KEEP_LOADED = 4;
 /** How long a chat must be unchanged on disk before its messages leave memory. */
@@ -425,9 +429,10 @@ export function useChatStore() {
         const synced = syncedTranscript(c.id);
         if (last && last.chat === c && last.fh === fh && last.synced === synced) continue;
         // A reply in progress changes the chat with every chunk, and its session is saved too
-        // (useSessionAutosave): this copy goes less often until the reply ends.
-        if (!force && last && c.messages.some((m) => m.streaming)) {
-          const wait = last.at + STREAMING_SAVE_EVERY_MS - now;
+        // (useSessionAutosave): this copy goes less often until the reply ends. Not what the user
+        // just sent, which is a message more.
+        if (!force && last && last.chat.messages.length === c.messages.length && c.messages.some((m) => m.streaming)) {
+          const wait = last.at + (syncedWithin(c.id, STREAMING_SAVE_EVERY_MS) ? STREAMING_COPY_EVERY_MS : STREAMING_SAVE_EVERY_MS) - now;
           if (wait > 0) {
             retryIn = Math.min(retryIn, wait);
             continue;
@@ -494,6 +499,7 @@ export function useChatStore() {
         hydratedRef.current.delete(id);
         savedChatsRef.current.delete(id);
         writtenChatsRef.current.delete(id);
+        forgetChatFile(id);
       }
       // Its file history stays (fhRef): it's what says which messages can be reverted.
       const unload = (c: Chat): Chat => (drop.has(c.id) ? { ...c, messages: [], fileHistory: undefined } : c);

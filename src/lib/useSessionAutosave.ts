@@ -36,9 +36,8 @@ interface Waiting {
   timer: ReturnType<typeof setTimeout>;
 }
 
-/** Saves each chat as its project's session a moment after it changes, and at least every few
- *  seconds while it keeps changing: each chunk of a reply is a change, and a long one put the save
- *  off until it ended. Not only the open chat: one left while its reply was running stayed out of
+/** Saves each chat as its project's session a moment after it changes, and every few seconds while a
+ *  reply is being written: each chunk is a change, and a long one put the save off until it ended. Not only the open chat: one left while its reply was running stayed out of
  *  its session until it was opened again. `onSaved` runs after a save, except those in the middle
  *  of a reply. */
 export function useSessionAutosave({
@@ -120,7 +119,12 @@ export function useSessionAutosave({
       if (sent?.chat === c && (c.id !== activeId || sent.restorable === restorableMsgIds)) continue;
       if (waiting) clearTimeout(waiting.timer);
       const since = waiting?.since ?? now;
-      const wait = Math.max(0, Math.min(SAVE_DELAY_MS, since + MAX_SAVE_WAIT_MS - now));
+      const longest = since + MAX_SAVE_WAIT_MS - now;
+      // A reply being written reaches the chats once a second, so "a moment after it changes" was
+      // every second, with the whole transcript written to the disk each time. What the user just
+      // sent, a message more, doesn't wait.
+      const growing = sent?.chat.messages.length === c.messages.length && c.messages.some((m) => m.streaming);
+      const wait = Math.max(0, growing ? longest : Math.min(SAVE_DELAY_MS, longest));
       waitingRef.current.set(c.id, { since, timer: setTimeout(() => void save(c.id), wait) });
     }
   }, [ready, chats, activeId, restorableMsgIds, save]);

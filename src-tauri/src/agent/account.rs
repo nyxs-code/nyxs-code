@@ -195,25 +195,108 @@ pub fn nyxs_load_chat(app: AppHandle, id: String) -> Result<tauri::ipc::Response
 /// The chat's JSON comes as the request's raw body and its id in the `x-chat-id` header: as an
 /// argument, a long chat (10 MB and more) was escaped into the IPC's JSON on the page's thread and
 /// parsed back here, every 15 s while a reply streams.
+///
+/// With an `x-keep` header the body is only the end of the file: its first `x-keep` messages stay as
+/// they are on disk, which must still be the version the page wrote last (`x-len`, `x-mtime`).
+/// Otherwise nothing is written and the page sends it whole.
 #[tauri::command(async)]
-pub fn nyxs_save_chat(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+pub fn nyxs_save_chat(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ChatSave, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("nyxs_save_chat expects the chat's JSON as a raw body.".into());
     };
-    let id = request
-        .headers()
-        .get("x-chat-id")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("nyxs_save_chat is missing the x-chat-id header.")?
-        .to_string();
+    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
+    let number = |name: &str| header(name).and_then(|v| v.parse::<u64>().ok());
+    let id = header("x-chat-id").ok_or("nyxs_save_chat is missing the x-chat-id header.")?;
     let json = std::str::from_utf8(bytes).map_err(|e| format!("The chat isn't UTF-8: {e}"))?;
-    let _lock = chat_files_lock();
-    let id = sanitize_chat_id(&id);
+    let id = sanitize_chat_id(id);
     if id.is_empty() {
         return Err("invalid chat id".into());
     }
+    let _lock = chat_files_lock();
     let path = chats_dir(&app)?.join(format!("{id}.json"));
-    write_atomic(&path, json)
+    let Some(keep) = number("x-keep") else {
+        write_atomic(&path, json)?;
+        return Ok(ChatSave {
+            stamp: chat_stamp(&path),
+            needs_whole: false,
+        });
+    };
+    let known = number("x-len")
+        .zip(number("x-mtime"))
+        .map(|(len, mtime)| ChatStamp { len, mtime });
+    save_chat_end(&path, keep as usize, json, known)
+}
+
+/// A chat file's size and time (ms), which tell a version of it from another.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct ChatStamp {
+    len: u64,
+    mtime: u64,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSave {
+    /// The file as it is now.
+    stamp: Option<ChatStamp>,
+    /// Only for the end of a file: nothing was written, and it has to be sent whole.
+    needs_whole: bool,
+}
+
+fn chat_stamp(path: &Path) -> Option<ChatStamp> {
+    let meta = fs::metadata(path).ok()?;
+    let mtime = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some(ChatStamp {
+        len: meta.len(),
+        mtime: mtime.as_millis() as u64,
+    })
+}
+
+/// How a chat's file starts. Each message goes in a line of its own after this one (`fileText` in
+/// `chatStore.ts`), so a place in it is found without reading the JSON.
+const CHAT_START: &[u8] = b"{\"messages\":[\n";
+
+/// Writes `end` after the first `keep` messages of the chat's file.
+fn save_chat_end(
+    path: &Path,
+    keep: usize,
+    end: &str,
+    known: Option<ChatStamp>,
+) -> Result<ChatSave, String> {
+    let whole = Ok(ChatSave {
+        stamp: None,
+        needs_whole: true,
+    });
+    if keep == 0 || known.is_none() || chat_stamp(path) != known {
+        return whole;
+    }
+    let mut bytes = fs::read(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
+    if !bytes.starts_with(CHAT_START) {
+        return whole;
+    }
+    let mut lines = bytes
+        .iter()
+        .enumerate()
+        .skip(CHAT_START.len())
+        .filter(|(_, b)| **b == b'\n');
+    let Some(at) = lines.nth(keep - 1).map(|(i, _)| i + 1) else {
+        return whole;
+    };
+    // A message goes on with a comma and the list ends with a bracket: `end` has to fit there.
+    if !matches!(end.as_bytes().first(), Some(b',' | b']')) {
+        return whole;
+    }
+    bytes.truncate(at);
+    bytes.extend_from_slice(end.as_bytes());
+    super::text_io::write_atomic(path, &bytes)
+        .map_err(|e| format!("Couldn't write {}: {e}", path.display()))?;
+    Ok(ChatSave {
+        stamp: chat_stamp(path),
+        needs_whole: false,
+    })
 }
 
 #[tauri::command(async)]
@@ -239,6 +322,50 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_end_of_a_chat_goes_after_the_messages_that_stay() {
+        let dir = temp_dir("end");
+        let file = dir.join("c1.json");
+        let whole = "{\"messages\":[\n{\"id\":\"a\",\"content\":\"x\\ny\"}\n,{\"id\":\"b\"}\n],\"synced\":1}";
+        write_atomic(&file, whole).unwrap();
+        let known = chat_stamp(&file);
+        let end = ",{\"id\":\"b\",\"content\":\"é\"}\n,{\"id\":\"c\"}\n]}";
+        let saved = save_chat_end(&file, 1, end, known).unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        let now = chat_stamp(&file);
+        // Refused, with the file as it was: an older version, none, more messages than there are,
+        // and an end that wouldn't be JSON there.
+        let refused = [
+            save_chat_end(
+                &file,
+                1,
+                end,
+                known.map(|k| ChatStamp {
+                    len: k.len + 1,
+                    ..k
+                }),
+            ),
+            save_chat_end(&file, 1, end, None),
+            save_chat_end(&file, 0, end, now),
+            save_chat_end(&file, 4, end, now),
+            save_chat_end(&file, 1, "{\"id\":\"c\"}\n]}", now),
+        ];
+        let after = fs::read_to_string(&file).unwrap();
+        // A file of before, all in one line.
+        write_atomic(&file, "{\"messages\":[{\"id\":\"a\"}]}").unwrap();
+        let old = save_chat_end(&file, 1, end, chat_stamp(&file)).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!((saved.stamp, saved.needs_whole), (now, false));
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "messages": [{ "id": "a", "content": "x\ny" }, { "id": "b", "content": "é" }, { "id": "c" }] })
+        );
+        assert!(refused.iter().all(|r| r.as_ref().unwrap().needs_whole));
+        assert_eq!(after, text);
+        assert!(old.needs_whole);
     }
 
     #[test]

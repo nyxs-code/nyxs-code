@@ -67,6 +67,9 @@ export interface E2EState {
   cloudPc?: (status: { state: string; detail?: string; progress?: number; kind?: string }) => Promise<void>;
 }
 
+/** The time of the last file saved, in writes. */
+let savedAt = 0;
+
 /** What `/clear` took out of each session. */
 const cleared = new Map<string, string>();
 
@@ -387,14 +390,23 @@ const handlers: Record<string, Handler> = {
   nyxs_load_chats: () => "",
   nyxs_load_chat: () => "",
   nyxs_save_chat_index: () => null,
-  nyxs_save_chat: () => null,
+  // Taken as sent, whole or only its end (the mocks leave out the headers that say which).
+  nyxs_save_chat: () => ({ stamp: { len: 1, mtime: ++savedAt }, needsWhole: false }),
   nyxs_session_append: ({ sessionId, workspace, line }, s) => {
     const id = String(sessionId);
     sessionFolders.set(id, norm(String(workspace)));
     s.transcripts.set(id, [...(s.transcripts.get(id) ?? []), String(line)]);
   },
-  nyxs_session_write_transcript: ({ sessionId, content }, s) =>
-    void s.transcripts.set(String(sessionId), String(content).split("\n").filter(Boolean)),
+  nyxs_session_write_transcript: ({ sessionId, content }, s) => {
+    s.transcripts.set(String(sessionId), String(content).split("\n").filter(Boolean));
+    return { stamp: { len: String(content).length, mtime: ++savedAt }, changedElsewhere: false };
+  },
+  nyxs_session_write_tail: ({ sessionId, keep, tail }, s) => {
+    const id = String(sessionId);
+    const lines = (s.transcripts.get(id) ?? []).slice(0, Number(keep)).concat(String(tail).split("\n").filter(Boolean));
+    s.transcripts.set(id, lines);
+    return { stamp: { len: lines.length, mtime: ++savedAt }, changedElsewhere: false, needsWhole: false };
+  },
   nyxs_session_write_meta: ({ sessionId, workspace, json, expected }, s) => {
     const id = String(sessionId);
     sessionFolders.set(id, norm(String(workspace)));

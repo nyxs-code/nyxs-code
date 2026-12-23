@@ -249,20 +249,59 @@ export function fileHistoryJson(fh: SerializedFileHistory): string {
   return `{"snapshots":[${items.join(",")}],"trackedFiles":${JSON.stringify(trackedFiles)},"snapshotSequence":${JSON.stringify(snapshotSequence)}}`;
 }
 
-/** Whether the chat's file was written. */
-export async function saveChatFile(chat: Chat, synced?: SyncedTranscript): Promise<boolean> {
-  if (!isTauri) return true;
-  // `JSON.stringify` of a `ChatFile`, with each message's JSON reused from earlier saves.
-  const messages = withoutOldToolImages(chat.messages).map(messageLine).join(",");
+/** What `nyxs_save_chat` answers: the file as it is now, or that it has to be sent whole. */
+interface ChatSave {
+  stamp: { len: number; mtime: number } | null;
+  needsWhole: boolean;
+}
+
+/** Each chat's file as this window last wrote it: its version and the messages in it. */
+const written = new Map<string, { stamp: { len: number; mtime: number }; messages: ChatMessage[] }>();
+
+/** Lets go of what is kept of a chat's file: its messages leave memory. */
+export function forgetChatFile(id: string): void {
+  written.delete(id);
+}
+
+/** The messages after the first `keep`, each in a line of its own, and the end of the file. Rust finds
+ *  where a message starts by its lines (`save_chat_end`). */
+function fileEnd(chat: Chat, messages: ChatMessage[], keep: number, synced?: SyncedTranscript): string {
+  const lines = messages.slice(keep).map((m, i) => `${keep + i ? "," : ""}${messageLine(m)}\n`).join("");
   const fh = chat.fileHistory === undefined ? "" : `,"fileHistory":${fileHistoryJson(chat.fileHistory)}`;
   const from = synced ? `,"synced":${JSON.stringify(synced)}` : "";
-  const json = `{"messages":[${messages}]${fh}${from}}`;
+  return `${lines}]${fh}${from}}`;
+}
+
+/** Whether the chat's file was written. Only what changed since this window last wrote it is sent: a
+ *  long chat (31 MB seen) went over whole every 15 s of a reply, and with the PC short of memory
+ *  bringing all of it back from the disk held the window for up to two minutes. */
+export async function saveChatFile(chat: Chat, synced?: SyncedTranscript): Promise<boolean> {
+  if (!isTauri) return true;
   return queued(`chat ${chat.id}`, async () => {
+    const messages = withoutOldToolImages(chat.messages);
+    // As raw bytes: as an argument, the chat was escaped again into the IPC's JSON (and parsed back
+    // in Rust) on every save. The id goes in a header, as Rust keeps it: only letters, digits, `_`
+    // and `-`.
+    const send = (text: string, more: Record<string, string> = {}) =>
+      invoke<ChatSave | null>("nyxs_save_chat", new TextEncoder().encode(text), {
+        headers: { "x-chat-id": chat.id.replace(/[^A-Za-z0-9_-]/g, ""), ...more },
+      });
     try {
-      // As raw bytes: as an argument, the whole chat was escaped again into the IPC's JSON (and
-      // parsed back in Rust) on every save. The id goes in a header, as Rust keeps it: only
-      // letters, digits, `_` and `-`.
-      await invoke("nyxs_save_chat", new TextEncoder().encode(json), { headers: { "x-chat-id": chat.id.replace(/[^A-Za-z0-9_-]/g, "") } });
+      const last = written.get(chat.id);
+      // Until this one is known to be there.
+      written.delete(chat.id);
+      let keep = 0;
+      while (last && keep < messages.length && messages[keep] === last.messages[keep]) keep++;
+      let saved =
+        last && keep
+          ? await send(fileEnd(chat, messages, keep, synced), {
+              "x-keep": String(keep),
+              "x-len": String(last.stamp.len),
+              "x-mtime": String(last.stamp.mtime),
+            })
+          : null;
+      if (!saved || saved.needsWhole) saved = await send(`{"messages":[\n${fileEnd(chat, messages, 0, synced)}`);
+      if (saved?.stamp) written.set(chat.id, { stamp: saved.stamp, messages });
       return true;
     } catch (e) {
       console.error(`Couldn't save the chat ${chat.id}`, e);
@@ -295,6 +334,7 @@ export async function deleteChatFile(id: string): Promise<void> {
   if (!isTauri) return;
   // Behind the chat's pending saves, or one of them would write the file back.
   await queued(`chat ${id}`, async () => {
+    forgetChatFile(id);
     try {
       await invoke("nyxs_delete_chat", { id });
     } catch (e) {

@@ -57,6 +57,57 @@ describe("chat file writes", () => {
     expect(String(calls[0].json).split(jpeg).length - 1).toBe(3);
   });
 
+  it("sends only what changed since the last write, and all of it when that isn't on disk any more", async () => {
+    const { invoke } = await import("@/lib/ipc");
+    const disk = { text: "", mtime: 1, lose: false };
+    const sent: number[] = [];
+    const before = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation((async (_cmd: string, args: unknown, options?: { headers?: Record<string, string> }) => {
+      const text = new TextDecoder().decode(args as Uint8Array);
+      const headers = options?.headers ?? {};
+      sent.push(text.length);
+      if (headers["x-keep"]) {
+        if (disk.lose || Number(headers["x-len"]) !== disk.text.length || Number(headers["x-mtime"]) !== disk.mtime) return { stamp: null, needsWhole: true };
+        disk.text = disk.text.split("\n").slice(0, 1 + Number(headers["x-keep"])).map((l) => `${l}\n`).join("") + text;
+      } else disk.text = text;
+      disk.mtime++;
+      return { stamp: { len: disk.text.length, mtime: disk.mtime }, needsWhole: false };
+    }) as never);
+    try {
+      const old = { id: "m1", role: "user", content: "line\nbreak ".repeat(1000) };
+      const saves = async (messages: object[], more: object = {}) => {
+        await store.saveChatFile({ id: "c7", title: "t", messages, ...more } as never);
+        const file = JSON.parse(disk.text) as { messages: unknown[] };
+        expect(file.messages).toEqual(messages);
+        return file;
+      };
+      await saves([old]);
+      await saves([old, { id: "m2", role: "assistant", content: "a" }]);
+      const reply = { id: "m2", role: "assistant", content: "ab" };
+      await saves([old, reply], { fileHistory: { snapshots: [], trackedFiles: ["a.ts"], snapshotSequence: 1 } });
+      expect(sent[0]).toBeGreaterThan(10_000);
+      expect(Math.max(sent[1], sent[2])).toBeLessThan(200);
+      // Messages taken back, then all of them.
+      await saves([old]);
+      await saves([reply]);
+      await saves([]);
+      await saves([old, reply]);
+      disk.lose = true;
+      sent.length = 0;
+      await saves([old, reply, { id: "m3", role: "user", content: "c" }]);
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toBeGreaterThan(10_000);
+      // Out of memory, nothing is known of the file.
+      disk.lose = false;
+      store.forgetChatFile("c7");
+      sent.length = 0;
+      await saves([old, reply]);
+      expect(sent).toHaveLength(1);
+    } finally {
+      vi.mocked(invoke).mockImplementation(before);
+    }
+  });
+
   it("doesn't hold one chat's write behind another's", async () => {
     calls.length = 0;
     void store.saveChatFile(chat("a"));
