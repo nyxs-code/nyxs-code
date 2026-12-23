@@ -4,6 +4,7 @@ import { radiusCss, MAIN_BOARD_ID, noteMetrics, SHAPE_FILL, STROKE, strokeOf, ty
 import { pageOf, patchItems, removeItems } from "@/lib/artifacts/design/ops";
 import { NO_CROP, panCrop } from "@/lib/artifacts/design/mediaCrop";
 import { ArtboardFrame } from "../ArtboardFrame";
+import { ArrowSvg } from "@/components/ArrowSvg";
 import { NoteView, ShapeView } from "../CanvasShapes";
 import { cn } from "@/lib/utils";
 import { LayoutGuides } from "../LayoutGuides";
@@ -119,7 +120,7 @@ export function CanvasPieces({
       )}
       {ghost.line && (
         <svg className="absolute left-0 top-0 overflow-visible" width="1" height="1" aria-hidden>
-          <line x1={ghost.line.x0} y1={ghost.line.y0} x2={ghost.line.x1} y2={ghost.line.y1} stroke={STROKE} strokeWidth={4} strokeLinecap="round" opacity={0.7} />
+          <ArrowSvg from={[ghost.line.x0, ghost.line.y0]} to={[ghost.line.x1, ghost.line.y1]} width={4} color={STROKE} end={shape === "arrow"} opacity={0.7} />
         </svg>
       )}
       {ghost.pen && (

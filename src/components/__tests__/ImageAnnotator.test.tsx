@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { setComposerAttach } from "@/lib/composerAttach";
+import { arrowShape } from "@/lib/arrowShape";
 import { drawMarks } from "@/lib/imageMarks";
 import { getTranslations } from "@/lib/i18n";
 
@@ -61,6 +62,26 @@ describe("annotating an image", () => {
     expect(svg.querySelector("polyline")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: tv.annotRedo }));
     expect(svg.querySelector("polyline")).not.toBeNull();
+  });
+
+  it("shows an arrow whole while it's drawn, as the copy has it", async () => {
+    setComposerAttach(() => {});
+    const { svg } = await annotate();
+    // The shapes' button takes the last one used: an arrow at first.
+    fireEvent.click(screen.getByRole("button", { name: tv.annotShapes }));
+    fireEvent.pointerDown(svg, { clientX: 10, clientY: 25, pointerId: 1 });
+    expect(svg.childElementCount).toBe(0);
+    fireEvent.pointerMove(svg, { clientX: 80, clientY: 25, pointerId: 1 });
+    const { line, heads } = arrowShape([20, 50], [160, 50], 8);
+    const body = svg.querySelector("line")!;
+    expect(["x1", "y1", "x2", "y2"].map((k) => Number(body.getAttribute(k)))).toEqual(line.flat());
+    expect(svg.querySelector("polygon")!.getAttribute("points")).toBe(heads[0].map((p) => p.join(",")).join(" "));
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+    expect(svg.querySelectorAll("polygon")).toHaveLength(1);
+    // A click without a drag leaves nothing.
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+    expect(svg.querySelectorAll("polygon")).toHaveLength(1);
   });
 
   it("leaves the drawing tools with Escape before closing the viewer", async () => {

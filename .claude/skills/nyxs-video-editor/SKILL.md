@@ -380,7 +380,7 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
   the frame: only the page can say where it has nothing. The rest (fit, crop, mask, the part in shares) is `marksUnder.ts`, pure.
 - **The picture is made in Rust** (`video/marks.rs`): capture, shrink, strokes, numbers (drawn, no font), JPEG. It captures the
   window, so what is drawn over the player has to go while `useMarksHidden()`, or it would be there twice. `MARK_LOOK` and its
-  numbers are the same on both sides.
+  numbers are the same on both sides, and so is the arrow (`src/lib/arrowShape.ts`, `arrow_of` in Rust).
 - **On screen it's one canvas** (`marksSurface.ts`, mounted by `MarksLayer` in `marks/MarksCanvas.tsx`): painted once for each frame of the screen at most, and only when
   something in it changed. A stroke never renders React nor reaches the player; each mark shows on its own frame.
 - **The interface** (`components/video/marks/`): `useDrawing` (on or off, tool, color, Escape and undo), `DrawBar` (the browser's

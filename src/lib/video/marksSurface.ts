@@ -5,6 +5,7 @@
  *
  * It paints with the numbers of `MARK_LOOK`, as `src-tauri/src/video/marks.rs` does the agent's picture.
  */
+import { paintArrow } from "../arrowShape";
 import { boxOf, MARK_LOOK, MOST_MARKS, type FrameSize, type MarkPoint, type MarkTool, type VideoMark } from "./marks";
 import type { StageRect } from "./playerProtocol";
 import { toVideo } from "./stage";
@@ -196,6 +197,16 @@ function strokeMark(pen: Pen, mark: Mark): void {
   if (tool === "number" || !points.length) return;
   const first = points[0];
   const last = points[points.length - 1];
+  const thick = Math.max(least * MARK_LOOK.stroke, MARK_LOOK.leastStroke);
+  if (tool === "arrow") {
+    const from: [number, number] = [x + first.x * kx, y + first.y * ky];
+    const tip: [number, number] = [x + last.x * kx, y + last.y * ky];
+    // A press that hardly moved points at one place: a dot, not an arrow too small to see.
+    if (Math.hypot(tip[0] - from[0], tip[1] - from[1]) >= thick) {
+      paintArrow(ctx, from, tip, thick, color);
+      return;
+    }
+  }
   ctx.beginPath();
   if (tool === "pen") {
     ctx.moveTo(x + first.x * kx, y + first.y * ky);
@@ -203,21 +214,8 @@ function strokeMark(pen: Pen, mark: Mark): void {
     // A dot is a line to itself: without one nothing is painted.
     if (points.length === 1) ctx.lineTo(x + first.x * kx, y + first.y * ky);
   } else if (tool === "arrow") {
-    const ax = x + first.x * kx;
-    const ay = y + first.y * ky;
-    const bx = x + last.x * kx;
-    const by = y + last.y * ky;
-    const length = Math.hypot(bx - ax, by - ay);
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(bx, by);
-    if (length >= 1) {
-      const head = Math.min(least * MARK_LOOK.head, length * 0.5);
-      const back = Math.atan2(by - ay, bx - ax) + Math.PI;
-      const turn = MARK_LOOK.headTurn;
-      ctx.moveTo(bx + head * Math.cos(back + turn), by + head * Math.sin(back + turn));
-      ctx.lineTo(bx, by);
-      ctx.lineTo(bx + head * Math.cos(back - turn), by + head * Math.sin(back - turn));
-    }
+    ctx.moveTo(x + last.x * kx, y + last.y * ky);
+    ctx.lineTo(x + last.x * kx, y + last.y * ky);
   } else {
     const left = x + Math.min(first.x, last.x) * kx;
     const top = y + Math.min(first.y, last.y) * ky;
@@ -228,7 +226,7 @@ function strokeMark(pen: Pen, mark: Mark): void {
   }
   ctx.lineCap = ctx.lineJoin = "round";
   ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(least * MARK_LOOK.stroke, MARK_LOOK.leastStroke);
+  ctx.lineWidth = thick;
   ctx.stroke();
 }
 

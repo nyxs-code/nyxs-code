@@ -52,7 +52,7 @@ export const MOST_POINTS = 160;
 
 /** How marks look, as shares of the picture's shorter side. The canvas over the player and the picture the agent
  *  gets (`src-tauri/src/video/marks.rs`) draw with the same numbers. */
-export const MARK_LOOK = { stroke: 0.0112, leastStroke: 3, head: 0.0616, headTurn: 0.45, badge: 0.031, leastBadge: 11 } as const;
+export const MARK_LOOK = { stroke: 0.0112, leastStroke: 3, badge: 0.031, leastBadge: 11 } as const;
 
 /** Shares of the composition's shorter side. */
 const TAP = 0.012;

@@ -24,10 +24,14 @@ const MOST_POINTS: usize = 2000;
 // same numbers (`MARK_LOOK` in marks.ts), so what the user sees is what the agent gets.
 const STROKE: f32 = 0.0112;
 const LEAST_STROKE: f32 = 3.0;
-const HEAD: f32 = 0.0616;
-const HEAD_TURN: f32 = 0.45;
 const BADGE: f32 = 0.031;
 const LEAST_BADGE: f32 = 11.0;
+
+// The arrow of `src/lib/arrowShape.ts` (`ARROW`), in widths of its body: its head's length and how far it
+// goes to each side, and the share of a short arrow the head may take.
+const HEAD_LENGTH: f32 = 4.5;
+const HEAD_HALF: f32 = 2.2;
+const HEAD_MOST: f32 = 0.6;
 
 #[derive(Deserialize, Clone, Copy, Debug)]
 pub struct Area {
@@ -155,10 +159,16 @@ fn compose(
             Ok((m, points, parse_color(&m.color)?))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let radius = (least * STROKE).max(LEAST_STROKE) / 2.0;
+    let thick = (least * STROKE).max(LEAST_STROKE);
     for (mark, points, color) in &drawn {
-        let paths = paths_of(mark.tool, points, least);
-        paper.stroke(&paths, radius, *color);
+        if mark.tool == Tool::Arrow {
+            if let Some(arrow) = arrow_of(points[0], points[points.len() - 1], thick) {
+                paper.stroke(&[arrow.line.to_vec()], arrow.width / 2.0, *color);
+                paper.fill(arrow.head, *color);
+                continue;
+            }
+        }
+        paper.stroke(&paths_of(mark.tool, points), thick / 2.0, *color);
     }
     // Over every stroke: a number under another mark couldn't be read.
     for (mark, points, color) in &drawn {
@@ -218,9 +228,39 @@ fn corners(points: &[Point]) -> (f32, f32, f32, f32) {
     )
 }
 
+struct Arrow {
+    width: f32,
+    /// The body, up to the head's base.
+    line: [Point; 2],
+    /// The tip and the two ends of the base.
+    head: [Point; 3],
+}
+
+/// `arrowShape` of `src/lib/arrowShape.ts`. None for a press that hardly moved, which is a dot, as on
+/// the canvas over the player.
+fn arrow_of(from: Point, tip: Point, thick: f32) -> Option<Arrow> {
+    let (dx, dy) = (tip.0 - from.0, tip.1 - from.1);
+    let length = dx.hypot(dy);
+    if length < thick {
+        return None;
+    }
+    let width = thick.min(length * HEAD_MOST / HEAD_LENGTH);
+    let (ux, uy) = (dx / length, dy / length);
+    let (long, half) = (width * HEAD_LENGTH, width * HEAD_HALF);
+    let base = (tip.0 - ux * long, tip.1 - uy * long);
+    Some(Arrow {
+        width,
+        line: [from, base],
+        head: [
+            tip,
+            (base.0 - uy * half, base.1 + ux * half),
+            (base.0 + uy * half, base.1 - ux * half),
+        ],
+    })
+}
+
 /// The lines a mark is drawn with, in the picture's pixels.
-fn paths_of(tool: Tool, points: &[Point], least: f32) -> Vec<Vec<Point>> {
-    let first = points[0];
+fn paths_of(tool: Tool, points: &[Point]) -> Vec<Vec<Point>> {
     let last = points[points.len() - 1];
     let (x0, y0, x1, y1) = corners(points);
     match tool {
@@ -239,22 +279,8 @@ fn paths_of(tool: Tool, points: &[Point], least: f32) -> Vec<Vec<Point>> {
                 })
                 .collect()]
         }
-        Tool::Arrow => {
-            let (dx, dy) = (last.0 - first.0, last.1 - first.1);
-            let length = dx.hypot(dy);
-            if length < 1.0 {
-                return vec![vec![last]];
-            }
-            let head = (least * HEAD).min(length * 0.5);
-            let side = |turn: f32| {
-                let a = dy.atan2(dx) + std::f32::consts::PI + turn;
-                (last.0 + head * a.cos(), last.1 + head * a.sin())
-            };
-            vec![
-                vec![first, last],
-                vec![side(HEAD_TURN), last, side(-HEAD_TURN)],
-            ]
-        }
+        // Only the one `arrow_of` leaves as a dot.
+        Tool::Arrow => vec![vec![last]],
     }
 }
 
@@ -292,6 +318,40 @@ impl Paper {
         if let Some(cover) = self.cover(paths, radius) {
             self.paint(&cover, color);
         }
+    }
+
+    /// A filled triangle.
+    fn fill(&mut self, points: [Point; 3], color: Color) {
+        let (x0, y0, x1, y1) = corners(&points);
+        let left = (x0 - 1.0).floor().max(0.0) as usize;
+        let top = (y0 - 1.0).floor().max(0.0) as usize;
+        let right = ((x1 + 1.0).ceil().max(0.0) as usize).min(self.width);
+        let bottom = ((y1 + 1.0).ceil().max(0.0) as usize).min(self.height);
+        if right <= left || bottom <= top {
+            return;
+        }
+        let [a, b, c] = points;
+        let turn = ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).signum();
+        // How far outside each side a point is.
+        let sides = [(a, b), (b, c), (c, a)].map(|(p, q)| {
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            let k = turn / dx.hypot(dy).max(1e-6);
+            move |x: f32, y: f32| ((x - p.0) * dy - (y - p.1) * dx) * k
+        });
+        let alpha = (top..bottom)
+            .flat_map(|y| (left..right).map(move |x| (x as f32 + 0.5, y as f32 + 0.5)))
+            .map(|(x, y)| {
+                let out = sides.iter().fold(f32::MIN, |far, side| far.max(side(x, y)));
+                ((0.5 - out).clamp(0.0, 1.0) * 255.0) as u8
+            })
+            .collect();
+        let cover = Cover {
+            x: left,
+            y: top,
+            width: right - left,
+            alpha,
+        };
+        self.paint(&cover, color);
     }
 
     fn cover(&self, paths: &[Vec<Point>], radius: f32) -> Option<Cover> {
@@ -551,6 +611,34 @@ mod tests {
         assert!(is_red(&shot, 150, 169), "and its left one");
         assert!(is_red(&shot, 60, 31), "the arrow's line");
         assert!(!is_red(&shot, 300, 169), "nothing inside the rectangle");
+    }
+
+    #[test]
+    fn an_arrow_has_a_filled_head_that_ends_at_its_tip() {
+        // The same numbers as in arrowShape.test.ts.
+        let long = arrow_of((0.0, 0.0), (100.0, 0.0), 4.0).unwrap();
+        assert_eq!(long.width, 4.0);
+        assert_eq!(long.line, [(0.0, 0.0), (82.0, 0.0)]);
+        assert_eq!(long.head, [(100.0, 0.0), (82.0, 8.8), (82.0, -8.8)]);
+        let short = arrow_of((0.0, 0.0), (0.0, 15.0), 4.0).unwrap();
+        assert!((short.width - 2.0).abs() < 1e-4);
+        assert!((short.line[1].1 - 6.0).abs() < 1e-4, "its body still shows");
+        assert!(arrow_of((5.0, 5.0), (5.0, 5.0), 4.0).is_none());
+
+        let arrow = mark(Tool::Arrow, &[(40.0, 100.0), (300.0, 100.0)], None);
+        let (jpeg, ..) =
+            compose(grey(400, 400), 400, 400, view(400.0, 400.0), &[arrow], 1280).unwrap();
+        let shot = decoded(&jpeg);
+        assert!(is_red(&shot, 100, 100), "the body");
+        assert!(
+            is_red(&shot, 283, 106),
+            "inside the head, away from its middle"
+        );
+        assert!(
+            !is_red(&shot, 296, 106),
+            "which narrows to a point at the tip"
+        );
+        assert!(!is_red(&shot, 304, 100), "and goes no further");
     }
 
     #[test]

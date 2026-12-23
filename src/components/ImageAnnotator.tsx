@@ -1,8 +1,9 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowSvg } from "@/components/ArrowSvg";
 import { AnnotationBar } from "@/components/views/AnnotationBar";
 import { ANNOT_COLORS, ANNOT_WIDTHS, type AnnotShape, type AnnotTool } from "@/lib/annotations";
 import { useTranslations } from "@/lib/i18n";
-import { arrowHead, drawMarks, stepRadius, type Mark, type Point } from "@/lib/imageMarks";
+import { drawMarks, stepRadius, type Mark, type Point } from "@/lib/imageMarks";
 
 function MarkSvg({ m }: { m: Mark }) {
   const common = { stroke: m.color, strokeWidth: m.width, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -12,10 +13,9 @@ function MarkSvg({ m }: { m: Mark }) {
       return <polyline points={m.points.map((p) => p.join(",")).join(" ")} {...common} />;
     case "line":
       return <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} {...common} />;
-    case "arrow": {
-      const [h1, h2] = arrowHead(a, b, m.width * 4 + 10);
-      return <polyline points={`${h1.join(",")} ${b.join(",")} ${h2.join(",")}`} {...common} />;
-    }
+    case "arrow":
+      // Just pressed, it has no direction yet.
+      return a[0] === b[0] && a[1] === b[1] ? null : <ArrowSvg from={a} to={b} width={m.width} color={m.color} />;
     case "rect":
       return <rect x={Math.min(a[0], b[0])} y={Math.min(a[1], b[1])} width={Math.abs(b[0] - a[0])} height={Math.abs(b[1] - a[1])} {...common} />;
     case "ellipse":

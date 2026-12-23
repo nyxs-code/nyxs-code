@@ -1,4 +1,5 @@
-import type { DrawnPicture, SentMark, SentShape, VideoDrawing } from "@/lib/video/drawing";
+import { ArrowSvg } from "@/components/ArrowSvg";
+import type { DrawnPicture, SentMark, VideoDrawing } from "@/lib/video/drawing";
 
 /** Its height, and the widest it gets (16:9). */
 const HEIGHT = 18;
@@ -40,14 +41,7 @@ function SmallMark({ mark, least }: { mark: SentMark; least: number }) {
     if (!shape.round && !shape.free) return <rect x={x} y={y} width={width} height={height} {...line} />;
     return <ellipse cx={x + width / 2} cy={y + height / 2} rx={width / 2} ry={height / 2} {...line} />;
   }
-  return <path d={pathOf(shape, least)} {...line} />;
-}
-
-function pathOf(shape: Extract<SentShape, { kind: "arrow" | "line" }>, least: number): string {
   const { from } = shape;
-  if (shape.kind === "line") return `M${from.x} ${from.y}L${shape.to.x} ${shape.to.y}`;
-  const { tip } = shape;
-  const back = Math.atan2(tip.y - from.y, tip.x - from.x) + Math.PI;
-  const side = (turn: number) => `${tip.x + least * 0.17 * Math.cos(back + turn)} ${tip.y + least * 0.17 * Math.sin(back + turn)}`;
-  return `M${from.x} ${from.y}L${tip.x} ${tip.y}M${side(0.6)}L${tip.x} ${tip.y}L${side(-0.6)}`;
+  if (shape.kind === "arrow") return <ArrowSvg from={[from.x, from.y]} to={[shape.tip.x, shape.tip.y]} width={least * LINE} color={color} />;
+  return <path d={`M${from.x} ${from.y}L${shape.to.x} ${shape.to.y}`} {...line} />;
 }

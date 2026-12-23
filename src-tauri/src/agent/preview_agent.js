@@ -1639,6 +1639,32 @@
     }
   }
 
+  /** The arrow of src/lib/arrowShape.ts, which this file can't import: a body that ends at the base
+   *  of a filled head, all of it smaller when it's short. */
+  function annArrow(ctx, a, b, width) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var length = Math.hypot(dx, dy);
+    if (!(length > 0)) return;
+    var w = Math.min(width, (length * 0.6) / 4.5);
+    var ux = dx / length;
+    var uy = dy / length;
+    var half = w * 2.2;
+    var bx = b.x - ux * w * 4.5;
+    var by = b.y - uy * w * 4.5;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(bx - uy * half, by + ux * half);
+    ctx.lineTo(bx + uy * half, by - ux * half);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function annShape(ctx, s) {
     ctx.strokeStyle = s.color;
     ctx.fillStyle = s.color;
@@ -1653,20 +1679,13 @@
       for (var i = 1; i < s.points.length; i++) ctx.lineTo(s.points[i].x, s.points[i].y);
       if (s.points.length === 1) ctx.lineTo(s.points[0].x + 0.01, s.points[0].y);
       ctx.stroke();
-    } else if (s.type === "line" || s.type === "arrow") {
+    } else if (s.type === "arrow") {
+      annArrow(ctx, a, b, s.width);
+    } else if (s.type === "line") {
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
-      if (s.type === "arrow") {
-        var angle = Math.atan2(b.y - a.y, b.x - a.x);
-        var head = Math.max(10, s.width * 3.5);
-        ctx.beginPath();
-        ctx.moveTo(b.x - head * Math.cos(angle - 0.45), b.y - head * Math.sin(angle - 0.45));
-        ctx.lineTo(b.x, b.y);
-        ctx.lineTo(b.x - head * Math.cos(angle + 0.45), b.y - head * Math.sin(angle + 0.45));
-        ctx.stroke();
-      }
     } else if (s.type === "rect") {
       ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
     } else if (s.type === "ellipse") {

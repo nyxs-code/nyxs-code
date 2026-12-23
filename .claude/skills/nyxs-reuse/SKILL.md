@@ -65,6 +65,7 @@ dialogs' hosts): check it there, not only in Nyxs Code. A piece that differs bet
 | A row of pictures to choose from in the inspector | `PickCards`; a switch with a long name, `ToggleRow` | own radiogroups |
 | A card's picture that plays under the pointer | `useCardClock` (`video/library/cardClock.ts`) | a `requestAnimationFrame` loop of its own |
 | Drawing over a picture, a page or a video | `AnnotationBar` (`inSight` for a few shapes and colors in the bar) | another drawing toolbar |
+| An arrow the user draws | `arrowShape` / `paintArrow` (`lib/arrowShape.ts`), `ArrowSvg` in an `<svg>`; `annArrow` and `arrow_of` repeat it where TS can't be imported | a head of its own, an SVG `marker` |
 | Something else that goes with a message | the composer's `extra`, with a chip like `ElementChip` or `VideoSelectionChip` | a strip over the composer |
 | Icons | `ClaudeIcon`, the editor's own sets, lucide as the file does | a drawn path |
 

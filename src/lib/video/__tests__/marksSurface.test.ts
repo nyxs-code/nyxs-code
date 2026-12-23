@@ -111,6 +111,22 @@ describe("the canvas of the marks", () => {
     expect(c.of("fillText").map(([n]) => n)).toEqual(["2"]);
   });
 
+  it("draws an arrow with a filled head, and a press that hardly moved as a dot", () => {
+    const c = canvas();
+    const s = new MarksSurface(c.el);
+    s.setView(VIEW);
+    s.setMarks([{ id: "a", tool: "arrow", color: "#e5342b", frame: 0, points: [{ x: 200, y: 200 }, { x: 800, y: 200 }] }]);
+    nextFrame();
+    expect(c.of("fill")).toHaveLength(1);
+    // The head begins at the tip; the body ends before it.
+    expect(c.of("moveTo")).toEqual([[200, 100], [500, 100]]);
+    expect(c.of("lineTo")[0][0]).toBeLessThan(480);
+    s.setMarks([{ id: "a", tool: "arrow", color: "#e5342b", frame: 0, points: [{ x: 200, y: 200 }, { x: 204, y: 200 }] }]);
+    nextFrame();
+    expect(c.of("fill")).toHaveLength(1);
+    expect(c.of("stroke")).toHaveLength(2);
+  });
+
   it("writes in what can be read over each color", () => {
     expect([inkOver("#e5342b"), inkOver("#ffd60a")]).toEqual(["#ffffff", "#141414"]);
   });

@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { dashArray, fillOf, inkOf, noteMetrics, shapeFillOf, strokeOf, type NoteItem, type ShapeItem, type StrokeStyle } from "@/lib/artifacts/design/model";
 import { cropStyle } from "@/lib/artifacts/design/mediaCrop";
 import { assetUrl } from "@/lib/artifacts/design/assets";
+import { ArrowSvg } from "@/components/ArrowSvg";
 import { ArtifactBadge } from "../ArtifactBadge";
 import type { ArtifactType } from "@/lib/artifacts/types";
 import { noteNodes, noteText, parseNote, type NoteLine } from "@/lib/artifacts/design/noteMarkup";
@@ -218,28 +219,29 @@ export function ShapeView({ item, artifactId, t }: { item: ShapeItem; artifactId
   const markId = `head-${item.id}`;
   const start = item.headStart ?? "none";
   const end = item.headEnd ?? (item.shape === "arrow" ? "filled" : "none");
-  const marker = (id: string, kind: "filled" | "open") => (
-    <marker id={id} viewBox="0 0 4 4" refX={kind === "filled" ? 2 : 3} refY="2" markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-      {kind === "filled" ? <path d="M0 0 L4 2 L0 4 Z" fill={stroke} /> : <path d="M0.5 0.5 L3.5 2 L0.5 3.5" fill="none" stroke={stroke} strokeWidth="0.8" strokeLinecap="round" strokeLinejoin="round" />}
+  const openHead = (id: string) => (
+    <marker id={id} viewBox="0 0 4 4" refX="3" refY="2" markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+      <path d="M0.5 0.5 L3.5 2 L0.5 3.5" fill="none" stroke={stroke} strokeWidth="0.8" strokeLinecap="round" strokeLinejoin="round" />
     </marker>
   );
   return (
     <svg width={Math.abs(x2) || 1} height={Math.abs(y2) || 1} className="absolute block overflow-visible" style={{ ...boxCss(item), left: ox, top: oy }} aria-hidden>
       <defs>
-        {start !== "none" && marker(`${markId}-s`, start)}
-        {end !== "none" && marker(`${markId}-e`, end)}
+        {start === "open" && openHead(`${markId}-s`)}
+        {end === "open" && openHead(`${markId}-e`)}
       </defs>
-      <line
-        x1={-ox}
-        y1={-oy}
-        x2={x2 - ox}
-        y2={y2 - oy}
-        stroke={stroke}
-        strokeWidth={width}
-        strokeDasharray={dash}
-        strokeLinecap="round"
-        markerStart={start !== "none" ? `url(#${markId}-s)` : undefined}
-        markerEnd={end !== "none" ? `url(#${markId}-e)` : undefined}
+      <ArrowSvg
+        from={[-ox, -oy]}
+        to={[x2 - ox, y2 - oy]}
+        width={width}
+        color={stroke}
+        start={start === "filled"}
+        end={end === "filled"}
+        line={{
+          strokeDasharray: dash,
+          markerStart: start === "open" ? `url(#${markId}-s)` : undefined,
+          markerEnd: end === "open" ? `url(#${markId}-e)` : undefined,
+        }}
       />
     </svg>
   );

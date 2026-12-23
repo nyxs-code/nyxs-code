@@ -1,3 +1,4 @@
+import { arrowShape } from "@/lib/arrowShape";
 import { ask } from "@/lib/artifacts/design/boardBridge";
 import { editDesign } from "@/lib/artifacts/design/designStore";
 import { rectCss, rectRadius } from "@/lib/artifacts/design/rectRadius";
@@ -73,9 +74,13 @@ export async function createPiece(g: Extract<Gesture, { kind: "create" }>, x1: n
         const minY = Math.min(g.y0, ey) - 8;
         const w = Math.abs(ex - g.x0) + 16;
         const h = Math.abs(ey - g.y0) + 16;
-        const head = kind === "arrow" ? `<defs><marker id="${newId("a")}" viewBox="0 0 4 4" refX="2" refY="2" markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M0 0 L4 2 L0 4 Z" fill="${STROKE}"/></marker></defs>` : "";
-        const markerId = head ? /id="([^"]+)"/.exec(head)?.[1] : "";
-        const html = `<svg width="${Math.round(w)}" height="${Math.round(h)}" viewBox="0 0 ${Math.round(w)} ${Math.round(h)}" style="overflow:visible">${head}<path d="M${Math.round(g.x0 - minX)} ${Math.round(g.y0 - minY)} L${Math.round(ex - minX)} ${Math.round(ey - minY)}" fill="none" stroke="${STROKE}" stroke-width="4" stroke-linecap="round"${markerId ? ` marker-end="url(#${markerId})"` : ""}/></svg>`;
+        const from: [number, number] = [Math.round(g.x0 - minX), Math.round(g.y0 - minY)];
+        const to: [number, number] = [Math.round(ex - minX), Math.round(ey - minY)];
+        const { width, line, heads } = arrowShape(from, to, 4, { end: kind === "arrow" });
+        const num = (v: number) => String(Math.round(v * 100) / 100);
+        const path = (points: [number, number][]) => `M${points.map((p) => p.map(num).join(" ")).join(" L")}`;
+        const head = heads.map((h) => `<path d="${path(h)} Z" fill="${STROKE}"/>`).join("");
+        const html = `<svg width="${Math.round(w)}" height="${Math.round(h)}" viewBox="0 0 ${Math.round(w)} ${Math.round(h)}" style="overflow:visible"><path d="${path(line)}" fill="none" stroke="${STROKE}" stroke-width="${num(width)}" stroke-linecap="round"/>${head}</svg>`;
         await insertIntoBoard(g.board, html, minX, minY);
       } else {
         const s: ShapeItem = { kind: "shape", id: newId("shape"), shape: kind, x: g.x0, y: g.y0, w: 0, h: 0, x2: ex - g.x0, y2: ey - g.y0, color: "default", ...(kind === "arrow" ? { headEnd: "filled" as const } : {}) };
