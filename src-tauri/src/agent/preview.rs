@@ -417,7 +417,7 @@ pub fn agent_preview_config_write(workspace: String, content: String) -> Result<
 
 /// The origins of the port-less preview address and of every site ever opened, so "Clear
 /// browsing data" reaches the storage of each.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_preview_sites(app: AppHandle) -> Vec<String> {
     let mut sites = sites();
     load_sites(&mut sites, sites_file(&app));
@@ -431,7 +431,7 @@ pub fn agent_preview_sites(app: AppHandle) -> Vec<String> {
 
 /// After "Clear browsing data": the sites not open this run have nothing stored anymore, so
 /// their ports are forgotten (one opened again gets its port back from its hash).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_forget_preview_sites(app: AppHandle) {
     let mut sites = sites();
     load_sites(&mut sites, sites_file(&app));

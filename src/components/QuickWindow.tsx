@@ -30,8 +30,10 @@ export function QuickWindow() {
       setWorkspace(loadWorkspace());
       requestAnimationFrame(() => inputRef.current?.focus());
     });
-    const unlistenFocus = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-      if (!focused) void invoke("quick_hide");
+    // Shown again, WebView2 loses the focus and has it back within a millisecond: hiding on that
+    // blur closed the window as it opened, so the shortcut worked once a session.
+    const unlistenFocus = getCurrentWindow().onFocusChanged(async ({ payload: focused }) => {
+      if (!focused && !(await getCurrentWindow().isFocused())) void invoke("quick_hide");
     });
     return () => {
       void unlistenShown.then((off) => off());

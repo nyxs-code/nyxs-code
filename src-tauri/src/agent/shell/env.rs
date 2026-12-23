@@ -172,7 +172,7 @@ pub(crate) fn powershell_exe() -> &'static str {
     EXE.get_or_init(crate::pty::windows_shell)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_shell_info() -> String {
     #[cfg(target_os = "windows")]
     {

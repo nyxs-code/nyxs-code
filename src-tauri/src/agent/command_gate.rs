@@ -24,7 +24,7 @@ use super::command_safety::{
     split_outside_quotes, trim, Risk,
 };
 use super::command_scripts::scripts_of;
-use super::{no_browser, skills::main_checkout, vfs};
+use super::{no_browser, own_window, skills::main_checkout, vfs};
 
 /// Who a command is from. One that doesn't say is taken for the agent's: a caller that forgets
 /// must not open the door.
@@ -342,11 +342,14 @@ fn opens_browser(command: &str, cwd: &str, depth: usize) -> bool {
 }
 
 /// Why a command doesn't run, whoever allows it, as the agent is told: a `deny` rule of the user's,
-/// or a browser in Nyxs Video. None when nothing keeps it from running.
+/// a browser in Nyxs Video, or the end of Nyxs' own window. None when nothing keeps it from running.
 fn denial(command: &str, workspace: Option<&str>, cwd: Option<&str>) -> Option<String> {
     let from = cwd.or(workspace).unwrap_or_default();
     if crate::app_kind::is_video() && opens_browser(command, from, 0) {
         return Some(no_browser::REFUSAL.into());
+    }
+    if own_window::ends_it(command) {
+        return Some(own_window::REFUSAL.into());
     }
     let rules = rules_for(workspace, cwd);
     let (rule, script) = held_inside(command, &rules.deny, from, 0)?;

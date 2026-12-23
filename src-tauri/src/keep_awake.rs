@@ -115,7 +115,7 @@ pub fn keep_awake_set(on: bool) -> Result<bool, String> {
 }
 
 /// Whether the switch is on (work in progress doesn't count: the switch shows the user's choice).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn keep_awake_get() -> bool {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).manual
 }

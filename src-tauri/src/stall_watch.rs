@@ -13,6 +13,7 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+mod pages;
 #[cfg(windows)]
 mod paging;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -121,6 +122,10 @@ pub struct Load {
     commit: Option<u32>,
     /// MB a second read back from the disk for lack of memory, or read for the first time.
     read_mbs: Option<u32>,
+    /// How much of the window asked for the busiest page's process ran, 0–100 (100: one core all
+    /// along). Only for the page, which can't tell working from waiting by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page: Option<u32>,
 }
 
 /// Busy and total CPU time since the PC started, in the system's own units.
@@ -416,6 +421,11 @@ fn pc_load(window: Duration) -> Load {
     load
 }
 
+/// The PC's CPU over the last `window`, 0–100. None where it can't be read (macOS).
+pub fn cpu_lately(window: Duration) -> Option<u32> {
+    cpu_over(&lock(&CPU), window)
+}
+
 /// How busy the PC was over the last `window`, and what Nyxs itself is running now.
 fn load_over(window: Duration) -> Load {
     let meter = Meter::start();
@@ -443,7 +453,13 @@ fn describe_load(load: &Load) -> String {
 /// How busy the PC was over the last `window_ms`, and what Nyxs itself is running now.
 #[tauri::command(async)]
 pub fn nyxs_load_now(window_ms: u64) -> Load {
-    load_over(Duration::from_millis(window_ms.clamp(1_000, 60_000)))
+    let window = Duration::from_millis(window_ms.clamp(1_000, 60_000));
+    // Now: measuring the rest takes a moment, in which the page already goes on.
+    let page = pages::ran(window);
+    Load {
+        page,
+        ..load_over(window)
+    }
 }
 
 // ---- The watcher
@@ -1145,6 +1161,7 @@ fn watch_main_thread(app: &tauri::AppHandle, mut look: Look) {
         }
         let now = Instant::now();
         sample_cpu(now);
+        pages::sample(now);
         if CLOSING.load(Ordering::Relaxed) {
             return;
         }
@@ -1391,7 +1408,10 @@ fn watch_processes(app: &tauri::AppHandle) {
                 return Ok(());
             };
             let failure = read_failure(&args)?;
-            let line = format!("[webview-process] {}", failure.said);
+            let held = pages::heaviest_mb()
+                .filter(|_| failure.code_of == "page")
+                .map_or(String::new(), |mb| format!(", it held {mb} MB"));
+            let line = format!("[webview-process] {}{held}", failure.said);
             log::warn!("{line}");
             // The page's process ended: WebView2 leaves the window blank until the page is loaded
             // again, and users quit and reopened the app to get it back. Not over and over, though:
@@ -1419,6 +1439,7 @@ fn watch_processes(app: &tauri::AppHandle) {
             });
             Ok(())
         }));
+        pages::follow(&core);
         let mut token = 0i64;
         if let Err(e) = core.add_ProcessFailed(&handler, &mut token) {
             log::warn!("WebView2's process failures aren't watched: {e}");

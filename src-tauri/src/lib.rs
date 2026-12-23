@@ -33,6 +33,7 @@ mod identifier;
 mod keep_awake;
 mod logs_export;
 mod lsp;
+mod main_priority;
 mod mcp_host;
 mod mic_permission;
 mod model_fetch;
@@ -101,10 +102,10 @@ pub(crate) const MAIN_LABEL: &str = "main";
 const EXIT_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
 
 /// Closing the main window is closing the app. Tauri only exits once every window is gone, and the
-/// quick-prompt window lives hidden for the whole session (built once the main one is drawn, so
-/// the shortcut opens it instantly), so on its own the process stayed alive with no window at
-/// all. Ask for the normal exit, which runs the cleanup below and saves the window state, and
-/// keep a watchdog in case something still holds the process.
+/// quick-prompt window lives hidden for the rest of the session once built (`quick_window`), so on
+/// its own the process stayed alive with no window at all. Ask for the normal exit, which runs the
+/// cleanup below and saves the window state, and keep a watchdog in case something still holds the
+/// process.
 fn exit_after_main_closed(app: &tauri::AppHandle) {
     stall_watch::closing();
     std::thread::spawn(|| {
@@ -858,6 +859,7 @@ pub fn run() {
         ]))
         .setup(|app| {
             test_data_dir::check_identifier(&app.config().identifier);
+            main_priority::raise();
             test_data_dir::move_window_off_screen(app.handle(), MAIN_LABEL);
             start_window::open(app.handle());
             // Development logs to the terminal too; a release keeps a small rotating log file
@@ -925,6 +927,7 @@ pub fn run() {
                 single_instance::release(app);
                 other_app::stop_listening();
                 update_prep::shutdown_children();
+                logs_export::finish_writing();
             }
             // macOS doesn't start a second copy when the app is opened again from Finder or the
             // Dock: it tells the running one, whose window may be hidden in the menu bar.

@@ -120,8 +120,9 @@ pub struct McpBridgeInfo {
     token: String,
 }
 
-/// Starts the bridge the first time (later calls only report it) and returns its address.
-#[tauri::command]
+/// Starts the bridge the first time (later calls only report it) and returns its address. Off the
+/// main thread: its files are flushed to the disk, which took seconds on a slow one.
+#[tauri::command(async)]
 pub fn mcp_bridge_start(app: AppHandle) -> Result<McpBridgeInfo, String> {
     if let Some(b) = BRIDGE.get() {
         return Ok(McpBridgeInfo {

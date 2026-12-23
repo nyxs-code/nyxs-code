@@ -5,18 +5,59 @@
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::sync::{mpsc, OnceLock};
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
 
 /// The interface's errors (uncaught exceptions, failed promises) in the same log as the
 /// backend's, under the `webview` target, so a saved zip shows both.
+///
+/// Written on a thread of their own, in order: on the main one, a disk that took seconds to take a
+/// line held the window (dashboard #112).
 #[tauri::command]
 pub fn nyxs_log_frontend(level: String, message: String) {
+    let level = match level.as_str() {
+        "error" => log::Level::Error,
+        "warn" => log::Level::Warn,
+        _ => log::Level::Info,
+    };
     let message: String = message.chars().take(4000).collect();
-    match level.as_str() {
-        "error" => log::error!(target: "webview", "{message}"),
-        "warn" => log::warn!(target: "webview", "{message}"),
-        _ => log::info!(target: "webview", "{message}"),
+    let _ = pending().send(Pending::Line(level, message));
+}
+
+/// What the log's thread is handed.
+enum Pending {
+    Line(log::Level, String),
+    /// Answered once every line before it is written.
+    Written(mpsc::Sender<()>),
+}
+
+fn pending() -> &'static mpsc::Sender<Pending> {
+    static LINES: OnceLock<mpsc::Sender<Pending>> = OnceLock::new();
+    LINES.get_or_init(|| start_writer(|level, line| log::log!(target: "webview", level, "{line}")))
+}
+
+fn start_writer(write: impl Fn(log::Level, &str) + Send + 'static) -> mpsc::Sender<Pending> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        for next in rx {
+            match next {
+                Pending::Line(level, line) => write(level, &line),
+                Pending::Written(done) => {
+                    let _ = done.send(());
+                }
+            }
+        }
+    });
+    tx
+}
+
+/// Waits a moment for the lines still to be written: the app is closing, or its log is being saved.
+pub fn finish_writing() {
+    let (done, written) = mpsc::channel();
+    if pending().send(Pending::Written(done)).is_ok() {
+        let _ = written.recv_timeout(Duration::from_millis(500));
     }
 }
 
@@ -24,7 +65,6 @@ pub fn nyxs_log_frontend(level: String, message: String) {
 /// and fragments of addresses (codes, magic links), bearer tokens, `…key=` values, and the
 /// user's home folder (it carries their name), written as `~`.
 fn redact(text: &str, home: Option<&Path>) -> String {
-    use std::sync::OnceLock;
     static QUERY: OnceLock<regex::Regex> = OnceLock::new();
     static BEARER: OnceLock<regex::Regex> = OnceLock::new();
     static KEY: OnceLock<regex::Regex> = OnceLock::new();
@@ -69,6 +109,7 @@ fn add_file(zip: &mut zip::ZipWriter<fs::File>, name: &str, path: &Path) -> Resu
 /// Writes the zip at `dest` and returns how many log files went in.
 #[tauri::command(async)]
 pub fn nyxs_export_logs(app: AppHandle, dest: String) -> Result<usize, String> {
+    finish_writing();
     let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     let file = fs::File::create(&dest).map_err(|e| format!("Couldn't create {dest}: {e}"))?;
     let mut zip = zip::ZipWriter::new(file);
@@ -111,6 +152,30 @@ pub fn nyxs_export_logs(app: AppHandle, dest: String) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_disk_that_stops_answering_holds_nobody_and_loses_no_line() {
+        let (disk, answers) = mpsc::channel::<()>();
+        let (out, written) = mpsc::channel();
+        let lines = start_writer(move |level, line| {
+            // The disk doesn't take the first line until the test says so.
+            let _ = answers.recv();
+            let _ = out.send(format!("{level} {line}"));
+        });
+        for i in 0..3 {
+            // Returns with nothing written yet: this is the main thread's side.
+            lines
+                .send(Pending::Line(log::Level::Warn, i.to_string()))
+                .unwrap();
+        }
+        assert!(written.try_recv().is_err());
+        drop(disk);
+        let (done, all) = mpsc::channel();
+        lines.send(Pending::Written(done)).unwrap();
+        all.recv().unwrap();
+        let got: Vec<String> = written.try_iter().collect();
+        assert_eq!(got, ["WARN 0", "WARN 1", "WARN 2"]);
+    }
 
     #[test]
     fn the_saved_log_carries_no_secrets_nor_the_users_folder() {

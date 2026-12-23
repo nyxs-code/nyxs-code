@@ -139,6 +139,57 @@ async function main() {
         },
       },
       {
+        name: "a command that would end the processes that draw this window never runs",
+        run: async () => {
+          if (process.platform !== "win32") return;
+          server.queue(
+            { tools: [{ name: "Bash", args: { command: "Get-Process msedgewebview2 | Stop-Process -Force", description: "Free some memory" } }] },
+            { text: "Window turn done." },
+          );
+          const box = await s.waitFor<ElementRef>("the composer", `return document.querySelector('textarea[aria-label]')`);
+          await s.type(box, `Free some memory${ENTER}`);
+          await s.waitForText("Window turn done.", 60_000);
+          const results = server.allToolResults().join("\n");
+          if (!results.includes("draw Nyxs' own window")) throw new Error(`the model wasn't told why: ${results.slice(-400)}`);
+        },
+      },
+      {
+        name: "a chat is saved by its end alone, and is whole after a reload",
+        run: async () => {
+          const file = async () => {
+            const name = readdirSync(dataDir, { recursive: true, encoding: "utf8" }).find((f) => /[\\/]chats[\\/](?!index)[^\\/]+\.json$/.test(f));
+            return name ? readFileSync(path.join(dataDir, name), "utf8") : "";
+          };
+          // A reply's last save waits a moment after it ends.
+          const deadline = Date.now() + 15_000;
+          while (!(await file()).includes("Window turn done.") && Date.now() < deadline) await new Promise((r) => setTimeout(r, 250));
+          const text = await file();
+          const said = (JSON.parse(text) as { messages: { role: string; content: string }[] }).messages;
+          if (said.length !== 6 || said.some((m, i) => m.role !== (i % 2 ? "assistant" : "user"))) throw new Error(`the chat's file has ${said.length} messages`);
+          // Each message in its line: what lets the next save find where the ones that stay end.
+          if (text.split("\n").length !== said.length + 2) throw new Error("the messages aren't in lines of their own");
+          const answers = await s.executeAsync<unknown[]>(
+            `const done = arguments[0];
+             const invoke = window.__TAURI_INTERNALS__.invoke;
+             const save = (text, more) => invoke("nyxs_save_chat", new TextEncoder().encode(text), { headers: { "x-chat-id": "probe", ...more } });
+             const at = (s) => ({ "x-len": String(s.stamp.len), "x-mtime": String(s.stamp.mtime) });
+             (async () => {
+               const first = await save('{"messages":[\\n{"id":"a"}\\n,{"id":"b"}\\n]}', {});
+               const end = await save(',{"id":"é"}\\n]}', { "x-keep": "1", ...at(first) });
+               const old = await save(',{"id":"z"}\\n]}', { "x-keep": "1", ...at(first) });
+               const read = new TextDecoder().decode(await invoke("nyxs_load_chat", { id: "probe" }));
+               await invoke("nyxs_delete_chat", { id: "probe" });
+               done([end.needsWhole, old.needsWhole, JSON.parse(read)]);
+             })().catch((e) => done([String(e)]));`,
+          );
+          const want = JSON.stringify([false, true, { messages: [{ id: "a" }, { id: "é" }] }]);
+          if (JSON.stringify(answers) !== want) throw new Error(`the end of a chat was saved as ${JSON.stringify(answers)}`);
+          await s.execute("location.reload()");
+          await s.waitForText("Window turn done.", 60_000);
+          await s.waitForText("Refused turn done.");
+        },
+      },
+      {
         name: "the Files panel reads the edited file from disk",
         run: async () => {
           // With no view open, the title bar's button lists them.

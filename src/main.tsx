@@ -79,8 +79,8 @@ function mount(): void {
   preloadSettings();
   installWhatsAppAutoStart();
   installDesktopIntegration();
-  // The quick-prompt window (its own entry, quick.html) is built once this one is drawn and
-  // idle, not alongside it at start-up; the shortcut builds it if it comes first.
+  // The quick-prompt window (its own entry, quick.html) may be built once this one is drawn and
+  // idle, where its shortcut is used (quick_window.rs); otherwise the shortcut builds it.
   const prewarmQuick = () => void invoke("quick_prewarm").catch(() => undefined);
   // A typeof check: with `in`, TypeScript narrows `window` to never in the else branch.
   if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prewarmQuick, { timeout: 5000 });

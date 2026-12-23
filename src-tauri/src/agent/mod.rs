@@ -136,6 +136,7 @@ mod no_browser;
 mod notify;
 mod oauth;
 mod output_log;
+mod own_window;
 mod pdf;
 mod preview;
 mod project_files;

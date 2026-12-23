@@ -594,22 +594,24 @@ pub(crate) fn remove_scope_root(scope: &str, root: &str) {
     }
 }
 
-#[tauri::command]
+// Off the main thread, all four: resolving a path reads the disk, and one that took 3 s to answer
+// held the window (dashboard #501). Their callers wait for each before the next.
+#[tauri::command(async)]
 pub fn agent_set_path_scope(scope: String, roots: Vec<String>) {
     set_scope_roots(&scope, &roots);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_add_path_scope(scope: String, root: String) {
     add_scope_root(&scope, &root);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_remove_path_scope(scope: String, root: String) {
     remove_scope_root(&scope, &root);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_allow_ui_path(app: AppHandle, path: String) -> Result<(), String> {
     if crate::remote::is_remote(&path) {
         add_scope_root("__ui__", &path);
