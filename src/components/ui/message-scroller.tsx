@@ -114,7 +114,9 @@ export function MessageScroller({
     const ro = new ResizeObserver(schedule);
     ro.observe(viewport);
     viewport.addEventListener("scroll", schedule, { passive: true });
-    update();
+    // In the next frame: measuring now would lay the whole chat out in the middle of drawing it, and
+    // again once the rest of the app is in place.
+    schedule();
     return () => {
       cancelAnimationFrame(frame);
       io.disconnect();

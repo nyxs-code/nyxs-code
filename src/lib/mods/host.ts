@@ -629,8 +629,10 @@ export class ModHost {
     switch (path) {
       case "theme.set": {
         const a = checkTheme(args[0]);
-        c.theme = { plugin, root: ref.root, entry: ref.entry, args: a };
-        this.emit();
+        const same = c.theme?.plugin === plugin && c.theme.entry === ref.entry && JSON.stringify(c.theme.args) === JSON.stringify(a);
+        // The one already on screen, set again on each turn: painting it restyles the whole window.
+        if (!same) c.theme = { plugin, root: ref.root, entry: ref.entry, args: a };
+        if (!same) this.emit();
         return { isDrawn: true, requestId: a.backdrop && (a.backdrop.scene ?? a.backdrop.id) ? "backdrop" : "theme" };
       }
       case "theme.clear": {

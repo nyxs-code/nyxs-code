@@ -12,8 +12,12 @@
  * session it took a whole core and the chat stopped answering the wheel until a reload (2026-12-20,
  * 224,000 of them). A change made from a timer is drawn in the next frame all the same, and opens none.
  *
+ * On a PC that can't keep up it beats less often (pace.ts).
+ *
  * It's for what never ends. A short transition the user is watching keeps the screen's full pace.
  */
+
+import { currentPace, noteBeat } from "@/lib/pace";
 
 export type ClockRate = 30 | 60;
 
@@ -37,7 +41,7 @@ const rate = (): ClockRate => {
 const hidden = () => typeof document !== "undefined" && document.hidden;
 
 function schedule(now: number) {
-  const step = 1000 / rate();
+  const step = (1000 / rate()) * currentPace();
   // Late by more than a beat (a busy moment): go on from here instead of catching up.
   due = now - due > step ? now + step : due + step;
   timer = setTimeout(tick, Math.max(0, due - now));
@@ -48,6 +52,7 @@ function tick() {
   // Nobody sees a hidden window: the clock stands still until it shows again.
   if (!subscribers.size || hidden()) return;
   const now = performance.now();
+  noteBeat(now - due, now);
   // At 30 every beat is theirs. Skipping by the beat's parity alone froze them all for good when the
   // last one at 60 left on an odd beat: a new composer's dictation dots draw one frame at 60 and stop,
   // so opening a new session stopped every spinner and shimmer in the sidebar.

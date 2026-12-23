@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/lib/ipc", () => ({ invoke }));
-import { IDLE_MS, isWindowAwake, isWindowInFront, onWindowAwake, onWindowInFront } from "@/lib/windowInFront";
+import { IDLE_MS, isWindowAwake, isWindowInFront, onWindowAwake, onWindowInFront, pollWhileInFront } from "@/lib/windowInFront";
 import { publishBusyChats } from "@/lib/busyChats";
 
 let focused = true;
@@ -90,4 +90,26 @@ it("goes on when Rust doesn't answer, and asks nothing with nobody listening or 
   off = onWindowInFront(() => undefined);
   await vi.advanceTimersByTimeAsync(10_000);
   expect(invoke).not.toHaveBeenCalled();
+});
+
+it("asks for what's on screen seldom behind other windows, and at once on coming back", async () => {
+  const run = vi.fn();
+  off = pollWhileInFront(run, 1000, 20_000);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(run).toHaveBeenCalledTimes(10);
+  invoke.mockResolvedValue(false);
+  await lose();
+  run.mockClear();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(run.mock.calls.length).toBeLessThanOrEqual(4);
+  run.mockClear();
+  focused = true;
+  window.dispatchEvent(new Event("focus"));
+  expect(run).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(run).toHaveBeenCalledTimes(4);
+  off();
+  off = null;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(run).toHaveBeenCalledTimes(4);
 });

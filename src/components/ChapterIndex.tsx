@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 /** Fewer chapters than this and there is nothing to jump between. */
 const MIN_CHAPTERS = 2;
+/** How many times a jump draws earlier messages before giving up: a few at a time, when they are long. */
+const MAX_TRIES = 150;
 /** A divider this close under the top of the chat counts as the chapter being read. */
 const READING_OFFSET_PX = 48;
 
@@ -74,7 +76,7 @@ function ChapterIndexView({
     if (el) {
       el.scrollIntoView({ block: "start", behavior: "instant" });
       setPending(null);
-    } else if (chapters.some((c) => c.id === pending) && triesRef.current++ < 25) {
+    } else if (chapters.some((c) => c.id === pending) && triesRef.current++ < MAX_TRIES) {
       onShowEarlier();
     } else {
       setPending(null);

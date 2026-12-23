@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { onClaudePlanUsage, type PlanLimit, type PlanUsage } from "@/lib/claudeCode";
 import { getLanguage, useTranslations } from "@/lib/i18n";
+import { numberFormat } from "@/lib/intl";
 import { planLimitLabel, resetLabel } from "@/lib/planLimits";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +9,7 @@ import { cn } from "@/lib/utils";
 export const OPEN_PLAN_USAGE_EVENT = "nyxs:open-plan-usage";
 
 const percent = (value: number): string =>
-  new Intl.NumberFormat(getLanguage(), { style: "percent", maximumFractionDigits: 0 }).format(Math.max(0, Math.min(100, value)) / 100);
+  numberFormat(getLanguage(), { style: "percent", maximumFractionDigits: 0 }).format(Math.max(0, Math.min(100, value)) / 100);
 
 const tone = (used: number) => (used >= 100 ? "danger" : used >= 80 ? "warn" : "ok");
 

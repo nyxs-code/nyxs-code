@@ -1,3 +1,4 @@
+import { sleep } from "@/lib/sleep";
 import { stepCountIs, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { getContextWindow, type ModelInfo } from "./models";
 import { type Settings } from "./settings";
@@ -60,20 +61,6 @@ const MAX_OVERFLOW_RETRIES = 3;
 /** The waits before asking the provider again after a dropped connection or an overloaded
  *  answer, one per retry: a blip passes on the first, an outage of a few seconds on the last. */
 const TRANSIENT_RETRY_DELAYS_MS = [2_000, 5_000, 15_000];
-
-/** Waits `ms`, or less if the user stops the turn meanwhile. */
-function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) return resolve();
-    const done = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener("abort", done, { once: true });
-  });
-}
 
 export interface StreamChatOptions {
   modelId: string;
@@ -584,7 +571,7 @@ async function agentTurn(
           if (cutBeforeCalls) emit("\n\n");
           // The wait used to pass in silence; the reply says it will try again, and when.
           onRetrying?.({ rateLimited: isRateLimitError(err), waitMs: wait });
-          await abortableDelay(wait, signal);
+          await sleep(wait, signal);
           onRetrying?.(null);
           if (signal?.aborted) {
             persistInterrupted();

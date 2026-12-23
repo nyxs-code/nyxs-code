@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { dateFormat, relativeTimeFormat } from "@/lib/intl";
 
 let minuteNow = Date.now();
 const clockListeners = new Set<() => void>();
@@ -27,7 +28,7 @@ export function useMinuteClock(): number {
 
 export function relativeTime(ms: number, locale?: string, now = Date.now()): string {
   const diffSec = Math.round((now - ms) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  const rtf = relativeTimeFormat(locale, { numeric: "auto", style: "short" });
   const min = Math.round(diffSec / 60);
   const hr = Math.round(min / 60);
   const day = Math.round(hr / 24);
@@ -36,7 +37,7 @@ export function relativeTime(ms: number, locale?: string, now = Date.now()): str
   if (min < 45) return rtf.format(-min, "minute");
   if (hr < 24) return rtf.format(-hr, "hour");
   if (day < 7) return rtf.format(-day, "day");
-  return new Date(ms).toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return dateFormat(locale, { day: "numeric", month: "short" }).format(ms);
 }
 
 /** How long ago, in one short token: "now", "5m", "3h", "7d", "4w", "2y". */
@@ -53,12 +54,12 @@ export function shortAge(ms: number, now = Date.now()): string {
 }
 
 export function fullDateTime(ms: number, locale?: string): string {
-  return new Date(ms).toLocaleString(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
-  });
+  }).format(ms);
 }

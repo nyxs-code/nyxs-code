@@ -25,7 +25,14 @@ back to a "Done" area only with a new measurement that says it is slow again.
 | Turn start | Everything a request waits for starts at once; the rewind point and hooks don't hold it | `turnRequest.ts`, `assistantTurn.ts` |
 | Prompt cache and context | Breakpoints, sub-agents, pruning, skills listing capped | `modelClient.ts`, `turnContext.ts` |
 | Sessions | Meta saved without its history, listing sends only its fields, transcripts save their tail | `agent/sessions.rs`, `sessionStorage.ts` |
-| Chats | Loaded and saved as raw bytes, not a JSON argument | `chatStore.ts` |
+| Chats | Loaded and saved as raw bytes, not a JSON argument. Only the end that changed is sent (`x-keep`): a 31 MB chat went over whole every 15 s of a reply, and with the PC short of memory that held the window up to two minutes | `chatStore.ts`, `save_chat_end` in `agent/account.rs` |
+| Saves during a reply | The session every 5 s (it was every second, writing the whole transcript to disk), the chat's own copy every 60 s while the session is being saved; what the user sends, at once | `useSessionAutosave.ts`, `useChatStore.ts` |
+| A message's saved JSON | Held weakly a minute after its last use: it doubled the memory of each loaded chat | `messageLine.ts` |
+| Opening a chat | As many messages as 25,000 characters (4 at least), more if they leave nothing to scroll: 13,000 elements to 4,000 with long replies | `messagesToDraw` in `useChatScroll.ts` |
+| Start with a chat open | No empty screen drawn (and its WebGL) for the moment before the chat; the minimap measures in the next frame; `Intl` formatters made once. CPU at 1/14: 16.2 to 13.3 s of blocking | `App.tsx`, `message-scroller.tsx`, `intl.ts` |
+| The native main thread | Above WebView2's queue for the CPU: with a full core it waited over 1.5 s for its turn, now under 6 ms (dashboard #85) | `main_priority.rs` |
+| Commands on the main thread | The log, path permissions, the MCP bridge and preview sites left it | `logs_export.rs`, `agent/scope.rs`, `agent/mcp_bridge.rs` |
+| A page that can't keep up | The animations and a reply's text come half or a quarter as often, looking the same | `pace.ts` |
 | Startup and bundle | Agent, video tools, languages, motion and changelog load apart; secrets in one read | `main.tsx`, `startupImports.test.ts` |
 | Dialogs and views | Open with a click without React's 300 ms wait | `lazyRetry.ts` |
 | Git bar, branches, archive, push | Fewer git runs; `.git` read directly where its files tell | `git_refs.rs`, `gitState.ts` |
@@ -46,6 +53,7 @@ back to a "Done" area only with a new measurement that says it is slow again.
 | File panel search, file watching | Index in Rust; the page gets few paths | `file_index.rs`, `fswatch.rs` |
 | Window out of use | Polling, themes, mascot and hidden webviews rest | `windowInFront.ts`, `webview_idle.rs` |
 | Opening a browser page, music, a voice call | WebView2 loads the cookie profile off the main thread first. The thread is held about half as long (127 -> 86 ms; with the CPU capped at 1.5 %, 2.6 -> 1.4 s) | `preview_webview/warm.rs` |
+| The quick window made ahead | Only where its shortcut has been used, and once the CPU is under 50 %. It was made at every start, and held the main thread 1 to 16 s on slow PCs (dashboard #206) | `quick_window.rs` |
 | Themes, terminal, highlighting | Canvas and shadow root, WebGL, cached highlights | `src/themes/`, `TerminalView` |
 | Video | Timeline read only when it changed, render progress throttled | `render.rs`, `useNewMedia.ts` |
 | Generated sound effects | In Rust; envelopes and oscillators by recurrence instead of an exponential and a sine a sample, the room and the loudness in one pass without big copies. 100 steps with the room, optimized build, busy PC: 200-320 ms to 70-135 ms (2026-12-21; the room 46 to 13 ms, the loudness 48 to 28). `a_hundred_steps_are_made_in_under_two_hundred_ms` keeps the limit (2 s in debug) | `video/foley.rs` |
@@ -77,7 +85,10 @@ back to a "Done" area only with a new measurement that says it is slow again.
 - **Truncate and append to save a transcript's tail:** a power cut in between loses messages.
 - **Shrinking photos in Rust to make it faster:** it takes longer than the canvas (1.04 s against
   0.86 s for 12 MP). It stays in Rust only because it doesn't block the window.
+- **A minimum working set for `app.exe`** (`SetProcessWorkingSetSizeEx`, 2026-12-23): Windows trims it all the same.
 - **`msWebView2CodeCache`:** no measurable change at startup.
+- **Giving a new window the main one's WebView2 environment** (`with_environment`, 2026-12-22): no change,
+  69 against 70 ms, nor with the CPU capped. The wait is for the page's process.
 - **An opacity-only fade for streaming words**, or a still picture of a site while the panel is
   dragged: the user turned them down (`NYXS.md`).
 - **`lto = "fat"` or `strip`:** `strip` leaves freeze reports without function names.
@@ -99,8 +110,7 @@ Found by reading the code on 2026-12-18. Not measured unless a number is given.
   Nobody knows yet what grows.
 - **Hooks run one after another** (`hooks.ts`, `runHooks`), each a process. At once would be faster,
   but a user may rely on the order (format, then lint): ask before changing it.
-- **Commands that still touch the disk on the main thread:** `mcp_bridge_start` (once),
-  `agent_forget_preview_sites`, `agent_allow_ui_path`.
+- **The first save of a chat just opened** still sends it whole (30 ms for 8 MB, more on a slow PC).
 - **`validatePlugin` and `modsIn` (`mods/io.ts`) read file by file:** `nyxs_read_texts` fits. They
   run when a plugin is installed or mods are in development, so little is gained.
 - **Formatting after an edit** (`formatters.ts`) makes four calls and starts `npx` for each file.
@@ -116,5 +126,13 @@ Found by reading the code on 2026-12-18. Not measured unless a number is given.
 - **Rust:** a temporary `#[ignore]` test that times the old and the new way in turns, on a real
   project and with `NYXS_PROJECTS_ROOT` in the temp folder. Take it out before committing.
 - **Freezes users meet:** `[ui-block]` lines in `Nyxs.log` (`%LOCALAPPDATA%\com.nyxs.desktop\logs`).
+- **A position in a report** (`main-Bqri9w4W.js:2234669`): `git archive v<version>` into a folder in temp, a
+  junction to `node_modules`, `vite build --sourcemap`, and look the offset up with
+  `@jridgewell/trace-mapping`. The hash differs (the release has its OAuth keys) but the position is within
+  some 30 characters. Take the junction out before deleting the folder.
+- **`the page ran N% of it`** in a report: under 25 it was waiting (for memory from the disk, or a core), and
+  the code named is only where it was. Those are grouped as `page-waiting`.
+- **A slow PC:** CDP's `Emulation.setCPUThrottlingRate` at 14 on the e2e build gives the freezes of a two-core
+  one. Don't wait with Playwright's locators while measuring: they take more than the app.
 - **Startup:** the `[startup] … ready to type N ms` line of the same log.
 - One heavy build or test at a time: the user is working on the same PC.

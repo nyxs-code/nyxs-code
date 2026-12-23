@@ -1136,6 +1136,10 @@ export default function App() {
             </div>
             </ProjectFrame>
           </SessionDropZone>
+        ) : !chatsReady ? (
+          // The start: the chat left open is about to take this place. The empty screen, drawn just for
+          // that moment, cost as much as the chat itself (its composer, its glyphs on the GPU).
+          <div className="flex-1" />
         ) : (
           // A new session with no messages yet: drifting glyphs behind the empty screen.
           <NewSessionScreen

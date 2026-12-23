@@ -113,8 +113,28 @@ export function reportOfError(e: unknown): ErrorReport | null {
 /** `main-d8gXQUfO.js` is `main` in every version. */
 const bundleOf = (url: string | undefined) => fileOf(url).replace(/(?:-[\w-]{8})?\.[cm]?[jt]sx?$/, "");
 
-/** What a frame's freeze is down to: the script that took most of it, or the wait to be drawn. */
-export function freezeCause(f: LongFrame): string {
+/** CPU use from which the PC counts as saturated, as `PC_BUSY` in `stall_watch.rs`. */
+const PC_BUSY = 90;
+/** A page that ran less than this share of a freeze was waiting, not working, as `IDLE_CPU` there. */
+const PAGE_IDLE = 25;
+/** MB/s read from the disk from which it waited for its memory, as `PAGING_MBS` there. */
+const PAGING_MBS = 20;
+
+/** What a page that didn't run through a freeze waited for. Told apart from what it was at, which any
+ *  of its code could have been: a clock's tick took 13 s with the PC out of memory. */
+function pageWait(load: PcLoad | null | undefined): string | null {
+  if (load?.page == null || load.page >= PAGE_IDLE) return null;
+  if ((load.readMbs ?? 0) >= PAGING_MBS) return "page-waiting:disk";
+  return (load.cpu ?? 0) >= PC_BUSY ? "page-waiting:cpu" : "page-waiting";
+}
+
+/** What a frame's freeze is down to: the script that took most of it, or the wait to be drawn.
+ *  `load`: how busy the PC and this page were, once known. */
+export function freezeCause(f: LongFrame, load?: PcLoad | null): string {
+  // Waiting to be drawn, the page has nothing to run anyway.
+  const drawing = (f.blockingDuration ?? f.duration) < f.duration / 2;
+  const waited = drawing ? null : pageWait(load);
+  if (waited) return waited;
   const top = [...(f.scripts ?? [])].sort((a, b) => b.duration - a.duration)[0];
   if (top && top.duration >= f.duration / 2) {
     // React's scheduler runs each render from a MessageChannel; the bundle it lands in is named
@@ -127,11 +147,8 @@ export function freezeCause(f: LongFrame): string {
     const file = bundleOf(top.sourceURL);
     return `script:${name}${file && !name.includes(file) ? ` (${file})` : ""}`;
   }
-  return (f.blockingDuration ?? f.duration) < f.duration / 2 ? "render" : "unknown";
+  return drawing ? "render" : "unknown";
 }
-
-/** CPU use from which the PC counts as saturated, as `PC_BUSY` in `stall_watch.rs`. */
-const PC_BUSY = 90;
 
 /** Other programs had the PC: its CPU saturated, and Nyxs (with what it started) under half of it. */
 export function othersSaturated(load: PcLoad | null | undefined): boolean {
@@ -318,7 +335,7 @@ export function installErrorReports(dev = import.meta.env.DEV): void {
   window.addEventListener("error", (e) => reportCaughtError(e.error ?? e.message));
   window.addEventListener("unhandledrejection", (e) => reportCaughtError(e.reason));
   onSevereBlock((f, line, load, shaders, front) => {
-    const cause = shaders ? "render:shaders" : freezeCause(f);
+    const cause = shaders ? "render:shaders" : freezeCause(f, load);
     // Still in the log (perfWatch wrote it): only the dashboard doesn't get it.
     if (!freezeIsOurs(cause, load, front)) return;
     queueWithTrail({

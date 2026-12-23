@@ -1,5 +1,10 @@
 import { useEffect, useState, type RefObject } from "react";
 import { invoke } from "@/lib/ipc";
+import { pollWhileInFront } from "@/lib/windowInFront";
+
+/** How often the page in front is asked for its icon, and with Nyxs behind other windows. */
+const FOLLOW_MS = 1500;
+const RESTING_FOLLOW_MS = 15_000;
 
 /** Reports the page's icon for its tab through `onIcon`. */
 export function usePageIcon({
@@ -39,6 +44,8 @@ export function usePageIcon({
     let alive = true;
     let tries = 0;
     let timer: number | undefined;
+    let stop = () => {};
+    let following = false;
     const check = async () => {
       const s = await invoke<{ icon: string | null } | null>("preview_agent_status", { tab: tabId }).catch(() => null);
       if (!alive) return;
@@ -46,10 +53,15 @@ export function usePageIcon({
       // A page still loading is asked often, so its icon shows as soon as its <head> names it.
       // The tab in front then follows where its page goes; one behind stops once it has it.
       const waiting = s?.icon == null;
-      if (active || (waiting && ++tries < 60)) timer = window.setTimeout(check, waiting ? 250 : 1500);
+      clearTimeout(timer);
+      if (waiting && ++tries < 60) timer = window.setTimeout(check, 250);
+      else if (active && !following) {
+        following = true;
+        stop = pollWhileInFront(check, FOLLOW_MS, RESTING_FOLLOW_MS);
+      }
     };
     void check();
-    return () => { alive = false; clearTimeout(timer); };
+    return () => { alive = false; clearTimeout(timer); stop(); };
   }, [extUrl, active, tabId]);
   useEffect(() => { onIcon(tabId, icon); }, [tabId, icon, onIcon]);
 }

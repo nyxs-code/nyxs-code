@@ -7,6 +7,13 @@ import { getAppearance } from "@/lib/appearance";
 const MESSAGE_RENDER_FIRST = 20;
 /** How many more each "show earlier" (or reaching the top) adds. */
 const MESSAGE_RENDER_STEP = 40;
+/** Fewer when they are long: a reply can hold a hundred tool calls, and twenty like that held the
+ *  window for seconds on a slow PC each time their chat opened. These many characters are drawn at
+ *  once, and at least `MESSAGE_RENDER_LEAST` messages. */
+const MESSAGE_RENDER_CHARS = 25_000;
+const MESSAGE_RENDER_LEAST = 4;
+/** What is drawn should take this much of the chat's height, so there is something to scroll. */
+const FILL_SCREENS = 1.5;
 /** This close to the top, scrolling up draws the earlier messages by itself. */
 const LOAD_EARLIER_PX = 300;
 /** Back at the end this long, the earlier messages drawn on the way up go again: a long chat read
@@ -20,6 +27,19 @@ export function messagesToShowFor(messages: ChatMessage[], query: string): numbe
   if (!q) return 0;
   const first = messages.findIndex((m) => typeof m.content === "string" && m.content.toLowerCase().includes(q));
   return first < 0 ? 0 : messages.length - first;
+}
+
+/** How many messages to draw in one go before the last `after` ones, `most` of them at most. */
+export function messagesToDraw(messages: ChatMessage[], after: number, most: number): number {
+  let chars = 0;
+  let n = 0;
+  for (let i = messages.length - 1 - after; i >= 0 && n < most; i--) {
+    chars += messages[i].content?.length ?? 0;
+    if (n >= MESSAGE_RENDER_LEAST && chars > MESSAGE_RENDER_CHARS) break;
+    n++;
+  }
+  // All of them fit: the ones that come later do too.
+  return n < messages.length - after ? n : most;
 }
 
 /** Messages the user wrote: not the app's notices or what another session sent. */
@@ -86,28 +106,35 @@ export function useChatScroll(activeId: string | null, messages: ChatMessage[] |
     if (scrolledUp && el.scrollTop < LOAD_EARLIER_PX && hasEarlierRef.current) showEarlierRef.current();
   }, [cancelTrim, scheduleTrim]);
 
-  const [visibleCount, setVisibleCount] = useState(MESSAGE_RENDER_FIRST);
-  // Another chat starts with the usual number drawn, not with what the previous one grew to.
+  // How many a chat starts with, told once its messages are in memory.
+  const firstCount = () => (messages?.length ? messagesToDraw(messages, 0, MESSAGE_RENDER_FIRST) : null);
+  const [first, setFirst] = useState(firstCount);
+  const [visibleCount, setVisibleCount] = useState(first ?? MESSAGE_RENDER_FIRST);
+  // Another chat starts with its own number drawn, not with what the previous one grew to.
   const [countedChat, setCountedChat] = useState(activeId);
-  if (countedChat !== activeId) {
+  if (countedChat !== activeId || (first === null && messages?.length)) {
+    const count = firstCount();
     setCountedChat(activeId);
-    setVisibleCount(MESSAGE_RENDER_FIRST);
+    setFirst(count);
+    setVisibleCount(count ?? MESSAGE_RENDER_FIRST);
   }
+  const messagesRef = useRef(messages);
   const restoreScrollRef = useRef<number | null>(null);
   const showEarlierMessages = useCallback(() => {
     // Already growing: the scroll that asked again came before the earlier ones were drawn.
     if (restoreScrollRef.current != null) return;
     const el = scrollRef.current;
     if (el) restoreScrollRef.current = el.scrollHeight - el.scrollTop;
-    setVisibleCount((c) => c + MESSAGE_RENDER_STEP);
+    setVisibleCount((c) => c + messagesToDraw(messagesRef.current ?? [], c, MESSAGE_RENDER_STEP));
   }, []);
   // What Find in chat asked to draw stays drawn while it looks (in this chat).
   const findFloorRef = useRef({ chat: activeId, count: 0 });
   useEffect(() => {
+    messagesRef.current = messages;
     hasEarlierRef.current = (messages?.length ?? 0) > visibleCount;
     showEarlierRef.current = showEarlierMessages;
     const floor = findFloorRef.current.chat === activeId ? findFloorRef.current.count : 0;
-    trimRef.current = () => setVisibleCount((c) => Math.min(c, Math.max(MESSAGE_RENDER_FIRST, floor)));
+    trimRef.current = () => setVisibleCount((c) => Math.min(c, Math.max(first ?? MESSAGE_RENDER_FIRST, floor)));
   });
   useEffect(() => cancelTrim, [activeId, cancelTrim]);
   const activeIdRef = useRef(activeId);
@@ -127,6 +154,13 @@ export function useChatScroll(activeId: string | null, messages: ChatMessage[] |
     }
     restoreScrollRef.current = null;
   }, [visibleCount]);
+  // Long texts can take little room (a reply's steps are folded) and short ones come later: more
+  // are drawn while there is nothing to scroll.
+  const drawable = messages?.length ?? 0;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && drawable > visibleCount && el.scrollHeight < el.clientHeight * FILL_SCREENS) showEarlierRef.current();
+  }, [activeId, drawable, visibleCount]);
 
   // Another chat opens at its end.
   useEffect(() => {

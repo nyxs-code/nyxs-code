@@ -4,6 +4,7 @@ import { resolveHome } from "@/lib/paths";
 import { joinPath } from "@/lib/plugins/catalog";
 import { listDir, pathExists } from "@/lib/plugins/paths";
 import { loadPluginComponents, modEntryOf } from "@/lib/plugins/pluginLoader";
+import { noteUiStep } from "@/lib/reportContext";
 import type { ModRef } from "./compile";
 import { devModsDir } from "./devModsDir";
 import { ModHost, type ModIo, type SessionInfo } from "./host";
@@ -89,7 +90,13 @@ const appIo: ModIo = {
   list: listDir,
   installedMods: async () => (await loadPluginComponents()).mods,
   devMods,
-  makeWorker: (plugin, script, onCall) => new ModWorker(plugin, script, onCall),
+  makeWorker: (plugin, script, onCall) =>
+    new ModWorker(plugin, script, (path, args) => {
+      // A freeze while a mod's call runs only says "Worker.onmessage": which call it was goes in the
+      // report's trail. A name of the mods' API, never what the mod sent with it.
+      if (/^[a-z]{1,12}\.[a-zA-Z]{1,20}$/.test(path)) noteUiStep(`mod:${path}`);
+      return onCall(path, args);
+    }),
   loadStore: (plugin) => readJson(STORE_PREFIX + plugin),
   saveStore: (plugin, data) => localStorage.setItem(accountKey(STORE_PREFIX + plugin), JSON.stringify(data)),
   isReservedCommand: (name) => reserved(name),

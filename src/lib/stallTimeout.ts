@@ -19,8 +19,17 @@ export function withStallTimeout<M extends LanguageModelV3>(model: M, ms: number
     const stop = new AbortController();
     const outer = options.abortSignal;
     if (outer?.aborted) stop.abort(outer.reason);
-    else outer?.addEventListener("abort", () => stop.abort(outer.reason), { once: true });
-    const result = await model.doStream({ ...options, abortSignal: stop.signal });
+    const relay = () => stop.abort(outer?.reason);
+    if (!outer?.aborted) outer?.addEventListener("abort", relay, { once: true });
+    // The turn's signal outlives its steps: a turn of hundreds kept every step's stream.
+    const release = () => outer?.removeEventListener("abort", relay);
+    let result: Awaited<ReturnType<LanguageModelV3["doStream"]>>;
+    try {
+      result = await model.doStream({ ...options, abortSignal: stop.signal });
+    } catch (e) {
+      release();
+      throw e;
+    }
     const reader = result.stream.getReader();
     const stream = new ReadableStream<LanguageModelV3StreamPart>({
       async pull(out) {
@@ -35,26 +44,31 @@ export function withStallTimeout<M extends LanguageModelV3>(model: M, ms: number
             out.enqueue({ type: "error", error });
             out.close();
             // The request still open upstream is dropped, so the provider stops generating.
+            release();
             stop.abort(error);
             reader.cancel(error).catch(() => {});
           } else if (next.done) {
+            release();
             out.close();
           } else {
             out.enqueue(next.value);
             // Nothing comes after it, but a provider may leave the connection open: the step ends
             // here rather than failing at the limit with its reply already whole.
             if (next.value.type === "finish") {
+              release();
               out.close();
               letGo(reader, () => stop.abort());
             }
           }
         } catch (err) {
+          release();
           out.error(err);
         } finally {
           clearTimeout(timer);
         }
       },
       cancel(reason) {
+        release();
         return reader.cancel(reason);
       },
     });

@@ -64,6 +64,30 @@ export function onWindowInFront(cb: () => void): () => void {
   };
 }
 
+/** Runs `run` every `ms` while Nyxs is in front and every `restMs` behind other windows, and at once on
+ *  coming back, until the answer is called. For what only keeps the screen fresh: a window left open for
+ *  days asked for the music and a page's icon a hundred thousand times with nobody there, and each time
+ *  Windows had to bring some of the page's memory back. */
+export function pollWhileInFront(run: () => unknown, ms: number, restMs: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const again = () => {
+    timer = setTimeout(beat, isWindowInFront() ? ms : restMs);
+  };
+  const beat = () => {
+    clearTimeout(timer);
+    again();
+    void run();
+  };
+  const off = onWindowInFront(() => {
+    if (isWindowInFront()) beat();
+  });
+  again();
+  return () => {
+    off();
+    clearTimeout(timer);
+  };
+}
+
 /** Without the pointer, keys or wheel for this long and with no turn running, nobody is watching
  *  what only decorates, even with Nyxs in front. */
 export const IDLE_MS = 60_000;

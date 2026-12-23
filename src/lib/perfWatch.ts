@@ -43,6 +43,8 @@ export interface PcLoad {
   commit?: number | null;
   /** MB a second read back from the disk, mostly for lack of memory. */
   readMbs?: number | null;
+  /** How much of the freeze this page's process ran, 0–100. Unset where it isn't measured. */
+  page?: number;
 }
 
 /** `CPU 97%, memory 61%, reading 45 MB/s from the disk, rustc ×13 71%`. */
@@ -52,6 +54,7 @@ export function describeLoad(l: PcLoad | null | undefined): string {
     l.cpu == null ? "" : `CPU ${l.cpu}%`,
     l.memory == null ? "" : `memory ${l.memory}%`,
     l.readMbs ? `reading ${l.readMbs} MB/s from the disk` : "",
+    l.page == null ? "" : `the page ran ${l.page}% of it`,
     ...l.work.map((w) => `${w.name} ×${w.count} ${w.cpu}%`),
   ].filter(Boolean).join(", ");
 }

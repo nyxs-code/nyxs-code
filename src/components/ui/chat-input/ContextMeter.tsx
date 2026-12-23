@@ -5,6 +5,7 @@ import { claudeCodeCompactWindow, COMPACT_WINDOWS } from "@/lib/claudeCodeCompac
 import type { ContextBreakdown, ContextCategory } from "@/lib/claudeCode";
 import { categoryId, compactWindowOptions, compactWindowUpdate, contextRows, contextSections, formatTokens, pickedCompactWindow, type ContextRow, type SliceColor } from "@/lib/contextPanel";
 import { getLanguage, useTranslations, type Translations } from "@/lib/i18n";
+import { numberFormat } from "@/lib/intl";
 import { useSettings } from "@/lib/useSettings";
 
 // Label and tooltip for the slices, found by their stable id (the CLI's names are only
@@ -29,7 +30,7 @@ const REVEALS = new Set(["memory-files", "custom-agents", "skills"]);
 const sliceStyle = (color: SliceColor): React.CSSProperties => ({ background: `var(--chart-${color})` });
 
 const percent = (fraction: number, digits: number): string =>
-    new Intl.NumberFormat(getLanguage(), { style: "percent", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(
+    numberFormat(getLanguage(), { style: "percent", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(
         Math.max(0, Math.min(1, fraction)),
     );
 

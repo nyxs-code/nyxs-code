@@ -3,6 +3,7 @@ import { tool } from "@/tools/defineTool";
 import { z } from "zod";
 import { getLanguage, getTranslations } from "@/lib/i18n";
 import { invoke } from "@/lib/ipc";
+import { sleep } from "@/lib/sleep";
 import { abortChatTurn } from "@/lib/turnAborts";
 import type { ToolContext } from "@/tools/context";
 import { checkGate } from "@/tools/gate";
@@ -121,12 +122,6 @@ const SETTLE_MS = 500;
  *  take the next one. */
 const STEP_SETTLE_MS = 120;
 const MAX_WAIT_S = 30;
-
-const sleep = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
-  });
 
 /** The chats whose agents used the computer this turn: their hold is let go when the turn ends. */
 const holders = new Set<string>();

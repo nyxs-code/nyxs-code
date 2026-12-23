@@ -1,5 +1,8 @@
+import { currentPace } from "@/lib/pace";
+
 /** How long text and reasoning deltas are gathered before they reach the chat, so a fast
- *  stream re-renders the message a dozen times a second instead of once per token. */
+ *  stream re-renders the message a dozen times a second instead of once per token. Longer on a PC
+ *  that can't keep up (pace.ts). */
 const MIN_FLUSH_MS = 80;
 /** The same for a chat nobody is looking at: none of its rows is on screen (a tick only re-renders
  *  its reply's row, `liveMessages.ts`), but each update still builds the new message,
@@ -73,7 +76,7 @@ export function createStreamBuffer(sink: StreamBufferSink, now: () => number = D
   const schedule = () => {
     if (due.has(deliver)) return;
     const t = now();
-    const interval = isShown(chatId) ? MIN_FLUSH_MS : HIDDEN_FLUSH_MS;
+    const interval = isShown(chatId) ? MIN_FLUSH_MS * currentPace() : HIDDEN_FLUSH_MS;
     let at = t + Math.max(0, interval - (t - lastFlushAt));
     // On a shared grid, so streams running side by side land on the same tick. The first delta
     // after a pause isn't held back.

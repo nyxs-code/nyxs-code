@@ -3,6 +3,7 @@ import { CloudError } from "@/lib/cloud/cloudApi";
 import type { SseFrame } from "@/lib/cloud/sse";
 import { getLanguage } from "@/lib/i18n";
 import { LocalizedError } from "@/lib/localizedError";
+import { sleep } from "@/lib/sleep";
 import { isWindowAwake } from "@/lib/windowInFront";
 import { artifactById, artifactsSnapshot, deleteArtifact, ensureArtifactsLoaded, saveArtifact } from "../artifactStore";
 import { onArtifactPartWrite, onArtifactRenamed, setArtifactDeleteGuard } from "../artifactWrites";
@@ -746,12 +747,6 @@ function stopStream(localId: string): void {
   w.ctl.abort();
   watches.delete(localId);
 }
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
-  });
 
 let retryMs = 1000;
 

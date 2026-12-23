@@ -104,6 +104,26 @@ describe("mod engine", () => {
     expect(host.status("chat-1")).toEqual([{ plugin: "lagoon", text: "lagoon on /proj" }]);
   });
 
+  it("doesn't paint again a theme set as it already stands", async () => {
+    const entry = `${ROOT}/hooks/again.ts`;
+    const files = { [entry]: `export const register = (on) => {
+  on('command.run', { command: 'paint' }, async ($, e) => {
+    await $.theme.set({ overrideColorScheme: e.args })
+    return { text: 'ok' }
+  })
+  on('session.start', async ($, e, next) => { await $.command.register({ name: 'paint', description: 'p' }); return next(e) })
+}` };
+    const { host } = makeHost({ mods: [{ ...REF, entry: "hooks/again.ts" }], files });
+    await host.activate("chat-1");
+    await host.runCommand("chat-1", "paint", "dark");
+    const standing = host.theme("chat-1");
+    expect(standing).toMatchObject({ args: { overrideColorScheme: "dark" } });
+    await host.runCommand("chat-1", "paint", "dark");
+    expect(host.theme("chat-1")).toBe(standing);
+    await host.runCommand("chat-1", "paint", "light");
+    expect(host.theme("chat-1")).toMatchObject({ args: { overrideColorScheme: "light" } });
+  });
+
   it("draws the backdrop scene through the mod's Backdrop hook", async () => {
     const { host } = makeHost({ mods: [REF], files: FILES });
     await host.activate("chat-1");

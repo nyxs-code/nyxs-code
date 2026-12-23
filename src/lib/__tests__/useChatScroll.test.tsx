@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/components/Message";
-import { useChatScroll } from "../useChatScroll";
+import { messagesToDraw, useChatScroll } from "../useChatScroll";
 import { setAppearance } from "../appearance";
 
 const CLIENT_HEIGHT = 500;
@@ -29,8 +29,8 @@ function Chat({ id }: { id: string }) {
 
 const LONG: ChatMessage[] = Array.from({ length: 100 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? "assistant" : "user", content: `message ${i}` }) as ChatMessage);
 
-function LongChat() {
-  const { scrollRef, handleChatScroll, visibleCount } = useChatScroll("long", LONG);
+function LongChat({ messages = LONG }: { messages?: ChatMessage[] }) {
+  const { scrollRef, handleChatScroll, visibleCount } = useChatScroll("long", messages);
   return (
     <div ref={scrollRef} data-testid="scroller" data-count={visibleCount} onScroll={handleChatScroll}>
       <div />
@@ -184,6 +184,48 @@ describe("useChatScroll", () => {
     expect(el.dataset.count).toBe("20");
     userScrollsTo(el, 100);
     expect(el.dataset.count).toBe("60");
+  });
+
+  it("draws fewer of the messages at once when they are long", () => {
+    const heavy = LONG.map((m) => (m.role === "assistant" ? { ...m, content: "x".repeat(30_000) } : m));
+    expect(messagesToDraw(LONG, 0, 20)).toBe(20);
+    // Four at least, whatever they weigh, and no more once past what is drawn in one go.
+    expect(messagesToDraw(heavy, 0, 20)).toBe(4);
+    expect(messagesToDraw(heavy.map((m) => ({ ...m, content: "x".repeat(4_000) })), 0, 20)).toBe(6);
+    expect(messagesToDraw(LONG.slice(0, 3), 0, 20)).toBe(20);
+    const view = render(<LongChat messages={heavy} />);
+    const el = view.getByTestId("scroller");
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: CLIENT_HEIGHT });
+    setContentHeight(el, 4000);
+    expect(el.dataset.count).toBe("4");
+    userScrollsTo(el, 3500);
+    userScrollsTo(el, 100);
+    expect(el.dataset.count).toBe("8");
+  });
+
+  it("draws more when the first ones leave nothing to scroll", () => {
+    const heavy = LONG.map((m) => ({ ...m, content: "x".repeat(30_000) }));
+    let height = 300;
+    const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(CLIENT_HEIGHT);
+    // Each four drawn take 300 px: their steps are folded.
+    const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      height = (Number((this as HTMLElement).dataset.count ?? 4) / 4) * 300;
+      return height;
+    });
+    try {
+      const view = render(<LongChat messages={heavy} />);
+      expect(view.getByTestId("scroller").dataset.count).toBe("12");
+    } finally {
+      client.mockRestore();
+      scroll.mockRestore();
+    }
+  });
+
+  it("tells how many to draw once the chat's messages are in memory", () => {
+    const heavy = LONG.map((m) => ({ ...m, content: "x".repeat(30_000) }));
+    const view = render(<LongChat messages={[]} />);
+    view.rerender(<LongChat messages={heavy} />);
+    expect(view.getByTestId("scroller").dataset.count).toBe("4");
   });
 
   it("lets the earlier messages go once the user is back at the end for a moment", () => {

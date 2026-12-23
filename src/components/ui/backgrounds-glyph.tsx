@@ -339,8 +339,9 @@ export function GlyphBackground({
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     const gpu = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
     if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu)) return;
-    const renderer = gl ? createRenderer(gl) : null;
-    if (!renderer) return;
+    const first = gl ? createRenderer(gl) : null;
+    if (!gl || !first) return;
+    let renderer = first;
 
     let width = 0;
     let height = 0;
@@ -348,6 +349,7 @@ export function GlyphBackground({
     let cell: [number, number] = [7, 13];
     let frames = 0;
     let colorKey = "";
+    let atlasFont = "";
     let color: [number, number, number] = [0.9, 0.9, 0.9];
     let accent: [number, number, number] = [0.9, 0.9, 0.9];
     const waves = new Float32Array(MAX_WAVES * 8);
@@ -363,6 +365,10 @@ export function GlyphBackground({
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       const font = `${optionsRef.current.fontSize * dpr}px Menlo, ui-monospace, SFMono-Regular, Consolas, monospace`;
+      // Only the font changes the letters. Handing them to the graphics card waits for it, and while it
+      // built a video scene's shaders each step of a resize held the window (dashboard #521).
+      if (font === atlasFont) return;
+      atlasFont = font;
       const measure = document.createElement("canvas").getContext("2d")!;
       measure.font = font;
       cell = [Math.round(measure.measureText("0").width), Math.round(optionsRef.current.fontSize * 1.25 * dpr)];
@@ -439,7 +445,22 @@ export function GlyphBackground({
       draw(timeRef.current);
     });
     observer.observe(container);
+    // The GPU's process ended (its driver, a program that closes it): the browser starts another and
+    // gives the canvas back empty, which stayed blank for as long as it was on screen.
+    const lost = (e: Event) => e.preventDefault();
+    const restored = () => {
+      const again = createRenderer(gl);
+      if (!again) return;
+      renderer = again;
+      atlasFont = "";
+      resize();
+      draw(timeRef.current);
+    };
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", restored);
     return () => {
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
       observer.disconnect();
       drawRef.current = () => {};
       resizeRef.current = () => {};

@@ -129,6 +129,19 @@ describe("a freeze's cause", () => {
     expect(freezeCause(frame({ blockingDuration: 0, scripts: [{ duration: 8, sourceFunctionName: "tick" }] }))).toBe("render");
     expect(freezeCause(frame({}))).toBe("unknown");
   });
+
+  it("is what the page waited for when it hardly ran, not the code it was at", async () => {
+    const { freezeCause } = await start(true);
+    const f = frame({ scripts: [{ duration: 1_900, invoker: "TimerHandler:setInterval", sourceURL: url }] });
+    const pc = (more: object) => ({ cpu: 30, memory: 92, work: [], ...more });
+    expect(freezeCause(f, pc({ page: 3, readMbs: 80 }))).toBe("page-waiting:disk");
+    expect(freezeCause(f, pc({ page: 3, readMbs: 2, cpu: 100 }))).toBe("page-waiting:cpu");
+    expect(freezeCause(f, pc({ page: 3, readMbs: 2 }))).toBe("page-waiting");
+    // It worked, or it isn't measured (macOS, Linux): the code is told, as before.
+    expect(freezeCause(f, pc({ page: 88, readMbs: 80, cpu: 100 }))).toBe("script:TimerHandler:setInterval (nativeContextMenu)");
+    expect(freezeCause(f, pc({ readMbs: 80 }))).toBe("script:TimerHandler:setInterval (nativeContextMenu)");
+    expect(freezeCause(frame({ blockingDuration: 0 }), pc({ page: 1, readMbs: 80 }))).toBe("render");
+  });
 });
 
 describe("sending", () => {

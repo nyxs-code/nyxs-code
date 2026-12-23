@@ -2,12 +2,13 @@ import type { ContextBreakdown, ContextCategory } from "./claudeCodeUsage";
 import { contextCategoryId } from "./claudeCodeUsage";
 import type { CompactWindow } from "./claudeCodeCompactWindow";
 import { getLanguage, type Translations } from "./i18n";
+import { numberFormat } from "./intl";
 
 // What the context panel lists (ContextMeter.tsx), apart from how it draws it.
 
 /** A token count as the user's language shortens it: "73.1K", "73,1 mil", "7.3万". */
 export function formatTokens(tokens: number): string {
-  return new Intl.NumberFormat(getLanguage(), { notation: "compact", maximumFractionDigits: 1 }).format(tokens);
+  return numberFormat(getLanguage(), { notation: "compact", maximumFractionDigits: 1 }).format(tokens);
 }
 
 export const categoryId = (category: ContextCategory): string => category.id ?? contextCategoryId(category.name);

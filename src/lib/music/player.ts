@@ -4,6 +4,7 @@ import { accountKey } from "@/lib/accountScope";
 import { desktopOs } from "@/lib/desktopOs";
 import { invoke } from "@/lib/ipc";
 import { loadReloadState, saveReloadState } from "@/lib/reloadState";
+import { pollWhileInFront } from "@/lib/windowInFront";
 import {
   closeYoutubeHost,
   readYoutube,
@@ -101,6 +102,8 @@ export interface NowPlaying {
 
 const PREFS_KEY = "nyxs.music";
 const SYSTEM_POLL_MS = 1500;
+/** With Nyxs behind other windows. */
+const SYSTEM_RESTING_POLL_MS = 10_000;
 /** The page is read every second while a song sounds and the window shows it (the bar moves with
  *  it); paused or out of sight, a read now and then is enough to catch what changed by itself. */
 const YOUTUBE_POLL_MS = 1000;
@@ -787,8 +790,7 @@ export function useMusicPolling(systemEnabled: boolean, youtubeConnected: boolea
   useEffect(() => {
     if (!systemEnabled) return;
     void pollSystem();
-    const id = setInterval(() => void pollSystem(), SYSTEM_POLL_MS);
-    return () => clearInterval(id);
+    return pollWhileInFront(pollSystem, SYSTEM_POLL_MS, SYSTEM_RESTING_POLL_MS);
   }, [systemEnabled]);
   useEffect(() => {
     if (!youtubeConnected) return;
