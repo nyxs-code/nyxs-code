@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 const WORDS = new Set("al aquí aún con cuando de del desde el en es esta este estas estos está hay hasta la las lo los más muy ningún o para pero por que qué se si sin sobre su sus te todavía tu tus un una y ya".split(" "));
 
 /** Files with sentences in several languages on purpose. */
-const IN_MANY_LANGUAGES = ["src/lib/transcribe.ts", "src/lib/updateCardSample.ts"];
+const IN_MANY_LANGUAGES = ["src/lib/transcribe.ts", "src/lib/updateCardSample.ts", "src/lib/updateCardVideoSample.ts"];
 /** What a stopped reply ends with in the chats already saved: found by its text. */
 const KEPT = ["_⏹ Interrumpido por el usuario._"];
 
