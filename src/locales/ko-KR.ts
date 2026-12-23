@@ -375,6 +375,11 @@ const t: Translations = {
     voiceMicBlocked: "시스템 개인정보 설정에서 앱의 마이크 사용이 꺼져 있습니다.",
     voiceMicOpenSettings: "설정 열기",
     startFromScratch: "처음부터 시작",
+    searchFolders: "폴더 및 환경 검색",
+    noFolderMatches: "일치하는 항목 없음",
+    showMoreFolders: "{n}개 더 보기",
+    removeRecent: "최근 항목에서 {name} 제거",
+    openAFolder: "폴더 열기",
   },
   views: {
     clearFinished: "완료된 작업 지우기",

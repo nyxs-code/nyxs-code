@@ -375,6 +375,11 @@ const t: Translations = {
     voiceMicBlocked: "The microphone is off for apps in your system's privacy settings.",
     voiceMicOpenSettings: "Open settings",
     startFromScratch: "Start from scratch",
+    searchFolders: "Search folders and environments",
+    noFolderMatches: "No matches",
+    showMoreFolders: "Show {n} more",
+    removeRecent: "Remove {name} from recent",
+    openAFolder: "Open a folder",
   },
   views: {
     clearFinished: "Clear finished tasks",

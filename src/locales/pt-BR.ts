@@ -375,6 +375,11 @@ const t: Translations = {
     voiceMicBlocked: "O microfone está desativado para os aplicativos nas configurações de privacidade do sistema.",
     voiceMicOpenSettings: "Abrir configurações",
     startFromScratch: "Começar do zero",
+    searchFolders: "Buscar pastas e ambientes",
+    noFolderMatches: "Nenhum resultado",
+    showMoreFolders: "Mostrar mais {n}",
+    removeRecent: "Remover {name} dos recentes",
+    openAFolder: "Abrir uma pasta",
   },
   views: {
     clearFinished: "Limpar tarefas concluídas",

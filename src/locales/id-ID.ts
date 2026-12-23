@@ -375,6 +375,11 @@ const t: Translations = {
     voiceMicBlocked: "Mikrofon dinonaktifkan untuk aplikasi di pengaturan privasi sistem.",
     voiceMicOpenSettings: "Buka pengaturan",
     startFromScratch: "Mulai dari awal",
+    searchFolders: "Cari folder dan lingkungan",
+    noFolderMatches: "Tidak ada yang cocok",
+    showMoreFolders: "Tampilkan {n} lagi",
+    removeRecent: "Hapus {name} dari terbaru",
+    openAFolder: "Buka folder",
   },
   views: {
     clearFinished: "Hapus tugas yang selesai",

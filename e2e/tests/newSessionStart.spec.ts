@@ -45,7 +45,7 @@ test("a session without a folder gets one of its own and is listed apart", async
   await box(page).fill("Compara precios de servidores");
   await folderChip(page).click();
   await shot(page, "1-local-menu");
-  await page.getByRole("button", { name: "Empezar desde cero" }).click();
+  await page.getByRole("menuitemradio", { name: "Empezar desde cero" }).click();
   await expect(folderChip(page)).toHaveText("Empezar desde cero");
   await expect(box(page)).toHaveValue("Compara precios de servidores");
   await shot(page, "2-local-desde-cero");
@@ -123,4 +123,46 @@ test("the cloud starts from scratch or from a repository, never from this PC's f
   } finally {
     await server.stop();
   }
+});
+
+test("a project taken off the list doesn't come back with the next new session", async ({ page, app, model }) => {
+  await app({ files: { "NYXS.md": "# project" } });
+  const other = "C:/e2e/other";
+  await page.evaluate(({ other, uid }) => {
+    const key = `optimicer.recentWorkspaces.v1::${uid}`;
+    localStorage.setItem(key, JSON.stringify([...(JSON.parse(localStorage.getItem(key)!) as string[]), other]));
+    // The fake backend starts again on a reload: the other folder has to be there from the start.
+    sessionStorage.setItem("e2e:more", JSON.stringify({ [`${other}/NYXS.md`]: "# other" }));
+  }, { other, uid: USER.uid });
+  await page.addInitScript(() => {
+    const seed = (window as unknown as { __E2E_SEED__?: { files?: Record<string, string> } }).__E2E_SEED__;
+    if (seed) seed.files = { ...seed.files, ...(JSON.parse(sessionStorage.getItem("e2e:more") ?? "{}") as Record<string, string>) };
+  });
+  await page.reload();
+  model.queue({ text: "Answered first." });
+  await write(page, "Where am I?");
+  await expect(page.getByText("Answered first.")).toBeVisible();
+
+  // The last session was started in the other one, by hand: "New session" goes there from now on.
+  await group(page, "other").hover();
+  await group(page, "other").getByRole("button", { name: "New session here" }).click();
+  await page.getByRole("button", { name: "Trust workspace" }).click();
+  await expect(folderChip(page)).toHaveText("other");
+  await page.locator("aside").getByRole("button", { name: /^Sesión de prueba/ }).first().click();
+  await page.getByRole("button", { name: "Trust workspace" }).click();
+  await expect(page.getByText("Answered first.")).toBeVisible();
+
+  await group(page, "other").click({ button: "right" });
+  await page.getByText("Remove from list", { exact: true }).click();
+  await expect(group(page, "other")).toHaveCount(0);
+  await page.getByRole("button", { name: "New session", exact: true }).click();
+  await expect(folderChip(page)).toHaveText("project");
+  model.queue({ text: "Answered here." });
+  await write(page, "And now?");
+  await expect(page.getByText("Answered here.")).toBeVisible();
+  const saved = await backendCalls(page, "nyxs_session_write_meta");
+  expect([...new Set(saved.map((s) => String(s.workspace)))]).toEqual(["C:/e2e/project"]);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(group(page, "project")).toBeVisible();
+  await expect(group(page, "other")).toHaveCount(0);
 });

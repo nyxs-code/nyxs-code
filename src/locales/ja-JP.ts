@@ -375,6 +375,11 @@ const t: Translations = {
     voiceMicBlocked: "システムのプライバシー設定で、アプリのマイク使用がオフになっています。",
     voiceMicOpenSettings: "設定を開く",
     startFromScratch: "ゼロから始める",
+    searchFolders: "フォルダと環境を検索",
+    noFolderMatches: "一致するものはありません",
+    showMoreFolders: "さらに {n} 件表示",
+    removeRecent: "{name} を最近の項目から削除",
+    openAFolder: "フォルダを開く",
   },
   views: {
     clearFinished: "完了したタスクを削除",

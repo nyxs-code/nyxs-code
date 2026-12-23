@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { getTranslations } from "@/lib/i18n";
 
 const env = { id: "e1", name: "API", folder: "C:/work/api", worktree: false };
 let environments = [env];
@@ -13,6 +14,9 @@ vi.mock("@/lib/environments", () => ({
   useSavedEnvironments: () => environments,
 }));
 vi.mock("../EnvironmentDialog", () => ({ EnvironmentDialog: () => <div>new environment dialog</div> }));
+
+let github = "connected";
+vi.mock("@/lib/githubAuth", () => ({ useGithubStatus: () => ({ state: github, login: "me" }), connectGithub: vi.fn() }));
 
 const { WorkspaceSelector } = await import("../WorkspaceSelector");
 
@@ -39,6 +43,7 @@ afterEach(() => {
   cleanup();
   applyEnvironment.mockClear();
   environments = [env];
+  github = "connected";
 });
 
 describe("WorkspaceSelector shortcuts", () => {
@@ -76,5 +81,84 @@ describe("WorkspaceSelector shortcuts", () => {
     const e = press({ key: "¡", code: "Digit1", metaKey: true, altKey: true });
     expect(e.defaultPrevented).toBe(true);
     expect(applyEnvironment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the folder menu", () => {
+  const t = getTranslations("en-US");
+  const RECENT = ["C:/work/api", "C:/work/web", "C:/work/docs", "C:/work/tools", "C:/work/site"];
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
+  const open = (workspace: string | null = RECENT[0], recent = RECENT) => {
+    render(<WorkspaceSelector workspace={workspace} recentWorkspaces={recent} onSelect={onSelect} onClose={onClose} onPick={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+  };
+  const folders = () => screen.getAllByRole("menuitemradio").map((r) => r.textContent).filter((n) => n !== t.chatInput.startFromScratch);
+  const search = (text: string) => fireEvent.change(screen.getByLabelText(t.chatInput.searchFolders), { target: { value: text } });
+  afterEach(() => vi.clearAllMocks());
+
+  it("shows the first recent folders and the rest on request, the open one always among them", () => {
+    open("C:/work/site");
+    expect(folders()).toEqual(["api", "web", "site"]);
+    fireEvent.click(screen.getByText(t.chatInput.showMoreFolders.replace("{n}", "2")));
+    expect(folders()).toEqual(["api", "web", "docs", "tools", "site"]);
+  });
+
+  it("shows them all when they are few", () => {
+    open(RECENT[0], RECENT.slice(0, 4));
+    expect(folders()).toHaveLength(4);
+    expect(screen.queryByText(/^Show \d+ more$/)).toBeNull();
+  });
+
+  it("knows the open folder however its path is written", () => {
+    open("C:\\work\\api\\");
+    expect(folders()).toEqual(["api", "web", "docs"]);
+    expect(screen.getByRole("menuitemradio", { name: "api" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("finds folders and environments, also those behind Show more", () => {
+    environments = [{ ...env, name: "Night shift" }];
+    open();
+    search("too");
+    expect(folders()).toEqual(["tools"]);
+    fireEvent.keyDown(screen.getByLabelText(t.chatInput.searchFolders), { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith("C:/work/tools");
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    search("night");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Night shift/ }));
+    expect(applyEnvironment).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    search("nothing like it");
+    expect(screen.getByText(t.chatInput.noFolderMatches)).toBeTruthy();
+  });
+
+  it("takes a folder off the list, but not the open one", () => {
+    open();
+    const off = (name: string) => screen.queryByRole("button", { name: t.chatInput.removeRecent.replace("{name}", name) });
+    expect(off("api")).toBeNull();
+    fireEvent.click(off("web")!);
+    expect(onClose).toHaveBeenCalledWith("C:/work/web");
+    // Its row is gone, and the keys still reach the menu.
+    expect(document.activeElement).toBe(screen.getByLabelText(t.chatInput.searchFolders));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("has the environments in a submenu", () => {
+    open();
+    expect(screen.queryByText("Ctrl+Alt+1")).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: t.environments.title }));
+    expect(screen.getByText("Ctrl+Alt+1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: /New environment/ }));
+    expect(screen.getByText("new environment dialog")).toBeTruthy();
+  });
+
+  it("offers to connect GitHub only while it isn't", () => {
+    open();
+    expect(screen.queryByText(t.github.connect)).toBeNull();
+    cleanup();
+    github = "disconnected";
+    open();
+    expect(screen.getByText(t.github.connect)).toBeTruthy();
   });
 });

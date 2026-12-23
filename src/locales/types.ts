@@ -389,6 +389,11 @@ export interface Translations {
     voiceMicBlocked: string;
     voiceMicOpenSettings: string;
     startFromScratch: string;
+    searchFolders: string;
+    noFolderMatches: string;
+    showMoreFolders: string;
+    removeRecent: string;
+    openAFolder: string;
   };
   views: {
     clearFinished: string;

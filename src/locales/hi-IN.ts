@@ -375,6 +375,11 @@ const t: Translations = {
     voiceMicBlocked: "सिस्टम की गोपनीयता सेटिंग्स में ऐप्स के लिए माइक्रोफ़ोन बंद है।",
     voiceMicOpenSettings: "सेटिंग्स खोलें",
     startFromScratch: "शुरू से बनाएँ",
+    searchFolders: "फ़ोल्डर और एनवायरनमेंट खोजें",
+    noFolderMatches: "कोई मेल नहीं मिला",
+    showMoreFolders: "{n} और दिखाएँ",
+    removeRecent: "{name} को हाल की सूची से हटाएँ",
+    openAFolder: "फ़ोल्डर खोलें",
   },
   views: {
     clearFinished: "पूरे हुए कार्य हटाएँ",

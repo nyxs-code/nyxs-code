@@ -3,7 +3,6 @@ import { Book, Check, ChevronLeft, ChevronRight, Folder, Loader2, Lock, Search, 
 import { BranchMenuRow } from "@/components/branch/BranchMenuRow";
 import { useBranchPicker } from "@/components/branch/useBranchPicker";
 import { GithubMark } from "@/components/customize/logos";
-import { useGithubConnect } from "@/components/projects/useGithubConnect";
 import { useGithubRepos } from "@/components/projects/useGithubRepos";
 import { setCloudChosen, setCloudRepo, useCloudRepo } from "@/lib/cloud/cloudPlace";
 import { repoName } from "@/lib/cloud/cloudTexts";
@@ -14,6 +13,8 @@ import { useTranslations } from "@/lib/i18n";
 import { isCloudPath, isRemotePath } from "@/lib/remote";
 import { chosenFolder } from "@/lib/scratch";
 import { workspaceName } from "@/lib/workspace";
+import { MENU_LINE as LINE, MENU_ROW as ROW, MENU_TITLE as TITLE } from "./folderMenu";
+import { GithubConnectRow } from "./GithubConnectRow";
 
 /** An address with a host and an owner: what the cloud can clone. */
 const isHosted = (url: string) => /^[\w-]+(?:\.[\w-]+)+\/.+\/./.test(repoKey(url));
@@ -54,10 +55,6 @@ function typedRepo(query: string): string | null {
     return /^(https?:\/\/|ssh:\/\/|git@)\S+$/i.test(url) && isHosted(url) ? url : null;
 }
 
-const ROW = "w-full flex items-center gap-2 px-2 py-0.5 rounded-[5px] text-left transition-colors hover:bg-bg-200 dark:hover:bg-[#30302E]";
-const LINE = "my-1 h-px bg-bg-300 dark:bg-[#30302E]";
-const TITLE = "px-2 pt-0.5 pb-1 text-[12px] text-text-400";
-
 /** One of the things a session can start from. */
 function Choice({ icon: Icon, name, about, chosen, onPick }: { icon: typeof Book; name: string; about?: string; chosen: boolean; onPick: () => void }) {
     return (
@@ -90,7 +87,6 @@ export const CloudRepoSelector: React.FC<{
     const repo = useCloudRepo();
     const url = folder ? null : repo;
     const github = useGithubStatus();
-    const { waiting, error: connectError, connect } = useGithubConnect();
     const folders = [...new Set([...(folder ? [folder] : []), ...recentWorkspaces])];
     const projects = useProjectRepos(folders.filter((f) => !isRemotePath(f)), open);
     const q = query.trim().toLowerCase();
@@ -131,7 +127,7 @@ export const CloudRepoSelector: React.FC<{
     const typed = typedRepo(query);
     const scratch = !all && matches(tc.startFromScratch);
     const rows = scratch || showsChosen || !!typed || shownProjects.length + shownFolders.length + repos.length > 0;
-    const error = found.error || connectError;
+    const error = found.error;
     const Icon = isCloudPath(folder) ? Folder : folder || url ? Book : SquarePen;
 
     return (
@@ -222,11 +218,7 @@ export const CloudRepoSelector: React.FC<{
                         <>
                             <div className={LINE} />
                             {github.state === "disconnected" ? (
-                                <button type="button" role="menuitem" onClick={() => void connect()} className={ROW}>
-                                    <GithubMark className="w-3.5 h-3.5 shrink-0 text-text-400" />
-                                    <span className="flex-1 text-[13px] leading-5 text-text-100">{waiting ? tg.waiting : tg.connect}</span>
-                                    {waiting && <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-text-400" />}
-                                </button>
+                                <GithubConnectRow iconClass="w-3.5 h-3.5" />
                             ) : (
                                 <button type="button" role="menuitem" onClick={() => setAll(true)} className={ROW}>
                                     <GithubMark className="w-3.5 h-3.5 shrink-0 text-text-400" />
