@@ -1,8 +1,9 @@
 ; Hooks Tauri's NSIS installer runs (bundle.windows.nsis.installerHooks in tauri.conf.json).
 
-; Nyxs Video is this same program started with --video (src-tauri/src/video_window.rs), so one
-; installer gives both apps. Its shortcuts carry the AppUserModelID its window sets: without it a
-; pinned shortcut and the open window would take two taskbar buttons.
+; Nyxs Video is this same program started with --video, in a process of its own
+; (src-tauri/src/app_kind.rs), so one installer gives both apps. Its shortcuts carry the
+; AppUserModelID that process sets: without it a pinned shortcut and the open window would take two
+; taskbar buttons.
 !define NYXS_VIDEO_NAME "Nyxs Video"
 !define NYXS_VIDEO_AUMID "com.nyxs.desktop.video"
 ; video_window.rs looks for it next to the program, for the icon of a window pinned from the taskbar.
@@ -12,6 +13,183 @@
 ; Written once the installer has made Nyxs Video's shortcuts. An update makes them only while it's
 ; missing: the first update that brings Nyxs Video adds them, and one the user deleted stays deleted.
 !define NYXS_VIDEO_DONE "NyxsVideoShortcuts"
+; Which apps the user chose: "code", "video" or "both", next to the install's folder. Nothing there
+; means both. The app reads it and changes it when the other one is added (src-tauri/src/chosen_apps.rs).
+!define NYXS_APPS "NyxsApps"
+
+; "0" once an app isn't wanted, anything else when it is. Compared as text: an empty one is a yes.
+Var NyxsCodeWanted
+Var NyxsVideoWanted
+; The name of the app the last page opens.
+Var NyxsOpens
+Var NyxsAppsDialog
+Var NyxsCodeBox
+Var NyxsVideoBox
+Var NyxsAppsNote
+Var NyxsBoldFont
+
+; What the last install chose. Before any page: "uninstall before installing" deletes it.
+!define MUI_CUSTOMFUNCTION_GUIINIT NyxsReadApps
+!macro NYXS_READ_APPS
+  Push $0
+  ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" "${NYXS_APPS}"
+  ${If} $0 == "code"
+    StrCpy $NyxsVideoWanted "0"
+  ${ElseIf} $0 == "video"
+    StrCpy $NyxsCodeWanted "0"
+  ${EndIf}
+  Pop $0
+!macroend
+
+; The page's texts need the languages loaded, and this is what Tauri runs right after them.
+!macroundef MUI_RESERVEFILE_LANGDLL
+!macro MUI_RESERVEFILE_LANGDLL
+  ReserveFile /plugin LangDLL.dll
+  !include /CHARSET=UTF8 "${NYXS_HOOKS_DIR}\installer-texts.nsh"
+!macroend
+
+; A label that paints itself whole. nsDialogs' own are transparent, and the names were sometimes left
+; undrawn for a moment after a click on a box.
+!macro NYXS_LABEL x y w h text
+  nsDialogs::CreateControl ${__NSD_Label_CLASS} ${__NSD_Label_STYLE} 0 ${x} ${y} ${w} ${h} "${text}"
+!macroend
+
+; An app's row: its box, icon, name and what it is. The box carries the name too, for screen readers;
+; it is only as wide as the square, so the name isn't drawn twice.
+!macro NYXS_APP_ROW y name desc icon box click
+  !define /redef /math NYXS_BOX_Y ${y} + 6
+  !define /redef /math NYXS_NAME_Y ${y} + 1
+  !define /redef /math NYXS_DESC_Y ${y} + 10
+  System::Call 'user32::GetDpiForWindow(p $HWNDPARENT) i.r1'
+  ${If} $1 = 0
+    StrCpy $1 96
+  ${EndIf}
+  ${NSD_CreateCheckbox} 0 ${NYXS_BOX_Y}u 9u 9u "${name}"
+  Pop ${box}
+  ${NSD_OnClick} ${box} NyxsAppsChanged
+  ; 13 px at 96 dpi, as Windows draws the square; its height and place stay (0x16: SWP_NOMOVE,
+  ; SWP_NOZORDER and SWP_NOACTIVATE).
+  System::Call 'user32::GetWindowRect(p ${box}, @ r3)'
+  System::Call '*$3(i, i.r4, i, i.r5)'
+  IntOp $5 $5 - $4
+  IntOp $4 $1 * 13
+  IntOp $4 $4 + 95
+  IntOp $4 $4 / 96
+  System::Call 'user32::SetWindowPos(p ${box}, p 0, i 0, i 0, i r4, i r5, i 0x16)'
+  ${NSD_CreateIcon} 17u ${y}u 32 32 ""
+  Pop $0
+  ; 32 px at 96 dpi, and as much larger as the rest of the window.
+  IntOp $1 $1 * 32
+  IntOp $1 $1 / 96
+  System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\${icon}", i ${IMAGE_ICON}, i r1, i r1, i ${LR_LOADFROMFILE}) p.r2'
+  SendMessage $0 ${STM_SETIMAGE} ${IMAGE_ICON} $2
+  ${NSD_OnClick} $0 ${click}
+  !insertmacro NYXS_LABEL 46u ${NYXS_NAME_Y}u -46u 9u "${name}"
+  Pop $0
+  SendMessage $0 ${WM_SETFONT} $NyxsBoldFont 0
+  ${NSD_OnClick} $0 ${click}
+  !insertmacro NYXS_LABEL 46u ${NYXS_DESC_Y}u -46u 10u "${desc}"
+  Pop $0
+  ${NSD_OnClick} $0 ${click}
+!macroend
+
+!macro NYXS_APPS_PAGE
+  Function NyxsReadApps
+    !insertmacro NYXS_READ_APPS
+  FunctionEnd
+
+  Function NyxsAppsPage
+    ; An update keeps what was chosen.
+    ${If} $PassiveMode = 1
+    ${OrIf} $UpdateMode = 1
+      Abort
+    ${EndIf}
+    !insertmacro MUI_HEADER_TEXT "$(nyxsAppsTitle)" "$(nyxsAppsSubtitle)"
+    File "/oname=$PLUGINSDIR\nyxs-code.ico" "${NYXS_HOOKS_DIR}\..\icons\icon.ico"
+    File "/oname=$PLUGINSDIR\nyxs-video.ico" "${NYXS_HOOKS_DIR}\..\icons\video\icon.ico"
+    CreateFont $NyxsBoldFont "$(^Font)" "$(^FontSize)" 700
+    nsDialogs::Create 1018
+    Pop $NyxsAppsDialog
+    !insertmacro NYXS_LABEL 0 0 100% 18u "$(nyxsAppsText)"
+    Pop $0
+    !insertmacro NYXS_APP_ROW 20 "Nyxs Code" "$(nyxsAppsCode)" "nyxs-code.ico" $NyxsCodeBox NyxsToggleCode
+    !insertmacro NYXS_APP_ROW 51 "Nyxs Video" "$(nyxsAppsVideo)" "nyxs-video.ico" $NyxsVideoBox NyxsToggleVideo
+    !insertmacro NYXS_LABEL 0 122u 100% 18u ""
+    Pop $NyxsAppsNote
+    ${If} $NyxsCodeWanted != "0"
+      ${NSD_Check} $NyxsCodeBox
+    ${EndIf}
+    ${If} $NyxsVideoWanted != "0"
+      ${NSD_Check} $NyxsVideoBox
+    ${EndIf}
+    Call NyxsKeepApps
+    nsDialogs::Show
+  FunctionEnd
+
+  ; Kept at each change, not when leaving: "Back" leaves without a word.
+  Function NyxsKeepApps
+    Push $0
+    Push $1
+    ${NSD_GetState} $NyxsCodeBox $NyxsCodeWanted
+    ${NSD_GetState} $NyxsVideoBox $NyxsVideoWanted
+    IntOp $1 $NyxsCodeWanted + $NyxsVideoWanted
+    ${If} $1 = 0
+      ${NSD_SetText} $NyxsAppsNote "$(nyxsAppsNone)"
+    ${ElseIf} $1 = 1
+      ${NSD_SetText} $NyxsAppsNote "$(nyxsAppsLater)"
+    ${Else}
+      ${NSD_SetText} $NyxsAppsNote ""
+    ${EndIf}
+    GetDlgItem $0 $HWNDPARENT 1
+    EnableWindow $0 $1
+    Pop $1
+    Pop $0
+  FunctionEnd
+
+  Function NyxsAppsChanged
+    Pop $0
+    Call NyxsKeepApps
+  FunctionEnd
+
+  Function NyxsToggleCode
+    Pop $0
+    SendMessage $NyxsCodeBox ${BM_CLICK} 0 0
+  FunctionEnd
+
+  Function NyxsToggleVideo
+    Pop $0
+    SendMessage $NyxsVideoBox ${BM_CLICK} 0 0
+  FunctionEnd
+
+  ; The last page's "Open…" and its name.
+  Function NyxsNameOpened
+    StrCpy $NyxsOpens "Nyxs Code"
+    ${If} $NyxsCodeWanted == "0"
+      StrCpy $NyxsOpens "${NYXS_VIDEO_NAME}"
+    ${EndIf}
+  FunctionEnd
+
+  Function NyxsOpenChosen
+    ${If} $NyxsCodeWanted == "0"
+      nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "--video"
+    ${Else}
+      Call RunMainBinary
+    ${EndIf}
+  FunctionEnd
+!macroend
+
+; Tauri has no hook between its pages: this one goes in with the folder's, which comes next. The
+; rest of the macro is Modern UI's own (Contrib\Modern UI 2\Pages\Directory.nsh).
+!macroundef MUI_PAGE_DIRECTORY
+!macro MUI_PAGE_DIRECTORY
+  Page custom NyxsAppsPage
+  !insertmacro NYXS_APPS_PAGE
+  !verbose push
+  !verbose ${MUI_VERBOSE}
+  !insertmacro MUI_PAGE_INIT
+  !insertmacro MUI_PAGEDECLARATION_DIRECTORY
+  !verbose pop
+!macroend
 
 ; Tauri's SetLnkAppUserModelId always writes BUNDLEID (Nyxs' own ID); this takes the ID to write.
 !macro NYXS_SET_LNK_AUMID shortcut id
@@ -39,14 +217,18 @@
   ${EndIf}
 !macroend
 
+!macro NYXS_VIDEO_SHORTCUT video
+  CreateShortcut "${video}" "$INSTDIR\${MAINBINARYNAME}.exe" "--video" "$INSTDIR\${NYXS_VIDEO_ICON}" 0
+  !insertmacro NYXS_SET_LNK_AUMID "${video}" "${NYXS_VIDEO_AUMID}"
+!macroend
+
 ; Makes Nyxs Video's shortcut only where Nyxs' own one of this install is: that follows every
 ; choice the installer made for Nyxs (desktop checkbox, /NS, silent or passive).
 !macro NYXS_VIDEO_SHORTCUT_BESIDE nyxs video
   !insertmacro IsShortcutTarget "${nyxs}" "$INSTDIR\${MAINBINARYNAME}.exe"
   Pop $ShortcutTargetMatches
   ${If} $ShortcutTargetMatches = 1
-    CreateShortcut "${video}" "$INSTDIR\${MAINBINARYNAME}.exe" "--video" "$INSTDIR\${NYXS_VIDEO_ICON}" 0
-    !insertmacro NYXS_SET_LNK_AUMID "${video}" "${NYXS_VIDEO_AUMID}"
+    !insertmacro NYXS_VIDEO_SHORTCUT "${video}"
   ${EndIf}
 !macroend
 
@@ -63,12 +245,32 @@
 !macroend
 
 ; As Tauri removes Nyxs' shortcuts: only one that starts this install.
-!macro NYXS_VIDEO_REMOVE_SHORTCUT shortcut
+!macro NYXS_REMOVE_SHORTCUT shortcut
   !insertmacro IsShortcutTarget "${shortcut}" "$INSTDIR\${MAINBINARYNAME}.exe"
   Pop $ShortcutTargetMatches
   ${If} $ShortcutTargetMatches = 1
     !insertmacro UnpinShortcut "${shortcut}"
     Delete "${shortcut}"
+  ${EndIf}
+!macroend
+
+; Leaves only the shortcuts of the apps chosen. After making them: Nyxs Video's go where Nyxs' are,
+; and Tauri always makes those.
+!macro NYXS_REMOVE_UNWANTED name
+  !if "${STARTMENUFOLDER}" != ""
+    !insertmacro NYXS_REMOVE_SHORTCUT "$SMPROGRAMS\$AppStartMenuFolder\${name}.lnk"
+  !else
+    !insertmacro NYXS_REMOVE_SHORTCUT "$SMPROGRAMS\${name}.lnk"
+  !endif
+  !insertmacro NYXS_REMOVE_SHORTCUT "$DESKTOP\${name}.lnk"
+!macroend
+
+!macro NYXS_KEEP_ONLY_WANTED
+  ${If} $NyxsVideoWanted == "0"
+    !insertmacro NYXS_REMOVE_UNWANTED "${NYXS_VIDEO_NAME}"
+  ${EndIf}
+  ${If} $NyxsCodeWanted == "0"
+    !insertmacro NYXS_REMOVE_UNWANTED "${PRODUCTNAME}"
   ${EndIf}
 !macroend
 
@@ -154,6 +356,10 @@
 ; folder is chosen and before any file is copied, so pointing $INSTDIR back keeps the update in
 ; place. Only in update mode: a manual install keeps the folder the user picked on the page.
 !macro NSIS_HOOK_PREINSTALL
+  ; Without a window nothing has read it yet.
+  ${If} ${Silent}
+    !insertmacro NYXS_READ_APPS
+  ${EndIf}
   ${If} $UpdateMode = 1
     Push $0
     ReadRegStr $0 SHCTX "Software\Nyxs Code\Nyxs" ""
@@ -186,19 +392,44 @@
     ${EndIf}
     WriteRegStr SHCTX "${MANUPRODUCTKEY}" "${NYXS_VIDEO_DONE}" "1"
   ${EndIf}
+  ${If} $UpdateMode <> 1
+    !insertmacro NYXS_KEEP_ONLY_WANTED
+    StrCpy $R0 "both"
+    ${If} $NyxsVideoWanted == "0"
+      StrCpy $R0 "code"
+    ${ElseIf} $NyxsCodeWanted == "0"
+      StrCpy $R0 "video"
+      ; "Run on startup" opens Nyxs Code.
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ${EndIf}
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "${NYXS_APPS}" "$R0"
+  ${EndIf}
+  Call NyxsNameOpened
   Pop $R0
 !macroend
 
-; The finish page's "desktop shortcut" checkbox makes Nyxs Video's shortcut too.
+; The finish page's "desktop shortcut" checkbox makes those of the apps chosen, and "Open" opens
+; Nyxs Code, or Nyxs Video when it's the only one.
 !macro NSIS_HOOK_PREFINISHPAGE
   Function NyxsCreateDesktopShortcuts
+    ; Without Nyxs Code, its shortcut isn't made and deleted again: it would flash on the desktop.
+    ${If} $NyxsCodeWanted == "0"
+      ${If} $NoShortcutMode <> 1
+        !insertmacro NYXS_VIDEO_SHORTCUT "$DESKTOP\${NYXS_VIDEO_NAME}.lnk"
+      ${EndIf}
+      Return
+    ${EndIf}
     Call CreateOrUpdateDesktopShortcut
     ${If} $UpdateMode <> 1
+    ${AndIf} $NyxsVideoWanted != "0"
       !insertmacro NYXS_VIDEO_DESKTOP_SHORTCUT
     ${EndIf}
   FunctionEnd
   !undef MUI_FINISHPAGE_SHOWREADME_FUNCTION
   !define MUI_FINISHPAGE_SHOWREADME_FUNCTION NyxsCreateDesktopShortcuts
+  !undef MUI_FINISHPAGE_RUN_FUNCTION
+  !define MUI_FINISHPAGE_RUN_FUNCTION NyxsOpenChosen
+  !define MUI_FINISHPAGE_RUN_TEXT "$(nyxsOpen)"
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -211,12 +442,13 @@
   ${If} $UpdateMode <> 1
     !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
     ${If} $AppStartMenuFolder != ""
-      !insertmacro NYXS_VIDEO_REMOVE_SHORTCUT "$SMPROGRAMS\$AppStartMenuFolder\${NYXS_VIDEO_NAME}.lnk"
+      !insertmacro NYXS_REMOVE_SHORTCUT "$SMPROGRAMS\$AppStartMenuFolder\${NYXS_VIDEO_NAME}.lnk"
       ; Tauri left it while Nyxs Video's shortcut was still in it.
       RMDir "$SMPROGRAMS\$AppStartMenuFolder"
     ${EndIf}
-    !insertmacro NYXS_VIDEO_REMOVE_SHORTCUT "$SMPROGRAMS\${NYXS_VIDEO_NAME}.lnk"
-    !insertmacro NYXS_VIDEO_REMOVE_SHORTCUT "$DESKTOP\${NYXS_VIDEO_NAME}.lnk"
+    !insertmacro NYXS_REMOVE_SHORTCUT "$SMPROGRAMS\${NYXS_VIDEO_NAME}.lnk"
+    !insertmacro NYXS_REMOVE_SHORTCUT "$DESKTOP\${NYXS_VIDEO_NAME}.lnk"
     DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "${NYXS_VIDEO_DONE}"
+    DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "${NYXS_APPS}"
   ${EndIf}
 !macroend
