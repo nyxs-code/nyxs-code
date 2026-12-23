@@ -24,6 +24,10 @@ const args = new Set(process.argv.slice(2));
 const win = process.platform === "win32";
 const ZERO = /^0+$/;
 
+// `git -c … push` hands its options to the hook, and from there to every git a test starts: a
+// credential.helper given that way failed a test that sets its own. CI has none.
+delete process.env.GIT_CONFIG_PARAMETERS;
+
 // With `stdio: "ignore"` there's no output to return: null.
 const git = (argv, opts = {}) => (execFileSync("git", argv, { cwd: repo, encoding: "utf8", maxBuffer: 1 << 28, ...opts }) ?? "").trim();
 const lines = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean);
