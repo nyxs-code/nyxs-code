@@ -25,6 +25,9 @@ async function programFor(source: string): Promise<ShaderProgram> {
   return p;
 }
 
+/** A scene that stopped fades out (0.4 s) before its place in the graphics card is given back. */
+const FADED_MS = 600;
+
 export function ShaderLayer({ root, entry, module, values, still }: { root: string; entry?: string; module: string; values?: Record<string, number>; still: RefObject<HTMLImageElement | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const valuesRef = useRef(values);
@@ -46,6 +49,22 @@ export function ShaderLayer({ root, entry, module, values, still }: { root: stri
     let feedDispose: (() => void) | null = null;
     const el = canvas.current;
     let offFront: (() => void) | null = null;
+    let stopped = false;
+    const release = () => {
+      offFront?.();
+      offFront = null;
+      player?.dispose();
+      player = null;
+      feedDispose?.();
+      feedDispose = null;
+    };
+    /** It won't play again on this canvas: the image stays in its place. */
+    const giveUp = () => {
+      if (stopped) return;
+      stopped = true;
+      setTimeout(release, FADED_MS);
+      if (!dead) setReady(false);
+    };
     void (async () => {
       try {
         const source = await invoke<string>("nyxs_read_text", { path });
@@ -57,10 +76,10 @@ export function ShaderLayer({ root, entry, module, values, still }: { root: stri
         feedDispose = feed.dispose;
         player = new ShaderPlayer(el, program, () => ({ pointers: feed.read(), composer: feedMod.composerRect(), values: valuesRef.current ?? {} }), (reason) => {
           console.warn(`[theme shader] ${module} stopped: ${reason}`);
-          if (!dead) setReady(false);
+          giveUp();
         });
         await player.prepare();
-        if (dead) return;
+        if (dead || stopped) return;
         // The still is taken once it has loaded (the player waits for it).
         if (still.current) player.setScene(still.current);
         const playing = player;
@@ -71,14 +90,12 @@ export function ShaderLayer({ root, entry, module, values, still }: { root: stri
         setReady(true);
       } catch (e) {
         console.warn(`[theme shader] ${module} isn't played: ${e instanceof Error ? e.message : String(e)}`);
-        if (!dead) setReady(false);
+        giveUp();
       }
     })();
     return () => {
       dead = true;
-      offFront?.();
-      player?.dispose();
-      feedDispose?.();
+      release();
     };
   }, [root, entry, module, reduced, still]);
 

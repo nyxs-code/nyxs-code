@@ -102,6 +102,8 @@ export interface CloudSessionsDeps {
   /** Whether the account could use the cloud last time, and where to keep it. */
   known?: { read: () => CloudAccess; write: (access: CloudAccess) => void };
   times?: Partial<CloudTimes>;
+  /** `FILES_KEPT`, for the tests. */
+  filesKept?: number;
   /** Takes what Nyxs was closed with before its session was made, in the order it was written. */
   unmade?: (messages: UnmadeMessage[]) => void;
 }
@@ -176,7 +178,9 @@ const copyOf = (session: string) => `${COPY_PREFIX}${session}`;
 /** Conversations read lately that stay in memory once closed. */
 const KEEP_READ = 6;
 const SAVE_MS = 1500;
-const SAVE_WORKING_MS = 15_000;
+const SAVE_WORKING_MS = 60_000;
+/** The list while sessions work: every step of any of them changes it, and the server has it. */
+const SAVE_LIST_MS = 15_000;
 /** Most of what is sent has its answer by then, and never gets to the disk. */
 const SAVE_PENDING_MS = 800;
 /** Going from a session to another and back, or drawing the pane again, isn't closing it. */
@@ -267,10 +271,15 @@ export class CloudSessions {
   private swept = false;
   private pendingTimer: ReturnType<typeof setTimeout> | undefined;
   private indexTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When `indexTimer` goes off. */
+  private indexAt = 0;
   /** The file is there and couldn't be read: it isn't saved over. */
   private pendingUnread = false;
 
-  constructor({ api, copies, device, known, times, unmade }: CloudSessionsDeps) {
+  private readonly filesKept: number;
+
+  constructor({ api, copies, device, known, times, unmade, filesKept }: CloudSessionsDeps) {
+    this.filesKept = filesKept ?? FILES_KEPT;
     this.api = api;
     this.copies = orderedCopies(copies);
     this.device = device;
@@ -322,7 +331,8 @@ export class CloudSessions {
   exists = (id: string): boolean => !this.gone.has(id) && this.has(id);
 
   private shownRows(): CloudSessionRow[] {
-    const out = [...this.rows.values()].map((row) => ({ ...row, ...this.patches.get(row.id) }));
+    // The same object while nothing in it changes, so what is drawn from one row stays as it is.
+    const out = [...this.rows.values()].map((row) => (this.patches.has(row.id) ? { ...row, ...this.patches.get(row.id) } : row));
     for (const { session, create, message, at } of this.sends) {
       if (!create || this.rows.has(session) || this.gone.has(session)) continue;
       const when = new Date(at).toISOString();
@@ -445,9 +455,16 @@ export class CloudSessions {
     this.dropFile(key);
     this.files.set(key, url);
     this.filesSize += url.length;
-    for (const old of [...this.files.keys()]) {
-      if (this.filesSize <= FILES_KEPT || old === key) break;
-      this.dropFile(old);
+    this.trimFiles(key);
+  }
+
+  /** Lets go of the oldest pictures, but not of an open session's, which would be asked for again at
+   *  once and push another one out, on and on, nor of the ones on their way. */
+  private trimFiles(latest?: string): void {
+    for (const [key, url] of [...this.files]) {
+      if (this.filesSize <= this.filesKept) return;
+      if (key === latest || url === null || this.open.has(key.slice(0, key.lastIndexOf("/")))) continue;
+      this.dropFile(key);
     }
   }
 
@@ -565,9 +582,14 @@ export class CloudSessions {
     return this.reading;
   }
 
-  private saveIndex(now = false): void {
+  /** `wait`: how long it can wait; a shorter one brings forward what was waiting. */
+  private saveIndex(now = false, wait = SAVE_MS): void {
     if (!now) {
-      this.indexTimer ??= setTimeout(() => this.saveIndex(true), SAVE_MS);
+      const at = Date.now() + wait;
+      if (this.indexTimer && this.indexAt <= at) return;
+      clearTimeout(this.indexTimer);
+      this.indexAt = at;
+      this.indexTimer = setTimeout(() => this.saveIndex(true), wait);
       return;
     }
     clearTimeout(this.indexTimer);
@@ -642,6 +664,7 @@ export class CloudSessions {
 
   private takeAccount(frames: SseFrame[]): void {
     let list = false;
+    let wait = SAVE_LIST_MS;
     for (const frame of frames) {
       const data = parse<unknown>(frame.data);
       if (!data) continue;
@@ -649,6 +672,7 @@ export class CloudSessions {
         this.setAccess("yes");
         this.takeIndex((data as { sessions?: CloudSessionRow[] }).sessions ?? []);
         list = true;
+        wait = SAVE_MS;
         // There is a server again: whatever waits for one needn't wait longer.
         this.kick();
       } else if (frame.event === "session") {
@@ -658,10 +682,11 @@ export class CloudSessions {
       else if (frame.event === "deleted") {
         this.forget((data as { id: string }).id);
         list = true;
+        wait = SAVE_MS;
       } else if (frame.event === "machine") this.takeMachine(data as CloudMachine);
     }
     if (!list) return;
-    this.saveIndex();
+    this.saveIndex(false, wait);
     this.changedAll();
   }
 
@@ -772,6 +797,7 @@ export class CloudSessions {
     clearTimeout(o.graceTimer);
     clearTimeout(o.closeTimer);
     if (this.open.get(o.id) === o) this.open.delete(o.id);
+    this.trimFiles();
     if (keep) this.saveView(o);
     clearTimeout(o.saveTimer);
     if (!keep || !o.ready) return;

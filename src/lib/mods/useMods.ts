@@ -76,11 +76,12 @@ export function useMods(o: {
     return () => window.removeEventListener(PLUGINS_CHANGED_EVENT, reload);
   }, []);
 
-  const version = useSyncExternalStore(modHost.subscribe, modHost.getVersion);
-  const theme = modHost.theme(key);
+  // Each on its own, and not the host's version: App is drawn again with this, and the version moves
+  // up to three times each time a chat opens, also without any mod.
+  const theme = useSyncExternalStore(modHost.subscribe, () => modHost.theme(key));
   // A session whose mods haven't loaded yet, or have an old look, has no known one: painting
   // "none" or the old one meanwhile flashed other colors for a moment when switching to it.
-  const known = modHost.isLookKnown(key);
+  const known = useSyncExternalStore(modHost.subscribe, () => modHost.isLookKnown(key));
   const custom = useCustomTheme();
   // A session's own look (a mod's theme) wins over the one chosen in Settings, which is drawn
   // otherwise, also while the session's look isn't known yet; taking it off must clear its colors.
@@ -96,11 +97,8 @@ export function useMods(o: {
     customPainted.current = Boolean(themed && custom && !sessionLook);
   }, [theme, known, themed, custom]);
 
-  const commands = useMemo(
-    () => modHost.commands(key).map((c) => ({ name: c.name, description: c.description })),
-    // `version` changes whenever a mod registers or drops a command.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, version],
-  );
+  // As text, which is the same while the commands are.
+  const listed = useSyncExternalStore(modHost.subscribe, () => JSON.stringify(modHost.commands(key).map((c) => ({ name: c.name, description: c.description }))));
+  const commands = useMemo(() => JSON.parse(listed) as { name: string; description: string }[], [listed]);
   return { modKey: key, modCommands: commands };
 }

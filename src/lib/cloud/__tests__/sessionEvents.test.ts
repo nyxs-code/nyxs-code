@@ -434,6 +434,42 @@ describe("secrets", () => {
     expect(watch(h.out)).toEqual(replay(h.events()));
   });
 
+  it("stay out of the tools that are done, also one that becomes a secret while the reply goes on", async () => {
+    const LATER = "ghp_another-secret-0987654321";
+    let one = redactor();
+    const h = host({}, () => one);
+    await h.turn(async (o) => {
+      o.onTool("t", { name: "Bash", detail: `curl -H ${SECRET}`, output: `${SECRET} and ${LATER}`, endedAt: 1 });
+      await pause(200);
+      for (let i = 0; i < 5; i++) {
+        o.onChunk(`word ${i} `);
+        await pause(60);
+      }
+      one = createRedactor([SECRET, LATER]);
+      const before = h.out.length;
+      o.onChunk("and more");
+      await pause(STORE_MS + 100);
+      expect(JSON.stringify(h.out.slice(before))).not.toContain(LATER);
+    });
+    expect(JSON.stringify(h.out)).not.toContain("SUPER");
+    expect(replay(h.events()).messages[1].toolData?.t).toMatchObject({ output: "[redacted] and [redacted]", detail: "curl -H [redacted]" });
+    expect(watch(h.out)).toEqual(replay(h.events()));
+  });
+
+  it("a tool that goes on changing is told with each change", async () => {
+    const h = host();
+    await h.turn(async (o) => {
+      o.onTool("t", { name: "Bash", detail: "npm test", output: "first", endedAt: 1 });
+      o.onChunk("a ");
+      await pause(200);
+      o.onTool("t", { name: "Bash", detail: "npm test", output: "second", endedAt: 2 });
+      o.onChunk("b");
+      await pause(200);
+      expect(watch(h.out).messages[1].toolData?.t.output).toBe("second");
+    });
+    expect(replay(h.events()).messages[1].toolData?.t.output).toBe("second");
+  });
+
   it("what only looked like the start of one comes out when the text ends", async () => {
     const one = redactor();
     const h = host({}, () => one);

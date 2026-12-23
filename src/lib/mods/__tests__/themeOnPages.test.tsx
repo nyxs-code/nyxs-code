@@ -13,7 +13,6 @@ vi.mock("@/lib/mods/io", () => ({
     activate: () => {},
     reloadInstalled: () => {},
     subscribe: () => () => {},
-    getVersion: () => 1,
     theme: () => theme,
     isLookKnown: () => true,
     commands: () => [],

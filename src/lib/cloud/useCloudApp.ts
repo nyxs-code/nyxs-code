@@ -110,6 +110,19 @@ export interface CloudApp {
 
 const NONE: SessionSummary[] = [];
 
+/** Each row's summary, with this PC's folder it was made with: only the row that changed gets a new
+ *  one, and the sidebar draws only that one again. */
+const summaries = new WeakMap<CloudSessionRow, { folder: string | undefined; summary: SessionSummary }>();
+
+export function summaryOf(row: CloudSessionRow, folderOf: (key: string) => string | undefined): SessionSummary {
+  let folder: string | undefined;
+  const summary = cloudSummaryOf(row, (key) => (folder = folderOf(key)));
+  const last = summaries.get(row);
+  if (last && last.folder === folder) return last.summary;
+  summaries.set(row, { folder, summary });
+  return summary;
+}
+
 /** `leave`: the open session was deleted, here or on another device. */
 export function useCloudApp(activeId: string | null, workspaces: string[], leave: () => void): CloudApp {
   useCloudSessionsStart();
@@ -129,7 +142,7 @@ export function useCloudApp(activeId: string | null, workspaces: string[], leave
   const folders = useRepoFolders(workspaces, list.rows.length > 0);
   const [recents, archived] = useMemo(() => {
     if (!list.rows.length) return [NONE, NONE];
-    const all = list.rows.map((r) => cloudSummaryOf(r, (key) => folders.get(key)));
+    const all = list.rows.map((r) => summaryOf(r, (key) => folders.get(key)));
     return [all.filter((s) => !s.archived), all.filter((s) => s.archived)];
   }, [list.rows, folders]);
   const workingIds = useStableSet(list.rows.filter((r) => r.status === "working" || r.status === "queued").map((r) => r.id));

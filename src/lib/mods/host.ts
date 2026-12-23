@@ -75,6 +75,8 @@ interface CommandReg {
 /** Everything one session's mods share: what Claude Code keeps per session. */
 interface Ctx {
   key: string;
+  /** Moves when only this session's own changed: a status line, a state, a drawing to ask for again. */
+  version: number;
   mods: LoadedMod[];
   theme: StandingTheme | null;
   commands: Map<string, CommandReg>;
@@ -165,7 +167,7 @@ export class ModHost {
   toasts: ModToast[] = [];
   activeKey: string | null = null;
   /** `status()`'s last list per session, the same array until the next change. */
-  private statusLists = new Map<string, { version: number; list: { plugin: string; text: string }[] }>();
+  private statusLists = new Map<string, { version: string; list: { plugin: string; text: string }[] }>();
   /** Each plugin's `$.store` as last written from here, to tell an outdated session without reading the disk. */
   private storeNow = new Map<string, string>();
 
@@ -183,10 +185,14 @@ export class ModHost {
     return () => this.listeners.delete(fn);
   };
 
-  getVersion = (): number => this.version;
+  /** What a session shows changed when this did. A mod's clock in one that isn't on screen moves
+   *  only its own. */
+  versionOf = (key: string): string => `${this.version}:${this.ctxs.get(key)?.version ?? 0}`;
 
-  private emit(): void {
-    this.version++;
+  /** `c`: only what that session shows changed. */
+  private emit(c?: Ctx): void {
+    if (c) c.version++;
+    else this.version++;
     for (const fn of this.listeners) fn();
   }
 
@@ -195,6 +201,7 @@ export class ModHost {
     if (!c) {
       c = {
         key,
+        version: 0,
         mods: [],
         theme: null,
         commands: new Map(),
@@ -311,12 +318,15 @@ export class ModHost {
   private async startMod(c: Ctx, ref: ModRef, compiled?: { script: string; hash: string }): Promise<LoadedMod> {
     const old = c.mods.find((m) => m.ref.plugin === ref.plugin);
     let mod: LoadedMod;
+    let started: LoadedMod["worker"] = null;
     try {
       const out = compiled ?? (await compileMod(ref, this.io.readText));
-      const worker = this.io.makeWorker(ref.plugin, out.script, (path, args) => this.call(c, ref, path, args));
+      const worker = (started = this.io.makeWorker(ref.plugin, out.script, (path, args) => this.call(c, ref, path, args)));
       await worker.ready;
       mod = { ref, worker, hash: out.hash, script: out.script };
     } catch (e) {
+      // Its thread is there all the same, and nothing else would end it.
+      started?.terminate();
       mod = { ref, worker: null, hash: compiled?.hash ?? "", error: errorText(e) };
       console.warn(`[mod ${ref.plugin}] not loaded: ${mod.error}`);
     }
@@ -550,9 +560,10 @@ export class ModHost {
     const c = key ? this.ctxs.get(key) : undefined;
     if (!key || !c) return NO_STATUS;
     const kept = this.statusLists.get(key);
-    if (kept?.version === this.version) return kept.list;
+    const version = this.versionOf(key);
+    if (kept?.version === version) return kept.list;
     const list = [...c.status].map(([plugin, text]) => ({ plugin, text }));
-    this.statusLists.set(key, { version: this.version, list });
+    this.statusLists.set(key, { version, list });
     return list;
   }
 
@@ -650,14 +661,14 @@ export class ModHost {
         const text = args[0];
         if (text === undefined || text === null || text === "") c.status.delete(plugin);
         else c.status.set(plugin, String(text).slice(0, 10_000));
-        this.emit();
+        this.emit(c);
         return undefined;
       }
       case "ui.log":
         this.log(plugin, String(args[0] ?? ""), (args[1] as { to?: string } | undefined)?.to);
         return undefined;
       case "ui.invalidate":
-        this.emit();
+        this.emit(c);
         return undefined;
       case "ui.place":
         // Rows placed in the transcript aren't drawn yet: the mod draws above the prompt instead.
@@ -697,7 +708,7 @@ export class ModHost {
         const ifVersion = (args[2] as { ifVersion?: number } | undefined)?.ifVersion;
         if (ifVersion !== undefined && ifVersion !== version) return { isSet: false, version };
         c.state.set(k, { value: args[1], version: version + 1 });
-        this.emit();
+        this.emit(c);
         return { isSet: true, version: version + 1 };
       }
       case "session.id":

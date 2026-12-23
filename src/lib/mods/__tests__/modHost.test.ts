@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compileMod, type ModRef } from "../compile";
+import { ModWorker } from "../modWorker";
 import { isElement, type RenderElement, type RenderNode } from "../types";
 import { makeHost } from "./harness";
 
@@ -96,6 +97,17 @@ describe("mod engine", () => {
     await expect(compileMod({ ...REF, entry: "hooks/register.ts" }, async (p) => files[p] ?? null)).rejects.toThrow(/outside/);
   });
 
+  it("ends the thread of a mod that doesn't start", async () => {
+    const terminate = vi.spyOn(ModWorker.prototype, "terminate");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { host } = makeHost({ mods: [{ ...REF, entry: "hooks/broken.ts" }], files: { [`${ROOT}/hooks/broken.ts`]: "export default function register() { throw new Error('roto') }" } });
+    await host.activate("chat-1");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("roto"));
+    expect(terminate).toHaveBeenCalledTimes(1);
+    terminate.mockRestore();
+    warn.mockRestore();
+  });
+
   it("runs session.start: the theme stands, the command and the status are registered", async () => {
     const { host } = makeHost({ mods: [REF], files: FILES });
     await host.activate("chat-1");
@@ -157,6 +169,19 @@ describe("mod engine", () => {
       again = text((await host.renderBand("chat-1", false))[0].tree);
     }
     expect(again).toContain("Picked 10");
+  });
+
+  it("a mod at work in another session doesn't draw this one again", async () => {
+    const { host } = makeHost({ mods: [REF], files: FILES, infoFor: (key) => ({ chatId: key }) });
+    await host.activate("chat-2");
+    await host.activate("chat-1");
+    const [here, there] = [host.versionOf("chat-1"), host.versionOf("chat-2")];
+    const status = host.status("chat-1");
+    const [row] = await host.renderBand("chat-2", false);
+    host.press("chat-2", "lagoon", find(row.tree, "Button")!.props.onPress as { $fn: number });
+    await waitFor(() => host.versionOf("chat-2") !== there);
+    expect(host.versionOf("chat-1")).toBe(here);
+    expect(host.status("chat-1")).toBe(status);
   });
 
   it("lets mods rewrite or drop a prompt", async () => {

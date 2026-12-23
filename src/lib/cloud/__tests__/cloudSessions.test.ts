@@ -383,6 +383,40 @@ describe("the sessions in the cloud", () => {
     expect(two.store.getSession("s1")).toBe(two.store.getSession("s1"));
   });
 
+  it("asks for each picture once, also when an open conversation has more than it keeps", async () => {
+    const one = pc("Trabajo");
+    const files = ["f1", "f2", "f3"].map((id) => ({ id, name: `${id}.png`, type: "image/png", data: btoa(`png ${id}`) }));
+    await one.store.create(START, { ...message("m1", ""), files });
+    net.cloud.take("s1", "m1");
+    const asked = () => net.cloud.requests.filter((r) => r.includes("/files/")).length;
+    const store = new CloudSessions({ api: cloudSessionsApi, copies: new Disk(), device: () => "Casa", times: TIMES, filesKept: 40 });
+    stops.push(store.start());
+    const leave = store.watch("s1");
+    const shown = () => store.getSession("s1")?.view.messages[0]?.images?.filter((i) => i.dataUrl).length;
+    await until(() => expect(shown()).toBe(3));
+    for (let i = 0; i < 10; i++) {
+      store.getSession("s1");
+      net.cloud.event("s1", "preview", { text: `paso ${i}` });
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(shown()).toBe(3);
+    expect(asked()).toBe(3);
+    leave();
+  });
+
+  it("keeps the same row while nothing in it changes", async () => {
+    const p = pc("Casa");
+    await p.store.create(START, message("m1"));
+    await p.store.create({ ...START, id: "s2" }, message("m2"));
+    const rowOf = (id: string) => p.store.getList().rows.find((r) => r.id === id);
+    await until(() => expect([rowOf("s1")?.rev, rowOf("s2")?.rev].every((n) => n! > 0)).toBe(true));
+    const [before, other] = [rowOf("s1"), rowOf("s2")];
+    net.cloud.event("s2", "status", { status: "working" });
+    await until(() => expect(rowOf("s2")!.status).toBe("working"));
+    expect(rowOf("s1")).toBe(before);
+    expect(rowOf("s2")).not.toBe(other);
+  });
+
   it("tells that the other device closed it", async () => {
     const one = pc("Trabajo");
     const two = pc("Casa");

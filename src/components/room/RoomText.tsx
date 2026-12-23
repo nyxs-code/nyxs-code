@@ -1,11 +1,12 @@
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 import { mentionsIn } from "@/lib/room/roomPost";
 
 const CODE_RE = /(`[^`\n]+`)/g;
 
 /** A room message's text, with its mentions and its code apart. `names` are who can be mentioned,
- *  and `lead` the ones it is for that its text doesn't name (an agent mentions by id). */
-export function RoomText({ text, names, lead, everyone }: { text: string; names: { id: string; title: string }[]; lead: string[]; everyone: string }) {
+ *  and `lead` the ones it is for that its text doesn't name (an agent mentions by id). Looking for the
+ *  mentions goes letter by letter, so a message whose names are the same isn't looked at again. */
+export const RoomText = memo(function RoomText({ text, names, lead, everyone }: { text: string; names: { id: string; title: string }[]; lead: string[]; everyone: string }) {
   return (
     <>
       {lead.map((name) => (
@@ -30,4 +31,4 @@ export function RoomText({ text, names, lead, everyone }: { text: string; names:
       )}
     </>
   );
-}
+}, (a, b) => a.text === b.text && a.names === b.names && a.everyone === b.everyone && a.lead.join("\n") === b.lead.join("\n"));

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, CheckCheck, MessagesSquare, Pin, PinOff, Reply } from "lucide-react";
 import { getLanguage, useTranslations } from "@/lib/i18n";
+import { dateFormat } from "@/lib/intl";
 import { openSession, useSessionDirectory } from "@/lib/sessionDirectory";
 import { postAsUser } from "@/lib/room/roomPost";
 import { markRoomSeen } from "@/lib/room/roomSeen";
@@ -66,7 +67,9 @@ export function RoomView({ workspace }: { workspace: string | null }) {
     for (const m of team) map.set(m.id, m.title);
     return map;
   }, [messages, directory, team]);
-  const names = useMemo(() => [...titles].map(([id, title]) => ({ id, title })), [titles]);
+  // The same list while the names say the same: the directory changes with each step of any session.
+  const titlesKey = JSON.stringify([...titles]);
+  const names = useMemo(() => (JSON.parse(titlesKey) as [string, string][]).map(([id, title]) => ({ id, title })), [titlesKey]);
   const colors = useMemo(() => {
     const map = new Map<string, string>([[ROOM_APP, "var(--text-400)"], [ROOM_USER, "var(--link)"]]);
     let n = 0;
@@ -205,7 +208,7 @@ export function RoomView({ workspace }: { workspace: string | null }) {
                     </span>
                     <span className="float-right -mb-0.5 ml-3 mt-1 inline-flex items-center gap-[3px] text-[11px] leading-4 text-text-400">
                       {m.agreement && <Pin className="h-3 w-3" aria-label={t.agreement} />}
-                      {new Date(m.createdAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
+                      {dateFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(m.createdAt)}
                       {mine && (read ? <CheckCheck className="h-3.5 w-3.5 text-[color:var(--link)]" aria-label={t.readAll} /> : <Check className="h-3.5 w-3.5" aria-label={t.delivered} />)}
                     </span>
                     {/* Over the bubble's corner, so it takes no room beside it. */}

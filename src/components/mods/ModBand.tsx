@@ -40,7 +40,7 @@ function DevModsConsent({ sessionKey }: { sessionKey: string }) {
  * status lines, and the question before the mods the agent wrote load.
  */
 export function ModBand({ sessionKey, isWorking }: { sessionKey: string; isWorking: boolean }) {
-  const version = useSyncExternalStore(modHost.subscribe, modHost.getVersion);
+  const version = useSyncExternalStore(modHost.subscribe, () => modHost.versionOf(sessionKey));
   const [rows, setRows] = useState<BandRow[]>([]);
 
   useEffect(() => {

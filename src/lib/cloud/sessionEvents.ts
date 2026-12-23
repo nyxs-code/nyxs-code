@@ -238,10 +238,11 @@ function slimDrawing(video: VideoSelection): VideoSelection {
 
 /**
  * A message as it leaves the computer. Without `responseMessages`: they are the model's own copy
- * of the turn (its tool results whole), which only the host needs to go on.
+ * of the turn (its tool results whole), which only the host needs to go on. `cleanTool` makes the
+ * copy of a tool that is done.
  */
-function publicMessage(message: ChatMessage, redact: Redactor): ChatMessage {
-  const { responseMessages: _own, content, reasoningData, images, documents, elements, element, video, ...rest } = message;
+function publicMessage(message: ChatMessage, redact: Redactor, cleanTool?: (tool: ToolDetail) => ToolDetail): ChatMessage {
+  const { responseMessages: _own, content, reasoningData, toolData, images, documents, elements, element, video, ...rest } = message;
   const open = message.streaming === true;
   const written = (text: string) => {
     const shown = redact.text(text, open);
@@ -249,6 +250,13 @@ function publicMessage(message: ChatMessage, redact: Redactor): ChatMessage {
     return fitText(open ? shown.slice(0, isHigh(shown.charCodeAt(shown.length - 1)) ? -1 : undefined) : shown);
   };
   const out: ChatMessage = { ...clean(rest, redact), content: written(content) };
+  if (toolData) {
+    out.toolData = Object.fromEntries(
+      Object.entries(toolData).flatMap(([id, tool]) =>
+        tool === undefined ? [] : [[fitText(redact.text(id)), cleanTool && open && tool && !tool.streaming ? cleanTool(tool) : clean(tool, redact)] as const],
+      ),
+    );
+  }
   if (reasoningData) out.reasoningData = Object.fromEntries(Object.entries(reasoningData).map(([id, t]) => [id, written(t)]));
   if (images) out.images = clean(images.map(slimImage), redact);
   if (documents) out.documents = clean(documents.map(({ text: _text, ...d }) => d), redact);
@@ -383,7 +391,7 @@ const chatFields = (chat: Chat, redact: Redactor): Partial<ChatFields> => {
 };
 
 /** A session as everyone else may see it: what the events that tell all of it add up to. */
-export function publicView(session: HostSession, seq: number, redact: Redactor = NO_SECRETS, message = publicMessage): SessionView {
+export function publicView(session: HostSession, seq: number, redact: Redactor = NO_SECRETS, message: (m: ChatMessage, redact: Redactor) => ChatMessage = (m, r) => publicMessage(m, r)): SessionView {
   return {
     seq,
     ...chatFields(session.chat, redact),
@@ -409,17 +417,26 @@ export function createSessionWriter({ event, delta, redactor = () => NO_SECRETS,
   let closed = false;
   // Each message as it leaves, for the object it was made from: only what changed is made again.
   let made = new WeakMap<ChatMessage, ChatMessage>();
+  // The same for the tools that are done of a reply being written: it's another object with each
+  // word, and cleaning all of them again took half the time there is between two deltas.
+  let madeTools = new WeakMap<ToolDetail, ToolDetail>();
   let madeWith: Redactor | null = null;
 
   const viewOf = (session: HostSession): SessionView => {
     const redact = redactor();
     if (redact !== madeWith) {
       made = new WeakMap();
+      madeTools = new WeakMap();
       madeWith = redact;
     }
+    const cleanTool = (tool: ToolDetail) => {
+      let out = madeTools.get(tool);
+      if (!out) madeTools.set(tool, (out = clean(tool, redact)));
+      return out;
+    };
     return publicView(session, stored.seq, redact, (m) => {
       let out = made.get(m);
-      if (!out) made.set(m, (out = publicMessage(m, redact)));
+      if (!out) made.set(m, (out = publicMessage(m, redact, cleanTool)));
       return out;
     });
   };

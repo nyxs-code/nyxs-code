@@ -8,8 +8,41 @@ import { ReplyFiles, ReplyFilesReader } from "@/lib/replyFiles";
 const DIRECT = /^(https?:|data:image\/|blob:)/i;
 
 /** Loaded local images, so scrolling a long chat back doesn't read the same file again. Blob
- *  addresses: the bytes stay with the browser, not as a data URL string a third bigger. */
-const loaded = new Map<string, string>();
+ *  addresses: the bytes stay with the browser, not as a data URL string a third bigger. The ones
+ *  used last go at the end. */
+const loaded = new Map<string, { url: string; size: number }>();
+/** How many pictures on the page show each one. */
+const shown = new Map<string, number>();
+/** What the images nobody shows any more may take: the rest are read again when they're needed. */
+const KEEP_BYTES = 64 * 1024 * 1024;
+/** Long enough for a chat being changed for another that shows the same image. */
+const TRIM_AFTER_MS = 5000;
+let trimTimer: ReturnType<typeof setTimeout> | undefined;
+
+function trim(): void {
+  trimTimer = undefined;
+  let kept = 0;
+  for (const [key, { url, size }] of [...loaded].reverse()) {
+    if (shown.has(key) || (kept += size) <= KEEP_BYTES) continue;
+    loaded.delete(key);
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Notes that `key` is on the page, until the returned function is called. */
+function show(key: string): () => void {
+  shown.set(key, (shown.get(key) ?? 0) + 1);
+  return () => {
+    const left = shown.get(key)! - 1;
+    if (left) return void shown.set(key, left);
+    shown.delete(key);
+    const image = loaded.get(key);
+    if (!image) return;
+    loaded.delete(key);
+    loaded.set(key, image);
+    trimTimer ??= setTimeout(trim, TRIM_AFTER_MS);
+  };
+}
 
 const MEDIA_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", bmp: "image/bmp" };
 
@@ -28,9 +61,13 @@ async function fromDisk(path: string): Promise<Blob> {
 
 async function contentOf(key: string, read: () => Promise<Blob>): Promise<string> {
   const known = loaded.get(key);
-  if (known) return known;
-  const url = URL.createObjectURL(await read());
-  loaded.set(key, url);
+  if (known) return known.url;
+  const image = await read();
+  // Another picture of the same file may have read it meanwhile.
+  const meanwhile = loaded.get(key);
+  if (meanwhile) return meanwhile.url;
+  const url = URL.createObjectURL(image);
+  loaded.set(key, { url, size: image.size });
   return url;
 }
 
@@ -43,12 +80,13 @@ export function useImageSource(src: string): ImageSource {
   const fid = fromServer && kept && "fid" in kept ? kept.fid : null;
   // Its name here: a path, or the server's id, which no path looks like.
   const path = direct ? null : fromServer ? fid && `cloud:${fid}` : imagePath(src, currentWorkspace());
-  const [read, setRead] = useState<{ path: string; source: ImageSource } | null>(() => (path && loaded.has(path) ? { path, source: { state: "ready", url: loaded.get(path)! } } : null));
+  const [read, setRead] = useState<{ path: string; source: ImageSource } | null>(() => (path && loaded.has(path) ? { path, source: { state: "ready", url: loaded.get(path)!.url } } : null));
   useEffect(() => {
     if (direct || !path) return;
     let alive = true;
     let timer = 0;
     let tries = 0;
+    const gone = show(path);
     // Any folder on this computer (a CLI agent saves its pictures in its own): the reply only
     // draws the user a picture of their own machine. A file not written yet when the reply names
     // it (a picture still being saved) is looked for again for a few seconds.
@@ -66,6 +104,7 @@ export function useImageSource(src: string): ImageSource {
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      gone();
     };
   }, [direct, path, fromServer, fid]);
   if (direct) return { state: "ready", url: src.trim() };

@@ -84,8 +84,16 @@ export function useCloudPanel(path: string | null | undefined): CloudPanelState 
     // It is up as far as anyone knows: connected to again, without waking it if it isn't.
     const ask = () => void invoke("remote_cloud_look").catch(() => {});
     ask();
-    const again = setInterval(ask, LOOK_EVERY_MS);
-    return () => clearInterval(again);
+    // Not with the window out of sight: it's asked as soon as it's back.
+    const shown = () => {
+      if (!document.hidden) ask();
+    };
+    const again = setInterval(shown, LOOK_EVERY_MS);
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      clearInterval(again);
+      document.removeEventListener("visibilitychange", shown);
+    };
   }, [look]);
   return offline && !said ? null : state;
 }

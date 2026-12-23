@@ -464,6 +464,12 @@ export function GlyphBackground({
       observer.disconnect();
       drawRef.current = () => {};
       resizeRef.current = () => {};
+      // The graphics card's memory goes back now, not when the browser gets round to it: every new
+      // session has a canvas of its own, as big as the window. Not while the canvas is still in the
+      // page (React runs effects twice in development): it would come back empty.
+      setTimeout(() => {
+        if (!canvas.isConnected) gl.getExtension("WEBGL_lose_context")?.loseContext();
+      });
     };
   }, []);
 
