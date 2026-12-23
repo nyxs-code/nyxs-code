@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { APPEARANCE_EVENT, APPEARANCE_KEY, applyCodePalette, getAppearance } from "@/lib/appearance";
 import { accountKey } from "@/lib/accountScope";
 import { getCurrentUserId } from "@/lib/auth";
@@ -365,10 +365,12 @@ export interface UserTheme {
   vars: Record<string, string>;
 }
 
-/** The user's own theme, without what a plugin's theme puts on the app (its mode, colors and
- *  backdrop): the artifacts show in it, keeping their look whatever theme the app wears. */
+/** The user's own colors, without what a plugin's or an illustrated theme puts on the app (its
+ *  palette and backdrop), in the mode the window wears: the artifacts show in them. Never in the
+ *  other mode: a light artifact in a dark window left the chat and the tools white between a dark
+ *  sidebar and a dark canvas, as every `dark:` class follows the window. */
 export function userTheme(): UserTheme {
-  const id = resolveTheme(getThemePreference());
+  const id = effectiveTheme();
   const { palette, extras } = paletteOf(id);
   const vars: Record<string, string> = {};
   for (const key of Object.keys(palette) as (keyof ThemePalette)[]) vars[`--${key}`] = palette[key];
@@ -379,17 +381,28 @@ export function userTheme(): UserTheme {
   return { mode: THEMES[id].mode, vars };
 }
 
-/** userTheme(), again whenever the user's theme or its colors change. */
+let lastUserTheme: { key: string; theme: UserTheme } | null = null;
+
+/** The same object while nothing changes, as useSyncExternalStore asks. */
+function userThemeSnapshot(): UserTheme {
+  const theme = userTheme();
+  const key = JSON.stringify(theme);
+  if (lastUserTheme?.key !== key) lastUserTheme = { key, theme };
+  return lastUserTheme.theme;
+}
+
+function subscribeUserTheme(onChange: () => void): () => void {
+  window.addEventListener(THEME_EVENT, onChange);
+  window.addEventListener(THEME_COLORS_EVENT, onChange);
+  return () => {
+    window.removeEventListener(THEME_EVENT, onChange);
+    window.removeEventListener(THEME_COLORS_EVENT, onChange);
+  };
+}
+
+/** userTheme(), again whenever the theme or its colors change. Read again once it listens: the
+ *  window's theme is painted in a layout effect (useMods.ts), so one that comes with the artifact,
+ *  as from the Artifacts page, changed between the first render and an effect's listener. */
 export function useUserTheme(): UserTheme {
-  const [theme, setTheme] = useState<UserTheme>(userTheme);
-  useEffect(() => {
-    const sync = () => setTheme(userTheme());
-    window.addEventListener(THEME_EVENT, sync);
-    window.addEventListener(THEME_COLORS_EVENT, sync);
-    return () => {
-      window.removeEventListener(THEME_EVENT, sync);
-      window.removeEventListener(THEME_COLORS_EVENT, sync);
-    };
-  }, []);
-  return theme;
+  return useSyncExternalStore(subscribeUserTheme, userThemeSnapshot);
 }

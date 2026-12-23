@@ -14,7 +14,7 @@ export function ArtifactStartGreeting() {
   const { mode } = useUserTheme();
   const a = artifacts.find((x) => x.id === fresh);
   if (!a) return null;
-  // In the user's own mode (ArtifactSurface), not the app's: a plugin's theme may set the other.
+  // In the mode of the surface it is on (ArtifactSurface).
   const ink = ARTIFACT_HUES[a.type]?.[mode][1];
   return (
     <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-3 px-6 text-center">

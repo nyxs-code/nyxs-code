@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { ARTIFACT_HUES, ARTIFACT_LOOK } from "./artifactKinds";
 
 /** The kind's icon on its colored square (list rows, the chat card, the sidebar). `mode` paints
- *  it for that mode whatever the app's (inside an artifact's own surface). */
+ *  it for that mode (inside an artifact's own surface). */
 export function ArtifactBadge({ type, size = 28, className, mode }: { type: ArtifactType; size?: number; className?: string; mode?: "light" | "dark" }) {
   const look = ARTIFACT_LOOK[type];
   const Icon = look.icon;

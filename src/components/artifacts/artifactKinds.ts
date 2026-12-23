@@ -17,8 +17,8 @@ export const ARTIFACT_LOOK: Record<ArtifactType, { icon: Icon; tile: string; ink
   other: { icon: Sparkles, tile: "bg-bg-200", ink: "text-text-300" },
 };
 
-/** The same colors as values, light then dark, for where the app's mode isn't the one shown (an
- *  artifact in the user's own theme while a plugin's theme puts the app in the other). */
+/** The same colors as values, light then dark, for where the mode is given (inside an artifact's own
+ *  surface). */
 export const ARTIFACT_HUES: Record<ArtifactType, { light: [string, string]; dark: [string, string] } | null> = {
   document: { light: ["#d6e6fb", "#2b62c6"], dark: ["#1f3a63", "#a9c8f5"] },
   slides: { light: ["#f8dccd", "#9c3c11"], dark: ["#5a2a17", "#f4bfa6"] },

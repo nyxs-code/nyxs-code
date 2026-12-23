@@ -266,7 +266,7 @@ export function VisualCanvas({
             sandbox="allow-scripts allow-forms"
             onLoad={() => setLoaded((n) => n + 1)}
             className={cn("block h-full w-full border-0", visual.artifactId ? "bg-white" : "bg-transparent")}
-            // The page sees the user's own light or dark, not the one a plugin's theme sets.
+            // The page sees the light or dark the window wears, as the surface around it.
             style={visual.artifactId ? { colorScheme: userMode } : undefined}
           />
         </div>
