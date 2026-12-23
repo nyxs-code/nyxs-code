@@ -159,8 +159,12 @@ function runNative(cwd, areas) {
 
 // ---- Linux, in Docker ----------------------------------------------------------------------
 
+/** Whether Docker answers. While it starts, `docker info` can hang: a try that takes too long is a no. */
+const dockerAnswers = () => spawnSync("docker", ["info"], { stdio: "ignore", timeout: 10_000 }).status === 0;
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
 function dockerUp() {
-  if (spawnSync("docker", ["info"], { stdio: "ignore", shell: win }).status === 0) return;
+  if (dockerAnswers()) return;
   if (!win) fail("Docker isn't running: start it and try again.");
   // Installed for all users, or for this user only (the installer's per-user option).
   const exe = [
@@ -169,11 +173,14 @@ function dockerUp() {
   ].find((p) => p && existsSync(p));
   if (!exe) fail("Docker isn't running and Docker Desktop isn't installed.");
   console.log("\n▶ Starting Docker Desktop…");
-  spawn(exe, [], { detached: true, stdio: "ignore" }).unref();
+  // `start` answers whether Windows could open it, so a failure is known now and not after the wait.
+  if (spawnSync("cmd", ["/d", "/c", "start", '""', `"${exe}"`], { stdio: "ignore", windowsVerbatimArguments: true, timeout: 30_000 }).status !== 0) {
+    fail(`Docker Desktop couldn't be opened (${exe}). Open it and try again.`);
+  }
   const until = Date.now() + 180_000;
   while (Date.now() < until) {
-    if (spawnSync("docker", ["info"], { stdio: "ignore", shell: win }).status === 0) return console.log("  ✓ Docker is up");
-    spawnSync(win ? "timeout" : "sleep", win ? ["/t", "3", "/nobreak"] : ["3"], { stdio: "ignore", shell: win });
+    if (dockerAnswers()) return console.log("  ✓ Docker is up");
+    pause(3000);
   }
   fail("Docker Desktop didn't start within 3 minutes.");
 }
