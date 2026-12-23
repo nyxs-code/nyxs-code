@@ -181,7 +181,9 @@ export async function runHeadless(args: HeadlessArgs, deps: HeadlessDeps = { cha
       },
       onTodos: (todos) => void event({ type: "todos", todos }),
       onCacheStats: (stats) => {
-        usage = stats;
+        // What a chat's next turn needs of this one; a run has no next turn.
+        const { lastRequest: _, ...spent } = stats;
+        usage = spent;
       },
       onOutputLimit: (hit) => {
         void event({ type: "output_limit", ...hit });

@@ -1,4 +1,5 @@
 import { accountKey } from "@/lib/accountScope";
+import { addCacheMisses, parseCacheMisses, type CacheMisses } from "@/lib/cacheMisses";
 import { totalsOfTurn, type TokenTotals } from "@/lib/projects/projectUsage";
 
 /** One day's use of one model: the turns that ended that day, their tokens split as the
@@ -17,6 +18,8 @@ export interface UsageRecord {
   cacheWrite: number;
   costUsd: number;
   longestMs: number;
+  /** Its prompt cache misses, by cause. */
+  cacheMisses?: CacheMisses;
   /** Rebuilt from a saved session (before the log existed): from its replies (their day, the
    *  session's model), or from its totals alone (its last change, no model). */
   backfilled?: boolean;
@@ -41,6 +44,7 @@ function read(): Record<string, UsageRecord> {
     const out: Record<string, UsageRecord> = {};
     for (const [k, r] of Object.entries(raw ?? {})) {
       if (!r || typeof r.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.day)) continue;
+      const cacheMisses = parseCacheMisses(r.cacheMisses);
       out[k] = {
         day: r.day,
         provider: typeof r.provider === "string" ? r.provider : "",
@@ -53,6 +57,7 @@ function read(): Record<string, UsageRecord> {
         cacheWrite: num(r.cacheWrite),
         costUsd: num(r.costUsd),
         longestMs: num(r.longestMs),
+        ...(cacheMisses ? { cacheMisses } : {}),
         ...(r.backfilled ? { backfilled: true } : {}),
       };
     }
@@ -79,11 +84,12 @@ export function loadUsageLog(): UsageRecord[] {
 }
 
 /** Counts a finished turn on the day it ended. */
-export function recordTurnUsage(t: { provider: string; model: string; label?: string; totals: TokenTotals; costUsd: number; durationMs: number; at?: number }): void {
+export function recordTurnUsage(t: { provider: string; model: string; label?: string; totals: TokenTotals; costUsd: number; cacheMisses?: CacheMisses; durationMs: number; at?: number }): void {
   const day = dayKey(t.at ?? Date.now());
   const key = `${day}|${t.provider}|${t.model}`;
   const map = read();
-  const r = map[key] ?? { day, provider: t.provider, model: t.model, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, longestMs: 0 };
+  const r: UsageRecord = map[key] ?? { day, provider: t.provider, model: t.model, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, longestMs: 0 };
+  const cacheMisses = addCacheMisses(r.cacheMisses, t.cacheMisses);
   map[key] = {
     ...r,
     ...(t.label ? { label: t.label } : {}),
@@ -94,6 +100,7 @@ export function recordTurnUsage(t: { provider: string; model: string; label?: st
     cacheWrite: r.cacheWrite + num(t.totals.cacheWrite),
     costUsd: r.costUsd + num(t.costUsd),
     longestMs: Math.max(r.longestMs, num(t.durationMs)),
+    ...(cacheMisses ? { cacheMisses } : {}),
   };
   write(map);
 }

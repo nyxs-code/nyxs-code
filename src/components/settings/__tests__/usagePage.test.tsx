@@ -19,6 +19,7 @@ vi.mock("@/lib/claudeCode", async (orig) => ({
 
 const { UsageLimits } = await import("../usage/UsageLimits");
 const { UsageBreakdown } = await import("../usage/UsageBreakdown");
+const { UsageCacheMisses } = await import("../usage/UsageCacheMisses");
 const { getTranslations } = await import("@/lib/i18n");
 const { loadSettings } = await import("@/lib/settings");
 const t = getTranslations("en-US").usage;
@@ -63,6 +64,19 @@ describe("Settings › Usage", () => {
   it("asks to connect an account when none can tell its limits", () => {
     render(<UsageLimits settings={loadSettings()} />);
     expect(screen.getByText(t.noAccounts)).toBeTruthy();
+  });
+
+  it("sums the cache misses and shows only the causes there were", () => {
+    render(<UsageCacheMisses misses={{ idle: { count: 2, tokens: 1000, costUsd: 1.25 }, model: { count: 1, tokens: 500, costUsd: 0.004 } }} />);
+    const row = (label: string) => screen.getByText(label).closest("[data-setting-row]")!.textContent;
+    expect(row(t.cacheMissCost)).toContain("$1.25");
+    expect(row(t.cacheMissCost)).toContain("1.5 ");
+    expect(row(t.cacheMissModel)).toContain("< $0.01");
+    expect(screen.queryByText(t.cacheMissOther)).toBeNull();
+    cleanup();
+    render(<UsageCacheMisses misses={undefined} />);
+    expect(screen.getByText(t.cacheMissNone)).toBeTruthy();
+    expect(screen.queryByText(t.cacheMissCost)).toBeNull();
   });
 
   it("lists providers and the first models, the rest behind Show all", () => {

@@ -82,6 +82,7 @@ import { isComposingKey } from "@/lib/imeKeys";
 import { ClaudeIcon } from "@/components/ui/ClaudeIcon";
 import { ariaKeys, useShortcutLabel } from "@/lib/keyBindings";
 import type { GoalNotice } from "@/lib/goal";
+import type { CacheMisses, CacheRequest } from "@/lib/cacheMisses";
 
 // The two heaviest rich cards load when a reply first has one, not with the app's start.
 const ChartCard = lazyRetry(() => import("./message/rich/ChartCard").then((m) => ({ default: m.ChartCard })));
@@ -140,7 +141,7 @@ export interface ChatMessage {
 
   changedFiles?: string[];
 
-  usage?: { inputTokens: number; outputTokens: number; readTokens: number; creationTokens: number; costUsd?: number };
+  usage?: { inputTokens: number; outputTokens: number; readTokens: number; creationTokens: number; costUsd?: number; cacheMisses?: CacheMisses; lastRequest?: CacheRequest };
 
   /** The model ran out of output tokens in this reply. */
   outputLimit?: OutputLimitHit;

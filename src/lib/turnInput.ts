@@ -5,6 +5,7 @@ import { privacySettings } from "./privacySettings";
 import { MODEL_IMAGE_TYPES } from "./imageAttachments";
 import { base64ToBytes, bytesToBase64 } from "./base64";
 import { invoke } from "./ipc";
+import type { CacheMisses, CacheRequest } from "./cacheMisses";
 
 export { MODEL_IMAGE_TYPES };
 
@@ -22,6 +23,10 @@ export interface CacheStats {
   costUsd?: number;
   /** The model that answered, as a model id, when the turn's own is only an alias ("claude-code:opus"). */
   servedModel?: string;
+  /** The turn's prompt cache misses, by cause. */
+  cacheMisses?: CacheMisses;
+  /** The turn's last request, for the next turn to tell its misses. */
+  lastRequest?: CacheRequest;
 }
 
 export interface ChatTurn {

@@ -19,6 +19,7 @@ import { costFromPrice, priceForModel } from "./pricing";
 import type { CacheStats } from "./turnInput";
 import type { TurnStreamState } from "./turnStream";
 import { createCallTimer, type ModelCall } from "./genSpeed";
+import { totalCacheMisses } from "./cacheMisses";
 
 export function timingEnabled(): boolean {
   try {
@@ -412,8 +413,8 @@ export function buildAutoFixPrompt(entries: [string, { tool: string; body: strin
 
 /** The turn's cache and cost totals; the provider's own cost when it reports one, else our estimate. */
 export function turnCacheStats(st: TurnStreamState, model: Pick<ModelInfo, "provider" | "apiModel">): CacheStats {
-  const price = st.providerCostUsd ? null : priceForModel(model.provider, model.apiModel);
-  const estimatedCost = price
+  const price = priceForModel(model.provider, model.apiModel);
+  const estimatedCost = price && !st.providerCostUsd
     ? costFromPrice(price, {
         inputTokens: st.totalInputTokens,
         outputTokens: st.outputTokens,
@@ -427,6 +428,8 @@ export function turnCacheStats(st: TurnStreamState, model: Pick<ModelInfo, "prov
     inputTokens: st.totalInputTokens,
     outputTokens: st.outputTokens,
     costUsd: st.providerCostUsd || estimatedCost || undefined,
+    cacheMisses: totalCacheMisses(st.cacheMisses, price),
+    lastRequest: st.lastRequest,
   };
 }
 

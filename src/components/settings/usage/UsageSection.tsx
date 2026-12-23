@@ -12,6 +12,7 @@ import { loadRecentWorkspaces } from "@/lib/workspace";
 import { RANGE_DAYS, type UsageRange } from "./usageFormat";
 import { UsageLimits } from "./UsageLimits";
 import { UsageActivity } from "./UsageActivity";
+import { UsageCacheMisses } from "./UsageCacheMisses";
 import { UsageBreakdown } from "./UsageBreakdown";
 
 /** Every saved session's replies, then the log's history rebuilt from them, each under its
@@ -92,6 +93,7 @@ export function UsageSection({ settings }: { settings: Settings }) {
       <h2 className="sr-only">{t.title}</h2>
       <UsageLimits settings={settings} />
       <UsageActivity records={records} summary={summary} range={range} onRange={setRange} />
+      <UsageCacheMisses misses={summary.cacheMisses} />
       <UsageBreakdown summary={summary} />
     </div>
   );

@@ -1,4 +1,5 @@
 import { dayKey, type UsageRecord } from "@/lib/usageLog";
+import { addCacheMisses, type CacheMisses } from "@/lib/cacheMisses";
 import { costFromPrice, type ModelPrice } from "@/lib/pricing";
 import type { PlanLimit } from "@/lib/claudeCode";
 
@@ -30,6 +31,8 @@ export interface UsageSummary {
   activeDays: number;
   peak: { day: string; tokens: number } | null;
   longestMs: number;
+  /** The range's prompt cache misses, by cause; undefined without any. */
+  cacheMisses?: CacheMisses;
   byProvider: UsageGroup[];
   byModel: UsageGroup[];
 }
@@ -70,6 +73,7 @@ export function summarize(records: UsageRecord[], count: number, today: Date): U
   let turns = 0;
   let costUsd = 0;
   let longestMs = 0;
+  let cacheMisses: CacheMisses | undefined;
   for (const r of rs) {
     const d = perDay.get(r.day) ?? { tokens: 0, costUsd: 0 };
     d.tokens += recordTokens(r);
@@ -82,6 +86,7 @@ export function summarize(records: UsageRecord[], count: number, today: Date): U
     turns += r.turns;
     costUsd += r.costUsd;
     longestMs = Math.max(longestMs, r.longestMs);
+    cacheMisses = addCacheMisses(cacheMisses, r.cacheMisses);
   }
   const series = days.map((day) => ({ day, tokens: perDay.get(day)?.tokens ?? 0, costUsd: perDay.get(day)?.costUsd ?? 0 }));
   const peak = series.reduce<{ day: string; tokens: number } | null>((p, d) => (d.tokens > 0 && (!p || d.tokens > p.tokens) ? { day: d.day, tokens: d.tokens } : p), null);
@@ -94,6 +99,7 @@ export function summarize(records: UsageRecord[], count: number, today: Date): U
     activeDays: series.filter((d) => d.tokens > 0).length,
     peak,
     longestMs,
+    cacheMisses,
     byProvider: group(rs, (r) => r.provider),
     byModel: group(rs, (r) => `${r.provider}|${r.model}`),
   };

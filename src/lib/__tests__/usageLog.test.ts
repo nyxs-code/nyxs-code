@@ -27,6 +27,16 @@ describe("usage log", () => {
     });
   });
 
+  it("adds up the cache misses by cause and leaves them out of a day without any", () => {
+    const turn = { provider: "anthropic", model: "opus", totals: totals(10), costUsd: 0.5, durationMs: 1, at: new Date(2026, 11, 9, 15).getTime() };
+    const idle = { count: 1, tokens: 5000, costUsd: 0.1 };
+    recordTurnUsage(turn);
+    expect(loadUsageLog()[0]).not.toHaveProperty("cacheMisses");
+    recordTurnUsage({ ...turn, cacheMisses: { idle } });
+    recordTurnUsage(turn);
+    recordTurnUsage({ ...turn, cacheMisses: { idle, model: idle } });
+    expect(loadUsageLog()[0].cacheMisses).toEqual({ idle: { count: 2, tokens: 10_000, costUsd: 0.2 }, model: idle });
+  });
 });
 
 describe("usage history from saved sessions", () => {
