@@ -78,8 +78,8 @@ export function noticeLine(notices: readonly RenderNotice[] | undefined): string
 
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export const absolute = (ctx: VideoCallContext, workspace: string, p: string) =>
-  ctx.resolve ? ctx.resolve(p) : /^([A-Za-z]:[\\/]|[\\/])/.test(p) ? p : `${workspace.replace(/[\\/]+$/, "")}/${p}`;
+export const absolute = (workspace: string, p: string) =>
+  /^([A-Za-z]:[\\/]|[\\/])/.test(p) ? p : `${workspace.replace(/[\\/]+$/, "")}/${p}`;
 
 export const edit = (ctx: VideoCallContext, fn: Parameters<typeof runEdit>[1]) => runEdit(ctx, fn).then((text): VideoToolResult => ({ text }));
 

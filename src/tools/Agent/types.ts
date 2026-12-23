@@ -1,4 +1,5 @@
 import type { ActivityEvent } from "@/lib/agentActivity";
+import { isVideoApp } from "@/lib/appKind";
 import { getAgentDescription } from "@/tools/Agent/prompt";
 
 export interface SubagentDef {
@@ -19,7 +20,7 @@ export const SUBAGENT_TYPES: SubagentDef[] = [
       "Researches complex questions, searches code and carries out multi-step tasks. Use it for a search you aren't confident will find the match in the first few tries.",
     readOnly: false,
     // What turnSubagents.ts' fullSubToolsFor and withoutPanelTools leave out of the main agent's tools.
-    toolsLabel: "All tools except Agent, AskUserQuestion, Skill, TodoWrite, WritePlan, Preview, the browser and the video editor",
+    toolsLabel: "All tools except Agent, AskUserQuestion, Skill, TodoWrite, WritePlan, Preview and the browser",
   },
   {
     type: "Explore",
@@ -47,18 +48,37 @@ Report: for each command, the exact command, pass or fail, and for failures the 
   },
 ];
 
+/** Nyxs Video's: they look into the user's material or write a scene. There is no build to verify. */
+const VIDEO_SUBAGENT_TYPES: SubagentDef[] = [
+  {
+    type: "general-purpose",
+    whenToUse: "Carries out a task of several steps apart from the editor: research on the web for a script, the code of a scene, sorting out a folder of footage.",
+    readOnly: false,
+    toolsLabel: "All tools except Agent, AskUserQuestion, Skill, TodoWrite, WritePlan and the video editor",
+  },
+  {
+    type: "Explore",
+    whenToUse: 'Fast and read-only: finds files by pattern ("**/*.mp4"), reads them and searches the web, and answers questions about them. Say how thorough: "quick", "medium" or "very thorough".',
+    readOnly: true,
+    toolsLabel: "Read, ReadPdf, WatchVideo, Glob, Grep, ListDir, WebFetch, WebSearch",
+  },
+];
+
+/** The types this app's agents can launch. */
+const builtinTypes = (): SubagentDef[] => (isVideoApp() ? VIDEO_SUBAGENT_TYPES : SUBAGENT_TYPES);
+
 export const DEFAULT_SUBAGENT_TYPE = "general-purpose";
 
 export function resolveSubagentType(
   type: string | undefined,
   extra: SubagentDef[] = [],
 ): SubagentDef {
-  const all = extra.length ? [...SUBAGENT_TYPES, ...extra] : SUBAGENT_TYPES;
-  return all.find((a) => a.type === type) ?? SUBAGENT_TYPES[0];
+  const own = builtinTypes();
+  return [...own, ...extra].find((a) => a.type === type) ?? own[0];
 }
 
 export function buildAgentToolDescription(models: string[] = [], extra: SubagentDef[] = []): string {
-  const listing = [...SUBAGENT_TYPES, ...extra]
+  const listing = [...builtinTypes(), ...extra]
     .map((a) => `- ${a.type}: ${a.whenToUse} (Tools: ${a.toolsLabel})`)
     .join("\n");
   return getAgentDescription(listing, models);

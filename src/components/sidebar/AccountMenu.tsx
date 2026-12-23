@@ -65,7 +65,7 @@ export function AccountMenu({
   onOpenChangelog: () => void;
   onOpenPrivacy?: () => void;
   onSendFeedback: () => void;
-  /** Nyxs Video's: brings Nyxs' own window to the front. */
+  /** Nyxs Video's: opens Nyxs Code, or brings its window to the front. */
   onOpenNyxsCode?: () => void;
   onSignOut: () => void;
 }) {

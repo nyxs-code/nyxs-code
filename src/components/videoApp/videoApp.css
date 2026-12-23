@@ -30,11 +30,8 @@
   }
 }
 
-/* The window's sidebar (VideoSidebar.tsx). Its width is a variable the theme's scene and the veil
-   start from, as Nyxs' own sidebar's is. In a narrow window only its icons are left. */
-#root:has(.video-sidebar) {
-  --sidebar-width: 232px;
-}
+/* The window's sidebar (VideoSidebar.tsx), which sets its width as a variable on the body. In a
+   narrow window only its icons are left, whatever the width chosen. */
 @media (max-width: 759px) {
   #root:has(.video-sidebar) {
     --sidebar-width: 48px;

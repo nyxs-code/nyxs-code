@@ -2,16 +2,16 @@ import { useEffect, useMemo, useRef } from "react";
 import { type ToolAccessMode } from "@/lib/configSchema";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { useSettings } from "@/lib/useSettings";
-import { DICTATION_LANGUAGES, VOICE_CATALOG, orderLanguages, resolveVoice, type CapabilitySettings, type VoiceOption, type VoiceSettings, type VoiceSpeed } from "@/lib/capabilitySettings";
+import { languageOptions, VOICE_CATALOG, resolveVoice, type CapabilitySettings, type VoiceOption, type VoiceSettings, type VoiceSpeed } from "@/lib/capabilitySettings";
 import { canChooseSpeakers, deviceOptions, useAudioDevices } from "@/lib/audioDevices";
 import { playVoicePreview, stopVoicePreview, usePlayingVoice } from "@/lib/voicePreview";
 import { AudioLines } from "@/components/artifacts/design/claudeIcons";
 import { MusicSettingsSection } from "./MusicSettingsSection";
-import { VoiceSettingsSection } from "./VoiceSettingsSection";
 import { VoiceCallAccessRow } from "./VoiceCallAccessRow";
 import { SettingSelect } from "./SettingSelect";
 import { PaneGroup, PaneRow, SettingsToggle } from "./settingsControls";
 import { useSettingAnchor } from "./useSettingAnchor";
+import { DictationLanguageRow, MicrophoneRow } from "./DictationRows";
 
 /** The sound wave at the right of a voice in the menu: pointing at it plays the voice's sample
  *  (after a short pause, so passing over doesn't), leaving it stops it. */
@@ -37,7 +37,7 @@ function VoicePreviewButton({ voice }: { voice: VoiceOption }) {
 }
 
 /** Settings › Capabilities: what the agent may do in the chat (artifacts, visuals), the voice
- *  call's voice, Nyxs' voice services and music, and how it gets connectors ready. */
+ *  call's voice and music, and how it gets connectors ready. */
 export function CapabilitiesSection() {
   const t = useTranslations().settings;
   const cp = t.capabilitiesPane;
@@ -60,26 +60,8 @@ export function CapabilitiesSection() {
   }, []);
   const music = useSettingAnchor("music");
 
-  // Each language named in the app's own language ("Español", "Inglés (Reino Unido)"), the app's
-  // language first, then English, then the rest by name.
-  const { languages, dictationLanguages } = useMemo(() => {
-    const app = getLanguage();
-    let names: Intl.DisplayNames | null = null;
-    try {
-      names = new Intl.DisplayNames([app], { type: "language", languageDisplay: "standard" });
-    } catch {
-      names = null;
-    }
-    const label = (code: string) => {
-      const n = names?.of(code) ?? code;
-      return n.charAt(0).toLocaleUpperCase() + n.slice(1);
-    };
-    const list = (codes: readonly string[]) => orderLanguages(codes, app, label).map((code) => ({ id: code, label: label(code) }));
-    return { languages: list(VOICE_CATALOG.map((l) => l.code)), dictationLanguages: list(DICTATION_LANGUAGES) };
-  }, []);
-  const mics = useAudioDevices("audioinput");
+  const languages = useMemo(() => languageOptions(VOICE_CATALOG.map((l) => l.code), getLanguage()), []);
   const speakers = useAudioDevices("audiooutput");
-  const chosenDictation = DICTATION_LANGUAGES.find((c) => c === voice.dictationLanguage) ?? "auto";
 
   return (
     <div>
@@ -98,19 +80,7 @@ export function CapabilitiesSection() {
         <PaneGroup title={cp.voice}>
           <VoiceCallAccessRow />
           {/* One microphone and one pair of speakers for dictation and the voice call. */}
-          <PaneRow label={cp.microphone}>
-            <SettingSelect<string>
-              pane
-              ariaLabel={cp.microphone}
-              value={mics.value}
-              options={deviceOptions(mics.devices, chatT.voiceDefaultMic, chatT.voiceMicFallback)}
-              // The names show once the microphone is allowed: asked for when the menu opens.
-              onOpenChange={(open) => {
-                if (open) void mics.refresh(true);
-              }}
-              onChange={mics.choose}
-            />
-          </PaneRow>
+          <MicrophoneRow />
           {canChooseSpeakers() && speakers.devices.length > 0 && (
             <PaneRow label={cp.speakers}>
               <SettingSelect<string>
@@ -137,15 +107,7 @@ export function CapabilitiesSection() {
               }}
             />
           </PaneRow>
-          <PaneRow label={cp.dictationLanguage}>
-            <SettingSelect<string>
-              pane
-              ariaLabel={cp.dictationLanguage}
-              value={chosenDictation}
-              options={[{ id: "auto", label: cp.dictationAuto }, ...dictationLanguages]}
-              onChange={(dictationLanguage) => setVoice({ dictationLanguage })}
-            />
-          </PaneRow>
+          <DictationLanguageRow />
           <PaneRow label={cp.style}>
             <SettingSelect<string>
               pane
@@ -183,8 +145,6 @@ export function CapabilitiesSection() {
           </PaneRow>
         </PaneGroup>
       </div>
-
-      <VoiceSettingsSection title={cp.voiceServices} />
 
       <div ref={music} className="mb-8">
         <MusicSettingsSection title={t.music} />

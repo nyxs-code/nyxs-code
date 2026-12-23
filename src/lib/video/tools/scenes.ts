@@ -61,7 +61,7 @@ export const SCENE_TOOLS: VideoToolDef[] = [
       if (!list.length) throw new VideoToolError("Pass the files in paths.");
       const t = await targetFor(ctx);
       await ensureRuntime(ctx.toolCallId);
-      const assets = await importMedia(t.workspace, t.slug, list.map((p) => absolute(ctx, t.workspace, p)));
+      const assets = await importMedia(t.workspace, t.slug, list.map((p) => absolute(t.workspace, p)));
       const silent = await silentLine(t, assets);
       return edit(ctx, (tl) => {
         const known = new Set(tl.assets.map((a) => a.id));

@@ -1,4 +1,5 @@
 import { invoke } from "@/lib/ipc";
+import { appHas } from "./agentFeatures";
 import { checkPermission, formatRule, isCommandTool, loadFileRules, parseRuleString, permissionKey, toolNameMatches, type PermissionRule } from "./permissions";
 import { settingsFor, settingsSnapshotFor } from "./settingsRuntime";
 
@@ -11,6 +12,15 @@ import { settingsFor, settingsSnapshotFor } from "./settingsRuntime";
 
 /** The tools a hook looks at: those a rule can name by a command or a file. */
 export const RULED_TOOLS = "Bash|PowerShell|Monitor|Read|Write|Edit|MultiEdit|NotebookEdit";
+
+/** Commands that open a page in a browser. Nyxs Video's agents have none, so there they are refused
+ *  whatever the user's rules say: by Rust for every command Nyxs sees (command_gate.rs), and as
+ *  rules of their own for the agents that don't ask. */
+const BROWSER_COMMANDS = [
+  "start", "Start-Process", "explorer", "explorer.exe", "Invoke-Item", "ii", "open", "xdg-open", "gio open", "wslview",
+  "msedge", "chrome", "chromium", "google-chrome", "firefox", "brave", "opera", "vivaldi", "python -m webbrowser", "npx playwright", "npx puppeteer",
+];
+const browserRules = (): PermissionRule[] => (appHas("browser") ? [] : BROWSER_COMMANDS.map((c) => ({ toolName: "Bash", ruleContent: `${c}:*`, behavior: "deny" })));
 
 const denyRules = (rules: PermissionRule[]) => rules.filter((r) => r.behavior === "deny");
 
@@ -40,11 +50,12 @@ export async function deniedByRules(toolName: string, input: Record<string, unkn
 
 /** The deny rules of a folder that another agent's engine can take, as `Tool(content)`. */
 function rulesFor(folder: string | null | undefined, tools: readonly string[]): PermissionRule[] {
-  return denyRules(loadFileRules(settingsSnapshotFor(folder).merged)).filter((r) => tools.includes(r.toolName) && !/[\r\n]/.test(r.ruleContent ?? ""));
+  return [...denyRules(loadFileRules(settingsSnapshotFor(folder).merged)), ...browserRules()].filter((r) => tools.includes(r.toolName) && !/[\r\n]/.test(r.ruleContent ?? ""));
 }
 
 /** Whether any deny rule of the folder is about commands. */
 export function hasCommandRules(folder: string | null | undefined): boolean {
+  if (!appHas("browser")) return true;
   return denyRules(loadFileRules(settingsSnapshotFor(folder).merged)).some((r) => toolNameMatches(r.toolName, "Bash"));
 }
 
@@ -59,7 +70,9 @@ export function grokDenyArgs(folder: string | null | undefined): string[] {
 
 /** Antigravity's own deny rules: `command(git push)` covers a command by its first words. */
 export function antigravityDenyRules(folder: string | null | undefined): string[] {
-  return rulesFor(folder, ["Bash", "Read", "Edit", "Write"]).map((r) => {
+  // `execute_url`: its own browser, on any site.
+  const own = appHas("browser") ? [] : ["execute_url(*)"];
+  return own.concat(rulesFor(folder, ["Bash", "Read", "Edit", "Write"]).map((r) => {
     const content = r.ruleContent ?? "";
     if (r.toolName !== "Bash") return `${r.toolName === "Read" ? "read_file" : "write_file"}(${content || "*"})`;
     const words = content.replace(/:\*$/, "");
@@ -67,5 +80,5 @@ export function antigravityDenyRules(folder: string | null | undefined): string[
     if (!words.endsWith("*")) return `command(${words})`;
     // `git push*` covers `git push-x` too: each word as a pattern, the last one open.
     return `command(regex:${words.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}.*)`;
-  });
+  }));
 }

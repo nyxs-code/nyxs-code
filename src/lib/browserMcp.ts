@@ -6,8 +6,9 @@ import { roomMailForToolResult } from "@/lib/room/roomMail";
 import { handleComputerMcp } from "@/lib/computerMcp";
 import { COMPUTER_MCP_SERVER } from "@/tools/Computer/actions";
 import { chatInPlanMode } from "@/lib/video/videoChats";
-import { runVideoTool } from "@/lib/video/toolRelay";
-import { loadVideoTools, VIDEO_MCP_SERVER, VIDEO_RULES, videoCallReadOnly } from "@/lib/videoToolCatalog";
+import { loadVideoTools, VIDEO_MCP_SERVER, videoCallReadOnly } from "@/lib/videoToolCatalog";
+import { VIDEO_RULES } from "@/lib/prompts/videoApp";
+import { appHas, type AgentFeature } from "@/lib/agentFeatures";
 import { handleMusicMcp } from "@/lib/musicMcp";
 import { MUSIC_MCP_SERVER } from "@/tools/Music/tool";
 import { handleWhatsAppMcp } from "@/lib/whatsappMcp";
@@ -152,8 +153,8 @@ export async function handleSessionsMcp(message: Json, chat?: string): Promise<J
 }
 
 const VIDEO_INSTRUCTIONS =
-  "Nyxs Video, Nyxs' video editor app, open in its own window next to Nyxs, with its timeline, inspector and player. Use it to make and edit videos: " +
-  "list_projects, open_project or create_project to start (Nyxs Video opens by itself), snapshot or find to read the project, screenshot to SEE a frame, and the edit tools " +
+  "The video editor beside this chat, with its timeline, inspector and player. Use it to make and edit videos: " +
+  "list_projects, open_project or create_project to start, snapshot or find to read the project, screenshot to SEE a frame, and the edit tools " +
   "(add_clip, update_clip, split_clips, track, keyframe, captions, remove_silences…), each of which reports what changed and is one step of the undo the user also has. " +
   "apply lays out a whole edit or changes many clips in one call and one undo step, and guide has the schema and how to make it look good. Render only when the user wants the file. " +
   VIDEO_RULES;
@@ -196,8 +197,7 @@ export async function handleVideoMcp(message: Json, chat?: string): Promise<Json
         return permissionDenied(id, def.name);
       }
       try {
-        // Checked here, run where the editor is (Nyxs Video's window).
-        const out = await runVideoTool(def, args, { chat: asking });
+        const out = await def.run(args, { chat: asking });
         const content: Json[] = [{ type: "text", text: out.text }];
         if (out.image) content.push({ type: "image", data: out.image.data, mimeType: out.image.mediaType });
         return reply(id, { content });
@@ -243,8 +243,36 @@ export const HOSTED_MCP_SERVERS: Record<string, McpHandler> = {
   [MEMORY_MCP_SERVER]: withTurnGate(MEMORY_MCP_SERVER, handleMemoryMcp),
 };
 
+/** What each server belongs to, for the ones only one of the two apps has. */
+const FEATURE_OF: Record<string, AgentFeature> = {
+  [BROWSER_MCP_SERVER]: "browser",
+  [SESSIONS_MCP_SERVER]: "sessions",
+  [COMPUTER_MCP_SERVER]: "computer",
+  [VIDEO_MCP_SERVER]: "video",
+  [MUSIC_MCP_SERVER]: "music",
+  [WHATSAPP_MCP_SERVER]: "whatsapp",
+  [CODE_SEARCH_MCP_SERVER]: "codeSearch",
+  [ARTIFACTS_MCP_SERVER]: "artifacts",
+};
+
+/** The other app's server, asked for by an agent that found it in a config both apps write to
+ *  (Antigravity's): there, and with nothing in it, so the agent sees neither tools nor an error. */
+const withoutTools = (name: string): McpHandler => async ({ id, method, params }) => {
+  if (id === undefined || id === null) return { jsonrpc: "2.0", id: 0, result: {} };
+  const asked = (params ?? {}) as Json;
+  if (method === "initialize") {
+    const protocolVersion = typeof asked.protocolVersion === "string" ? asked.protocolVersion : PROTOCOL_VERSION;
+    return reply(id, { protocolVersion, capabilities: { tools: {} }, serverInfo: { name, version: "1.0.0" } });
+  }
+  if (method === "ping") return reply(id, {});
+  if (method === "tools/list") return reply(id, { tools: [] });
+  return failure(id, -32601, `${name} isn't available in this app.`);
+};
+
 /** The handler of a hosted server: one of Nyxs' own, else one of the user's connectors. */
 export function hostedMcpHandler(name: string): McpHandler | undefined {
+  const feature = Object.hasOwn(FEATURE_OF, name) ? FEATURE_OF[name] : undefined;
+  if (feature && !appHas(feature)) return withoutTools(name);
   const handler = Object.hasOwn(HOSTED_MCP_SERVERS, name) ? HOSTED_MCP_SERVERS[name] : connectorMcpHandler(name);
   return handler && withRoomNews(handler);
 }

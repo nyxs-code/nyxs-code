@@ -4,8 +4,7 @@ import { hostedMcpHandler } from "./browserMcp";
 import { BROWSER_MCP_SERVER } from "./browserTools";
 import { SESSIONS_MCP_SERVER } from "./sessionTools";
 import { CHAT_MCP_SERVER } from "./chatMcp";
-import { getMergedSnapshot } from "./settingsRuntime";
-import { computerUseEnabled, musicToolEnabled, whatsappEnabled } from "./featureSettings";
+import { appHas, browserToolsOn, codeSearchOn, computerToolOn, musicToolOn, videoToolsOn, whatsappToolOn } from "./agentFeatures";
 import { COMPUTER_MCP_SERVER } from "@/tools/Computer/actions";
 import { VIDEO_MCP_SERVER } from "./videoToolCatalog";
 import { MUSIC_MCP_SERVER } from "@/tools/Music/tool";
@@ -17,7 +16,7 @@ import { MEMORY_MCP_SERVER } from "./memory/names";
 import { notesToolsFor } from "./memory/memoryPrompt";
 
 /**
- * The MCP servers Nyxs hosts in this page (the built-in browser), published over HTTP on
+ * The MCP servers Nyxs hosts in this page (the built-in browser, the video editor…), published over HTTP on
  * 127.0.0.1 by the Rust side (`agent/mcp_bridge.rs`) for agents that take MCP servers only by
  * address: Grok CLI gets them in each session, Antigravity CLI through a stdio proxy named in
  * its own config. Each request
@@ -90,25 +89,25 @@ function splitServer(path: string): [string, string | undefined] {
   return [path.slice(0, slash), chat];
 }
 
-/** The hosted servers a CLI turn should get: the built-in browser when the chat has a folder
- *  and the browser setting allows it, as for Claude Code. */
+/** The hosted servers a CLI turn should get, as for Claude Code: what this app gives its agents
+ *  (agentFeatures.ts), and only what needs no folder in a chat without one. */
 export function hostedServersFor(workspace: string | null | undefined, chat?: string): string[] {
-  const allowPreview = (getMergedSnapshot() as { allowPreview?: boolean }).allowPreview !== false;
   // Music, WhatsApp and pictures need no folder: a chat without one can ask for them too.
   const music = [
-    ...(musicToolEnabled() ? [MUSIC_MCP_SERVER] : []),
-    ...(whatsappEnabled() ? [WHATSAPP_MCP_SERVER] : []),
+    ...(musicToolOn() ? [MUSIC_MCP_SERVER] : []),
+    ...(whatsappToolOn() ? [WHATSAPP_MCP_SERVER] : []),
     ...(imageGenAvailable() ? [IMAGE_GEN_MCP_SERVER] : []),
   ];
   if (!workspace) return music;
   // The sessions tools act for one chat, so an agent that can't say which one doesn't get them.
   return [
-    ...(allowPreview ? [BROWSER_MCP_SERVER] : []),
-    ...(chat ? [SESSIONS_MCP_SERVER, ARTIFACTS_MCP_SERVER] : []),
+    ...(browserToolsOn() ? [BROWSER_MCP_SERVER] : []),
+    ...(chat && appHas("sessions") ? [SESSIONS_MCP_SERVER] : []),
+    ...(chat && appHas("artifacts") ? [ARTIFACTS_MCP_SERVER] : []),
     ...(chat && notesToolsFor(workspace, chat) ? [MEMORY_MCP_SERVER] : []),
-    ...(computerUseEnabled() ? [COMPUTER_MCP_SERVER] : []),
-    ...((getMergedSnapshot() as { allowVideoTools?: boolean }).allowVideoTools !== false ? [VIDEO_MCP_SERVER] : []),
-    ...((getMergedSnapshot() as { rag?: { enabled?: boolean } }).rag?.enabled !== false ? [CODE_SEARCH_MCP_SERVER] : []),
+    ...(computerToolOn() ? [COMPUTER_MCP_SERVER] : []),
+    ...(videoToolsOn() ? [VIDEO_MCP_SERVER] : []),
+    ...(codeSearchOn() ? [CODE_SEARCH_MCP_SERVER] : []),
     ...music,
   ];
 }
@@ -153,11 +152,29 @@ function saveRegistration(server: string, value: string): void {
   }
 }
 
+async function unregisterAntigravityServer(server: string): Promise<void> {
+  if (!savedRegistration(server)) return;
+  await invoke("agent_cli_register_mcp", { cli: "antigravity", name: server, remove: true });
+  saveRegistration(server, "");
+}
+
+/** The other app's entry in the config both write to: never touched. */
+const ofOtherApp = (server: string): boolean =>
+  (server === BROWSER_MCP_SERVER && !appHas("browser")) || (server === VIDEO_MCP_SERVER && !appHas("video"));
+/** The entries that are the same in both apps, whichever wrote them last. */
+const SHARED_SERVERS: ReadonlySet<string> = new Set([CHAT_MCP_SERVER, MEMORY_MCP_SERVER]);
+
 async function syncAntigravityServer(server: string, enabled: boolean): Promise<void> {
+  if (ofOtherApp(server)) {
+    // Nyxs Code had the video editor's before it was an app of its own: taken out once, and Nyxs
+    // Video puts it back on its next turn.
+    if (server === VIDEO_MCP_SERVER) await unregisterAntigravityServer(server);
+    return;
+  }
   if (!enabled) {
-    if (!savedRegistration(server)) return;
-    await invoke("agent_cli_register_mcp", { cli: "antigravity", name: server, remove: true });
-    saveRegistration(server, "");
+    // A turn without it doesn't take it from the other app's, which may be starting: the run isn't
+    // allowed its tools (hostedToolsSettings), and that is enough.
+    if (!SHARED_SERVERS.has(server)) await unregisterAntigravityServer(server);
     return;
   }
   // The proxy it runs reaches the bridge, so the bridge must be up for the turn.
@@ -179,20 +196,29 @@ export interface AntigravityServers {
  * Keeps Nyxs' servers in Antigravity CLI's own MCP config, which is the only place it reads MCP
  * servers from: the built-in browser (while the browser setting allows it) and the chat tools
  * (questions, plan review), added while Antigravity is connected and removed when they're
- * turned off. Each entry runs Nyxs' executable as a stdio proxy (`--nyxs-mcp-proxy`, see
+ * turned off (`forgetAntigravityMcp`, when it is disconnected). Each entry runs Nyxs' executable as a stdio proxy (`--nyxs-mcp-proxy`, see
  * `agent/mcp_bridge.rs`), which the run's environment points at this Nyxs and chat
  * (antigravityMcpEnv). The config is global and another Nyxs (an installed one next to a dev
  * build) may name its own executable there: it is checked before every turn, and `agy mcp`
- * only runs when it differs. Resolves to the servers that are in place.
+ * only runs when it differs. Nyxs Code and Nyxs Video write to that same file: each has its own
+ * entries, the browser's or the video editor's, and the ones they share are written alike.
+ * Resolves to the servers that are in place.
  */
 export async function syncAntigravityMcp(o: AntigravityServers): Promise<AntigravityServers> {
   const [browser, chatTools, video, notes] = await Promise.all([
-    syncAntigravityServer(BROWSER_MCP_SERVER, o.browser).then(() => o.browser, () => false),
+    syncAntigravityServer(BROWSER_MCP_SERVER, o.browser).then(() => o.browser && !ofOtherApp(BROWSER_MCP_SERVER), () => false),
     syncAntigravityServer(CHAT_MCP_SERVER, o.chatTools).then(() => o.chatTools, () => false),
-    syncAntigravityServer(VIDEO_MCP_SERVER, o.video).then(() => o.video, () => false),
+    syncAntigravityServer(VIDEO_MCP_SERVER, o.video).then(() => o.video && !ofOtherApp(VIDEO_MCP_SERVER), () => false),
     syncAntigravityServer(MEMORY_MCP_SERVER, o.notes).then(() => o.notes, () => false),
   ]);
   return { browser, chatTools, video, notes };
+}
+
+/** Takes this app's entries out of Antigravity's config: it was disconnected here. The ones the
+ *  other app shares come back with that app's next turn, if it is still connected there. */
+export async function forgetAntigravityMcp(): Promise<void> {
+  const mine = Object.keys(AGY_REGISTRATION_KEYS).filter((server) => !ofOtherApp(server));
+  await Promise.all(mine.map((server) => unregisterAntigravityServer(server).catch(() => undefined)));
 }
 
 /** The environment of an Antigravity run, read by the proxy its MCP entries run: which bridge

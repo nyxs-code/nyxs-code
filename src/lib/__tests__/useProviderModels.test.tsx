@@ -23,7 +23,6 @@ vi.mock("@/lib/modelBasics", () => ({ warmModelRegistry: async () => {} }));
 vi.mock("@/lib/nyxsProvider", () => ({ useNyxsModel: () => {} }));
 vi.mock("@/lib/providerModels", () => ({ fetchProviderModelsWithRetry: async () => [] }));
 vi.mock("@/lib/settings", () => ({ saveSettings: () => {} }));
-vi.mock("@/lib/settingsSync", () => ({ syncSettingsAcrossWindows: () => () => {} }));
 vi.mock("@/lib/splash", () => ({
   afterStartup: (run: () => void) => {
     run();

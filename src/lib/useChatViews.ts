@@ -5,7 +5,6 @@ import { OPEN_PREVIEW_EVENT, previewTabsOf, setPreviewSlots } from "@/lib/previe
 import { OPEN_FILE_EVENT, openInFilesPanel } from "@/lib/filePaths";
 import { openDiff } from "@/lib/diffComments";
 import { SHOW_PANE_EVENT, type ShowPaneRequest } from "@/lib/showPane";
-import { setVideoChatContext } from "@/lib/video/videoChats";
 import { loadReloadState, reloadStateEntries, saveReloadState } from "@/lib/reloadState";
 import { claimDraftPanelVisual, dropPanelVisual, setPanelVisualChat } from "@/lib/visualPanel";
 
@@ -168,7 +167,7 @@ const freshChatViews = (taken: Record<string, ChatViews>): ChatViews => ({
 });
 
 /** Views a saved panel may still name that the app no longer has. The video editor moved to a
- *  window of its own (Nyxs Video). */
+ *  app of its own (Nyxs Video). */
 const GONE_VIEWS: ReadonlySet<string> = new Set(["music", "fleet", "video"]);
 
 /** The panels each chat had open before the app's page reloaded, so the browser, terminal and
@@ -214,11 +213,6 @@ export function useChatViews(
   }, [viewKey, activeId]);
   const workspaceOfRef = useRef(workspaceOf);
   useLayoutEffect(() => { workspaceOfRef.current = workspaceOf; });
-  // The agent's video tools run in Nyxs Video's window, which doesn't know the chats: the relay
-  // tells it each chat's folder from here.
-  useLayoutEffect(() => {
-    setVideoChatContext({ active: () => (viewKeyRef.current === DRAFT_VIEWS ? undefined : viewKeyRef.current), workspaceOf: (chat) => workspaceOfRef.current(chat) });
-  }, []);
   const currentViews = viewsByChat[viewKey];
   const viewsOpen = currentViews?.open ?? false;
   const front = currentViews ? frontView(currentViews) : null;

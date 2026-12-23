@@ -33,7 +33,10 @@ import { hostedConnectors, lendConnectorAsk } from "./connectorsMcp";
 import { splitAnswer } from "./questionAnswers";
 import { invoke } from "./ipc";
 import { LocalizedError } from "./localizedError";
+import { appHas, videoToolsOn } from "./agentFeatures";
 import { currentUserProfilePrompt } from "./prompts/userProfile";
+import { cliVideoAppPrompt } from "./prompts/videoApp";
+import { VIDEO_MCP_SERVER } from "./videoToolCatalog";
 import { cliNotesPrompt, notesToolsFor } from "./memory/memoryPrompt";
 import { codexCheckLine, codexHookArgs, codexHookReady } from "./codexHook";
 import type { InboxMessage } from "./turnInbox";
@@ -113,6 +116,18 @@ async function mcpConfig(workspace: string | null | undefined, chat: string | un
       names.map((name) => [name, { url: bridgeUrl(info, name, chat), http_headers: { Authorization: `Bearer ${info.token}` }, tool_timeout_sec: TOOL_TIMEOUT_SEC }]),
     ),
   };
+}
+
+/** Nyxs Video's agent has no browser, and Codex has one of its own, besides the desktop. */
+const NO_BROWSER_ARGS = ["browser_use", "browser_use_external", "in_app_browser", "computer_use"].flatMap((f) => ["-c", `features.${f}=false`]);
+
+/** The MCP servers of the user's own Codex settings, turned off for a thread of Nyxs Video, where
+ *  only its own go (agentFeatures.ts, "connectors"). */
+async function ownServersOff(rpc: Rpc, cwd: string): Promise<Json> {
+  if (appHas("connectors")) return {};
+  const read = await rpc.request("config/read", { includeLayers: false, cwd }, STARTUP_TIMEOUT_MS).catch(() => null);
+  const servers = (((read?.config ?? {}) as Json).mcp_servers ?? {}) as Json;
+  return Object.fromEntries(Object.keys(servers).filter((name) => !name.startsWith("nyxs-")).map((name) => [name, { enabled: false }]));
 }
 
 const PLAN_STATUS: Record<string, Todo["status"]> = { pending: "pending", inProgress: "in_progress", in_progress: "in_progress", completed: "completed" };
@@ -205,7 +220,9 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
   // Who the user is and their own instructions, as the thread's developer instructions. A thread
   // keeps those it started with: changed ones start a new thread, given the chat so far as text.
   // The project's notes go with them but don't count as a change: saving one is no new thread.
-  const profile = t.ephemeral ? "" : await currentUserProfilePrompt();
+  // In Nyxs Video, that it edits videos goes first.
+  const videoApp = videoToolsOn() && t.workspace ? cliVideoAppPrompt((tool) => `the \`${tool}\` tool of the MCP server \`${VIDEO_MCP_SERVER}\``) : "";
+  const profile = t.ephemeral ? "" : [videoApp, await currentUserProfilePrompt()].filter(Boolean).join("\n\n");
   const profilePrint = guideFingerprint(profile);
   const notes = t.ephemeral ? "" : await cliNotesPrompt(t.workspace, t.chatKey, notesToolsFor(t.workspace, t.chatKey));
   const instructions = [t.ephemeral ? "" : cloudNote, profile, notes].filter(Boolean).join("\n\n");
@@ -397,7 +414,7 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
         r.onRequest = onRequest;
         return (line) => r.line(line);
       },
-      check ? codexHookArgs(check) : [],
+      [...(check ? codexHookArgs(check) : []), ...(appHas("browser") ? [] : NO_BROWSER_ARGS)],
     );
   const hookState = async (s: Awaited<ReturnType<typeof open>>) =>
     check ? codexHookReady(check, await s.rpc.request("hooks/list", { cwds: [s.proc.cwd] }, STARTUP_TIMEOUT_MS).catch(() => null)) : "yes";
@@ -443,8 +460,10 @@ async function runCodexTurn(t: AgentCliTurn): Promise<string> {
     if (!account.account && account.requiresOpenaiAuth !== false) throw notSignedIn();
 
     const policy = policyFor(t, hook !== "yes");
-    const config = await mcpConfig(t.workspace, t.chatKey, !!t.gate);
-    for (const name of Object.keys((config?.mcp_servers ?? {}) as Json)) hostedNames.add(name);
+    const hosted = await mcpConfig(t.workspace, t.chatKey, !!t.gate);
+    for (const name of Object.keys((hosted?.mcp_servers ?? {}) as Json)) hostedNames.add(name);
+    const off = await ownServersOff(rpc, String(proc.cwd));
+    const config: Json | null = Object.keys(off).length ? { ...hosted, mcp_servers: { ...off, ...((hosted?.mcp_servers ?? {}) as Json) } } : hosted;
     const model = t.model.apiModel !== AGENT_CLI_DEFAULT_MODEL ? t.model.apiModel : null;
     // Named in the request too: a thread resumed would otherwise stay on the one it began with.
     const threadParams: Json = { cwd: proc.cwd, model, ...(server.provider ? { modelProvider: server.provider } : {}), ...policy, ...(config ? { config } : {}), ...(instructions ? { developerInstructions: instructions } : {}) };

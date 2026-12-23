@@ -7,8 +7,10 @@ import { AccountMenu } from "@/components/sidebar/AccountMenu";
 import { AUTH_CHANGED_EVENT, getSession, signOut, type AuthUser } from "@/lib/auth";
 import { setLanguage, useLanguageSetting, useTranslations } from "@/lib/i18n";
 import { isLangCode } from "@/lib/i18nLocales";
-import { invoke } from "@/lib/ipc";
 import { isShortcut } from "@/lib/keyBindings";
+import { finishBeforeClose } from "@/lib/beforeClose";
+import { openOtherApp, thisAppName } from "@/lib/otherApp";
+import { reloadApp } from "@/lib/reloadCause";
 import { updateSettingsForSource } from "@/lib/settingsRuntime";
 import { cn } from "@/lib/utils";
 
@@ -73,10 +75,11 @@ export function AccountButton({ onOpenSettings }: { onOpenSettings: (section?: "
     setOpen(false);
   };
 
-  const signOutEverywhere = async () => {
+  // Only here: Nyxs Code has its own session. The page starts over on its sign-in screen.
+  const leaveAccount = async () => {
+    await finishBeforeClose();
     await signOut();
-    // Nyxs goes back to its sign-in page and this window closes.
-    await invoke("video_app_signed_out").catch(() => undefined);
+    reloadApp("signed out");
   };
 
   return (
@@ -88,8 +91,8 @@ export function AccountButton({ onOpenSettings }: { onOpenSettings: (section?: "
         aria-expanded={open}
         className={cn("flex h-7 max-w-[240px] items-center gap-2 rounded-[5px] px-1.5 text-text-100 transition-colors", open ? "bg-bg-200" : "hover:bg-bg-200")}
       >
-        <UserAvatar user={user} fallback={t.productInitials} className="h-5 w-5 text-[9px] font-bold" />
-        <span className="min-w-0 truncate text-[13px] leading-5">{user ? user.name || user.email : t.productLabel}</span>
+        <UserAvatar user={user} fallback="NV" className="h-5 w-5 text-[9px] font-bold" />
+        <span className="min-w-0 truncate text-[13px] leading-5">{user ? user.name || user.email : thisAppName()}</span>
         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-text-400 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
@@ -103,8 +106,8 @@ export function AccountButton({ onOpenSettings }: { onOpenSettings: (section?: "
           onOpenUsage={() => onOpenSettings("uso")}
           onOpenChangelog={() => setChangelogOpen(true)}
           onSendFeedback={() => setFeedbackOpen(true)}
-          onOpenNyxsCode={() => void invoke("video_app_show_main").catch(() => undefined)}
-          onSignOut={() => void signOutEverywhere()}
+          onOpenNyxsCode={() => void openOtherApp().catch((e) => console.warn("couldn't open Nyxs Code", e))}
+          onSignOut={() => void leaveAccount()}
         />
       )}
       <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />

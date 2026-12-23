@@ -62,7 +62,7 @@ export const REPLACE_TOOLS: VideoToolDef[] = [
       const kind = /\.(png|jpe?g|gif|webp|svg)$/i.test(input.path) ? "image" : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(input.path) ? "audio" : "video";
       replaceMedia(t.timeline(), t.compositionId(), input, { id: "asset-checking", kind, src: "media/checking", name: "checking" });
       await ensureRuntime(ctx.toolCallId);
-      const [asset] = await importMedia(t.workspace, t.slug, [absolute(ctx, t.workspace, input.path)]);
+      const [asset] = await importMedia(t.workspace, t.slug, [absolute(t.workspace, input.path)]);
       if (!asset) throw new VideoToolError("The file couldn't be imported.");
       const done = await replace(input, ctx, asset);
       return { ...done, text: `${done.text}${await silentLine(t, [asset])}` };

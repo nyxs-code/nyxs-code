@@ -39,6 +39,7 @@ mod scene_preview;
 mod scene_preview_e2e_tests;
 mod scene_source;
 mod sfx_library;
+mod sketchfab_key;
 mod sound;
 mod sound_format;
 mod sources;
@@ -1322,8 +1323,39 @@ pub async fn video_sound_library(
 /// The user's library of 3D models, textures and HDR skies: search it, search Poly Haven and
 /// Sketchfab, import, review and remove (see `asset_library.rs`).
 #[tauri::command(async)]
-pub async fn video_asset_library(request: serde_json::Value) -> Result<serde_json::Value, String> {
-    blocking(move || asset_library::run(request)).await
+pub async fn video_asset_library(
+    app: AppHandle,
+    request: serde_json::Value,
+    user_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    blocking(move || asset_library::run(request, || sketchfab_key::get(&app, user_id.as_deref())))
+        .await
+}
+
+/// Whether the user's Sketchfab token is saved.
+#[tauri::command(async)]
+pub async fn video_sketchfab_connected(
+    app: AppHandle,
+    user_id: Option<String>,
+) -> Result<bool, String> {
+    blocking(move || Ok(sketchfab_key::get(&app, user_id.as_deref())?.is_some())).await
+}
+
+#[tauri::command(async)]
+pub fn video_sketchfab_connect(
+    app: AppHandle,
+    token: String,
+    user_id: Option<String>,
+) -> Result<(), crate::error::CmdError> {
+    sketchfab_key::connect(&app, user_id.as_deref(), &token)
+}
+
+#[tauri::command(async)]
+pub fn video_sketchfab_disconnect(
+    app: AppHandle,
+    user_id: Option<String>,
+) -> Result<(), crate::error::CmdError> {
+    sketchfab_key::disconnect(&app, user_id.as_deref())
 }
 
 /// Measures a finished render's loudness and brings it to a target, in place.

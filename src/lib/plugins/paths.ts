@@ -1,5 +1,6 @@
 import { invoke } from "@/lib/ipc";
 import { APP_COMMAND } from "@/lib/commandOrigin";
+import { homeFolderName } from "@/lib/paths";
 import { homeDir } from "@tauri-apps/api/path";
 import { runGit } from "@/lib/gitErrors";
 
@@ -14,7 +15,7 @@ export async function pluginsRoot(): Promise<string> {
   // homeDir() ignores it on Windows. An older backend without the command falls back to it.
   const home = (await invoke<string>("nyxs_home_dir").catch(() => null)) || (await homeDir());
   if (!home) throw new Error("Could not resolve home directory.");
-  return `${home.replace(/[\\/]+$/, "")}/.nyxs/plugins`;
+  return `${home.replace(/[\\/]+$/, "")}/${homeFolderName()}/plugins`;
 }
 
 export async function knownMarketplacesPath(): Promise<string> {

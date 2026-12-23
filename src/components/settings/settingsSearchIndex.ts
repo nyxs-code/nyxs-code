@@ -1,3 +1,4 @@
+import { isVideoApp } from "@/lib/appKind";
 import { type Translations } from "@/lib/i18n";
 import { PROVIDERS, PROVIDER_ORDER } from "@/lib/models";
 import { desktopOs } from "@/lib/desktopOs";
@@ -24,6 +25,9 @@ export interface SettingsSearchEntry<S extends string = SectionId> {
 const withCloud = (entry: SettingsSearchEntry): SettingsSearchEntry => ({ ...entry, when: () => cloudSyncState().available === true });
 /** The rows those accounts see in another place. */
 const withoutCloud = (entry: SettingsSearchEntry): SettingsSearchEntry => ({ ...entry, when: () => cloudSyncState().available !== true });
+
+/** The rows only Nyxs Code has, in a page Nyxs Video shows too. */
+const onlyInCode = (entry: SettingsSearchEntry): SettingsSearchEntry => ({ ...entry, when: () => !isVideoApp() });
 
 type T = Translations;
 const row = (
@@ -66,30 +70,30 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   row("apariencia", (t) => t.codeSettings.darkThemeTitle, (t) => [t.codeSettings.themeAccent, t.codeSettings.themeBackground], undefined, (t) => t.settings.appearancePane.theme),
   row("apariencia", (t) => t.settings.appearancePane.interfaceFont, (t) => [t.settings.appearancePane.interfaceFontDesc]),
   row("apariencia", (t) => t.settings.appearancePane.responseFont),
-  row("apariencia", (t) => t.settings.appearancePane.transcriptWidth, (t) => [t.settings.appearancePane.transcriptWidthDesc]),
+  onlyInCode(row("apariencia", (t) => t.settings.appearancePane.transcriptWidth, (t) => [t.settings.appearancePane.transcriptWidthDesc])),
   row("apariencia", (t) => t.codeSettings.transcriptSizeTitle, (t) => [t.codeSettings.transcriptSizeDesc]),
-  row("apariencia", (t) => t.codeSettings.mascotTitle, (t) => [t.codeSettings.mascotDesc, t.codeSettings.mascotBandiDesc, t.codeSettings.mascotAvellanaDesc], ["Bandi", "Avellana"]),
-  row("apariencia", (t) => t.codeSettings.themeSoundTitle, (t) => [t.codeSettings.themeSoundDesc]),
-  row(
+  onlyInCode(row("apariencia", (t) => t.codeSettings.mascotTitle, (t) => [t.codeSettings.mascotDesc, t.codeSettings.mascotBandiDesc, t.codeSettings.mascotAvellanaDesc], ["Bandi", "Avellana"])),
+  onlyInCode(row("apariencia", (t) => t.codeSettings.themeSoundTitle, (t) => [t.codeSettings.themeSoundDesc])),
+  onlyInCode(row(
     "apariencia",
     (t) => t.codeSettings.serverFillTitle,
     (t) => [t.codeSettings.serverFillDesc, t.codeSettings.serverFillSparks, t.codeSettings.serverFillLiquid, t.codeSettings.serverFillSwarm, t.codeSettings.serverFillSand],
     ["particles", "partículas", "animation", "animación", "dev server"],
-  ),
+  )),
   row("apariencia", (t) => t.codeSettings.accessibilityTitle),
   row("apariencia", (t) => t.settings.appearancePane.motion, (t) => [t.settings.appearancePane.motionDesc]),
   row("apariencia", (t) => t.settings.appearancePane.contrast, (t) => [t.settings.appearancePane.contrastDesc]),
-  row("apariencia", (t) => t.settings.appearancePane.popups, (t) => [t.settings.appearancePane.popupsDesc]),
-  row("apariencia", (t) => t.settings.appearancePane.dynamicTitle, (t) => [t.codeSettings.dynamicChatsDesc]),
+  onlyInCode(row("apariencia", (t) => t.settings.appearancePane.popups, (t) => [t.settings.appearancePane.popupsDesc])),
+  onlyInCode(row("apariencia", (t) => t.settings.appearancePane.dynamicTitle, (t) => [t.codeSettings.dynamicChatsDesc])),
   row("apariencia", (t) => t.settings.appearancePane.scrollOnSend, (t) => [t.settings.appearancePane.scrollOnSendDesc]),
-  row("apariencia", (t) => t.codeSettings.codeGroupTitle),
-  row("apariencia", (t) => t.settings.appearancePane.codeFont, (t) => [t.settings.appearancePane.codeFontDesc]),
-  row("apariencia", (t) => t.settings.appearancePane.codeFontSize, (t) => [t.settings.appearancePane.codeFontSizeDesc]),
+  onlyInCode(row("apariencia", (t) => t.codeSettings.codeGroupTitle)),
+  onlyInCode(row("apariencia", (t) => t.settings.appearancePane.codeFont, (t) => [t.settings.appearancePane.codeFontDesc])),
+  onlyInCode(row("apariencia", (t) => t.settings.appearancePane.codeFontSize, (t) => [t.settings.appearancePane.codeFontSizeDesc])),
 
   // Your Nyxs
   row("tunyxs", (t) => t.settings.yourNyxsPane.instructions, (t) => [t.settings.generalPage.customInstructions, t.settings.generalPage.customInstructionsDesc]),
   row("tunyxs", (t) => t.settings.yourNyxsPane.memory),
-  row("tunyxs", (t) => t.settings.yourNyxsPane.searchChats, (t) => [t.settings.yourNyxsPane.searchChatsDesc]),
+  onlyInCode(row("tunyxs", (t) => t.settings.yourNyxsPane.searchChats, (t) => [t.settings.yourNyxsPane.searchChatsDesc])),
   row("tunyxs", (t) => t.settings.yourNyxsPane.generateMemory, (t) => [t.settings.yourNyxsPane.generateMemoryDesc]),
   row("tunyxs", (t) => t.settings.yourNyxsPane.nyxsMemory, (t) => [t.settings.yourNyxsPane.nyxsMemoryDesc]),
 
@@ -104,8 +108,6 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   row("capacidades", (t) => t.settings.capabilitiesPane.dictationLanguage, (t) => [t.chatInput.voiceDictate]),
   row("capacidades", (t) => t.settings.capabilitiesPane.style),
   row("capacidades", (t) => t.settings.capabilitiesPane.speed),
-  row("capacidades", (t) => t.settings.capabilitiesPane.voiceServices),
-  row("capacidades", (t) => t.voiceSettings.nyxsVoice, (t) => [t.voiceSettings.nyxsVoiceDesc]),
   row("capacidades", (t) => t.settings.music, undefined, ["spotify"]),
   row("capacidades", () => "YouTube Music"),
   row("capacidades", (t) => t.music.otherApps, (t) => [t.music.otherAppsDesc], ["spotify"]),
@@ -118,11 +120,11 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   row("notificaciones", (t) => t.settings.notificationsPane.permission, (t) => [t.settings.notificationsPane.permissionDesc]),
   row("notificaciones", (t) => t.settings.notificationsPane.question, (t) => [t.settings.notificationsPane.questionDesc]),
   row("notificaciones", (t) => t.settings.notificationsPane.taskComplete, (t) => [t.settings.notificationsPane.taskCompleteDesc]),
-  row("notificaciones", (t) => t.settings.notificationsPane.codeUpdates, (t) => [t.settings.notificationsPane.codeUpdatesDesc]),
+  onlyInCode(row("notificaciones", (t) => t.settings.notificationsPane.codeUpdates, (t) => [t.settings.notificationsPane.codeUpdatesDesc])),
   row("notificaciones", (t) => t.settings.generalPage.notifOtherSessionsTitle, (t) => [t.settings.generalPage.notifOtherSessionsDesc]),
-  row("notificaciones", (t) => t.settings.notificationsPane.activity),
-  row("notificaciones", (t) => t.settings.notificationsPane.scheduledTasks, (t) => [t.settings.notificationsPane.scheduledTasksDesc]),
-  row("notificaciones", (t) => t.settings.notificationsPane.projects, (t) => [t.settings.notificationsPane.projectsDesc]),
+  onlyInCode(row("notificaciones", (t) => t.settings.notificationsPane.activity)),
+  onlyInCode(row("notificaciones", (t) => t.settings.notificationsPane.scheduledTasks, (t) => [t.settings.notificationsPane.scheduledTasksDesc])),
+  onlyInCode(row("notificaciones", (t) => t.settings.notificationsPane.projects, (t) => [t.settings.notificationsPane.projectsDesc])),
   row("notificaciones", (t) => t.settings.notificationsPane.sound, (t) => [t.settings.notificationsPane.soundDesc]),
   row("notificaciones", (t) => t.settings.notificationsPane.drawAttention),
 
@@ -131,7 +133,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   row("privacidad", (t) => t.settings.privacyPage.chatTitlesTitle, (t) => [t.settings.privacyPage.chatTitlesDesc]),
   row("privacidad", (t) => t.settings.privacyPage.suggestionsTitle, (t) => [t.settings.privacyPage.suggestionsDesc]),
   row("privacidad", (t) => t.settings.privacyPage.imagesTitle, (t) => [t.settings.privacyPage.imagesDesc]),
-  row("privacidad", (t) => t.settings.privacyPage.semanticTitle, (t) => [t.settings.privacyPage.semanticDesc], ["rag"]),
+  onlyInCode(row("privacidad", (t) => t.settings.privacyPage.semanticTitle, (t) => [t.settings.privacyPage.semanticDesc], ["rag"])),
   row("privacidad", (t) => t.settings.privacyPage.deviceTitle, (t) => [t.settings.privacyPage.deviceDesc]),
   row("privacidad", (t) => t.settings.privacyPage.errorReportsTitle, (t) => [t.settings.privacyPage.errorReportsDesc], ["crash", "telemetry", "telemetría"]),
   row("privacidad", (t) => t.settings.privacyPage.yourData),
@@ -203,22 +205,22 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 
   // Desktop app
   row("escritorio", (t) => t.settings.desktopAppPane.version, undefined, ["update"]),
-  row("escritorio", (t) => t.settings.desktopAppPane.runOnStartup, (t) => [t.settings.desktopAppPane.runOnStartupDesc]),
-  row("escritorio", (t) => t.settings.desktopAppPane.quickEntry, (t) => [t.settings.desktopAppPane.quickEntryDesc]),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.runOnStartup, (t) => [t.settings.desktopAppPane.runOnStartupDesc])),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.quickEntry, (t) => [t.settings.desktopAppPane.quickEntryDesc])),
   row("escritorio", (t) => t.settings.desktopAppPane.dictation, (t) => [t.settings.desktopAppPane.dictationDesc]),
-  row("escritorio", (t) => t.settings.desktopAppPane.keyboardShortcuts, (t) => [t.settings.desktopAppPane.keyboardShortcutsDesc]),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.keyboardShortcuts, (t) => [t.settings.desktopAppPane.keyboardShortcutsDesc])),
   // macOS names it the menu bar, as the row does there.
-  row("escritorio", (t) => (desktopOs() === "macos" ? t.settings.desktopAppPane.menuBar : t.settings.desktopAppPane.tray), (t) => [desktopOs() === "macos" ? t.settings.desktopAppPane.menuBarDesc : t.settings.desktopAppPane.trayDesc]),
+  onlyInCode(row("escritorio", (t) => (desktopOs() === "macos" ? t.settings.desktopAppPane.menuBar : t.settings.desktopAppPane.tray), (t) => [desktopOs() === "macos" ? t.settings.desktopAppPane.menuBarDesc : t.settings.desktopAppPane.trayDesc])),
   row("escritorio", (t) => t.settings.desktopAppPane.keepAwake, (t) => [t.settings.desktopAppPane.keepAwakeDesc]),
-  row("escritorio", (t) => t.settings.desktopAppPane.storage, (t) => [t.settings.desktopAppPane.storageDesc]),
-  row("escritorio", (t) => t.settings.desktopAppPane.storageFolder),
-  row("escritorio", (t) => t.settings.desktopAppPane.trustedFolders, (t) => [t.settings.desktopAppPane.trustedFoldersDesc]),
-  row("escritorio", (t) => t.onboarding.replayTitle, (t) => [t.onboarding.replayDesc]),
-  row("escritorio", (t) => t.settings.desktopAppPane.browserUse),
-  row("escritorio", (t) => t.settings.desktopAppPane.openLinks, (t) => [t.settings.desktopAppPane.openLinksDesc]),
-  row("escritorio", (t) => t.codeSettings.browserThemeTitle, (t) => [t.codeSettings.browserThemeDesc]),
-  row("escritorio", (t) => t.codeSettings.searchEngineTitle, (t) => [t.codeSettings.searchEngineDesc], ["google", "bing", "duckduckgo"]),
-  row("escritorio", (t) => t.settings.desktopAppPane.extensions, (t) => [t.settings.desktopAppPane.extensionsDesc]),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.storage, (t) => [t.settings.desktopAppPane.storageDesc])),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.storageFolder)),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.trustedFolders, (t) => [t.settings.desktopAppPane.trustedFoldersDesc])),
+  onlyInCode(row("escritorio", (t) => t.onboarding.replayTitle, (t) => [t.onboarding.replayDesc])),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.browserUse)),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.openLinks, (t) => [t.settings.desktopAppPane.openLinksDesc])),
+  onlyInCode(row("escritorio", (t) => t.codeSettings.browserThemeTitle, (t) => [t.codeSettings.browserThemeDesc])),
+  onlyInCode(row("escritorio", (t) => t.codeSettings.searchEngineTitle, (t) => [t.codeSettings.searchEngineDesc], ["google", "bing", "duckduckgo"])),
+  onlyInCode(row("escritorio", (t) => t.settings.desktopAppPane.extensions, (t) => [t.settings.desktopAppPane.extensionsDesc])),
 ];
 
 /** A text split into the part that matched the query and the parts around it. */

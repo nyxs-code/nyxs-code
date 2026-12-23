@@ -134,13 +134,12 @@ export const PlusMenu: React.FC<{
         action();
     };
 
-    const s = settings as { allowPreview?: boolean; allowComputerUse?: boolean; allowVideoTools?: boolean };
-    const setTool = (key: "allowPreview" | "allowComputerUse" | "allowVideoTools", on: boolean) =>
+    const s = settings as { allowPreview?: boolean; allowComputerUse?: boolean };
+    const setTool = (key: "allowPreview" | "allowComputerUse", on: boolean) =>
         update({ [key]: on } as Parameters<typeof update>[0], "user");
     const rows: PluginRow[] = [
         { key: "tool:preview", label: t.toolBrowser, on: s.allowPreview !== false, toggle: () => setTool("allowPreview", s.allowPreview === false) },
         ...(desktopOs() === "linux" ? [] : [{ key: "tool:computer", label: t.toolComputerUse, on: s.allowComputerUse === true, toggle: () => setTool("allowComputerUse", s.allowComputerUse !== true) }]),
-        { key: "tool:video", label: t.toolVideoEditor, on: s.allowVideoTools !== false, toggle: () => setTool("allowVideoTools", s.allowVideoTools === false) },
         ...plugins.map((p) => ({ key: p.key, label: p.name, on: p.enabled, toggle: () => setToggling((cur) => ({ item: p, n: (cur?.n ?? 0) + 1 })) })),
     ];
     const q = query.trim().toLowerCase();

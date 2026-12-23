@@ -90,8 +90,8 @@ fn helper_binary(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn data_dir() -> Result<PathBuf, String> {
-    crate::project_paths::home_dir()
-        .map(|h| h.join(".nyxs").join("whatsapp"))
+    crate::app_kind::home()
+        .map(|h| h.join("whatsapp"))
         .ok_or_else(|| "Couldn't determine the user's home directory".to_string())
 }
 

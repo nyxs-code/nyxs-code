@@ -1,8 +1,10 @@
 mod agent;
+mod app_kind;
 mod autostart;
 // WebView2's named profiles: Windows only, like its aes-gcm dependency.
 #[cfg(windows)]
 mod browser_profiles;
+mod chosen_apps;
 mod chunker;
 mod claude_voice;
 mod claude_voice_access;
@@ -21,6 +23,7 @@ mod demos;
 mod device;
 mod error;
 mod file_index;
+mod first_copy;
 mod fswatch;
 mod git_refs;
 mod headless;
@@ -36,6 +39,7 @@ mod model_fetch;
 mod mods;
 mod music;
 mod nav_guard;
+mod other_app;
 mod pending_tasks;
 mod plans;
 mod preview_cdp;
@@ -96,7 +100,7 @@ pub(crate) const MAIN_LABEL: &str = "main";
 /// ended anyway.
 const EXIT_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
 
-/// Closing the main window is closing Nyxs. Tauri only exits once every window is gone, and the
+/// Closing the main window is closing the app. Tauri only exits once every window is gone, and the
 /// quick-prompt window lives hidden for the whole session (built once the main one is drawn, so
 /// the shortcut opens it instantly), so on its own the process stayed alive with no window at
 /// all. Ask for the normal exit, which runs the cleanup below and saves the window state, and
@@ -117,12 +121,26 @@ pub fn run() {
     // reads them.
     startup::process_started();
     test_data_dir::isolate();
+    #[cfg(not(windows))]
+    chosen_apps::note_first_start();
+    let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
     // Before the builder: its plugins and the main window's WebView open their data folders.
-    identifier::migrate_folders();
+    if app_kind::is_video() {
+        first_copy::run(&context.config().identifier);
+        video_window::configure(&mut context);
+    } else {
+        identifier::migrate_folders();
+    }
     agent::allow_local_powershell_scripts();
     agent::warm_shell_env();
-    single_instance::guard(tauri::Builder::default())
-        .plugin(tauri_plugin_deep_link::init())
+    let builder = single_instance::guard(tauri::Builder::default());
+    // `nyxs://` links are Nyxs Code's.
+    let builder = if app_kind::is_video() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_deep_link::init())
+    };
+    builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -157,16 +175,6 @@ pub fn run() {
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("nyxs-reload-guard")
                 .on_navigation(|webview, url| {
-                    // Nyxs Video's window keeps to the app's pages too; it has no websites to hide.
-                    if webview.label() == video_window::VIDEO_LABEL {
-                        let allowed = nav_guard::app_url(tauri::Manager::config(webview))
-                            .is_some_and(|app| nav_guard::main_may_open(url, &app))
-                            || nav_guard::main_iframe_may_open(url);
-                        if !allowed {
-                            log::warn!("blocked Nyxs Video's window from navigating to {url}");
-                        }
-                        return allowed;
-                    }
                     if webview.label() != MAIN_LABEL {
                         return true;
                     }
@@ -198,9 +206,6 @@ pub fn run() {
             tauri::WindowEvent::Destroyed if window.label() == MAIN_LABEL => {
                 exit_after_main_closed(tauri::Manager::app_handle(window));
             }
-            tauri::WindowEvent::Destroyed if window.label() == video_window::VIDEO_LABEL => {
-                video_window::closed(tauri::Manager::app_handle(window));
-            }
             _ => {}
         })
         .on_page_load(|webview, payload| {
@@ -215,10 +220,11 @@ pub fn run() {
                     agent::claude_code_detach_all();
                     agent::agent_cli_detach_all();
                     pty::term_detach_all();
+                    // The editor's players went with the page.
+                    if app_kind::is_video() {
+                        video::player_mark_all_idle();
+                    }
                 });
-            } else if webview.label() == video_window::VIDEO_LABEL {
-                // The editor and its players live in Nyxs Video's page now.
-                video_window::page_started();
             }
         })
         .register_asynchronous_uri_scheme_protocol("nyxspreview", |ctx, request, responder| {
@@ -509,6 +515,9 @@ pub fn run() {
             agent::claude_code_sandbox_install,
             agent::claude_code_start,
             agent::claude_code_send,
+            agent::claude_code_stuck_prepare,
+            agent::claude_code_stuck_watch,
+            agent::claude_code_stuck_forget,
             agent::claude_code_close_input,
             agent::claude_code_kill,
             agent::claude_code_task_output,
@@ -810,6 +819,9 @@ pub fn run() {
             video::video_voice_connected,
             video::video_voice_connect,
             video::video_voice_disconnect,
+            video::video_sketchfab_connected,
+            video::video_sketchfab_connect,
+            video::video_sketchfab_disconnect,
             video::video_tool_cancel,
             video::video_export_standalone,
             video::video_convert_to_light,
@@ -834,15 +846,15 @@ pub fn run() {
             stall_watch::nyxs_native_blocks,
             stall_watch::nyxs_take_faults,
             stall_watch::trail::nyxs_trail,
-            video_window::video_app_open,
-            video_window::video_app_is_open,
-            video_window::video_app_show_main,
-            video_window::video_app_signed_out,
-            video_window::video_app_ready,
-            video_window::video_app_take_open,
-            video_window::video_relay_call,
-            video_window::video_relay_reply,
-            video_window::video_relay_cancel,
+            other_app::open_other_app,
+            chosen_apps::other_app_added,
+            chosen_apps::add_other_app,
+            chosen_apps::apps_to_choose,
+            chosen_apps::choose_apps,
+            other_app::app_take_open,
+            other_app::app_working_set,
+            other_app::other_app_state,
+            other_app::other_app_quit,
         ]))
         .setup(|app| {
             test_data_dir::check_identifier(&app.config().identifier);
@@ -864,6 +876,7 @@ pub fn run() {
                 app.handle().plugin(log.build())?;
             }
             identifier::log_migration();
+            first_copy::log_copy();
 
             lsp::init_paths(app.handle());
             remote::init(app.handle());
@@ -879,27 +892,38 @@ pub fn run() {
                 return Ok(());
             }
             clipboard_permission::allow_clipboard_read(app.handle());
-            webview_idle::watch_main(app.handle());
-            #[cfg(desktop)]
-            {
+            other_app::listen(app.handle());
+            if app_kind::is_video() {
+                video_window::dress(app.handle());
+                #[cfg(debug_assertions)]
+                other_app::close_when_rebuilt(app.handle());
+            } else {
+                // Not Nyxs Video's page: out of sight it may be recording or reading out a voice.
+                webview_idle::watch_main(app.handle());
                 // A test run (NYXS_DATA_DIR) leaves the desktop's shortcuts alone. The quick
                 // window is built once the main one is drawn (`quick_prewarm`).
+                #[cfg(desktop)]
                 if !test_data_dir::active() {
                     quick_window::register_shortcut(app.handle());
                 }
+                routines::start(app.handle().clone());
             }
+            // In both: what YouTube gave may only be kept for a time, also if Nyxs Video, where it
+            // was asked for, isn't opened again.
             video::sweep_channel_data();
             stall_watch::start(app.handle());
-            routines::start(app.handle().clone());
+            // Asks the other app over the network of this computer: not on the way to the window.
+            std::thread::spawn(other_app::reopen_after_update);
             startup::setup_done();
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
                 stall_watch::closing();
                 single_instance::release(app);
+                other_app::stop_listening();
                 update_prep::shutdown_children();
             }
             // macOS doesn't start a second copy when the app is opened again from Finder or the

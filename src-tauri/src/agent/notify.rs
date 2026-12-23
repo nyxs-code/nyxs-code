@@ -103,7 +103,11 @@ fn register_app(app: &AppHandle, aumid: &str) -> Result<(), String> {
     // which caches the icon by path, can't keep showing the old one.
     let icon_path = {
         use std::hash::{Hash, Hasher};
-        let bytes: &[u8] = include_bytes!("../../icons/128x128.png");
+        let bytes: &[u8] = if crate::app_kind::is_video() {
+            include_bytes!("../../icons/video/128x128.png")
+        } else {
+            include_bytes!("../../icons/128x128.png")
+        };
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         bytes.hash(&mut hasher);
         let name = format!("nyxs-icon-{:016x}.png", hasher.finish());
@@ -130,7 +134,7 @@ fn register_app(app: &AppHandle, aumid: &str) -> Result<(), String> {
     if let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER)
         .create_subkey(format!("Software\\Classes\\AppUserModelId\\{aumid}"))
     {
-        let _ = key.set_value("DisplayName", &"Nyxs");
+        let _ = key.set_value("DisplayName", &crate::app_kind::current().name());
         let _ = key.set_value("IconUri", &icon_path.to_string_lossy().to_string());
     }
     Ok(())

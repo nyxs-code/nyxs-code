@@ -3,8 +3,7 @@
   "identifier": "default",
   "description": "Permisos por defecto para Nyxs",
   "windows": [
-    "main",
-    "video"
+    "main"
   ],
   "permissions": [
     "core:default",

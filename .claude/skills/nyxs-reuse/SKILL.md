@@ -29,9 +29,11 @@ A deliberate difference (another layout, a smaller box) is a prop. If a mockup s
 already exists drawn another way, the existing one wins: ask the user before changing it, and then
 change it everywhere.
 
-Pieces go where both windows can load them: `src/components/ui/` or `src/lib/`, with nothing from
-`App.tsx`. A window with its own entry (`videoApp.tsx`) must also mount what a piece needs around it
-(tooltips, dialogs' hosts): check it there, not only in Nyxs.
+Nyxs Code and Nyxs Video are two apps: they share the code, never what it keeps while it runs. Pieces
+go where both can load them: `src/components/ui/` or `src/lib/`, with nothing from `App.tsx`. An app or
+window with its own entry (`videoApp.tsx`) must also mount what a piece needs around it (tooltips,
+dialogs' hosts): check it there, not only in Nyxs Code. A piece that differs between the two asks
+`isVideoApp()` (`lib/appKind.ts`) in one place.
 
 ## The shared pieces
 
@@ -48,12 +50,15 @@ Pieces go where both windows can load them: `src/components/ui/` or `src/lib/`, 
 | A choice among options | `SettingSelect` (skill nyxs-setting-select) | `<select>` |
 | Anything that scrolls | `overflow-auto` alone: the bar is the app's by itself (skill nyxs-scrollbars) | `scrollbar-width: thin`, own `::-webkit-scrollbar` rules |
 | Settings pages and rows | `SettingsShell`, `PaneGroup`, `PaneRow`, `SettingsToggle` | own rows or switches |
+| A service used with the user's own key | `ServiceKeysGroup` (`components/settings/`), its rows and its dialog | own key fields |
 | Menus | skill nyxs-menus; in the editors `CascadeMenu` | a new popover |
 | Dialogs and buttons | `ConfirmDialog`, `Button` (skill nyxs-dialogs) | `fixed inset-0` by hand |
 | A notice under a reply that didn't end as it should | `ReplyWarning` (`components/message/`) | another amber strip |
 | Comments on lines of code | `lib/diffComments.ts` + `CommentCard`, `ReviewBar` (Changes and Files share them) | a second list of comments |
 | Hints | `data-tooltip` (skill nyxs-tooltips) | `title`, own bubbles |
 | The account's menu | `AccountMenu` | another one per window |
+| Opening the other app (Nyxs Code, Nyxs Video) | `openOtherApp` (`lib/otherApp.ts`) | an `invoke` of its own |
+| What both apps do as they start | `lib/appStart.ts` | a copy in each entry |
 | Window buttons | `WindowControls` | own minimize and close |
 | A video project's card | `ProjectCard` | another card |
 | A library tab's cards in the video editor | `PanelHeader`, `PanelSearch`, `CategoryChips`, `PanelCards`, `PanelCard`, `PanelNotice` (`video/library/`) | own grids, hover state or notices |

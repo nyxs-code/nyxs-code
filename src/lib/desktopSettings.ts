@@ -1,3 +1,4 @@
+import { isVideoApp } from "@/lib/appKind";
 import { getMergedSnapshot, updateSettingsForSource } from "@/lib/settingsRuntime";
 
 /** Settings › Desktop app's switches for this computer, as they sit in settings.json `desktop`. */
@@ -20,8 +21,9 @@ export const DEFAULT_QUICK_SHORTCUT = import.meta.env.DEV ? "Ctrl+Shift+Alt+Spac
 export const desktopSettings = (): DesktopSettings =>
   ((getMergedSnapshot() as { desktop?: DesktopSettings }).desktop ?? {}) as DesktopSettings;
 
-/** On unless switched off. Only in the desktop app: a browser tab has no tray. */
-export const trayEnabled = (): boolean => isTauri && desktopSettings().tray !== false;
+/** On unless switched off. Only in the desktop app: a browser tab has no tray, and neither has Nyxs
+ *  Video, whose close button closes it for good. */
+export const trayEnabled = (): boolean => isTauri && !isVideoApp() && desktopSettings().tray !== false;
 export const keepAwakeEnabled = (): boolean => desktopSettings().keepAwake === true;
 /** The accelerator in use, or null when the user chose no shortcut. */
 export const quickEntryShortcut = (): string | null => {
@@ -45,11 +47,18 @@ export function isQuitting(): boolean {
   return quitting;
 }
 
-/** Closes Nyxs for good: the window closes (asking first when sessions are working) instead of
- *  going to the tray. */
-export async function quitApp(): Promise<void> {
+/** The user already agreed to cut the work in progress: closing doesn't ask again. */
+let agreed = false;
+export function isQuitAgreed(): boolean {
+  return agreed;
+}
+
+/** Closes the app for good: the window closes (asking first when there is work in progress, unless
+ *  the user already `agreed` to cut it) instead of going to the tray. */
+export async function quitApp(o: { agreed?: boolean } = {}): Promise<void> {
   if (!isTauri) return;
   markQuitting();
+  if (o.agreed) agreed = true;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   await getCurrentWindow().close();
 }

@@ -1,4 +1,6 @@
 import { invoke } from "@/lib/ipc";
+import { isVideoApp } from "@/lib/appKind";
+import { otherAppHoldsClis, otherAppState } from "@/lib/otherApp";
 import { planName } from "@/lib/planNames";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { runningClaudeCodeTasks } from "./claudeCodeTasks";
@@ -100,7 +102,8 @@ let updateRun: Promise<boolean> | null = null;
 let updateDeferred = false;
 
 /** Updates the CLI on its own when a newer version is out. Skipped while a process that can't
- *  be let go runs, since the update replaces the binary it is using; it is tried again later. */
+ *  be let go runs, here or in the other app, since the update replaces the binary it is using; it
+ *  is tried again later. */
 export function autoUpdateClaudeCode(): Promise<boolean> {
   updateRun ??= (async () => {
     updateDeferred = false;
@@ -109,7 +112,7 @@ export function autoUpdateClaudeCode(): Promise<boolean> {
       if (!status.installed) return false;
       const latest = await fetchClaudeCodeLatestVersion();
       if (!claudeCodeNeedsUpdate(status.version, latest)) return false;
-      if (busyProcessRunning()) {
+      if (busyProcessRunning() || (await otherAppHoldsClis())) {
         updateDeferred = true;
         return false;
       }
@@ -125,9 +128,11 @@ export function autoUpdateClaudeCode(): Promise<boolean> {
 }
 
 /** Renews the Claude login shortly before it expires, from a single process, so chats never
- *  race each other to refresh it (a lost race used to force a new sign-in). */
-export function keepClaudeLoginFresh(): Promise<void> {
-  return invoke<void>("claude_code_keep_login_fresh").catch(() => undefined);
+ *  race each other to refresh it (a lost race used to force a new sign-in). The login is the
+ *  computer's, not each app's: with both open, Nyxs Code renews it. */
+export async function keepClaudeLoginFresh(): Promise<void> {
+  if (isVideoApp() && (await otherAppState()).running) return;
+  await invoke<void>("claude_code_keep_login_fresh").catch(() => undefined);
 }
 
 const KEEP_LOGIN_FRESH_MS = 5 * 60 * 1000;

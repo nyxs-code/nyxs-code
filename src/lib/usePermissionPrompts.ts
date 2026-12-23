@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { isVideoApp } from "@/lib/appKind";
 import type { PermissionDecision } from "@/components/PermissionCard";
 import type { PermissionMode } from "@/components/ui/claude-style-chat-input";
 import { accountKey } from "@/lib/accountScope";
@@ -50,9 +51,10 @@ export interface PendingQuestion {
   resolve: (answers: AskAnswer[] | null) => void;
 }
 
-/** "Skip permissions" only applies once the setting allows it; until then it acts as acceptEdits. */
+/** "Skip permissions" only applies once the setting allows it; until then it acts as acceptEdits. In
+ *  Nyxs Video it is what the agent starts with, with nothing to allow first. */
 function effectiveMode(mode: PermissionMode, settings: NyxsSettings): PermissionMode {
-  const bypassAllowed = (settings as { allowPermissionBypass?: boolean }).allowPermissionBypass ?? false;
+  const bypassAllowed = isVideoApp() || ((settings as { allowPermissionBypass?: boolean }).allowPermissionBypass ?? false);
   return mode === "skip" && !bypassAllowed ? "acceptEdits" : mode;
 }
 
@@ -199,23 +201,6 @@ export function usePermissionPrompts(
   }, [pending, pendingQuestion]);
   useEffect(() => {
     setPromptAnswers({
-      decide(id, decision) {
-        const asked = pendingRef.current.find((p) => p.id === id);
-        if (!asked) return false;
-        // Gone from the ref now: a second answer from another window finds nothing to answer.
-        pendingRef.current = pendingRef.current.filter((p) => p.id !== id);
-        asked.resolve(decision);
-        setPending((prev) => prev.filter((p) => p.id !== id));
-        return true;
-      },
-      reply(id, answers) {
-        const open = questionRef.current;
-        if (open?.id !== id) return false;
-        questionRef.current = null;
-        open.resolve(answers);
-        setPendingQuestion((prev) => (prev?.id === id ? null : prev));
-        return true;
-      },
       permission(chatId, allow) {
         const asked = pendingRef.current.find((p) => p.chatId === chatId);
         if (!asked) return false;

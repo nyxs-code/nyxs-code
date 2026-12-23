@@ -1,3 +1,5 @@
+import { isVideoApp } from "./appKind";
+import { VIDEO_TOOLS_AT_HAND } from "./agentFeatures";
 import { BUILTIN_VIDEO_TOOL_NAMES } from "./videoToolCatalog";
 import { builtinBrowserToolName } from "./browserTools";
 import {
@@ -307,6 +309,10 @@ export const DEFER_LOCAL_TOOLS = new Set<string>([
   ...["click_at", "zoom", "upload", "eval"].map(builtinBrowserToolName),
   ...BUILTIN_VIDEO_TOOL_NAMES,
 ]);
+
+/** Whether a local tool waits behind ToolSearch. In Nyxs Video the ones every edit starts with
+ *  don't: there is nothing else to do there. */
+export const isDeferredLocalTool = (name: string): boolean => DEFER_LOCAL_TOOLS.has(name) && !(isVideoApp() && VIDEO_TOOLS_AT_HAND.has(name));
 
 export { MAX_SUBAGENT_STEPS } from "./subagentPrompts";
 

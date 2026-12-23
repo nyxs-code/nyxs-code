@@ -53,7 +53,8 @@ describe("the video chat's model chip", () => {
     render(<VideoModelDialogs />);
     act(() => openVideoManageModels());
     const tm = getTranslations("en-US").models;
-    fireEvent.click(await screen.findByRole("tab", { name: "Anthropic" }));
+    // The dialog's own chunk loads on this first open, which takes longer on a busy computer.
+    fireEvent.click(await screen.findByRole("tab", { name: "Anthropic" }, { timeout: 10_000 }));
     fireEvent.click(screen.getByRole("switch", { name: `${tm.enable} Haiku` }));
     expect(result.current.models.map((m) => m.name)).toContain("Haiku");
   });

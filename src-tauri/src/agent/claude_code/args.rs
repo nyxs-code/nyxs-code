@@ -46,6 +46,13 @@ pub struct ClaudeCodeRunRequest {
     /// helper commands) nor its `.mcp.json` servers, which print mode would run without asking.
     #[serde(default)]
     pub(super) untrusted_project: bool,
+    /// Only the MCP servers Nyxs hosts, none of the user's own (`--strict-mcp-config`): Nyxs Video's
+    /// agent has no browser, and one of theirs may open one.
+    #[serde(default)]
+    pub(super) strict_mcp: bool,
+    /// Tools of Claude Code's own the run doesn't have (`--disallowedTools`).
+    #[serde(default)]
+    pub(super) disallowed_tools: Vec<String>,
     /// Claude Code's own sandbox for its commands, as Nyxs' setting has it: `on` or `strict`
     /// (`sandbox.rs`); unset leaves the user's Claude Code settings alone.
     #[serde(default)]
@@ -126,11 +133,11 @@ pub(super) fn run_args(req: &ClaudeCodeRunRequest) -> Vec<String> {
     if req.untrusted_project {
         args.extend(untrusted_project_args());
     }
+    if (req.no_tools || req.strict_mcp) && !req.untrusted_project {
+        args.push("--strict-mcp-config".into());
+    }
     if req.no_tools {
         args.push("--tools=".into());
-        if !req.untrusted_project {
-            args.push("--strict-mcp-config".into());
-        }
     } else {
         args.push("--permission-prompt-tool=stdio".into());
         let servers: serde_json::Map<String, serde_json::Value> = req
@@ -147,6 +154,15 @@ pub(super) fn run_args(req: &ClaudeCodeRunRequest) -> Vec<String> {
         if !servers.is_empty() {
             args.push("--mcp-config".into());
             args.push(serde_json::json!({ "mcpServers": servers }).to_string());
+        }
+        let without: Vec<&str> = req
+            .disallowed_tools
+            .iter()
+            .map(String::as_str)
+            .filter(|tool| is_cli_token(tool))
+            .collect();
+        if !without.is_empty() {
+            args.push(format!("--disallowedTools={}", without.join(",")));
         }
     }
     if req.ephemeral {
@@ -483,6 +499,29 @@ mod tests {
             assert!(!trusted.iter().any(|a| a == "--setting-sources"));
             assert_eq!(count(&trusted, "--strict-mcp-config"), 0);
         }
+    }
+
+    #[test]
+    fn a_run_can_leave_out_the_users_mcp_servers_and_some_tools() {
+        let args = |json: serde_json::Value| run_args(&serde_json::from_value(json).unwrap());
+        let count = |args: &[String], flag: &str| args.iter().filter(|a| *a == flag).count();
+        let strict = args(serde_json::json!({
+            "runId": "r1",
+            "strictMcp": true,
+            "sdkMcpServers": ["nyxs-video"],
+            "disallowedTools": ["EnterWorktree", "mcp__x__y", "--model=x", "a,b", ""],
+        }));
+        assert_eq!(count(&strict, "--strict-mcp-config"), 1);
+        assert!(strict.iter().any(|a| a.contains("nyxs-video")));
+        assert!(strict.contains(&"--disallowedTools=EnterWorktree,mcp__x__y".to_string()));
+        for also in ["untrustedProject", "noTools"] {
+            let mut json = serde_json::json!({ "runId": "r1", "strictMcp": true });
+            json[also] = true.into();
+            assert_eq!(count(&args(json), "--strict-mcp-config"), 1, "{also}");
+        }
+        let plain = args(serde_json::json!({ "runId": "r1" }));
+        assert_eq!(count(&plain, "--strict-mcp-config"), 0);
+        assert!(!plain.iter().any(|a| a.starts_with("--disallowedTools")));
     }
 
     #[test]

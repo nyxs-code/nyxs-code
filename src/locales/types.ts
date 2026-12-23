@@ -353,7 +353,6 @@ export interface Translations {
     managePlugins: string;
     toolBrowser: string;
     toolComputerUse: string;
-    toolVideoEditor: string;
     removeFolder: string;
     extendedReasoning: string;
     voiceDictate: string;
@@ -680,6 +679,8 @@ export interface Translations {
     sumEditedMany: string;
     sumCreated: string;
     sumCreatedMany: string;
+    sumStoppedOne: string;
+    sumStopped: string;
     sumOtherOne: string;
     sumOther: string;
     deliveryQueued: string;
@@ -1234,7 +1235,6 @@ export interface Translations {
       speedSlow: string;
       speedNormal: string;
       speedFast: string;
-      voiceServices: string;
       voiceCalls: string,
       voiceCallsDesc: string,
       voiceCallsOn: string,
@@ -3031,6 +3031,12 @@ export interface Translations {
     finished: string;
     failed: string;
     stopped: string;
+    stuck: string;
+    stuckRow: string;
+    stuckRunning: string;
+    stuckStopped: string;
+    stuckDone: string;
+    stuckFailed: string;
     stillIn: string;
     tasksLink: string;
     monitorLine: string;
@@ -3551,7 +3557,6 @@ export interface Translations {
     refresh: string;
     remotionBadge: string;
     compositionsCount: string;
-    oneComposition: string;
     updated: string;
     dropToEdit: string;
     creating: string;
@@ -4512,7 +4517,6 @@ export interface Translations {
     trackHeight: string;
     resizeTrack: string;
     scResizeTrack: string;
-    trackSizes: { s: string; m: string; l: string };
     detachAudio: string;
     freezeFrame: string;
     freezeFailed: string;
@@ -5371,6 +5375,22 @@ export interface Translations {
     openSettings: string;
   };
   /** Closing the app or updating it with turns in progress (WorkGuard). `{count}`: sessions working. */
+  /** The first start on macOS and Linux: which of the two apps to use (AppsGate). */
+  chooseApps: {
+    title: string;
+    subtitle: string;
+    code: string;
+    video: string;
+    /** One of the two is left out. */
+    later: string;
+    none: string;
+  };
+  /** Opening the app that wasn't chosen in the installer (OtherAppOffer). `{app}`: its name. */
+  addApp: {
+    title: string;
+    body: string;
+    confirm: string;
+  };
   workGuard: {
     title: string;
     quitBody: string;
@@ -5382,6 +5402,14 @@ export interface Translations {
     waitingQuit: string;
     waitingUpdate: string;
     quitNow: string;
+    workTitle: string;
+    otherTitle: string;
+    quitJobs: string;
+    updateJobs: string;
+    otherOpen: string;
+    otherWorking: string;
+    waitingQuitWork: string;
+    waitingUpdateWork: string;
   };
   /** Routines whose time went by with the app closed or the PC asleep (MissedRoutines, RoutinesPanel). */
   missedRuns: {
@@ -6933,6 +6961,7 @@ export interface Translations {
     newsRecord: string;
     newsMove: string;
     newsDraw: string;
+    newsOwnApp: string;
     newsTransitions: string;
     quickTitle: string;
     quickPrev: string;
@@ -7034,9 +7063,6 @@ export interface Translations {
     undoChangesLater: string;
   };
   videoSettings: {
-    groupVideo: string;
-    groupShared: string;
-    sharedNote: string;
     editor: string;
     export: string;
     audioVoice: string;
@@ -7105,5 +7131,19 @@ export interface Translations {
     freeFailed: string;
     noFolder: string;
     storageError: string;
+    models3d: string;
+    sketchfabDesc: string;
+    sketchfabTip: string;
+    keepAwakeDesc: string;
+    suggestionsDesc: string;
+    permissions: string;
+    neverAsksDesc: string;
+    agents: string;
+    privacyIntro: string;
+    privacyNoTraining: string;
+    privacyErrors: string;
+    privacyExport: string;
+    privacyAudio: string;
+    privacyAudioDesc: string;
   };
 }

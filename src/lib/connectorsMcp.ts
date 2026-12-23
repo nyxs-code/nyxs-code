@@ -1,3 +1,4 @@
+import { appHas } from "./agentFeatures";
 import type { AskUserFn } from "./agentTools";
 import { CONNECTOR_CATALOG, isMcpServerConfigured, loadMcpServers, loadMergedMcpServers, loadMcpTools, mcpToolName, normalizeNameForMCP, parseMcpToolName, type McpContentOutput, type McpServer } from "./mcp";
 import { askMcpApproval, isGoogleWorkspaceMcp, MCP_CALL, type McpApprovalAsk } from "./mcpElicitation";
@@ -20,6 +21,7 @@ const PROTOCOL_VERSION = "2025-06-18";
  *  (`nyxs-…`) are left out, and of two connectors with the same name, the first. */
 export function hostedConnectors(reserved: readonly string[] = []): Map<string, McpServer> {
   const out = new Map<string, McpServer>();
+  if (!appHas("connectors")) return out;
   for (const server of loadMcpServers()) {
     if (!server.enabled || !isMcpServerConfigured(server)) continue;
     const name = normalizeNameForMCP(server.name);

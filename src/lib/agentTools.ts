@@ -2,8 +2,7 @@ import type { ToolSet } from "ai";
 import { isAutoApprovableReadOnly } from "@/lib/bashSafety";
 import { lspConfig } from "@/lib/lsp";
 import { ragConfig } from "@/lib/rag";
-import { computerUseEnabled, musicToolEnabled, whatsappEnabled } from "@/lib/featureSettings";
-import { getMergedSnapshot } from "@/lib/settingsRuntime";
+import { appHas, artifactToolsOn, browserToolsOn, computerToolOn, musicToolOn, videoToolsOn, whatsappToolOn } from "@/lib/agentFeatures";
 import { addAgentTools } from "@/tools/Agent/tool";
 import { APPLY_PATCH_TOOL_NAME, createApplyPatchTool } from "@/tools/ApplyPatch/tool";
 import { addAskUserQuestionTools } from "@/tools/AskUserQuestion/tool";
@@ -27,7 +26,6 @@ import { addSessionTools } from "@/tools/Sessions/tool";
 import { addArtifactTools } from "@/tools/Artifacts/tool";
 import { addMemoryTools } from "@/tools/Memory/tool";
 import { notesToolsFor } from "@/lib/memory/memoryPrompt";
-import { artifactsEnabled } from "@/lib/capabilitySettings";
 import { createShowPaneTool, SHOW_PANE_TOOL_NAME } from "@/tools/ShowPane/tool";
 import { sessionBridge, sessionIsAlone } from "@/lib/sessionBridge";
 import { addSkillTools } from "@/tools/Skill/tool";
@@ -83,10 +81,12 @@ export function buildTools(toolOptions: BuildToolsOptions): ToolSet {
     WatchVideo: createWatchVideoTool(ctx),
     WebFetch: createWebFetchTool(ctx),
     WebSearch: createWebSearchTool(ctx),
-    GitStatus: createGitStatusTool(ctx),
-    GitDiff: createGitDiffTool(ctx),
-    GitLog: createGitLogTool(ctx),
-    GitBlame: createGitBlameTool(ctx),
+    ...(appHas("git") && {
+      GitStatus: createGitStatusTool(ctx),
+      GitDiff: createGitDiffTool(ctx),
+      GitLog: createGitLogTool(ctx),
+      GitBlame: createGitBlameTool(ctx),
+    }),
   };
 
   // GPT models get Codex's patch tool instead of the three exact-replacement ones.
@@ -97,25 +97,28 @@ export function buildTools(toolOptions: BuildToolsOptions): ToolSet {
     tools[APPLY_PATCH_TOOL_NAME] = createApplyPatchTool(ctx);
   }
 
-  if ((getMergedSnapshot() as { allowPreview?: boolean }).allowPreview === false) {
+  // It draws the page with a browser out of sight, and Nyxs Video has none.
+  if (!appHas("browser")) delete tools.WritePdf;
+
+  if (!browserToolsOn()) {
     delete tools.Preview;
   } else if (workspace) {
     addBrowserTools(tools, ctx);
   }
 
   // Off unless the user turns it on: it drives their real mouse and keyboard. Windows and macOS.
-  if (computerUseEnabled()) {
+  if (computerToolOn()) {
     tools.Computer = createComputerTool(ctx);
   }
 
-  if (musicToolEnabled()) tools.Music = createMusicTool();
+  if (musicToolOn()) tools.Music = createMusicTool();
 
   // Only with an OpenAI or Google key to make the picture with.
   if (imageGenAvailable()) tools[IMAGE_GEN_TOOL] = createImageGenTool();
 
   // Off until the user links their phone in Plugins › Connectors › WhatsApp.
   // A reply waits on the chat's question card; without one (background helpers) it's refused.
-  if (whatsappEnabled()) tools.WhatsApp = createWhatsAppTool(askUser);
+  if (whatsappToolOn()) tools.WhatsApp = createWhatsAppTool(askUser);
 
   if (gate) addRequestPermissionTools(tools, ctx);
 
@@ -125,26 +128,26 @@ export function buildTools(toolOptions: BuildToolsOptions): ToolSet {
 
   if (skills.length > 0) addSkillTools(tools, ctx);
 
-  if (ragConfig().enabled) addRetrieveContextTools(tools, ctx);
+  if (appHas("codeSearch") && ragConfig().enabled) addRetrieveContextTools(tools, ctx);
 
-  if (lspConfig().enabled && workspace) addLspTools(tools, ctx);
+  if (appHas("lsp") && lspConfig().enabled && workspace) addLspTools(tools, ctx);
 
   addSessionSearchTools(tools, ctx);
 
-  if (workspace) addVideoTools(tools, ctx);
+  if (workspace && videoToolsOn()) addVideoTools(tools, ctx);
 
-  if (ctx.sessionKey) addSessionTools(tools, ctx);
+  if (ctx.sessionKey && appHas("sessions")) addSessionTools(tools, ctx);
 
   // The user's artifacts, for a chat the app shows or a headless run (`app -p`, whose artifacts
   // land on the Artifacts page); not for a sub-agent.
   // Settings › Capabilities › Artifacts off: no artifact tools.
-  if (ctx.sessionKey && (sessionBridge() || ctx.sessionKey.startsWith("headless-")) && artifactsEnabled(ctx.workspace)) addArtifactTools(tools, ctx);
+  if (ctx.sessionKey && (sessionBridge() || ctx.sessionKey.startsWith("headless-")) && artifactToolsOn(ctx.workspace)) addArtifactTools(tools, ctx);
 
   // The project's notes, for the chat's own agent (a sub-agent reports to it).
   if (ctx.sessionKey && notesToolsFor(workspace, ctx.sessionKey)) addMemoryTools(tools, ctx);
 
   // The chat's own panel, so only for a session the app shows (not a sub-agent or a headless run).
-  if (ctx.sessionKey && sessionBridge() && !sessionIsAlone()) tools[SHOW_PANE_TOOL_NAME] = createShowPaneTool(ctx);
+  if (appHas("visuals") && ctx.sessionKey && sessionBridge() && !sessionIsAlone()) tools[SHOW_PANE_TOOL_NAME] = createShowPaneTool(ctx);
 
   if (planMode) blockInPlanMode(tools);
   if (!confirmBeforeWrite && tools.RequestPermission) skipRequestPermission(tools);

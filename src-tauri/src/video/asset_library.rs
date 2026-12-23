@@ -9,27 +9,28 @@
 //! is only an index of those, written again after every change.
 //!
 //! Where they come from, in the order the agent looks: the library, then Poly Haven (CC0, fetched
-//! here), then Sketchfab (CC BY 4.0 only, fetched with the user's own session in the built-in
-//! browser: this module checks the model, hands the agent a script to run on sketchfab.com, and
-//! downloads the signed link the script gets back, one model at a time).
+//! here), then Sketchfab (CC BY 4.0 only, fetched with their download API and the user's own token,
+//! `sketchfab_key.rs`, one model at a time). Searching Sketchfab needs no token.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use super::sketchfab_key;
+
 const USER_AGENT: &str = "Nyxs-asset-library/1.0";
 /// The most a downloaded model may weigh.
 const MAX_DOWNLOAD: u64 = 1 << 30;
-/// Between one Sketchfab download and the next: in a row they answer HTTP 429.
-const SKETCHFAB_GAP: Duration = Duration::from_secs(20);
-/// A Sketchfab import whose script never came back stops blocking the next one after this.
-const SKETCHFAB_STALE: Duration = Duration::from_secs(600);
+/// How long to wait when Sketchfab refuses a download in a row and doesn't say how long.
+const SKETCHFAB_WAIT_S: u64 = 20;
+/// What the agent is told when the user hasn't given a token: the tool never opens anything.
+const NO_SKETCHFAB_TOKEN: &str = "Sketchfab needs the user's API token, which isn't saved in Nyxs Video yet (they can paste it in Settings › Audio and voice): tell them, or look on Poly Haven instead (asset_web_search with site polyhaven).";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -138,9 +139,8 @@ pub fn library_dir() -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("NYXS_ASSET_LIBRARY") {
         return Ok(PathBuf::from(dir));
     }
-    Ok(crate::project_paths::home_dir()
+    Ok(crate::app_kind::video_store()
         .ok_or("No home folder.")?
-        .join(".nyxs")
         .join("asset-library"))
 }
 
@@ -777,7 +777,7 @@ fn is_cc_by(m: &Value) -> bool {
 /// filters by licence; anything that isn't CC BY 4.0 is dropped again here.
 pub fn sketchfab_search(query: &str, have: &[Asset], limit: usize) -> Result<Vec<Value>, String> {
     let url = reqwest::Url::parse_with_params(
-        "https://api.sketchfab.com/v3/search",
+        &format!("{}/search", sketchfab_key::API),
         &[
             ("type", "models"),
             ("downloadable", "true"),
@@ -962,119 +962,77 @@ pub fn polyhaven_import(dir: &Path, key: &str) -> Result<Asset, String> {
     Ok(asset)
 }
 
-struct SketchfabGate {
-    pending: Option<(String, Instant)>,
-    last_done: Option<Instant>,
+/// One Sketchfab import at a time.
+fn sketchfab_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: OnceLock<Mutex<()>> = OnceLock::new();
+    TURN.get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
-fn sketchfab_gate() -> std::sync::MutexGuard<'static, SketchfabGate> {
-    static GATE: OnceLock<Mutex<SketchfabGate>> = OnceLock::new();
-    GATE.get_or_init(|| {
-        Mutex::new(SketchfabGate {
-            pending: None,
-            last_done: None,
-        })
-    })
-    .lock()
-    .unwrap_or_else(|e| e.into_inner())
-}
-
-/// The script the agent runs with `eval` on a sketchfab.com page of the built-in browser: with the
-/// user's session it asks for the model's glTF archive and returns the signed link to it (or says
-/// the session is gone). One `fetch` after the other, no navigation.
-pub fn sketchfab_script(uid: &str) -> String {
-    format!(
-        r#"(async () => {{
-  const a = await fetch("/i/models/{uid}/download", {{ credentials: "include" }});
-  if (a.status === 401 || a.status === 403) return JSON.stringify({{ login: true, status: a.status }});
-  if (!a.ok) return JSON.stringify({{ status: a.status }});
-  const j = await a.json();
-  const g = (j.latest && j.latest.gltf && j.latest.gltf[0]) || j.gltf;
-  if (!g || !g.url) return JSON.stringify({{ noGltf: true, keys: Object.keys(j) }});
-  const b = await fetch(g.url, {{ credentials: "include" }});
-  if (b.status === 401 || b.status === 403) return JSON.stringify({{ login: true, status: b.status }});
-  if (!b.ok) return JSON.stringify({{ status: b.status }});
-  return await b.text();
-}})()"#
-    )
-}
-
-/// The signed link inside whatever the script returned: a JSON with it, or the link itself.
-pub fn signed_link(answer: &str) -> Option<String> {
-    let trimmed = answer.trim().trim_matches('"');
-    if trimmed.starts_with("https://") && !trimmed.contains(char::is_whitespace) {
-        return Some(trimmed.to_string());
-    }
-    let v: Value = serde_json::from_str(answer.trim()).ok()?;
-    fn find(v: &Value) -> Option<String> {
-        match v {
-            Value::String(s) if s.starts_with("https://") => Some(s.clone()),
-            Value::Object(o) => ["url", "gltf", "link"]
-                .iter()
-                .find_map(|k| o.get(*k).and_then(find))
-                .or_else(|| o.values().find_map(find)),
-            Value::Array(a) => a.iter().find_map(find),
-            _ => None,
-        }
-    }
-    find(&v)
-}
-
-/// Step one of a Sketchfab import: the model's page is checked again (CC BY 4.0, downloadable, no
-/// sign of a game, no real make in its name) and the agent gets the script for the browser. Only
-/// one at a time, and not too soon after the last.
-pub fn sketchfab_prepare(uid: &str, have: &[Asset]) -> Result<Value, String> {
-    if uid.is_empty() || !uid.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(format!("\"{uid}\" is not a Sketchfab model id."));
-    }
-    if let Some(a) = have.iter().find(|a| a.source.uid.as_deref() == Some(uid)) {
-        return Ok(json!({ "inLibrary": line(a) }));
-    }
-    {
-        let gate = sketchfab_gate();
-        if let Some((other, since)) = &gate.pending {
-            if other != uid && since.elapsed() < SKETCHFAB_STALE {
-                return Err(format!(
-                    "The import of {other} isn't finished: give it its link first (asset_import with uid and answer)."
-                ));
-            }
-        }
-        if let Some(done) = gate.last_done {
-            let wait = SKETCHFAB_GAP.saturating_sub(done.elapsed());
-            if !wait.is_zero() {
-                return Err(format!(
-                    "Sketchfab refuses downloads in a row: wait {} s and ask again.",
-                    wait.as_secs() + 1
-                ));
-            }
-        }
-    }
-    let m = get_json(&format!("https://api.sketchfab.com/v3/models/{uid}"))?;
-    let c = sketchfab_candidate(&m, have);
-    if !is_cc_by(&m) {
-        return Err(format!(
+/// Why a Sketchfab model isn't taken, by its page: only CC BY 4.0, downloadable, no sign of a game
+/// and no real make in its name.
+fn sketchfab_refusal(m: &Value) -> Option<String> {
+    if !is_cc_by(m) {
+        return Some(format!(
             "Its licence is {}: only CC BY 4.0 (and CC0) are taken.",
             str_of(m.get("license").unwrap_or(&Value::Null), "label")
         ));
     }
     if m.get("isDownloadable").and_then(Value::as_bool) != Some(true) {
-        return Err("Its author doesn't let it be downloaded.".into());
+        return Some("Its author doesn't let it be downloaded.".into());
     }
+    let c = sketchfab_candidate(m, &[]);
     let verdict: Verdict = serde_json::from_value(c["gameRip"].clone()).unwrap_or_default();
     if !verdict.ok {
-        return Err(format!(
+        return Some(format!(
             "Left out, it looks taken from a game: {}.",
             verdict.why
         ));
     }
     if c["realBrands"].as_array().is_some_and(|b| !b.is_empty()) {
-        return Err(format!(
+        return Some(format!(
             "Left out, it is named after a real make ({}): its shape gives the make away.",
             c["realBrands"]
         ));
     }
-    sketchfab_gate().pending = Some((uid.to_string(), Instant::now()));
-    Ok(json!({ "candidate": c, "script": sketchfab_script(uid) }))
+    None
+}
+
+/// The temporary link to a model's glTF archive (300 s), asked for with the user's token.
+fn sketchfab_link(api: &str, uid: &str, token: &str) -> Result<String, String> {
+    let r = client(Duration::from_secs(30))?
+        .get(format!("{api}/models/{uid}/download"))
+        .header("Authorization", sketchfab_key::authorization(token))
+        .send()
+        .map_err(|e| format!("Couldn't reach Sketchfab: {e}"))?;
+    match r.status().as_u16() {
+        200..=299 => {}
+        401 => return Err("Sketchfab didn't accept the user's API token: ask them to paste it again in Nyxs Video, Settings › Audio and voice.".into()),
+        403 => return Err("Sketchfab doesn't let the user's account download this model: pick another one.".into()),
+        429 => {
+            let wait = r
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(SKETCHFAB_WAIT_S);
+            return Err(format!(
+                "Sketchfab refuses downloads in a row: wait {wait} s and ask again."
+            ));
+        }
+        status => return Err(format!("Sketchfab answered HTTP {status} to the download.")),
+    }
+    let v: Value = r
+        .bytes()
+        .map_err(|e| e.to_string())
+        .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
+        .map_err(|e| format!("Sketchfab's answer to the download can't be read: {e}"))?;
+    v.pointer("/gltf/url")
+        .and_then(Value::as_str)
+        .filter(|u| u.starts_with("https://"))
+        .map(str::to_string)
+        .ok_or_else(|| "Sketchfab has no glTF of this model: pick another one.".into())
 }
 
 /// Unpacks an archive into a folder, refusing any entry that would land outside it.
@@ -1126,125 +1084,112 @@ fn main_model(folder: &Path) -> Option<String> {
         })
 }
 
-/// Step two: downloads the archive behind the signed link (no cookies), unpacks it and keeps the
-/// model waiting for its look.
-pub fn sketchfab_import(dir: &Path, uid: &str, answer: &str) -> Result<Asset, String> {
-    if serde_json::from_str::<Value>(answer.trim())
-        .ok()
-        .is_some_and(|v| v.get("login").and_then(Value::as_bool) == Some(true))
-    {
-        sketchfab_gate().pending = None;
-        return Err("The user's Sketchfab session is gone: ask them to sign in again in the built-in browser, then start over.".into());
+/// Fetches a Sketchfab model with the user's token: its page is checked again, its glTF archive is
+/// downloaded and unpacked, and it's kept waiting for its look.
+pub fn sketchfab_import(dir: &Path, uid: &str, token: &str) -> Result<Asset, String> {
+    let _turn = sketchfab_turn();
+    let api = sketchfab_key::API;
+    let m = get_json(&format!("{api}/models/{uid}"))?;
+    if let Some(why) = sketchfab_refusal(&m) {
+        return Err(why);
     }
-    let link = signed_link(answer).ok_or_else(|| {
-        sketchfab_gate().pending = None;
-        format!(
-            "No download link in the script's answer: {}",
-            answer.chars().take(300).collect::<String>()
-        )
-    })?;
-    {
-        let gate = sketchfab_gate();
-        if gate.pending.as_ref().map(|(u, _)| u.as_str()) != Some(uid) {
-            return Err(format!(
-                "Prepare {uid} first (asset_import with only its uid)."
-            ));
-        }
+    let link = sketchfab_link(api, uid, token)?;
+    sketchfab_keep(dir, uid, &m, |zip| download(&link, zip).map(|_| ()))
+}
+
+/// Keeps the model of this page, with the archive `fetch` puts where it's told.
+fn sketchfab_keep(
+    dir: &Path,
+    uid: &str,
+    m: &Value,
+    fetch: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<Asset, String> {
+    let name = str_of(m, "name").to_string();
+    let user = m.get("user").cloned().unwrap_or(Value::Null);
+    let mut id = format!("sketchfab.{}", slug(&name));
+    if read(dir, &id)?.is_some() {
+        id = format!("{id}-{}", uid[..uid.len().min(6)].to_lowercase());
     }
-    let m = get_json(&format!("https://api.sketchfab.com/v3/models/{uid}"));
-    let result = (|| -> Result<Asset, String> {
-        let m = m?;
-        let name = str_of(&m, "name").to_string();
-        let user = m.get("user").cloned().unwrap_or(Value::Null);
-        let mut id = format!("sketchfab.{}", slug(&name));
-        if read(dir, &id)?.is_some() {
-            id = format!("{id}-{}", uid[..uid.len().min(6)].to_lowercase());
-        }
-        let part = items_dir(dir).join(format!(".{id}.part"));
+    let part = items_dir(dir).join(format!(".{id}.part"));
+    let _ = fs::remove_dir_all(&part);
+    fs::create_dir_all(&part).map_err(|e| e.to_string())?;
+    let zip = part.join(".download.zip");
+    let fetched = fetch(&zip).and_then(|_| unzip(&zip, &part));
+    let _ = fs::remove_file(&zip);
+    if let Err(e) = fetched {
         let _ = fs::remove_dir_all(&part);
-        fs::create_dir_all(&part).map_err(|e| e.to_string())?;
-        let zip = part.join(".download.zip");
-        let fetched = download(&link, &zip).and_then(|_| unzip(&zip, &part));
-        let _ = fs::remove_file(&zip);
-        if let Err(e) = fetched {
-            let _ = fs::remove_dir_all(&part);
-            return Err(e);
-        }
-        let Some(main) = main_model(&part) else {
-            let _ = fs::remove_dir_all(&part);
-            return Err("The archive has no glTF or GLB model.".into());
-        };
-        let has_license = fs::read_dir(&part)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case("license.txt")
-            });
-        let author = str_of(&user, "displayName").to_string();
-        let credit = format!("{name}, de {author} (Sketchfab), CC BY 4.0");
-        if !has_license {
-            fs::write(
-                part.join("LICENSE.txt"),
-                format!(
-                    "{credit}\n{}\nhttp://creativecommons.org/licenses/by/4.0/\n",
-                    str_of(&m, "viewerUrl")
-                ),
-            )
-            .map_err(|e| e.to_string())?;
-        }
-        let folder = items_dir(dir).join(&id);
-        let _ = fs::remove_dir_all(&folder);
-        fs::rename(&part, &folder)
-            .map_err(|e| format!("Couldn't keep it in {}: {e}", folder.display()))?;
-        let c = sketchfab_candidate(&m, &[]);
-        let tags: Vec<String> = serde_json::from_value(c["tags"].clone()).unwrap_or_default();
-        let asset = Asset {
-            id,
-            kind: Kind::Model,
-            name: name.clone(),
-            name_en: Some(name),
-            tags,
-            files: BTreeMap::from([("main".to_string(), main)]),
-            bytes: folder_bytes(&folder),
-            faces: m.get("faceCount").and_then(Value::as_u64),
-            thumbnail: c["thumbnail"].as_str().map(str::to_string),
-            source: Source {
-                site: "sketchfab".into(),
-                url: str_of(&m, "viewerUrl").into(),
-                uid: Some(uid.into()),
+        return Err(e);
+    }
+    let Some(main) = main_model(&part) else {
+        let _ = fs::remove_dir_all(&part);
+        return Err("The archive has no glTF or GLB model.".into());
+    };
+    let has_license = fs::read_dir(&part)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("license.txt")
+        });
+    let author = str_of(&user, "displayName").to_string();
+    let credit = format!("{name}, de {author} (Sketchfab), CC BY 4.0");
+    if !has_license {
+        fs::write(
+            part.join("LICENSE.txt"),
+            format!(
+                "{credit}\n{}\nhttp://creativecommons.org/licenses/by/4.0/\n",
+                str_of(m, "viewerUrl")
+            ),
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    let folder = items_dir(dir).join(&id);
+    let _ = fs::remove_dir_all(&folder);
+    fs::rename(&part, &folder)
+        .map_err(|e| format!("Couldn't keep it in {}: {e}", folder.display()))?;
+    let c = sketchfab_candidate(m, &[]);
+    let tags: Vec<String> = serde_json::from_value(c["tags"].clone()).unwrap_or_default();
+    let asset = Asset {
+        id,
+        kind: Kind::Model,
+        name: name.clone(),
+        name_en: Some(name),
+        tags,
+        files: BTreeMap::from([("main".to_string(), main)]),
+        bytes: folder_bytes(&folder),
+        faces: m.get("faceCount").and_then(Value::as_u64),
+        thumbnail: c["thumbnail"].as_str().map(str::to_string),
+        source: Source {
+            site: "sketchfab".into(),
+            url: str_of(m, "viewerUrl").into(),
+            uid: Some(uid.into()),
+        },
+        author: Author {
+            name: author,
+            url: Some(str_of(&user, "profileUrl").to_string()).filter(|u| !u.is_empty()),
+        },
+        license: License {
+            id: "CC-BY-4.0".into(),
+            url: "http://creativecommons.org/licenses/by/4.0/".into(),
+        },
+        credit,
+        added: today(),
+        checks: Checks {
+            license: Verdict {
+                ok: true,
+                why: "CC BY 4.0 (Sketchfab)".into(),
             },
-            author: Author {
-                name: author,
-                url: Some(str_of(&user, "profileUrl").to_string()).filter(|u| !u.is_empty()),
-            },
-            license: License {
-                id: "CC-BY-4.0".into(),
-                url: "http://creativecommons.org/licenses/by/4.0/".into(),
-            },
-            credit,
-            added: today(),
-            checks: Checks {
-                license: Verdict {
-                    ok: true,
-                    why: "CC BY 4.0 (Sketchfab)".into(),
-                },
-                game_rip: serde_json::from_value(c["gameRip"].clone()).unwrap_or_default(),
-                logos: Logos::default(),
-            },
-            status: Status::Pending,
-            ..Default::default()
-        };
-        let _guard = lock();
-        write(dir, &asset)?;
-        Ok(asset)
-    })();
-    let mut gate = sketchfab_gate();
-    gate.pending = None;
-    gate.last_done = Some(Instant::now());
-    result
+            game_rip: serde_json::from_value(c["gameRip"].clone()).unwrap_or_default(),
+            logos: Logos::default(),
+        },
+        status: Status::Pending,
+        ..Default::default()
+    };
+    let _guard = lock();
+    write(dir, &asset)?;
+    Ok(asset)
 }
 
 // ------------------------------------------------------------------------------ projects using it
@@ -1447,13 +1392,20 @@ pub fn adopt(dir: &Path, from: &Path, card: Value) -> Result<Asset, String> {
 }
 
 /// The library as a tool: `search`, `get`, `list`, `review`, `remove`, `adopt`; `web_search` (Poly
-/// Haven and Sketchfab, nothing fetched); `import` (Poly Haven whole, Sketchfab in two steps).
-pub fn run(request: Value) -> Result<Value, String> {
+/// Haven and Sketchfab, nothing fetched); `import`. `sketchfab`: the user's token there, which only importing from it needs.
+pub fn run(
+    request: Value,
+    sketchfab: impl FnOnce() -> Result<Option<String>, String>,
+) -> Result<Value, String> {
     let dir = library_dir()?;
-    run_in(&dir, request)
+    run_in(&dir, request, sketchfab)
 }
 
-pub fn run_in(dir: &Path, request: Value) -> Result<Value, String> {
+pub fn run_in(
+    dir: &Path,
+    request: Value,
+    sketchfab: impl FnOnce() -> Result<Option<String>, String>,
+) -> Result<Value, String> {
     let action = str_of(&request, "action");
     let kind: Option<Kind> = request
         .get("kind")
@@ -1511,6 +1463,8 @@ pub fn run_in(dir: &Path, request: Value) -> Result<Value, String> {
             if (site.is_empty() || site == "sketchfab") && kind.is_none_or(|k| k == Kind::Model) {
                 out["sketchfab"] = json!(sketchfab_search(query, &have, limit)
                     .unwrap_or_else(|e| vec![json!({ "error": e })]));
+                // Known before one is picked: without it none can be brought.
+                out["sketchfabToken"] = json!(matches!(sketchfab(), Ok(Some(_))));
             }
             Ok(out)
         }
@@ -1520,15 +1474,15 @@ pub fn run_in(dir: &Path, request: Value) -> Result<Value, String> {
             }
             "sketchfab" => {
                 let uid = str_of(&request, "ref");
-                match request.get("answer").and_then(Value::as_str) {
-                    None => {
-                        let (have, _) = all(dir);
-                        sketchfab_prepare(uid, &have)
-                    }
-                    Some(answer) => {
-                        Ok(json!({ "asset": line(&sketchfab_import(dir, uid, answer)?) }))
-                    }
+                if uid.is_empty() || !uid.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    return Err(format!("\"{uid}\" is not a Sketchfab model id."));
                 }
+                let (have, _) = all(dir);
+                if let Some(a) = have.iter().find(|a| a.source.uid.as_deref() == Some(uid)) {
+                    return Ok(json!({ "inLibrary": line(a) }));
+                }
+                let token = sketchfab()?.ok_or(NO_SKETCHFAB_TOKEN)?;
+                Ok(json!({ "asset": line(&sketchfab_import(dir, uid, &token)?) }))
             }
             other => Err(format!(
                 "Import from polyhaven or sketchfab, not \"{other}\"."
@@ -1540,6 +1494,7 @@ pub fn run_in(dir: &Path, request: Value) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::voice_services::tests::serve_paths;
     use super::*;
 
     struct TempDir(PathBuf);
@@ -1637,7 +1592,12 @@ mod tests {
         assert_eq!(r.tags, vec!["coche", "suv", "vehículo"]);
         let r = review(&lib, "sketchfab.urban-10", &json!({ "game_rip_ok": false })).unwrap();
         assert_eq!(r.status, Status::Pending);
-        let out = run_in(&lib, json!({ "action": "get", "id": "sketchfab.urban-10" })).unwrap();
+        let out = run_in(
+            &lib,
+            json!({ "action": "get", "id": "sketchfab.urban-10" }),
+            no_token,
+        )
+        .unwrap();
         assert_eq!(
             out["use"],
             "<Model src={asset(\"sketchfab.urban-10\", \"scene.gltf\")} />"
@@ -1679,22 +1639,98 @@ mod tests {
         assert!(v.ok && brands.is_empty(), "{v:?} {brands:?}");
     }
 
+    /// Nobody pasted a token.
+    fn no_token() -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     #[test]
-    fn finds_the_signed_link() {
-        assert_eq!(
-            signed_link("https://s3.amazonaws.com/a.zip?X-Amz=1").as_deref(),
-            Some("https://s3.amazonaws.com/a.zip?X-Amz=1")
+    fn asks_for_the_link_with_the_users_token() {
+        let link = "https://media.example/a.zip?signature=1";
+        let ask = |status: u16, body: Value| {
+            let (api, seen) = serve_paths(vec![("/models/abc/download", status, body)]);
+            let out = sketchfab_link(&api, "abc", "tok_secret");
+            let asked = seen.lock().unwrap()[0].to_lowercase();
+            assert!(asked.contains("authorization: token tok_secret"), "{asked}");
+            out
+        };
+        let whole = json!({ "gltf": { "url": link, "size": 3, "expires": 300 }, "usdz": {} });
+        assert_eq!(ask(200, whole).unwrap(), link);
+        assert!(ask(200, json!({ "usdz": { "url": link } })).is_err());
+        assert!(ask(401, json!({})).unwrap_err().contains("API token"));
+        assert!(ask(403, json!({})).unwrap_err().contains("account"));
+        assert!(ask(429, json!({})).unwrap_err().contains("wait 20 s"));
+    }
+
+    #[test]
+    fn without_a_token_it_says_so_and_suggests_poly_haven() {
+        let t = TempDir::new("no-token");
+        let import = |r: &str| {
+            let request = json!({ "action": "import", "site": "sketchfab", "ref": r });
+            run_in(&t.0, request, no_token).unwrap_err()
+        };
+        let said = import("abc123");
+        assert!(
+            said.contains("Poly Haven") && said.contains("Settings"),
+            "{said}"
         );
-        assert_eq!(
-            signed_link(r#"{"gltf":{"url":"https://x/y.zip","size":3}}"#).as_deref(),
-            Some("https://x/y.zip")
-        );
-        assert_eq!(
-            signed_link(r#"{"url":"https://x/z.zip"}"#).as_deref(),
-            Some("https://x/z.zip")
-        );
-        assert!(signed_link(r#"{"status":429}"#).is_none());
-        assert!(sketchfab_script("abc").contains("/i/models/abc/download"));
+        assert!(import("../x").contains("not a Sketchfab model id"));
+    }
+
+    #[test]
+    fn only_a_model_that_may_be_used_is_brought() {
+        let page = |changes: Value| {
+            let mut m = json!({
+                "uid": "abc",
+                "name": "Wooden chair",
+                "description": "A chair I modelled for a class.",
+                "license": { "slug": "by", "label": "CC Attribution" },
+                "isDownloadable": true,
+            });
+            for (key, value) in changes.as_object().unwrap() {
+                m[key] = value.clone();
+            }
+            sketchfab_refusal(&m)
+        };
+        assert_eq!(page(json!({})), None);
+        let nc = json!({ "license": { "slug": "by-nc", "label": "CC Attribution-NonCommercial" } });
+        assert!(page(nc).unwrap().contains("licence"));
+        assert!(page(json!({ "isDownloadable": false })).is_some());
+        assert!(page(json!({ "tags": [{ "name": "gta" }] }))
+            .unwrap()
+            .contains("game"));
+        assert!(page(json!({ "name": "2022 Toyota Hilux" }))
+            .unwrap()
+            .contains("make"));
+    }
+
+    #[test]
+    fn keeps_a_sketchfab_model_with_its_credit() {
+        let t = TempDir::new("keep");
+        let m = json!({
+            "uid": "abcdef99",
+            "name": "Wooden chair",
+            "viewerUrl": "https://sketchfab.com/3d-models/x",
+            "user": { "displayName": "Ana" },
+        });
+        let archive = |to: &Path| {
+            let mut z = zip::ZipWriter::new(fs::File::create(to).unwrap());
+            z.start_file("scene.gltf", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut z, b"{}").unwrap();
+            z.finish().unwrap();
+            Ok(())
+        };
+        let a = sketchfab_keep(&t.0, "abcdef99", &m, archive).unwrap();
+        assert_eq!(a.id, "sketchfab.wooden-chair");
+        assert_eq!(a.credit, "Wooden chair, de Ana (Sketchfab), CC BY 4.0");
+        assert!(a.status == Status::Pending);
+        let folder = items_dir(&t.0).join(&a.id);
+        assert!(folder.join("scene.gltf").is_file() && folder.join("LICENSE.txt").is_file());
+        assert!(!folder.join(".download.zip").exists());
+        // A download that fails leaves nothing behind.
+        assert!(sketchfab_keep(&t.0, "abcdef99", &m, |_| Err("cut".into())).is_err());
+        assert_eq!(fs::read_dir(items_dir(&t.0)).unwrap().count(), 1);
     }
 
     #[test]

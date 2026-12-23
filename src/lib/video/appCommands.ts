@@ -7,6 +7,7 @@ import { askEditorPanel, readyTool, type EditorTool } from "@/components/video/e
 import { getRecordPanel } from "@/components/video/record/recordPanelState";
 import { openVersions } from "@/components/video/versions/versionsStore";
 import { workUnderWay } from "@/components/video/workUnderWay";
+import { SIDEBAR_MAX, SIDEBAR_MIN } from "@/lib/sidebarWidth";
 import { loadRecentWorkspaces } from "@/lib/workspace";
 import { formatBytes } from "@/lib/worktreeCleanup";
 import { requireClip, requireComp, VideoToolError } from "./agentEdits";
@@ -22,6 +23,7 @@ import { timelineScroll } from "./timelineScroll";
 import { windowText } from "./tools/screen";
 import { recordingsLeft } from "./videoApi";
 import { editorShellFor, workspaceFor } from "./videoControl";
+import { getVideoSidebarWidth, setVideoSidebarWidth, VIDEO_SIDEBAR_DEFAULT } from "./videoSidebarWidth";
 import { freeSpace, storageUsage } from "./videoStorage";
 import { SETTINGS_PAGES, WINDOW_PAGES, windowShell, type WindowPage, type WindowShell } from "./windowShell";
 
@@ -145,7 +147,7 @@ export const APP_COMMANDS: EditorCommand[] = [
   {
     id: "app.folder",
     group: "app",
-    title: "Move the window to another folder the user had open before (the sidebar's list), or read which ones they are without path. It becomes Nyxs' folder too; your tools go on in this chat's.",
+    title: "Move the window to another folder the user had open before (the sidebar's list), or read which ones they are without path. It's kept for the next start; your tools go on in this chat's.",
     args: "{path?: string}",
     readOnly: false,
     needs: "workspace",
@@ -163,9 +165,25 @@ export const APP_COMMANDS: EditorCommand[] = [
     },
   },
   {
+    id: "app.sidebar",
+    group: "app",
+    title: `Size the window's sidebar, as dragging its edge does (${SIDEBAR_MIN} to ${SIDEBAR_MAX} px, ${VIDEO_SIDEBAR_DEFAULT} at first), or read its width without one.`,
+    args: "{width?: number}",
+    readOnly: true,
+    needs: "workspace",
+    run: async ({ input }) => {
+      if (input.width !== undefined) {
+        const px = Number(input.width);
+        if (!Number.isFinite(px)) throw new VideoToolError("width must be a number of pixels.");
+        setVideoSidebarWidth(px);
+      }
+      return `The sidebar is ${getVideoSidebarWidth()}px wide.`;
+    },
+  },
+  {
     id: "app.settings",
     group: "app",
-    title: "Open Nyxs Video's Settings on a page, or close them with null. To change the values of its own pages use settings.set; accounts and keys are the user's to put in.",
+    title: "Open Nyxs Video's Settings on a page, or close them with null. To change the values use settings.set and preferences.set; accounts and keys are the user's to put in.",
     args: `{page: ${Object.keys(SETTINGS_PAGES).map((p) => `"${p}"`).join("|")}|null}`,
     readOnly: true,
     needs: "workspace",

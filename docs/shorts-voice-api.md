@@ -124,7 +124,7 @@ ElevenLabs uses `eleven_multilingual_v2` by default, in 24 kHz PCM (the best raw
 `tone` sends `stability`, `similarity` and `clone_strength`. Tried with a real key on 2026-12-04: three
 lines with `[laughing]`, `[whispers]` and `[excited]`, 149 characters for 149 credits, 8.7 s.
 
-The key: Settings > Voice, kept in the system's secret store. Permissions it needs on ElevenLabs:
+The key: Nyxs Video's Settings › Audio and voice, kept in the system's secret store. Permissions it needs on ElevenLabs:
 `text_to_speech` and `voices_read`; `user_read` and `models_read` to know the credits; and
 `add_voice_from_voice_library` (or `voices_write`) only to add voices; `sound_generation` for the sound
 effects (`sfx`), which are recorded once into the user's library (`sound_library`).

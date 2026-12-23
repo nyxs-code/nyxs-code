@@ -303,6 +303,19 @@ describe("sending", () => {
     expect(fake.sent.map((s) => [s.cause, s.message])).toEqual([["panic:fs.rs:12", "[panic] at fs.rs:12: no <path>"]]);
   });
 
+  it("says it comes from Nyxs Video, also for a run that never came back", async () => {
+    vi.doMock("@/lib/appKind", () => ({ isVideoApp: () => true, appKind: () => "video" }));
+    try {
+      fake.faults = [{ kind: "crash", cause: "never-back:main-thread", message: "gone", duration: 25_000, load: null, version: "0.8.98", clues: { task: null, mainCpu: null, stack: [], seen: null, trail: [] } }];
+      const m = await start();
+      m.reportCaughtError(new TypeError("x is null"));
+      await pass(5_000);
+      expect(fake.sent.map((s) => (s.detail as { section?: string }).section)).toEqual(["video", "video"]);
+    } finally {
+      vi.doUnmock("@/lib/appKind");
+    }
+  });
+
   it("adds what was going on when an error was thrown", async () => {
     fake.trail = [{ what: "git_status", ago: 120, times: 3 }];
     const m = await start();

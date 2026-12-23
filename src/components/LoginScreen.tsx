@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { TitleBar } from "./TitleBar";
+import { isVideoApp } from "@/lib/appKind";
 import { signInWithGoogle, type AuthUser } from "@/lib/auth";
 import { localizedError, useTranslations } from "@/lib/i18n";
 
@@ -14,8 +15,10 @@ export function GoogleIcon() {
   );
 }
 
+/** Each app's own sign-in: the same screen under its logo and name. */
 export function LoginScreen({ onSignedIn }: { onSignedIn: (user: AuthUser) => void }) {
   const t = useTranslations().login;
+  const [logo, name] = isVideoApp() ? ["/nyxs-video.png", "Nyxs Video"] : ["/logo.png", "Nyxs"];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const attemptRef = useRef(0);
@@ -49,9 +52,9 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (user: AuthUser) => vo
       <TitleBar minimal />
       <div data-tauri-drag-region className="flex-1 flex flex-col items-center justify-center select-none">
         <div className="flex flex-col items-center gap-6 px-8 max-w-sm text-center">
-          <img src="/logo.png" alt="Nyxs" className="w-16 h-16" draggable={false} />
+          <img src={logo} alt={name} className="w-16 h-16" draggable={false} />
           <div>
-            <h1 className="text-2xl font-serif font-light text-text-100">Nyxs</h1>
+            <h1 className="text-2xl font-serif font-light text-text-100">{name}</h1>
             <p className="mt-1 text-sm text-text-400">{t.subtitle}</p>
           </div>
           <button

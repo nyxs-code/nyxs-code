@@ -1,7 +1,7 @@
 /**
  * What the user drew, as it goes with a message: each mark read (`marks.ts`), the clips under it
  * (`marksUnder.ts`) and a picture of the frame with the marks on it, which Rust makes (video/marks.rs).
- * Pure: the chat's history builds the model's text from here in Nyxs' window, without the editor.
+ * Pure: the chat's history builds the model's text from here, without the editor.
  */
 import type { ImageAttachment } from "@/lib/turnInput";
 import type { MarkBox, MarkPoint, MarkShape, MarkTool } from "./marks";

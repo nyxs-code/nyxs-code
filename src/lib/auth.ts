@@ -1,3 +1,4 @@
+import { isVideoApp } from "@/lib/appKind";
 import { invoke } from "@/lib/ipc";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { getSecret, setSecret, deleteSecret } from "./secureStore";
@@ -425,5 +426,7 @@ function appDeviceLabel(): string {
       : /Linux/.test(ua)
         ? "Linux"
         : "";
-  return os ? `Nyxs Desktop (${os})` : "Nyxs Desktop";
+  // Its session in Settings › Account, where the user tells them apart by it.
+  const app = isVideoApp() ? "Nyxs Video" : "Nyxs Desktop";
+  return os ? `${app} (${os})` : app;
 }

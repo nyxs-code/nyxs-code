@@ -1,6 +1,7 @@
 // What the app tells the video tools about its chats: which one is on screen, each one's folder,
 // its permission mode and the user's Stop. Kept apart from videoControl.ts, which brings the
-// editor's engine with it, so the app can say this from its start without loading that.
+// editor's engine with it, so a turn (assistantTurn.ts, which Nyxs Code runs too) can say this
+// without loading that.
 
 import type { Settings } from "@/lib/settings";
 
@@ -27,13 +28,8 @@ const turns = new Map<string, number>();
 /** The reply each chat's last turn writes: the id of its first message. */
 const replies = new Map<string, string>();
 const turnListeners = new Set<(chat: string) => void>();
-const changeListeners = new Set<() => void>();
 
-const changed = () => {
-  for (const l of [...changeListeners]) l();
-};
-
-/** useChatViews says which chat is on screen and what folder each one has. */
+/** The chats' engine (useVideoEngine.ts) says which one is on screen and what folder each one has. */
 export function setVideoChatContext(ctx: { active: () => string | undefined; workspaceOf: (chat: string) => string | null | undefined }): void {
   activeChat = ctx.active;
   workspaceOfChat = ctx.workspaceOf;
@@ -55,11 +51,8 @@ export function setVideoModelSource(source: (chat: string | undefined) => ChatMo
 export function noteWorkingChat(chat: string | undefined, turn: WorkingChat): () => void {
   if (!chat) return () => undefined;
   working.set(chat, turn);
-  changed();
   return () => {
-    if (working.get(chat) !== turn) return;
-    working.delete(chat);
-    changed();
+    if (working.get(chat) === turn) working.delete(chat);
   };
 }
 
@@ -80,7 +73,6 @@ export function noteVideoChatTurn(chat: string | undefined, permissionMode: stri
   if (reply) replies.set(chat, reply);
   else replies.delete(chat);
   for (const l of [...turnListeners]) l(chat);
-  changed();
 }
 
 /** Which of its turns `chat` is in, counted since the app opened. */
@@ -121,52 +113,10 @@ export function workspaceOfVideoChat(chat: string): string | null | undefined {
 export function stopVideoChat(chat: string): void {
   stoppedChats.add(chat);
   abortChat(chat);
-  changed();
 }
 
 export function videoChatStopped(chat: string | undefined): boolean {
   return !!chat && stoppedChats.has(chat);
-}
-
-/** What Nyxs Video's window needs to know of the chats the main window runs: the editor lives
- *  there, the agents here. */
-export interface VideoChatsState {
-  plan: string[];
-  stopped: string[];
-  turns: [string, number][];
-  /** Not there in a state sent before replies were told apart. */
-  replies?: [string, string][];
-  working: [string, WorkingChat][];
-}
-
-export function videoChatsState(): VideoChatsState {
-  return { plan: [...planChats], stopped: [...stoppedChats], turns: [...turns], replies: [...replies], working: [...working] };
-}
-
-/** The main window wants to hear of every change, to pass it on. */
-export function onVideoChatsChange(listener: () => void): () => void {
-  changeListeners.add(listener);
-  return () => void changeListeners.delete(listener);
-}
-
-let mirrored = false;
-
-/** The video window takes the main window's state. A turn that started since the last one starts
- *  here too (onVideoChatTurn); the first state after a load only catches up, as nothing started. */
-export function applyVideoChatsState(state: VideoChatsState): void {
-  const started = mirrored ? state.turns.filter(([chat, n]) => n > videoChatTurn(chat)).map(([chat]) => chat) : [];
-  mirrored = true;
-  planChats.clear();
-  for (const chat of state.plan) planChats.add(chat);
-  stoppedChats.clear();
-  for (const chat of state.stopped) stoppedChats.add(chat);
-  turns.clear();
-  for (const [chat, n] of state.turns) turns.set(chat, n);
-  replies.clear();
-  for (const [chat, reply] of state.replies ?? []) replies.set(chat, reply);
-  working.clear();
-  for (const [chat, turn] of state.working) working.set(chat, turn);
-  for (const chat of started) for (const l of [...turnListeners]) l(chat);
 }
 
 /** Test hook: forgets every chat. */
@@ -176,8 +126,6 @@ export function resetVideoChatsForTests(): void {
   turns.clear();
   replies.clear();
   working.clear();
-  changeListeners.clear();
-  mirrored = false;
   activeChat = () => undefined;
   workspaceOfChat = () => undefined;
   modelOfChat = () => null;

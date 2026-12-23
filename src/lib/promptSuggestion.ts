@@ -1,4 +1,5 @@
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { isVideoApp } from "./appKind";
 import { AUTH_BASE, getToken } from "./auth";
 import { loadAgent } from "./agentLoader";
 import { chatUsedGoogleData } from "./connectorsMcp";
@@ -25,7 +26,23 @@ const MAX_SUGGESTION_CHARS = 100;
 
 // Claude Code's own instructions for its prompt suggestions (CLI 2.1.332), with the two mistakes
 // Nyxs' guesses made spelled out: options that don't exist and steps the assistant already took.
-const SUGGEST_SYSTEM = `[SUGGESTION MODE: Suggest what the user might naturally type next to their AI coding assistant.]
+/** Whose next message it is and what one looks like, in each app. */
+const CODING = {
+  assistant: "AI coding assistant",
+  examples: `User asked "fix the bug and run tests", bug is fixed → "run the tests"
+After code written → "try it out"`,
+  done: '"commit this" or "push it"',
+  specific: '"run the tests" beats "continue"',
+};
+const VIDEO: typeof CODING = {
+  assistant: "AI video editor",
+  examples: `User asked "cut the silences and add captions", silences are cut → "now add the captions"
+After a title was added → "make it bigger"`,
+  done: '"add music" or "export it"',
+  specific: '"add captions" beats "continue"',
+};
+
+const suggestSystem = (about: typeof CODING) => `[SUGGESTION MODE: Suggest what the user might naturally type next to their ${about.assistant}.]
 
 FIRST: Look at the user's recent messages and original request.
 
@@ -34,14 +51,13 @@ Your job is to predict what THEY would type - not what you think they should do.
 THE TEST: Would they think "I was just about to type that"?
 
 EXAMPLES:
-User asked "fix the bug and run tests", bug is fixed → "run the tests"
-After code written → "try it out"
+${about.examples}
 Assistant offers options → suggest the one the user would likely pick, based on conversation
 Assistant asks to continue → "yes" or "go ahead"
-Task complete, obvious follow-up → "commit this" or "push it"
+Task complete, obvious follow-up → ${about.done}
 After error or misunderstanding → silence (let them assess/correct)
 
-Be specific: "run the tests" beats "continue".
+Be specific: ${about.specific}.
 
 NEVER SUGGEST:
 - Evaluative ("looks good", "thanks")
@@ -59,6 +75,8 @@ Stay silent if a suggestion could be unsafe or inappropriate, including any sens
 Format: 2-12 words, in the language the user writes in, matching the user's style. Or nothing.
 
 Reply with ONLY the suggestion, no quotes or explanation. To stay silent, reply NONE.`;
+
+const SUGGEST_SYSTEM = suggestSystem(isVideoApp() ? VIDEO : CODING);
 
 /** A reply as the guesser reads it: its text, with each tool call it made as a short line (so a
  *  pull request it already opened isn't suggested again) and without its reasoning. */

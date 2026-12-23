@@ -97,12 +97,12 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
       let info: VideoProjectInfo;
       let note = "";
       if (typeof input.template === "string") {
-        const r = await projectFromTemplate(input, ctx, workspace);
+        const r = await projectFromTemplate(input, workspace);
         info = r.made.project;
         note = r.note && `${r.note}\n`;
-      } else if (typeof input.project_path === "string") info = await adoptProject(workspace, absolute(ctx, workspace, input.project_path));
+      } else if (typeof input.project_path === "string") info = await adoptProject(workspace, absolute(workspace, input.project_path));
       else if (Array.isArray(input.from_media) && input.from_media.length) {
-        info = await createFromMedia(workspace, input.from_media.map((p) => absolute(ctx, workspace, String(p))), typeof input.name === "string" ? input.name : undefined);
+        info = await createFromMedia(workspace, input.from_media.map((p) => absolute(workspace, String(p))), typeof input.name === "string" ? input.name : undefined);
       } else {
         const name = typeof input.name === "string" ? input.name.trim() : "";
         if (!name) throw new VideoToolError("A new blank project needs a name (or pass from_media or project_path).");
@@ -123,7 +123,7 @@ export const PROJECT_TOOLS: VideoToolDef[] = [
     readOnly: false,
     run: async ({ path }, ctx) => {
       const workspace = workspaceFor(ctx);
-      const file = absolute(ctx, workspace, String(path ?? ""));
+      const file = absolute(workspace, String(path ?? ""));
       await ensureRuntime(ctx.toolCallId);
       const inProject = /[\\/]videos[\\/]([^\\/]+)[\\/]timeline\.json$/i.exec(file);
       const slug = inProject ? inProject[1] : (await createFromMedia(workspace, [file])).slug;

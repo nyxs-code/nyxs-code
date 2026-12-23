@@ -10,7 +10,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// The published app's identifier (`tauri.conf.json`).
+/// The published app's identifier (`tauri.conf.json`), which is Nyxs Code's. Nyxs Video's comes from
+/// it (`app_kind::video_identifier`).
 pub const IDENTIFIER: &str = "com.nyxs.desktop";
 /// The identifier up to 0.8.48, whose folders and secrets are moved to `IDENTIFIER`.
 pub const LEGACY_IDENTIFIER: &str = "com.destinopositivo.codeagent";
@@ -55,7 +56,8 @@ fn bases() -> Vec<PathBuf> {
 }
 
 /// Moves every data folder named after `LEGACY_IDENTIFIER` to `IDENTIFIER`. Must run before the
-/// Tauri builder: the plugins and the main window's WebView open their folders while it builds.
+/// Tauri builder: the plugins and the main window's WebView open their folders while it builds. Only
+/// Nyxs Code runs it: Nyxs Video never had another identifier.
 pub fn migrate_folders() {
     if crate::test_data_dir::active() {
         return;
@@ -70,6 +72,18 @@ pub fn migrate_folders() {
     }
 }
 
+/// Whether either app ever ran here, under any of its identifiers: Tauri and the WebView make their
+/// folders on the first start and nothing removes them.
+#[cfg(not(windows))]
+pub fn has_run() -> bool {
+    let video = crate::app_kind::video_identifier(IDENTIFIER);
+    bases().iter().any(|base| {
+        [IDENTIFIER, LEGACY_IDENTIFIER, &video]
+            .iter()
+            .any(|id| base.join(id).exists())
+    })
+}
+
 fn is_empty_dir(path: &Path) -> bool {
     std::fs::read_dir(path)
         .map(|mut entries| entries.next().is_none())
@@ -81,7 +95,7 @@ fn is_empty_dir(path: &Path) -> bool {
 const MIGRATING: &str = ".migrating";
 
 /// A file operation from one path to another, swapped in tests for one that fails.
-type FsOp<'a> = &'a dyn Fn(&Path, &Path) -> std::io::Result<()>;
+pub(crate) type FsOp<'a> = &'a dyn Fn(&Path, &Path) -> std::io::Result<()>;
 
 fn move_folder(old: &Path, new: &Path) {
     move_folder_with(old, new, &|a, b| std::fs::rename(a, b), &|a, b| {
@@ -143,7 +157,7 @@ fn move_folder_with(old: &Path, new: &Path, rename: FsOp, copy: FsOp) {
 /// Copies the files of a folder tree that aren't in `to` yet: one already there was copied
 /// before or saved by the new version since, and is kept. Returns how many files it copied and
 /// how many it couldn't.
-fn copy_missing(from: &Path, to: &Path, copy: FsOp) -> (usize, usize) {
+pub(crate) fn copy_missing(from: &Path, to: &Path, copy: FsOp) -> (usize, usize) {
     if std::fs::create_dir_all(to).is_err() {
         return (0, 1);
     }
@@ -204,7 +218,7 @@ fn forget_legacy_aumid() {
 /// Where the NSIS installer keeps the install's folder: `Software\<publisher>\Nyxs`, with the
 /// publisher of `tauri.conf.json`.
 #[cfg(windows)]
-const INSTALL_KEY: &str = "Software\\Nyxs Code\\Nyxs";
+pub(crate) const INSTALL_KEY: &str = "Software\\Nyxs Code\\Nyxs";
 /// The same key under the publishers of earlier versions: "destinopositivo" up to 0.8.56, and
 /// "Nyxs", which those versions prepared but no release shipped.
 #[cfg(windows)]

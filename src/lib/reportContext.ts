@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isVideoApp } from "@/lib/appKind";
 import { invoke } from "@/lib/ipc";
 
 /** What the app was showing and doing when something failed. Names of its own parts only: which
@@ -6,7 +7,8 @@ import { invoke } from "@/lib/ipc";
 export interface ReportContext {
   /** Where the window was: in front, behind another one, or not shown. */
   window: "front" | "behind" | "hidden";
-  /** The page on screen (`code`, `settings`…) and the side panel's views. */
+  /** The page on screen (`code`, `settings`…) and the side panel's views. Nyxs Video's start with
+   *  `video`, which is how a report says which app it comes from. */
   section?: string;
   views?: string[];
   /** How many sessions were at work. */
@@ -17,6 +19,10 @@ export interface ReportContext {
 
 type Shown = Required<Pick<ReportContext, "section" | "views" | "working">>;
 let shown: Shown | null = null;
+
+/** Which app this is, for a report with no page to tell: before anything is drawn, or about a run
+ *  that ended. Nothing in Nyxs Code. */
+export const appOfReport = (): Pick<ReportContext, "section"> => (isVideoApp() ? { section: "video" } : {});
 
 /** Keeps what the app is showing at hand for the reports. */
 export function useReportContext(section: string, views: readonly string[], working: number): void {
@@ -29,6 +35,7 @@ export function useReportContext(section: string, views: readonly string[], work
 export function reportContext(): ReportContext {
   return {
     window: document.hidden ? "hidden" : document.hasFocus() ? "front" : "behind",
+    ...appOfReport(),
     ...shown,
     uptime: Math.round(performance.now() / 1000),
   };

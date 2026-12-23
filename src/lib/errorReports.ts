@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { BackendError, invoke } from "@/lib/ipc";
 import { fileOf, onSevereBlock, type LongFrame, type PcLoad } from "@/lib/perfWatch";
-import { recentTrail, reportContext, watchUiSteps, type ReportContext, type TrailStep } from "@/lib/reportContext";
+import { appOfReport, recentTrail, reportContext, watchUiSteps, type ReportContext, type TrailStep } from "@/lib/reportContext";
 
 /**
  * Freezes, crashes and uncaught errors, sent to the Nyxs service (Settings › Privacy › Error
@@ -288,8 +288,8 @@ async function takeNative(): Promise<void> {
   for (const f of faults ?? []) {
     if (NOT_OURS.has(f.cause)) continue;
     const { stack, ...clues } = f.clues;
-    // What's on screen now says nothing of a run that ended.
-    const now: Partial<ReportContext> = f.cause.startsWith("never-back:") ? {} : reportContext();
+    // What's on screen now says nothing of a run that ended, except which of the two apps it was.
+    const now: Partial<ReportContext> = f.cause.startsWith("never-back:") ? appOfReport() : reportContext();
     if (asleepWithoutMemory(f.cause, f.load, now)) continue;
     queueReport(
       {
@@ -306,7 +306,7 @@ async function takeNative(): Promise<void> {
 
 let installed = false;
 
-/** Starts reporting, in the main window only. A development build reports nothing: its errors
+/** Starts reporting, in each app's own window. A development build reports nothing: its errors
  *  are the ones being worked on. */
 export function installErrorReports(dev = import.meta.env.DEV): void {
   if (installed || dev || !("__TAURI_INTERNALS__" in window)) return;

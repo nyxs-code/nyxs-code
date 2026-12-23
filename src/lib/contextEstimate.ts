@@ -14,7 +14,8 @@ import { getMergedSnapshot } from "./settingsRuntime";
 import { buildSkillsListing, type SkillDef } from "./skills";
 import { buildSystemPromptBlocks, modelFamilyOf } from "./systemPrompt";
 import { DEFER_THRESHOLD } from "../tools/ToolSearch/prompt";
-import { DEFER_LOCAL_TOOLS, toolSchemaChars } from "./turnSupport";
+import { appHas, videoToolsOn } from "./agentFeatures";
+import { isDeferredLocalTool, toolSchemaChars } from "./turnSupport";
 import { loadVideoTools } from "./videoToolCatalog";
 
 /** Nyxs' default max output, as in modelClient.ts's COMPAT_MAX_OUTPUT_TOKENS (kept apart so
@@ -217,7 +218,7 @@ async function loadEstimateParts({ model, workspace }: { model: ModelInfo; works
   const skills: SkillDef[] = workflowEnabled ? preflight.skills.filter((s) => s.name !== "review") : preflight.skills;
   const skillsListing = buildSkillsListing(skills);
 
-  const mcpServers = loadMergedMcpServers().filter((s) => s.enabled && isMcpServerConfigured(s));
+  const mcpServers = !appHas("connectors") ? [] : loadMergedMcpServers().filter((s) => s.enabled && isMcpServerConfigured(s));
   // Same section agentTurn.ts adds for connected servers; their tools' schemas come from the
   // last read, so opening the panel never connects to them.
   const mcpInstructions = mcpServers.length
@@ -270,10 +271,10 @@ ${mcpServers.map((s) => `- ${s.name}`).join("\n")}`
   const deferredSystemTools: EstimateTool[] = [];
   if (workspace) {
     try {
-      await loadVideoTools();
+      if (videoToolsOn()) await loadVideoTools();
       for (const [name, def] of Object.entries(buildTools({ workspace, skills, patchEdits }))) {
         const tool = { name, chars: toolSchemaChars({ [name]: def } as ToolSet) };
-        (DEFER_LOCAL_TOOLS.has(name) ? deferredSystemTools : systemTools).push(tool);
+        (isDeferredLocalTool(name) ? deferredSystemTools : systemTools).push(tool);
       }
     } catch {
       // A tool catalog that can't be built just leaves these slices out.

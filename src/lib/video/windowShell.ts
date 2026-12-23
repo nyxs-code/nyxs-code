@@ -12,7 +12,7 @@ export interface WindowShell {
   goTo(page: WindowPage): void;
   /** The folder whose videos it lists. */
   folder(): string | null;
-  /** Another folder, kept as Nyxs' too, as in the sidebar's list. */
+  /** Another folder, kept for the next start, as in the sidebar's list. */
   switchFolder(path: string): Promise<void>;
   /** The page Settings is on (as `videoSettingsNav.tsx` names it), or null while it's closed. */
   settings(): string | null;
@@ -43,5 +43,8 @@ export const SETTINGS_PAGES: Readonly<Record<string, string>> = {
   providers: "providers",
   usage: "uso",
   appearance: "apariencia",
+  your_nyxs: "tunyxs",
+  notifications: "notificaciones",
+  privacy: "privacidad",
   desktop: "escritorio",
 };

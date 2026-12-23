@@ -1,7 +1,8 @@
 //! The icon in the system tray (the menu bar on macOS). While it is on, closing the window only
 //! hides it (the app decides that, `desktopIntegration.ts`) and Nyxs keeps running there:
 //! clicking the icon brings the window back, its menu opens or quits Nyxs. The app sends the
-//! switch and the menu's labels, in the user's language, with `tray_set`.
+//! switch and the menu's labels, in the user's language, with `tray_set`. Only Nyxs Code has one:
+//! closing Nyxs Video's window closes it.
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -22,13 +23,7 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
-        crate::video_window::main_shown();
     }
-}
-
-/// Whether the tray icon is there, keeping Nyxs running with no window on screen.
-pub fn is_on<R: Runtime>(app: &AppHandle<R>) -> bool {
-    app.tray_by_id(TRAY_ID).is_some()
 }
 
 fn build_menu<R: Runtime>(
@@ -41,7 +36,8 @@ fn build_menu<R: Runtime>(
     Menu::with_items(app, &[&open, &quit])
 }
 
-/// Shows or removes the tray icon. A test run (NYXS_DATA_DIR) and a headless one have none.
+/// Shows or removes the tray icon. Nyxs Video, a test run (NYXS_DATA_DIR) and a headless one have
+/// none.
 #[tauri::command]
 pub fn tray_set<R: Runtime>(
     app: AppHandle<R>,
@@ -49,7 +45,10 @@ pub fn tray_set<R: Runtime>(
     open_label: String,
     quit_label: String,
 ) -> Result<(), String> {
-    if crate::test_data_dir::active() || crate::headless::is_headless() {
+    if crate::app_kind::is_video()
+        || crate::test_data_dir::active()
+        || crate::headless::is_headless()
+    {
         return Ok(());
     }
     if !enabled {

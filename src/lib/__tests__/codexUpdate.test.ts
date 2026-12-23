@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const status = vi.fn();
 const invoke = vi.fn();
 let running = 0;
+let otherHolds = false;
 
 vi.mock("../agentCli", () => ({ getAgentCliStatus: (...a: unknown[]) => status(...a) }));
 vi.mock("../ipc", () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 vi.mock("../codexCli", () => ({ codexTurnsRunning: () => running }));
+vi.mock("../otherApp", () => ({ otherAppHoldsClis: async () => otherHolds }));
 
 const { autoUpdateCodex } = await import("../codexUpdate");
 
@@ -19,6 +21,7 @@ describe("autoUpdateCodex", () => {
     status.mockReset();
     invoke.mockReset();
     running = 0;
+    otherHolds = false;
   });
 
   it("runs `codex update` when npm has a newer version, and says the version changed", async () => {
@@ -31,6 +34,14 @@ describe("autoUpdateCodex", () => {
   it("leaves a current CLI alone", async () => {
     published("0.177.4");
     status.mockResolvedValue({ installed: true, version: "0.177.4" });
+    expect(await autoUpdateCodex()).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("waits while the other app may be running it", async () => {
+    published("0.177.4");
+    status.mockResolvedValue({ installed: true, version: "0.164.0" });
+    otherHolds = true;
     expect(await autoUpdateCodex()).toBe(false);
     expect(invoke).not.toHaveBeenCalled();
   });

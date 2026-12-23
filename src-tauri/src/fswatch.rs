@@ -8,6 +8,7 @@ use std::time::Duration;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use tauri::{AppHandle, Emitter, Listener};
 
+use crate::app_kind::AppKind;
 use crate::walk::IgnoredDirs;
 
 #[path = "git_state.rs"]
@@ -205,8 +206,8 @@ fn is_project_change(path: &Path, roots: &[String]) -> bool {
     })
 }
 
-/// Nyxs' own state (the shadow-git snapshots live under `~/.nyxs/projects`): never watched as
-/// the project's repository. A session's own folder is there too, but what it has is the user's.
+/// Nyxs' own state, either app's (the shadow-git snapshots live under `~/.nyxs/projects`): never
+/// watched as the project's repository. A session's own folder is there too, but what it has is the user's.
 fn is_nyxs_state(path: &Path) -> bool {
     if crate::agent::is_scratch_path(path) {
         return false;
@@ -216,7 +217,8 @@ fn is_nyxs_state(path: &Path) -> bool {
         std::env::var_os("NYXS_PROJECTS_ROOT")
             .filter(|r| !r.is_empty())
             .map(PathBuf::from),
-        crate::project_paths::home_dir().map(|h| h.join(".nyxs")),
+        crate::app_kind::home_of(AppKind::Code),
+        crate::app_kind::home_of(AppKind::Video),
     ];
     roots.into_iter().flatten().any(|r| {
         let r = norm(&r);
@@ -753,13 +755,15 @@ mod tests {
     #[test]
     fn nyxs_own_snapshot_repositories_are_not_the_project() {
         let home = crate::project_paths::home_dir().unwrap();
-        assert!(is_nyxs_state(
-            &home
-                .join(".nyxs")
-                .join("projects")
-                .join("D--app")
-                .join("snapshots")
-        ));
+        for app in [".nyxs", ".nyxs-video"] {
+            assert!(is_nyxs_state(
+                &home
+                    .join(app)
+                    .join("projects")
+                    .join("D--app")
+                    .join("snapshots")
+            ));
+        }
         assert!(!is_nyxs_state(&home.join("code").join("app").join(".git")));
     }
 

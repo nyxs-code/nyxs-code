@@ -22,7 +22,7 @@ import { getModel, PROVIDERS } from "@/lib/models";
 import { outgoingMessage } from "@/lib/outgoingMessage";
 import { setPlaceNote } from "@/lib/preflight";
 import { checkPermission, loadFileRules } from "@/lib/permissions";
-import { setSessionBridge } from "@/lib/sessionBridge";
+import { aloneBridge, setSessionBridge } from "@/lib/sessionBridge";
 import { deleteSession, readSession, saveSession } from "@/lib/sessionStorage";
 import { hasKey, loadSettings, saveSettings } from "@/lib/settings";
 import { settingsFor, updateSettingsForSource, type NyxsSettings } from "@/lib/settingsRuntime";
@@ -40,7 +40,6 @@ const NOT_HERE: NyxsSettings = {
   allowPreview: false,
   allowComputerUse: false,
   allowMusic: false,
-  allowVideoTools: false,
   allowWhatsApp: false,
   promptSuggestions: false,
   capabilities: { artifacts: false },
@@ -51,7 +50,7 @@ const NOT_HERE: NyxsSettings = {
 const PLACE_NOTE = `# Where you are: the user's cloud computer
 This session runs in the cloud, in a Linux container that is the user's own, not on their PC. They read and write to you from any of their devices, and it goes on with their PC off.
 - You can't reach the user's PC: not its files, its programs, its local servers or its screen. What you need from there they have to push or attach.
-- These features of Nyxs don't exist here, whatever else in this prompt mentions them: the built-in browser and the preview panel, control of the desktop, the video editor, music, artifacts, WhatsApp, the semantic code index, and the user's other sessions (you can't create, read or message them, nor propose one). Don't try them and don't promise them. If the user asks for one, say in a line that cloud sessions don't have it yet and offer what you can do here.
+- These features of Nyxs don't exist here, whatever else in this prompt mentions them: the built-in browser and the preview panel, control of the desktop, music, artifacts, WhatsApp, the semantic code index, and the user's other sessions (you can't create, read or message them, nor propose one). Don't try them and don't promise them. If the user asks for one, say in a line that cloud sessions don't have it yet and offer what you can do here.
 - To show the user something you made, write an image into the project and show it with Markdown (\`![what it is](path)\`): it reaches their devices. A server you start listens in this container: its localhost address doesn't open on their device.
 - Only what is under /home/nyxs lasts, and there is no root: install tools with \`npm i -g\`, \`pipx\`, \`cargo install\` or as a binary in ~/.local/bin.
 - The computer goes to sleep when no session is working, and what you leave running in the background ends then.
@@ -209,18 +208,7 @@ export function createHostApp(log: (line: string) => void): { app: HostApp; atta
     });
     // The session's own tools (its recap, its chapters) work here; the ones about other sessions
     // aren't offered, and say so if they are called anyway.
-    setSessionBridge({
-      alone: true,
-      create: async () => {
-        throw new Error("A session in the cloud can't start other sessions yet.");
-      },
-      list: () => [],
-      read: async () => null,
-      send: async () => "missing",
-      rename: async () => false,
-      archive: async () => false,
-      workspaceOf: (id) => sessionOf(id)?.place?.workspace ?? null,
-    });
+    setSessionBridge(aloneBridge("A session in the cloud can't start other sessions yet.", (id) => sessionOf(id)?.place?.workspace ?? null));
     log("attached");
   };
   return { app, attach };

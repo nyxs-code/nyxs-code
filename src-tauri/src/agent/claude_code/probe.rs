@@ -350,6 +350,8 @@ pub async fn claude_code_context_baseline(
             env: Default::default(),
             max_turns: None,
             untrusted_project: untrusted_project.unwrap_or(false),
+            strict_mcp: false,
+            disallowed_tools: Vec::new(),
             sandbox: None,
             ultracode: false,
             compact_window,

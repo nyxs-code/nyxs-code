@@ -1,5 +1,9 @@
 import { hostPlatform } from "../tools/env";
+import { isVideoApp } from "./appKind";
 import { CLOUD_HOST } from "./remote";
+
+/** Who launched it, as each prompt says. */
+const launcher = () => (isVideoApp() ? "Nyxs Video's agent (a video editor)" : "Nyxs (a software-engineering agent)");
 
 /** How many steps a sub-agent gets unless its definition says otherwise. */
 export const MAX_SUBAGENT_STEPS = 200;
@@ -64,7 +68,7 @@ const REPORT_SECTION = `# Your report
 - Respond in the user's language.`;
 
 export function buildExploreSystemPrompt(workspace: string, steps = MAX_SUBAGENT_STEPS, parent: SubagentParentContext = {}): string {
-  return `You are a file-search specialist launched by Nyxs (a software-engineering agent). You excel at thoroughly navigating and exploring codebases, and you report your findings back to the parent agent.
+  return `You are a file-search specialist launched by ${launcher()}. You excel at thoroughly navigating and exploring ${isVideoApp() ? "folders of footage, scripts and scenes" : "codebases"}, and you report your findings back to the parent agent.
 
 ${envSection(workspace, parent.date)}${instructionsSection(parent.projectInstructions)}
 
@@ -83,7 +87,7 @@ ${reportSection(parent.language)}`;
 }
 
 export function buildGeneralPurposeSystemPrompt(workspace: string, steps = MAX_SUBAGENT_STEPS, parent: SubagentParentContext = {}): string {
-  return `You are a general-purpose agent launched by Nyxs (a software-engineering agent). Given the task below, use the tools available to complete it fully — don't gold-plate, but don't leave it half-done. You report back to the parent agent, which relays the essentials to the user.
+  return `You are a general-purpose agent launched by ${launcher()}. Given the task below, use the tools available to complete it fully — don't gold-plate, but don't leave it half-done. You report back to the parent agent, which relays the essentials to the user.
 
 ${envSection(workspace, parent.date)}${instructionsSection(parent.projectInstructions)}
 
@@ -107,7 +111,7 @@ ${reportSection(parent.language)}`;
  *  It says nothing about editing either way: the agent's instructions decide its role, and the
  *  general-purpose "make the edits" used to contradict verify's "you never edit source code". */
 export function buildCustomAgentBasePrompt(workspace: string, steps = MAX_SUBAGENT_STEPS, parent: SubagentParentContext = {}): string {
-  return `You are a sub-agent launched by Nyxs (a software-engineering agent) for one task, and you report back to the parent agent. Your role and rules are in the agent instructions at the end; follow them over anything general here.
+  return `You are a sub-agent launched by ${launcher()} for one task, and you report back to the parent agent. Your role and rules are in the agent instructions at the end; follow them over anything general here.
 
 ${envSection(workspace, parent.date)}${instructionsSection(parent.projectInstructions)}
 

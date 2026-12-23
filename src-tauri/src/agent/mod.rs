@@ -87,6 +87,12 @@ fn home_dir() -> Result<PathBuf, String> {
         .map_err(|_| "Couldn't determine the user's home directory".to_string())
 }
 
+/// This app's own folder in the user's home (`app_kind::home`).
+fn app_home() -> Result<PathBuf, String> {
+    crate::app_kind::home()
+        .ok_or_else(|| "Couldn't determine the user's home directory".to_string())
+}
+
 mod files;
 mod fuzzy_edit;
 #[cfg(windows)]
@@ -126,6 +132,7 @@ mod mcp_bridge;
 pub(crate) mod memories;
 mod mockup;
 mod new_files;
+mod no_browser;
 mod notify;
 mod oauth;
 mod output_log;
@@ -149,6 +156,7 @@ mod shell;
 pub(crate) mod skills;
 pub(crate) mod vfs;
 mod video;
+pub(crate) mod video_sessions;
 #[cfg(all(windows, test))]
 mod window_watch;
 mod write_eol;

@@ -1,6 +1,6 @@
 //! The channel's memory: what was made, tried and learned (`memory.json`), and what YouTube's API
 //! answered about it (`youtube.json`). Both are the machine's state, so they live in the app's data
-//! folder (`project_feature_dir(workspace, "video-channel")`), never in the user's project.
+//! folder (`video_feature_dir(workspace, "video-channel")`), never in the user's project.
 //!
 //! They are two files because YouTube's policies (III.D.2, III.E.4) rule the second: it goes when
 //! the user disconnects, and when 30 days passed without checking that the permission still holds
@@ -63,7 +63,7 @@ fn lock() -> &'static Mutex<()> {
 }
 
 fn dir(workspace: &str) -> Result<PathBuf, String> {
-    crate::project_paths::project_feature_dir(workspace, FEATURE)
+    crate::project_paths::video_feature_dir(workspace, FEATURE)
         .ok_or_else(|| "Couldn't find the home folder for the channel's memory.".to_string())
 }
 
@@ -127,7 +127,7 @@ fn projects_roots() -> Vec<PathBuf> {
             return vec![p.into()];
         }
     }
-    let Some(base) = crate::project_paths::home_dir().map(|h| h.join(".nyxs")) else {
+    let Some(base) = crate::app_kind::video_store() else {
         return Vec::new();
     };
     let accounts = fs::read_dir(base.join("accounts")).into_iter().flatten();

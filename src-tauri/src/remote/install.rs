@@ -35,10 +35,8 @@ impl Target {
 }
 
 fn targets_file() -> PathBuf {
-    let home =
-        std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
-    PathBuf::from(home)
-        .join(".nyxs")
+    crate::app_kind::home()
+        .unwrap_or_default()
         .join("remote")
         .join("targets.json")
 }

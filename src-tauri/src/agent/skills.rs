@@ -63,7 +63,8 @@ pub fn agent_list_skills(workspace: Option<String>) -> Result<Vec<SkillInfo>, St
         .or_else(|_| std::env::var("HOME"))
         .ok();
     if let Some(home) = home {
-        for base in SKILL_BASE_DIRS {
+        // The user's own are in the app's folder, which each app has its own of.
+        for base in [crate::app_kind::current().dir_name(), ".claude"] {
             add_from(
                 &Path::new(&home).join(base).join("skills").to_string_lossy(),
                 "user",

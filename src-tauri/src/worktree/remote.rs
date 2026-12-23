@@ -151,7 +151,7 @@ fn worktree_path(ws: &RemotePath, id: &str, location: Option<&str>) -> Result<St
         }
         Some(l) if !windows && l.starts_with('/') => l.to_string(),
         Some(l) if windows && l.as_bytes().get(1) == Some(&b':') => l.replace('\\', "/"),
-        _ => format!("{home}/.nyxs/worktree"),
+        _ => format!("{home}/{}/worktree", crate::app_kind::current().dir_name()),
     };
     Ok(join(&join(&base, &project), &sanitize_id(id)))
 }

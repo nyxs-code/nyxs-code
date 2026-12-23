@@ -105,9 +105,10 @@ import { windowDays, type YouTubeData } from "@/lib/video/channelYouTube";
 import { YOUTUBE_POLICY } from "@/lib/video/channelPolicy";
 import { emptyPackage, savePackage, type PublishPackage } from "@/lib/video/publishApi";
 import type { CaptionsClip } from "@/lib/video/timelineSchema";
-import { loadVideoGuide, VIDEO_SKILL } from "@/lib/video/videoSkill";
+import { loadVideoGuide } from "@/lib/video/videoSkill";
 import { YouTubeAuthError } from "@/lib/video/youtubeAuth";
-import { CLI_VIDEO_PROMPT, VIDEO_TOOLS } from "@/lib/videoTools";
+import { cliVideoAppPrompt } from "@/lib/prompts/videoApp";
+import { VIDEO_TOOLS } from "@/lib/videoTools";
 
 const run = async (name: string, input: Record<string, unknown> = {}) => {
   const def = VIDEO_TOOLS.find((d) => d.name === name);
@@ -164,11 +165,10 @@ afterEach(capturesDone);
 
 describe("\"crea un short\"", () => {
   it("is sent to the channel's memory first, whichever agent reads it", async () => {
-    expect(CLI_VIDEO_PROMPT).toMatch(/ask for a short, with or without a topic.*channel_read/);
+    expect(cliVideoAppPrompt((tool) => tool)).toMatch(/asks for a short, with or without a topic.*channel_read/);
     const read = VIDEO_TOOLS.find((d) => d.name === "channel_read");
     expect(read?.description).toMatch(/first whenever the user asks for a short.*crea un short/);
     expect(read?.readOnly).toBe(true);
-    expect(VIDEO_SKILL.whenToUse).toContain("short");
     const shorts = await run("guide", { topic: "shorts" });
     expect(shorts).toMatch(/Before this, topic "channel"/);
   });

@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { WindowControls } from "@/components/titlebar/WindowControls";
 import { TooltipLayer } from "@/components/TooltipLayer";
 import { pathsOfDroppedFiles } from "@/components/video/media";
 import { openEditorWith, type EditorOpening } from "@/components/video/editorOpening";
 import { PublishHost } from "@/components/video/publish/PublishHost";
 import { VideoView, type VideoHomeHost } from "@/components/video/VideoView";
+import { busyChats, subscribeBusyChats } from "@/lib/busyChats";
 import { useTranslations } from "@/lib/i18n";
 import { lazyDialog } from "@/lib/lazyRetry";
-import { getActiveModels, getModel } from "@/lib/models";
-import { loadSelectedModel, loadSettings } from "@/lib/settings";
+import { useReportContext } from "@/lib/reportContext";
 import { useInstalledVersion } from "@/lib/useInstalledVersion";
 import { cn } from "@/lib/utils";
 import { createFromMedia, createProject, type VideoProjectInfo } from "@/lib/video/videoApi";
-import { setVideoModelSource } from "@/lib/video/videoChats";
 import { AccountButton } from "./AccountButton";
 import { ChatColumn } from "./ChatColumn";
 import { VideoModelDialogs } from "./chat/VideoModelDialogs";
 import { VideoChatPane, type VideoFirstMessage } from "./chat/VideoChatPane";
+import { VideoChats } from "./chat/VideoChats";
 import type { ComposerHandle } from "./home/HomeComposer";
 import { HomeVeil } from "./home/HomeVeil";
 import { IDEAS } from "./home/ideas";
@@ -29,7 +29,7 @@ import type { NewProject, PageHost, VideoPage } from "./pageHost";
 import { ThemeScene } from "./ThemeScene";
 import { useAgentOpen } from "./useAgentOpen";
 import { useFolder } from "./useFolder";
-import { useToolHost } from "./useToolHost";
+import { useNotificationOpen } from "./useNotificationOpen";
 import { useVideoAppOpen } from "./useVideoAppOpen";
 import { VideoHome } from "./VideoHome";
 import { VideosPage } from "./VideosPage";
@@ -45,7 +45,11 @@ const TemplatesPage = lazyDialog(() => import("./pages/TemplatesPage").then((m) 
 const LibraryPage = lazyDialog(() => import("./pages/LibraryPage").then((m) => ({ default: m.LibraryPage })));
 const ChannelPage = lazyDialog(() => import("./pages/ChannelPage").then((m) => ({ default: m.ChannelPage })));
 
-/** macOS draws its own window buttons over the bar's left end (video_window.rs). */
+/** Nyxs Video's chats open no views beside the editor, which the error reports would name. */
+const NO_VIEWS: string[] = [];
+const busyCount = () => busyChats().size;
+
+/** macOS draws its own window buttons over the bar's left end. */
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
 
 /** What a page was asked to do, kept while there is no folder to do it in yet. */
@@ -62,10 +66,19 @@ interface ShownSession {
  *  window's buttons at the right), and under it the sidebar and its pages, or an open project with its
  *  chat on the left and the editor on the right. */
 export function VideoApp() {
+  // Around the window, so an agent goes on while no project, or another one, is open.
+  return (
+    <VideoChats>
+      <VideoWindow />
+    </VideoChats>
+  );
+}
+
+function VideoWindow() {
   const t = useTranslations().videoApp;
   const version = useInstalledVersion();
   const folder = useFolder();
-  const { workspace, setWorkspace } = folder;
+  const { workspace, switchTo } = folder;
   /** Asked for with no folder: it goes on once the user has picked one. */
   const [afterFolder, setAfterFolder] = useState<StartAction | null>(null);
   const [project, setProject] = useState<VideoProjectInfo | null>(null);
@@ -83,19 +96,13 @@ export function VideoApp() {
   const open = workspace && project ? project : null;
   const chatId = open && session?.slug === open.slug ? session.id : undefined;
 
-  useToolHost(chatId);
-  useVideoAppOpen(workspace, setWorkspace);
+  useVideoAppOpen(workspace, switchTo);
+  useNotificationOpen(workspace, switchTo);
   // The chat whose agent opened this project shows in the column, not the project's own session.
-  const agentOpen = useAgentOpen(chatId, workspace, setWorkspace);
+  const agentOpen = useAgentOpen(chatId, workspace, switchTo);
   const paneChat = open && agentOpen?.slug === open.slug ? agentOpen.chat : undefined;
-  // What the editor asks a model on its own (translating subtitles) uses the one picked here.
-  useEffect(() => {
-    setVideoModelSource(() => {
-      const settings = loadSettings();
-      const model = getModel(loadSelectedModel(), settings) ?? getActiveModels(settings)[0];
-      return model ? { modelId: model.id, settings } : null;
-    });
-  }, []);
+  const working = useSyncExternalStore(subscribeBusyChats, busyCount);
+  useReportContext(settingsAt ? "video:settings" : open ? "video:editor" : `video:${page}`, NO_VIEWS, working);
 
   // What the agent reads of the window, and moves: a ref, as it changes on every render.
   const windowNow = useRef({ page, folder, settingsAt });
@@ -307,7 +314,6 @@ export function VideoApp() {
             home={home}
             onProjectChange={(p) => {
               setProject(p);
-              folder.projectOpen(!!p);
               // Back at the start, a request that never reached its chat is dropped.
               if (!p) setFirstMessage(null);
             }}

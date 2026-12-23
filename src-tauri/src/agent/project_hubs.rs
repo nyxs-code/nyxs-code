@@ -14,7 +14,7 @@ const MEMORY_FILE: &str = "MEMORY.md";
 fn hubs_root() -> Result<PathBuf, String> {
     match std::env::var("NYXS_PROJECTS_ROOT") {
         Ok(p) if !p.is_empty() => Ok(PathBuf::from(p).join(".project-hubs")),
-        _ => Ok(account_scoped(home_dir()?.join(".nyxs")).join("project-hubs")),
+        _ => Ok(account_scoped(app_home()?).join("project-hubs")),
     }
 }
 

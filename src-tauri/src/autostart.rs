@@ -217,15 +217,22 @@ mod imp {
 /// Whether Nyxs opens when the user signs in.
 #[tauri::command(async)]
 pub fn autostart_get() -> Result<bool, String> {
+    if crate::app_kind::is_video() {
+        return Ok(false);
+    }
     imp::get()
 }
 
 /// Turns opening at sign-in on or off; answers what the system holds afterwards. A test run
-/// (NYXS_DATA_DIR) never touches the real startup list.
+/// (NYXS_DATA_DIR) never touches the real startup list, and the entry is Nyxs Code's: Nyxs Video
+/// doesn't open by itself.
 #[tauri::command(async)]
 pub fn autostart_set(on: bool) -> Result<bool, String> {
     if crate::test_data_dir::active() {
         return Ok(on);
+    }
+    if crate::app_kind::is_video() {
+        return Ok(false);
     }
     imp::set(on)?;
     imp::get()

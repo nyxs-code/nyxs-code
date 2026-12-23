@@ -9,12 +9,9 @@ use super::*;
 use std::io;
 use std::path::Component;
 
-/// Folders under the home directory whose contents these commands may replace or delete.
-const HOME_ROOTS: [&[&str]; 3] = [
-    &[".nyxs", "plugins"],
-    &[".nyxs", "skills"],
-    &[".nyxs", "skill-install-cache"],
-];
+/// Folders of the app's own in the home directory whose contents these commands may replace or
+/// delete: never the other app's.
+const HOME_ROOTS: [&str; 3] = ["plugins", "skills", "skill-install-cache"];
 
 /// How many symlinked folders deep a copy follows before giving up (a link to an ancestor
 /// would otherwise recurse forever).
@@ -68,9 +65,9 @@ fn managed_target(path: &str, home: &Path, follow_leaf: bool) -> Result<PathBuf,
     let p = lexically_safe(path)?;
     let target = resolved(p, follow_leaf)
         .ok_or_else(|| format!("Couldn't resolve {path} (broken symlink?)."))?;
-    let under_home = HOME_ROOTS.iter().any(|segs| {
-        let root = segs.iter().fold(home.to_path_buf(), |acc, s| acc.join(s));
-        resolve_path(&root)
+    let nyxs = home.join(crate::app_kind::current().dir_name());
+    let under_home = HOME_ROOTS.iter().any(|folder| {
+        resolve_path(&nyxs.join(folder))
             .map(|r| target != r && target.starts_with(&r))
             .unwrap_or(false)
     });
@@ -318,6 +315,7 @@ mod tests {
             s(&home.path(".nyxs")),
             s(&home.path(".nyxs/plugins")),
             s(&home.path(".nyxs/settings")),
+            s(&home.path(".nyxs-video/plugins/x")),
             format!("{}/../../Documents", s(&home.path(".nyxs/plugins/x"))),
             "relative/plugins".to_string(),
         ] {

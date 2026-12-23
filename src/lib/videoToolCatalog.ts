@@ -1,19 +1,9 @@
-// What the app knows of the agent's video tools before they load: their names, which ones only
-// read, and what the agents with their own CLI are told. The tools themselves
-// (src/lib/videoTools.ts) bring the editor's whole engine with them, so they load with the first
-// turn that may use them, not with the app. A test keeps this list the same as theirs.
+// What the app knows of the agent's video tools before they load: their names and which ones
+// only read. The tools themselves (src/lib/videoTools.ts) bring the editor's whole engine with them, so
+// they load with the first turn that may use them, not with the app. A test keeps this list the
+// same as theirs.
 
 export const VIDEO_MCP_SERVER = "nyxs-video";
-
-/** What keeps an agent from rebuilding the editor out of scripts, as one did for 232 tool calls. */
-export const VIDEO_RULES =
-  "The loop is snapshot, act, contact_sheet or screenshot, fix. Lay out a whole edit with one apply call; change many clips with apply's where and set. " +
-  "These tools replace scripts: don't run the runtime's render.mjs or look inside it, don't write timeline.json by hand or with Python, don't install anything (Playwright, ffmpeg), don't make your own contact sheets (contact_sheet), recordings (record), music (music), sound effects (sfx), narration (voice) or audio analysis (audio_levels), don't start local servers to inspect media, and keep scratch files out of the project. " +
-  "open_project and create_project show the project to the user: don't look for another video editor.";
-
-/** Added to the system prompt of an agent with its own CLI, as the sessions' note is. */
-export const CLI_VIDEO_PROMPT = `# Videos
-You run inside Nyxs, which has its own video editor app, Nyxs Video, in a window of its own that opens by itself when a tool needs it, and you drive it with the mcp__${VIDEO_MCP_SERVER}__ tools. When the user asks to make, edit, cut, caption or render a video, or to open one in the editor, use them: they act on the live editor, where the user watches each change and can undo it. Start with mcp__${VIDEO_MCP_SERVER}__guide. When they ask for a short, with or without a topic, or how their channel is going, start with its topic "channel" and mcp__${VIDEO_MCP_SERVER}__channel_read. ${VIDEO_RULES}`;
 
 /** Every video tool by its short name, and whether it only reads (`VideoToolDef.readOnly`), in
  *  the order the model reads them. */
@@ -186,6 +176,11 @@ export function describeVideoCall(name: string, input: Record<string, unknown>):
   if (name === "editor") {
     const what = Array.isArray(input.commands) ? `${input.commands.length} commands` : typeof input.command === "string" ? input.command : String(input.action ?? "");
     return `editor · ${what}`.slice(0, 80);
+  }
+  // Its steps drive a page nobody sees: what the user cares about is the site it films.
+  if (name === "record") {
+    const url = (Array.isArray(input.steps) ? input.steps : []).map((s) => (s as { url?: unknown } | null)?.url).find((u) => typeof u === "string");
+    return `record a website${url ? ` · ${String(url)}` : ""}`.slice(0, 80);
   }
   const count = (v: unknown, many: string) => (Array.isArray(v) ? (v.length === 1 ? String(v[0]) : `${v.length} ${many}`) : undefined);
   const inner = input.clip as { type?: unknown; text?: unknown } | undefined;

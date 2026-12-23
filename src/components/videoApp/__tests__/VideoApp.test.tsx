@@ -21,14 +21,15 @@ const info = (slug: string): VideoProjectInfo => ({
 const h = vi.hoisted(() => ({
   view: null as null | { workspace: string | null; chatId?: string; home?: (host: VideoHomeHost) => ReactNode; onProjectChange?: (p: VideoProjectInfo | null) => void },
   pane: null as null | Record<string, unknown>,
-  toolChat: [] as (string | undefined)[],
+  /** The project of each chat, as the engine says it. */
+  projects: {} as Record<string, { workspace: string; slug: string }>,
   made: [] as string[],
   opened: [] as string[],
   edited: [] as string[],
   listeners: {} as Record<string, (e: { payload: unknown }) => void>,
-  /** What `video_app_take_open` hands over next. */
+  /** What `app_take_open` hands over next. */
   waiting: null as null | Record<string, string>,
-  /** Nyxs' open folder, what its picker answers, and the folders saved as Nyxs'. */
+  /** The saved folder, what the picker answers, and the folders saved since. */
   folder: "C:/work" as string | null,
   picked: null as string | null,
   saved: [] as (string | null)[],
@@ -51,7 +52,12 @@ vi.mock("../chat/VideoChatPane", () => ({
   },
 }));
 vi.mock("../chat/VideoModelDialogs", () => ({ VideoModelDialogs: () => null }));
-vi.mock("../useToolHost", () => ({ useToolHost: (chat: string | undefined) => void h.toolChat.push(chat) }));
+// The chats' engine has its own tests (chat/__tests__/useVideoEngine.test.tsx).
+vi.mock("../chat/VideoChats", async () => {
+  const { ChatProjectsContext } = await import("../chat/videoChatsContext");
+  const projectOf = (id: string) => h.projects[id];
+  return { VideoChats: ({ children }: { children: ReactNode }) => <ChatProjectsContext value={projectOf}>{children}</ChatProjectsContext> };
+});
 vi.mock("../ThemeScene", () => ({ ThemeScene: () => null }));
 vi.mock("../pages/TemplatesPreview", () => ({ TemplatesPreview: ({ host: page }: { host: PageHost }) => <button onClick={() => page.startIdea("podcast")}>podcast idea</button> }));
 vi.mock("../pages/LibraryPreview", () => ({ LibraryPreview: () => null }));
@@ -85,7 +91,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("@/lib/ipc", async (original) => ({
   ...(await original<typeof import("@/lib/ipc")>()),
   invoke: vi.fn(async (cmd: string) => {
-    if (cmd !== "video_app_take_open") return null;
+    if (cmd !== "app_take_open") return null;
     const req = h.waiting;
     h.waiting = null;
     return req;
@@ -133,7 +139,7 @@ const tv = getTranslations("en-US").videoApp;
 
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(h, { view: null, pane: null, toolChat: [], made: [], opened: [], edited: [], listeners: {}, waiting: null, folder: "C:/work", picked: null, saved: [], files: [], openings: [] });
+  Object.assign(h, { view: null, pane: null, projects: {}, made: [], opened: [], edited: [], listeners: {}, waiting: null, folder: "C:/work", picked: null, saved: [], files: [], openings: [] });
   setVideoChatContext({ active: () => undefined, workspaceOf: () => undefined });
 });
 afterEach(cleanup);
@@ -207,29 +213,26 @@ describe("Nyxs Video's window", () => {
     expect(h.pane).toMatchObject({ workspace: "C:/work", project: { slug: "launch-teaser-for-the-app" }, firstMessage: { text: "Launch teaser for the app", format: "vertical", duration: 30 } });
   });
 
-  it("gives the chat's session to the editor and the tools, and shows its title", async () => {
+  it("gives the chat's session to the editor, and shows its title", async () => {
     render(<VideoApp />);
     await act(async () => fireEvent.click(screen.getByText(tv.startBlank)));
     expect(h.made).toHaveLength(1);
-    expect(h.toolChat.at(-1)).toBeUndefined();
     const onSession = h.pane!.onSession as (s: { id: string; title: string }) => void;
     act(() => onSession({ id: "chat-1", title: "Lyrics and cuts" }));
     expect(h.view?.chatId).toBe("chat-1");
-    expect(h.toolChat.at(-1)).toBe("chat-1");
     expect(screen.getByText("Lyrics and cuts")).toBeTruthy();
-    // Back at the start: no chat column, no chat for the tools.
+    // Back at the start: no chat column.
     act(() => h.view?.onProjectChange?.(null));
     expect(screen.queryByTestId("chat-pane")).toBeNull();
-    expect(h.toolChat.at(-1)).toBeUndefined();
   });
 
-  it("makes a project from a file Nyxs asks it to edit, also one asked before it listened", async () => {
+  it("makes a project from a file Nyxs Code asks it to edit, also one asked before it listened", async () => {
     h.waiting = { file: "C:/work/first.mp4" };
     render(<VideoApp />);
     await act(async () => {});
     expect(h.edited).toEqual(["C:/work/first.mp4"]);
     h.waiting = { file: "C:/work/clip.mp4" };
-    await act(async () => h.listeners["video-app-open"]({ payload: null }));
+    await act(async () => h.listeners["app-open-request"]({ payload: null }));
     expect(h.edited).toEqual(["C:/work/first.mp4", "C:/work/clip.mp4"]);
   });
 
@@ -248,7 +251,21 @@ describe("Nyxs Video's window", () => {
     window.removeEventListener("nyxs:open-video", count);
   });
 
-  it("without a folder, offers Nyxs' picker and keeps the folder as Nyxs'", async () => {
+  it("opens the project of the chat whose notification was clicked, in its folder", async () => {
+    h.projects = { "chat-1": { workspace: "D:/other", slug: "teaser" } };
+    const asked: string[] = [];
+    const count = (e: Event) => asked.push((e as CustomEvent<{ slug: string }>).detail.slug);
+    window.addEventListener("nyxs:open-video", count);
+    render(<VideoApp />);
+    await act(async () => h.listeners["notification-open"]({ payload: "gone" }));
+    expect(asked).toEqual([]);
+    await act(async () => h.listeners["notification-open"]({ payload: "chat-1" }));
+    await waitFor(() => expect(asked).toEqual(["teaser"]));
+    expect(h.view?.workspace).toBe("D:/other");
+    window.removeEventListener("nyxs:open-video", count);
+  });
+
+  it("without a folder, offers the picker and keeps the folder for the next start", async () => {
     h.folder = null;
     h.picked = "C:/picked";
     render(<VideoApp />);
@@ -275,16 +292,11 @@ describe("Nyxs Video's window", () => {
     expect(h.view?.workspace).toBe("D:/clips");
   });
 
-  it("follows the folder Nyxs opens, but not under an open project", async () => {
+  it("opens a file of another folder there, which is its folder from then on", async () => {
+    h.waiting = { workspace: "D:/next", file: "D:/next/clip.mp4" };
     render(<VideoApp />);
-    h.folder = "D:/next";
-    act(() => window.dispatchEvent(new StorageEvent("storage", { key: "optimicer.workspace.v1::7" })));
+    await waitFor(() => expect(h.edited).toEqual(["D:/next/clip.mp4"]));
     expect(h.view?.workspace).toBe("D:/next");
-    act(() => h.view?.onProjectChange?.(info("neon")));
-    h.folder = "E:/later";
-    act(() => window.dispatchEvent(new StorageEvent("storage", { key: "optimicer.workspace.v1::7" })));
-    expect(h.view?.workspace).toBe("D:/next");
-    act(() => h.view?.onProjectChange?.(null));
-    expect(h.view?.workspace).toBe("E:/later");
+    expect(h.saved).toEqual(["D:/next"]);
   });
 });

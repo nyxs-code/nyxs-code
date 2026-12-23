@@ -35,10 +35,10 @@ impl FileLock {
 }
 
 /// Where Nyxs keeps the locks for a CLI's sign-in, next to its saved accounts. Not per Nyxs
-/// account: the CLI's own sign-in is one per computer user.
+/// account nor per app: the CLI's own sign-in is one per computer user.
 pub(crate) fn login_lock_path(cli: &str) -> Result<PathBuf, String> {
-    Ok(home_dir()?
-        .join(".nyxs")
+    Ok(crate::app_kind::shared_home()
+        .ok_or("Couldn't determine the user's home directory")?
         .join("agent-accounts")
         .join(format!(".{cli}-login.lock")))
 }

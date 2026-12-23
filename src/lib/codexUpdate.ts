@@ -2,6 +2,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { getAgentCliStatus } from "./agentCli";
 import { claudeCodeNeedsUpdate } from "./claudeCodeCli";
 import { invoke } from "./ipc";
+import { otherAppHoldsClis } from "./otherApp";
 
 // Codex only learns of new models (GPT-6.2, 6.3…) from a newer CLI, and it never updated itself
 // in the processes Nyxs starts: the model list stayed on whatever version was installed.
@@ -27,8 +28,8 @@ let updateRun: Promise<boolean> | null = null;
 /** The last check found an update but held it back for a running turn. */
 let updateDeferred = false;
 
-/** Updates Codex when a newer version is out. Skipped while a turn runs, since the update
- *  replaces the binary that turn is using; it is tried again later. */
+/** Updates Codex when a newer version is out. Skipped while a turn runs, here or in the other app,
+ *  since the update replaces the binary that turn is using; it is tried again later. */
 export function autoUpdateCodex(): Promise<boolean> {
   updateRun ??= (async () => {
     updateDeferred = false;
@@ -39,7 +40,7 @@ export function autoUpdateCodex(): Promise<boolean> {
       if (!claudeCodeNeedsUpdate(status.version, latest)) return false;
       // Loaded on demand, as agentCli does: the driver is only needed once there is an update.
       const { codexTurnsRunning } = await import("./codexCli");
-      if (codexTurnsRunning() > 0) {
+      if (codexTurnsRunning() > 0 || (await otherAppHoldsClis())) {
         updateDeferred = true;
         return false;
       }

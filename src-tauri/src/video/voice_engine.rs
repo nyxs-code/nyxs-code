@@ -198,8 +198,8 @@ pub fn root() -> Result<PathBuf, String> {
     if let Some(p) = std::env::var_os("NYXS_VOICE_ROOT").filter(|p| !p.is_empty()) {
         return Ok(PathBuf::from(p));
     }
-    crate::project_paths::home_dir()
-        .map(|h| h.join(".nyxs").join("voice-engine"))
+    crate::app_kind::video_store()
+        .map(|h| h.join("voice-engine"))
         .ok_or_else(|| "Couldn't find the home folder for the voice.".to_string())
 }
 

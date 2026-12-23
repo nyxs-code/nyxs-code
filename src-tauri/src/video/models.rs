@@ -76,8 +76,7 @@ fn root() -> Result<PathBuf, String> {
     if let Some(p) = std::env::var_os("NYXS_MODELS_ROOT").filter(|p| !p.is_empty()) {
         return Ok(PathBuf::from(p));
     }
-    crate::project_paths::home_dir()
-        .map(|h| h.join(".nyxs"))
+    crate::app_kind::video_store()
         .ok_or_else(|| "Couldn't find the home folder for the downloaded models.".to_string())
 }
 

@@ -130,6 +130,9 @@ fallback text. Keep it short and specific (what failed and the path or cause).
 
 - Tests that write project state set `NYXS_PROJECTS_ROOT` to a temp folder and clean up even
   when they fail (`Drop`), so nothing lands in `~/.nyxs/projects/`.
+- **Nyxs' folder in the user's home comes from `app_kind.rs`**, never from `~/.nyxs` written by hand: `home()` is this app's
+  (Nyxs Code and Nyxs Video each have one), `video_store()` the editor's engine and libraries, `shared_home()` what is of
+  neither. The same command runs in both processes: what only one should do asks `app_kind::is_video()`.
 - Before finishing a change in `src-tauri/`:
   - `cargo fmt` (CI's `cargo fmt --check` fails both Rust jobs otherwise)
   - `cargo clippy --all-targets --locked` with no warnings

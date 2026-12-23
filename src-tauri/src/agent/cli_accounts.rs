@@ -187,7 +187,9 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn root_dir() -> Result<PathBuf, String> {
-    Ok(home_dir()?.join(".nyxs").join("agent-accounts"))
+    crate::app_kind::shared_home()
+        .map(|home| home.join("agent-accounts"))
+        .ok_or_else(|| "Couldn't determine the user's home directory".to_string())
 }
 
 /// A folder only the user can read: it holds sign-in tokens.
@@ -202,7 +204,7 @@ fn private_dir(dir: &Path) -> Result<(), String> {
 }
 
 /// Written whole or not at all, and readable by the user alone: it holds tokens.
-pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
     }

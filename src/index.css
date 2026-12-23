@@ -475,6 +475,14 @@ html[data-reduce-motion="on"] .setting-flash {
 .update-card-caret {
   animation: update-card-caret 1s steps(1) infinite;
 }
+@keyframes update-card-playhead {
+  to {
+    transform: translateX(100%);
+  }
+}
+.update-card-playhead {
+  animation: update-card-playhead 5s steps(100) infinite;
+}
 /* The audit draws each step still, so what it measures is where things end up. */
 [data-card-still] *,
 [data-card-still] *::after {

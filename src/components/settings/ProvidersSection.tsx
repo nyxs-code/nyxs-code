@@ -5,7 +5,7 @@ import { type Settings } from "@/lib/settings";
 import { fetchProviderModels } from "@/lib/providerModels";
 import { refreshProviderModels } from "@/lib/refreshModels";
 import { agentCliDefaultEnabled, agentCliOf, fetchAgentCliModels, AGENT_CLI_CONNECTED } from "@/lib/agentCli";
-import { syncAntigravityMcp } from "@/lib/mcpBridge";
+import { forgetAntigravityMcp, syncAntigravityMcp } from "@/lib/mcpBridge";
 import { CLAUDE_CODE_CONNECTED, CLAUDE_CODE_DEFAULT_ENABLED, CLAUDE_CODE_MODELS, fetchClaudeCodeModels } from "@/lib/claudeCode";
 import { getLanguage, localizedError, useTranslations } from "@/lib/i18n";
 import { forgetModelsRead, markModelsRead, modelsAreFresh } from "@/lib/modelsFreshness";
@@ -20,6 +20,7 @@ import { fold, PROVIDER_PAGE } from "./settingsNav";
 import { longDate } from "./cloud/cloudText";
 import { PlacesGroup } from "./cloud/PlacesGroup";
 import { getCurrentUserId } from "@/lib/auth";
+import { isVideoApp } from "@/lib/appKind";
 import { cloudSupport } from "@/lib/cloud/cloudCredentials";
 import { lookAtCodex } from "@/lib/cloud/codexCloud";
 import { forgetClaude } from "@/lib/cloud/keptKeys";
@@ -192,7 +193,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
     const uid = getCurrentUserId();
     // The sign-in shared with the cloud leaves this computer; the cloud keeps its own.
     if (id === "claude-code" && uid && sync.kept.CLAUDE_CODE_OAUTH_TOKEN?.digest) void forgetClaude(uid).then(syncNow, () => undefined);
-    if (agentCliOf(id) === "antigravity") void syncAntigravityMcp({ browser: false, chatTools: false, video: false, notes: false }).catch(() => undefined);
+    if (agentCliOf(id) === "antigravity") void forgetAntigravityMcp();
   };
 
   /** An agent's own sign-in is what connects it (DeepSeek Harness's API key, for that one). */
@@ -464,7 +465,7 @@ export function ProvidersSection({ settings, onChange }: { settings: Settings; o
         </>
       ) : (
         <>
-          <PaneGroup title={p.codingAgents}>
+          <PaneGroup title={isVideoApp() ? tr.videoSettings.agents : p.codingAgents}>
             {agentsShown.map(agentRow)}
             {hiddenAgents > 0 && (
               <div className="py-3">

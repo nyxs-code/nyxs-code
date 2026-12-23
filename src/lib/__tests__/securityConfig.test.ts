@@ -35,10 +35,10 @@ describe("Tauri security configuration", () => {
 
   it("does not let the asset protocol or the http plugin reach everything", () => {
     const { allow, deny } = conf.app.security.assetProtocol.scope as { allow: string[]; deny: string[] };
-    // Only pictures, video and sound of Nyxs' own folder: never its credentials or transcripts.
-    expect(allow.filter((p) => !/^\$HOME\/\.nyxs\/\*\*\/\*\.[a-z0-9]+$/.test(p))).toEqual([]);
+    // Only pictures, video and sound of the two apps' own folders: never its credentials or transcripts.
+    expect(allow.filter((p) => !/^\$HOME\/\.nyxs(-video)?\/\*\*\/\*\.[a-z0-9]+$/.test(p))).toEqual([]);
     expect(allow.filter((p) => /\.(json|jsonl|txt|md|html?|js)$/.test(p))).toEqual([]);
-    expect(deny).toContain("$HOME/.nyxs/agent-accounts/**");
+    expect(deny).toEqual(expect.arrayContaining(["$HOME/.nyxs/agent-accounts/**", "$HOME/.nyxs/mcp-bridge*", "$HOME/.nyxs-video/mcp-bridge*"]));
     const http = capability.permissions.find((p: { identifier?: string }) => p.identifier === "http:default");
     const urls: string[] = http.allow.map((e: { url: string }) => e.url);
     expect(urls).not.toEqual(expect.arrayContaining(["http://**", "http://*:*/*", "http://**/*"]));

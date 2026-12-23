@@ -1007,7 +1007,8 @@ function MessageBody({
         {!isUser && !streaming && message.cutOff && (
           <CutOffNotice bySleep={message.cutOff.reason === "sleep"} onContinue={canContinue && chatId && onContinue ? () => onContinue(chatId) : undefined} />
         )}
-        {!isUser && !streaming && chatId && message.changedFiles && message.changedFiles.length > 0 && (
+        {/* Only where there is a view of the changes to open. */}
+        {!isUser && !streaming && chatId && onReviewChanges && message.changedFiles && message.changedFiles.length > 0 && (
           <TurnChanges files={message.changedFiles} toolData={toolData} endMap={endMap} subagentEdits={message.subagentEdits} onReview={onReviewChanges} />
         )}
         {!isUser && !streaming && footer?.(message)}

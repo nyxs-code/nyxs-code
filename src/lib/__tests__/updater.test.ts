@@ -4,6 +4,8 @@ const fake = vi.hoisted(() => ({
   check: vi.fn(),
   relaunch: vi.fn(),
   calls: [] as string[],
+  /** What each command answers; nothing for the rest. */
+  answers: {} as Record<string, unknown>,
 }));
 
 vi.stubGlobal("window", { __TAURI_INTERNALS__: {}, addEventListener: () => {}, removeEventListener: () => {} });
@@ -12,10 +14,14 @@ vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: () => fake.relaunch() }
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (cmd: string) => {
     fake.calls.push(cmd);
+    const answer = fake.answers[cmd];
+    if (answer instanceof Error) throw answer;
+    return answer;
   },
 }));
 
 const { __updaterForTests: store } = await import("@/lib/updater");
+const { __workGuardForTests: guard, answerGuard } = await import("@/lib/workGuard");
 
 const update = (version: string) => ({
   version,
@@ -26,6 +32,8 @@ const update = (version: string) => ({
 
 beforeEach(() => {
   store.reset();
+  guard.reset();
+  fake.answers = {};
   fake.check.mockReset();
   fake.relaunch.mockReset();
   fake.calls = [];
@@ -70,8 +78,47 @@ describe("updater", () => {
     fake.check.mockResolvedValue(update("0.9.0"));
     await store.check();
     await store.install();
-    expect(fake.calls).toEqual(["save_window_state", "download", "nyxs_prepare_update", "install"]);
+    expect(fake.calls).toEqual(["save_window_state", "download", "other_app_state", "other_app_quit", "nyxs_prepare_update", "install"]);
     expect(fake.relaunch).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't install while the other app stays open", async () => {
+    fake.answers = { other_app_state: { running: true, working: false }, other_app_quit: false };
+    fake.check.mockResolvedValue(update("0.9.0"));
+    await store.check();
+    await store.install();
+    expect(fake.calls).toEqual(["save_window_state", "download", "other_app_state", "other_app_quit", "nyxs_update_install_failed"]);
+    expect(store.get().status).toBe("error");
+  });
+
+  it("doesn't install when the backend refuses to clear the way", async () => {
+    fake.answers = { nyxs_prepare_update: new Error("Nyxs Video is open") };
+    fake.check.mockResolvedValue(update("0.9.0"));
+    await store.check();
+    await store.install();
+    expect(fake.calls).not.toContain("install");
+    expect(fake.calls.at(-1)).toBe("nyxs_update_install_failed");
+    expect(store.get().status).toBe("error");
+  });
+
+  it("asks when the other app started working while it downloaded, and no leaves the update offered", async () => {
+    fake.answers = { other_app_state: { running: true, working: true } };
+    fake.check.mockResolvedValue(update("0.9.0"));
+    await store.check();
+    const installing = store.install();
+    await vi.waitFor(() => expect(guard.get().asking).toBe("update"));
+    answerGuard("cancel");
+    await installing;
+    expect(fake.calls).not.toContain("other_app_quit");
+    expect(store.get().status).toBe("available");
+  });
+
+  it("doesn't ask again when the user already agreed to cut the work", async () => {
+    fake.answers = { other_app_state: { running: true, working: true } };
+    fake.check.mockResolvedValue(update("0.9.0"));
+    await store.check();
+    await store.install(true);
+    expect(fake.calls).toEqual(["save_window_state", "download", "other_app_quit", "nyxs_prepare_update", "install"]);
   });
 
   it("logs an install that failed once the app's processes were stopped, and stays usable", async () => {
@@ -79,7 +126,7 @@ describe("updater", () => {
     fake.check.mockResolvedValue(failing);
     await store.check();
     await store.install();
-    expect(fake.calls).toEqual(["save_window_state", "download", "nyxs_prepare_update", "nyxs_update_install_failed"]);
+    expect(fake.calls).toEqual(["save_window_state", "download", "other_app_state", "other_app_quit", "nyxs_prepare_update", "nyxs_update_install_failed"]);
     expect(fake.relaunch).not.toHaveBeenCalled();
     expect(store.get().status).toBe("error");
   });

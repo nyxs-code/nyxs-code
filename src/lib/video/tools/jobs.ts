@@ -9,7 +9,7 @@ import { errText } from "./shared";
 const RUNTIME_STAGES: Record<string, string> = {
   copying: "Preparing the video runtime",
   installing: "Installing the video runtime",
-  browser: "Downloading the render browser",
+  browser: "Downloading the video engine",
 };
 
 /** Installs the shared video runtime (Remotion, React, the engine) once per app, with its

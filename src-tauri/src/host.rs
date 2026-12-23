@@ -203,8 +203,8 @@ pub fn nyxs_host_exit(app: tauri::AppHandle, code: i32, wait_ms: u64) {
 /// One file per session in `~/.nyxs/cloud-host`. Not under the project's data folder: they belong
 /// to the channel with the server, and a session has one before it has a folder.
 fn journals_dir() -> Result<PathBuf, String> {
-    crate::project_paths::home_dir()
-        .map(|home| home.join(".nyxs").join("cloud-host"))
+    crate::app_kind::home()
+        .map(|home| home.join("cloud-host"))
         .ok_or_else(|| "There is no home folder".into())
 }
 

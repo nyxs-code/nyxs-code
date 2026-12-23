@@ -1,6 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useCloseOnBlur } from "@/lib/useCloseOnBlur";
-import { createPortal } from "react-dom";
 import { Cloud, Plus, Search, Clock, Plug, Copy, ChevronDown, Ellipsis, GitPullRequest, GitPullRequestDraft, GitPullRequestClosed, GitMerge, Folder, FolderOpen, Layers, Pin, Pencil, Trash2, X } from "lucide-react";
 import { AccountMenu } from "@/components/sidebar/AccountMenu";
 import { NavRows } from "@/components/sidebar/NavRows";
@@ -10,7 +9,8 @@ import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { useSessionMenu, type SessionMenuProps } from "@/components/sidebar/useSessionMenu";
 import { deleteSection, renameSection, setUnread, useSessionMarks } from "@/lib/sessionMarks";
 import { shortAge } from "@/lib/time";
-import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from "@/lib/sidebarWidth";
+import { clampSidebarWidth, SIDEBAR_DEFAULT } from "@/lib/sidebarWidth";
+import { SidebarResizeHandle } from "@/components/SidebarResizeHandle";
 import { ghProblemText, useSessionPrs, type SessionPrBadge } from "@/lib/sessionPrs";
 import { setSessionOrder } from "@/lib/sessionOrder";
 import type { PrStatus } from "@/lib/prArchive";
@@ -201,101 +201,9 @@ interface SidebarProps extends SessionMenuProps {
 
 // The sidebar's width, dragged from its right edge and remembered per account.
 const SIDEBAR_WIDTH_KEY = "nyxs.sidebarWidth";
-const clampWidth = (w: number) => Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(w)));
 function loadSidebarWidth(): number {
   const v = Number.parseInt(localStorage.getItem(accountKey(SIDEBAR_WIDTH_KEY)) ?? "", 10);
-  return Number.isNaN(v) ? SIDEBAR_DEFAULT : clampWidth(v);
-}
-
-/** The handle on the sidebar's right edge: drag to resize, double-click for the default width.
- *  Its tooltip follows the cursor along the edge, as in the firm's other app. */
-function SidebarResizeHandle({
-  width,
-  onResize,
-  hint,
-  dragHint,
-  label,
-}: {
-  width: number;
-  onResize: (w: number) => void;
-  hint: string;
-  dragHint: string;
-  label: string;
-}) {
-  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
-  const keys = useShortcutLabel("toggleSidebar");
-  const [dragging, setDragging] = useState(false);
-  const startResize = (e: React.MouseEvent) => {
-    e.preventDefault();
-    setTip(null);
-    setDragging(true);
-    const startX = e.clientX;
-    const startW = width;
-    // While dragging, the width goes straight to the sidebar and the title bar once a frame; the
-    // state (and with it the whole sidebar's render and the saved width) only on release.
-    const aside = e.currentTarget.parentElement;
-    let next = startW;
-    let frame = 0;
-    const paint = () => {
-      frame = 0;
-      if (aside) aside.style.width = `${next}px`;
-      document.body.style.setProperty("--sidebar-width", `${next}px`);
-    };
-    const onMove = (ev: MouseEvent) => {
-      next = clampWidth(startW + ev.clientX - startX);
-      frame ||= requestAnimationFrame(paint);
-    };
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-      if (frame) cancelAnimationFrame(frame);
-      paint();
-      document.body.style.userSelect = "";
-      setDragging(false);
-      onResize(next);
-    };
-    document.body.style.userSelect = "none";
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  };
-  return (
-    <>
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={label}
-        aria-valuenow={width}
-        aria-valuemin={SIDEBAR_MIN}
-        aria-valuemax={SIDEBAR_MAX}
-        onMouseDown={startResize}
-        onDoubleClick={() => onResize(SIDEBAR_DEFAULT)}
-        onMouseMove={(e) => {
-          if (dragging) return;
-          setTip({ x: e.currentTarget.getBoundingClientRect().right + 16, y: e.clientY });
-        }}
-        onMouseLeave={() => setTip(null)}
-        className="absolute top-0 -right-1.5 z-20 h-full w-2 cursor-col-resize"
-      />
-      {/* While dragging, the cursor can cross the chat and the browser panel: this keeps the
-          resize cursor and the mouse events with the drag. */}
-      {dragging && <div data-drag-shield className="fixed inset-0 z-[60] cursor-col-resize" />}
-      {tip &&
-        createPortal(
-          <span
-            data-webview-hole
-            className="app-tooltip pointer-events-none fixed z-[9999] flex -translate-y-1/2 flex-col gap-0.5 whitespace-nowrap px-2.5 py-1.5 text-left text-[11px] leading-snug shadow-xl"
-            style={{ left: tip.x, top: tip.y }}
-          >
-            <span className="inline-flex items-center gap-2">
-              <span className="font-semibold">{hint}</span>
-              {keys && <span className="app-tooltip-muted">{keys}</span>}
-            </span>
-            <span className="app-tooltip-muted">{dragHint}</span>
-          </span>,
-          document.body,
-        )}
-    </>
-  );
+  return Number.isNaN(v) ? SIDEBAR_DEFAULT : clampSidebarWidth(v);
 }
 
 const COLLAPSED_KEY = "nyxs.recentsCollapsed.v1";

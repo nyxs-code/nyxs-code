@@ -8,7 +8,6 @@ import { listenForRequests, startMcpBridge } from "@/lib/mcpBridge";
 import { PROVIDERS, type ProviderId } from "@/lib/models";
 import { fetchProviderModelsWithRetry } from "@/lib/providerModels";
 import { saveSettings, type Settings } from "@/lib/settings";
-import { syncSettingsAcrossWindows } from "@/lib/settingsSync";
 import { afterStartup } from "@/lib/splash";
 
 /** Keeps the settings saved and every connected provider's model list up to date: Claude Code
@@ -18,8 +17,6 @@ import { afterStartup } from "@/lib/splash";
  *  serve meanwhile. */
 export function useProviderModels(settings: Settings, setSettings: Dispatch<SetStateAction<Settings>>) {
   useEffect(() => saveSettings(settings), [settings]);
-  // What Nyxs Video connects or switches on is this window's too, and the other way round.
-  useEffect(() => syncSettingsAcrossWindows(setSettings), [setSettings]);
   useEffect(() => { void warmModelRegistry(); }, []);
   useNyxsModel(setSettings);
 

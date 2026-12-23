@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
 import { finishBeforeClose } from "@/lib/beforeClose";
-import { guardWork } from "@/lib/workGuard";
+import { quitOtherApp } from "@/lib/otherApp";
+import { clearToUpdate, guardUpdate } from "@/lib/workGuard";
 import type { Update } from "@tauri-apps/plugin-updater";
 
 // One updater state for the whole window, shared by everyone who reads it, and kept current
@@ -87,7 +88,8 @@ function check(): Promise<boolean> {
   return inFlight;
 }
 
-async function install() {
+/** `agreed`: the user said to go ahead with work in progress, here or in the other app. */
+async function install(agreed = false) {
   if (!pending || state.status === "downloading" || state.status === "ready") return;
   let stopped = false;
   try {
@@ -108,19 +110,29 @@ async function install() {
         patch({ status: "ready", progress: 1 });
       }
     });
+    // Something may have started while it downloaded, here or in the other app.
+    if (!agreed && !(await clearToUpdate())) {
+      patch({ status: "available", progress: 0 });
+      return;
+    }
+    // Nyxs Code and Nyxs Video are the same files: the other one saves and closes first. Rust opens
+    // it again once the update is done, or at once if the installer fails.
+    stopped = true;
+    if (!(await quitOtherApp())) throw new Error("the other app is still open");
     // Only once the download is done, so work keeps running while it lasts: the processes the
     // app started (agent CLIs, MCP servers, other copies of Nyxs.exe) would keep the install
-    // folder's files open and the Windows installer would fail with "the app is running".
-    await invoke("nyxs_prepare_update").catch(() => undefined);
-    stopped = true;
+    // folder's files open and the Windows installer would fail with "the app is running". It refuses
+    // while the other app is open.
+    await invoke("nyxs_prepare_update");
     // The installer ends the app where it is: what was waiting to be saved is saved first.
     await finishBeforeClose();
     await pending.install();
     await relaunch();
   } catch (e) {
     // The app stays open with its processes stopped: each starts again when next used (a new
-    // Claude Code or CLI process per turn, MCP and language servers on their next request).
-    // The app's log says so, for whoever looks into why the update didn't go through.
+    // Claude Code or CLI process per turn, MCP and language servers on their next request), and
+    // Rust opens the other app again. The app's log says so, for whoever looks into why the update
+    // didn't go through.
     if (stopped) void invoke("nyxs_update_install_failed", { error: String(e) }).catch(() => undefined);
     patch({ status: "error" });
   }
@@ -172,10 +184,10 @@ export function useUpdater() {
   return {
     ...s,
     visible,
-    // The restart cuts the turns in progress: with any, the user picks now, once they end
-    // ("Update when free") or not yet (workGuard).
+    // The restart cuts the work in progress and closes the other app: with either, the user picks
+    // now, once it ends ("Update when free") or not yet (workGuard).
     install: async () => {
-      if (pending && state.status === "available") guardWork("update", () => void install());
+      if (pending && state.status === "available") await guardUpdate((agreed) => void install(agreed));
       else await install();
     },
     dismiss: () => patch({ dismissedKey: alertKey }),

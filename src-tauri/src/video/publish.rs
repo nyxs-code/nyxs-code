@@ -1,6 +1,6 @@
 //! Publishing to YouTube: one package per video (texts, sources, the answers YouTube asks for,
 //! date). Packages are the machine's state, so they live in the app's data folder
-//! (`project_feature_dir(workspace, "video-publish")`), never in the user's project.
+//! (`video_feature_dir(workspace, "video-publish")`), never in the user's project.
 //!
 //! Nothing here uploads by itself: `video_publish_upload` is only called by the button of the
 //! publish dialog, with the revision of the package and the stamp of the file that dialog showed.
@@ -169,7 +169,7 @@ fn store_lock() -> &'static Mutex<()> {
 }
 
 fn store_file(workspace: &str) -> Result<PathBuf, String> {
-    crate::project_paths::project_feature_dir(workspace, "video-publish")
+    crate::project_paths::video_feature_dir(workspace, "video-publish")
         .map(|d| d.join("packages.json"))
         .ok_or_else(|| "Couldn't find the home folder for the publish list.".to_string())
 }

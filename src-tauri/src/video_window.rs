@@ -1,84 +1,46 @@
-//! Nyxs Video: the video editor as an app of its own, in the same program as Nyxs. It is a second
-//! window with its own page (`video.html`), opened by the button in Nyxs' title bar, by its own
-//! shortcut (`--video`) or by opening it again while Nyxs runs (`single_instance`). On Windows it
-//! takes its own button in the taskbar, with its name and icon, so it reads as another app.
-//!
-//! Both windows live in one process: Nyxs started for the video app keeps its main window hidden,
-//! and closing one window leaves the other open. The process ends with the last one, unless the
-//! tray icon keeps it, as it does for Nyxs alone.
+//! Nyxs Video's window: the main one of its process, as Nyxs Code's is of its own. Both come from
+//! the same configuration (`tauri.conf.json`), changed here before the app is built: another
+//! identifier, page, title and icon. The identifier alone sets apart the data folders, the browser
+//! profile, the keychain service, the logs and the single instance.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use tauri::utils::config::Config;
+use tauri::{Runtime, WebviewUrl};
 
-use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
-use tokio::sync::{oneshot, watch};
+use crate::app_kind::{self, AppKind};
 
-pub const VIDEO_LABEL: &str = "video";
+/// Its page's storage on macOS, where WebKit names it after the bundle, the same for both apps: a
+/// profile of its own (macOS 14 and later; before, the two share it). Never changes: another value
+/// would open an empty one.
+pub const PROFILE: [u8; 16] = *b"nyxs-video-app-1";
 
-/// The argument that opens Nyxs Video instead of Nyxs (the video app's shortcut).
-pub const VIDEO_ARG: &str = "--video";
-
-/// What it is called wherever the system shows it. A name, the same in every language.
-const NAME: &str = "Nyxs Video";
-
-/// Its own AppUserModelID on Windows: its taskbar button stays apart from Nyxs'.
-#[cfg(windows)]
-const AUMID: &str = "com.nyxs.desktop.video";
-
-/// The event the main window gets when the video window closes and nothing else keeps Nyxs open:
-/// it quits as its own Quit does, asking first when sessions are working.
-const LAST_WINDOW_CLOSED: &str = "video-app:last-window-closed";
-
-/// Whether this command line asks for Nyxs Video (the program's own path comes first).
-pub fn wants_video<S: AsRef<str>>(args: &[S]) -> bool {
-    args.iter().skip(1).any(|a| a.as_ref() == VIDEO_ARG)
+/// Turns the program's configuration into Nyxs Video's. Before the Tauri builder: its plugins and
+/// the window read it as they start.
+pub fn configure<R: Runtime>(context: &mut tauri::Context<R>) {
+    let config = context.config_mut();
+    configure_app(config);
+    #[cfg(windows)]
+    taskbar::name_process(&config.identifier);
+    #[cfg(target_os = "linux")]
+    name_program();
+    match icon() {
+        Ok(icon) => context.set_default_window_icon(Some(icon)),
+        Err(err) => eprintln!("[nyxs] couldn't read Nyxs Video's icon: {err}"),
+    }
 }
 
-/// Whether Nyxs was started to open Nyxs Video.
-pub fn launched_for_video() -> bool {
-    wants_video(&std::env::args().collect::<Vec<_>>())
-}
-
-fn build<R: Runtime>(app: &AppHandle<R>, focus: bool) -> tauri::Result<tauri::WebviewWindow<R>> {
-    let _job = crate::stall_watch::doing("open-video-window");
-    let builder = WebviewWindowBuilder::new(app, VIDEO_LABEL, WebviewUrl::App("video.html".into()))
-        .title(NAME)
-        .focused(focus)
-        .inner_size(1408.0, 1054.0)
-        .min_inner_size(800.0, 560.0)
-        .resizable(true)
-        .disable_drag_drop_handler()
-        .background_color(tauri::window::Color(0x1f, 0x1e, 0x1d, 0xff))
-        // Shown once it has its own taskbar identity: shown before, Windows files its button
-        // under Nyxs'.
-        .visible(false);
-    // The frame as Nyxs' own (tauri.conf.json and tauri.macos.conf.json): drawn by the page, with
-    // macOS' own buttons over it there.
-    #[cfg(target_os = "macos")]
-    let builder = builder
-        .decorations(true)
-        .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(14.0, 18.0));
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.decorations(false).shadow(false);
-    let builder = match icon() {
-        Ok(icon) => builder.icon(icon)?,
-        Err(err) => {
-            log::warn!("couldn't read Nyxs Video's icon: {err}");
-            builder
+fn configure_app(config: &mut Config) {
+    config.identifier = app_kind::video_identifier(&config.identifier);
+    for window in &mut config.app.windows {
+        window.url = WebviewUrl::App("video.html".into());
+        window.title = AppKind::Video.name().into();
+        // On Windows a profile would move it inside the data folder, which is already its own.
+        if cfg!(target_os = "macos") {
+            window.profile_identifier = Some(PROFILE);
         }
-    };
-    let w = builder.build()?;
-    // Its page reads the clipboard as Nyxs' does (pasting a picture into the editor).
-    crate::clipboard_permission::allow_clipboard_read_in(&w);
-    log::info!("Nyxs Video's page may read the clipboard");
-    Ok(w)
+    }
 }
 
-/// Its icon, in the window's corner and its taskbar button (Nyxs' own is the program's).
+/// Its icon, in the window's corner and its taskbar button (Nyxs Code's is the program's).
 fn icon() -> Result<tauri::image::Image<'static>, String> {
     let mut decoder = png::Decoder::new(&include_bytes!("../icons/video/256x256.png")[..]);
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -92,328 +54,60 @@ fn icon() -> Result<tauri::image::Image<'static>, String> {
     Ok(tauri::image::Image::new_owned(buf, info.width, info.height))
 }
 
-/// Opens Nyxs Video, or brings it to the front when it is already open.
-pub fn open<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    if let Some(w) = app.get_window(VIDEO_LABEL) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
-    }
-    open_new(app, true)
-}
-
-/// Builds and shows the window; without `focus` it stays behind what the user is working in (an
-/// agent's tool call opened it, not the user).
-fn open_new<R: Runtime>(app: &AppHandle<R>, focus: bool) -> Result<(), String> {
-    let _w = build(app, focus).map_err(|e| format!("couldn't open Nyxs Video: {e}"))?;
-    log::info!("Nyxs Video's window is built");
-    // On the window's own thread, where COM is set up (a command runs on another).
+/// What the system still needs once the window is there. Called from `setup`, on the main thread.
+pub fn dress<R: Runtime>(app: &tauri::AppHandle<R>) {
     #[cfg(windows)]
     {
-        // Already there when Nyxs starts for the video app (`start_window::open`, in setup):
-        // waiting on the queue from it would wait on itself.
-        let done = if std::thread::current().name() == Some("main") {
-            Ok(taskbar::set_identity(&_w))
-        } else {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let win = _w.clone();
-            _w.run_on_main_thread(move || {
-                let _ = tx.send(taskbar::set_identity(&win));
-            })
-            .map_err(|e| e.to_string())
-            .and_then(|()| {
-                rx.recv_timeout(std::time::Duration::from_secs(5))
-                    .map_err(|e| e.to_string())
-            })
+        use tauri::Manager;
+        let Some(w) = app.get_window(crate::MAIN_LABEL) else {
+            return;
         };
-        match done {
-            Ok(Ok(())) => log::info!("Nyxs Video has its own taskbar button"),
-            Ok(Err(err)) | Err(err) => log::warn!("Nyxs Video keeps Nyxs' taskbar button: {err}"),
+        if let Err(err) = taskbar::set_relaunch(&w, &app.config().identifier) {
+            log::warn!("pinning Nyxs Video to the taskbar would start Nyxs Code: {err}");
         }
     }
-    let w = app
-        .get_window(VIDEO_LABEL)
-        .ok_or_else(|| "Nyxs Video's window closed as it opened".to_string())?;
-    // The strips that resize a window without a frame (see `start_window::open`).
-    #[cfg(windows)]
-    let _ = w.set_resizable(true);
-    // On the display Nyxs is on: the button that opens it is there.
-    let display = app
-        .get_window(crate::MAIN_LABEL)
-        .and_then(|m| m.current_monitor().ok().flatten());
-    crate::start_window::place(&w, display);
-    let _ = w.show();
-    if focus {
-        let _ = w.set_focus();
-    }
-    Ok(())
+    #[cfg(target_os = "macos")]
+    set_dock_icon();
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
-/// Whether the user has had Nyxs' own window on screen in this run. Started from Nyxs Video's
-/// shortcut, Nyxs never showed: the video app is all the user opened.
-static MAIN_EVER_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Nyxs' window was shown (at start, from the tray, opening Nyxs again).
-pub fn main_shown() {
-    MAIN_EVER_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
-}
-
-/// Whether closing the video window quits: nothing else is on screen, and nothing the user
-/// opened keeps running (the tray keeps Nyxs only once Nyxs itself was opened).
-fn quits_on_close(main_visible: bool, tray_on: bool, main_ever_shown: bool) -> bool {
-    !main_visible && (!tray_on || !main_ever_shown)
-}
-
-/// When the video window closes: with the main window hidden (Nyxs was opened for the video app,
-/// or closed while it was open) and nothing keeping Nyxs, Nyxs quits.
-pub fn closed<R: Runtime>(app: &AppHandle<R>) {
-    page_gone();
-    let main_visible = app
-        .get_window(crate::MAIN_LABEL)
-        .is_some_and(|w| w.is_visible().unwrap_or(true));
-    if quits_on_close(
-        main_visible,
-        crate::tray::is_on(app),
-        MAIN_EVER_SHOWN.load(std::sync::atomic::Ordering::SeqCst),
-    ) {
-        let _ = app.emit_to(crate::MAIN_LABEL, LAST_WINDOW_CLOSED, ());
-    }
-}
-
-// The agent's video tools. Agents run in the main window, but the editor's document has one
-// owner, the video window: each call goes there, is run against the live editor, and its answer
-// comes back. A call made while the window is closed opens it and waits for its page.
-
-const TOOL_CALL_EVENT: &str = "video-relay-call";
-const TOOL_CANCEL_EVENT: &str = "video-relay-cancel";
-const OPEN_EVENT: &str = "video-app-open";
-/// What the main window hears when the video page is listening again (opened or reloaded).
-const READY_EVENT: &str = "video-app-ready";
-
-/// How long a call waits for a closed or reloading window's page, as the tools wait for the
-/// editor (LIVE_WAIT_MS in videoControl.ts).
-const READY_WAIT: Duration = Duration::from_secs(20);
-/// A render can take long, but a page that never answers mustn't hold the agent forever.
-const REPLY_TIMEOUT: Duration = Duration::from_secs(60 * 60);
-
-type Reply = oneshot::Sender<serde_json::Value>;
-
-/// Whether the video page has said it runs the tools (`video_app_ready`).
-fn ready() -> &'static watch::Sender<bool> {
-    static READY: OnceLock<watch::Sender<bool>> = OnceLock::new();
-    READY.get_or_init(|| watch::Sender::new(false))
-}
-
-/// The calls the video page hasn't answered yet, by the id the main window gave them.
-fn waiting() -> &'static Mutex<HashMap<String, Reply>> {
-    static WAITING: OnceLock<Mutex<HashMap<String, Reply>>> = OnceLock::new();
-    WAITING.get_or_init(Default::default)
-}
-
-/// What Nyxs asks the video window to open, kept until its page takes it.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct VideoAppOpen {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub workspace: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slug: Option<String>,
-}
-
-fn pending_open() -> &'static Mutex<Option<VideoAppOpen>> {
-    static OPEN: OnceLock<Mutex<Option<VideoAppOpen>>> = OnceLock::new();
-    OPEN.get_or_init(Default::default)
-}
-
-/// The video page started loading again or its window closed: the calls it had were lost with
-/// it. Dropping their replies fails each at once, so the agent calls again instead of waiting.
-pub fn page_gone() {
-    ready().send_replace(false);
-    waiting().lock().unwrap_or_else(|e| e.into_inner()).clear();
-}
-
-/// The video page started loading (opened or Ctrl+R): its calls are gone and its players with
-/// them (see `player::mark_all_idle`).
-pub fn page_started() {
-    page_gone();
-    crate::video::player_mark_all_idle();
-}
-
-/// Waits until the video page runs the tools, opening its window (behind the user's) if needed.
-async fn wait_ready<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    if *ready().borrow() {
-        return Ok(());
-    }
-    let mut rx = ready().subscribe();
-    if app.get_window(VIDEO_LABEL).is_none() {
-        open_new(app, false)?;
-    }
-    let opened = matches!(
-        tokio::time::timeout(READY_WAIT, rx.wait_for(|r| *r)).await,
-        Ok(Ok(_))
-    );
-    if opened {
-        Ok(())
-    } else {
-        Err("Nyxs Video didn't open in time. Call the tool again.".into())
-    }
-}
-
-#[derive(Clone, Serialize)]
-struct ToolCall {
-    id: String,
-    request: serde_json::Value,
-}
-
-/// The answer, or the error the agent gets when the page went away or never answered.
-async fn reply_or_error(
-    rx: oneshot::Receiver<serde_json::Value>,
-    id: &str,
-    timeout: Duration,
-) -> Result<serde_json::Value, String> {
-    match tokio::time::timeout(timeout, rx).await {
-        Ok(Ok(reply)) => Ok(reply),
-        Ok(Err(_)) => Err(
-            "Nyxs Video reloaded or closed before answering this call. Call the tool again.".into(),
-        ),
-        Err(_) => {
-            waiting()
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(id);
-            Err("Nyxs Video didn't answer in time.".into())
-        }
-    }
-}
-
-/// Runs one video tool call in the video window and answers with what its page replied. `id` is
-/// the caller's, so it can cancel the call (`video_relay_cancel`) while it runs.
-#[tauri::command(async)]
-pub async fn video_relay_call<R: Runtime>(
-    app: AppHandle<R>,
-    id: String,
-    request: serde_json::Value,
-) -> Result<serde_json::Value, String> {
-    wait_ready(&app).await?;
-    let (tx, rx) = oneshot::channel();
-    waiting()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id.clone(), tx);
-    // The page went away between the wait and the insert: its reload cleared the map before.
-    if !*ready().borrow() {
-        waiting()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&id);
-        return Err("Nyxs Video reloaded before this call reached it. Call the tool again.".into());
-    }
-    let call = ToolCall {
-        id: id.clone(),
-        request,
-    };
-    if let Err(e) = app.emit_to(VIDEO_LABEL, TOOL_CALL_EVENT, call) {
-        waiting()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&id);
-        return Err(format!("couldn't reach Nyxs Video: {e}"));
-    }
-    reply_or_error(rx, &id, REPLY_TIMEOUT).await
-}
-
-/// The video page's answer to a `video-tool-call` event.
-#[tauri::command]
-pub fn video_relay_reply(id: String, response: serde_json::Value) {
-    if let Some(tx) = waiting()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&id)
-    {
-        let _ = tx.send(response);
-    }
-}
-
-/// The agent's turn ended while the call ran: the video page stops it.
-#[tauri::command]
-pub fn video_relay_cancel<R: Runtime>(app: AppHandle<R>, id: String) {
-    if waiting()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .contains_key(&id)
-    {
-        let _ = app.emit_to(VIDEO_LABEL, TOOL_CANCEL_EVENT, id);
-    }
-}
-
-/// The video page listens for tool calls. Only that page counts: another window saying so would
-/// send the calls nowhere.
-#[tauri::command]
-pub fn video_app_ready<R: Runtime>(app: AppHandle<R>, webview: tauri::Webview<R>) {
-    if webview.label() != VIDEO_LABEL {
+/// The Dock draws the bundle's icon, Nyxs Code's: while it runs, its own.
+#[cfg(target_os = "macos")]
+fn set_dock_icon() {
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+    let Some(mtm) = MainThreadMarker::new() else {
         return;
-    }
-    ready().send_replace(true);
-    // Main tells the page again what its chats are doing (a reload forgot it).
-    let _ = app.emit_to(crate::MAIN_LABEL, READY_EVENT, ());
+    };
+    let data = NSData::with_bytes(include_bytes!("../icons/video/512x512.png"));
+    let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) else {
+        log::warn!("couldn't read Nyxs Video's Dock icon");
+        return;
+    };
+    // SAFETY: on the main thread, with an image that was just read.
+    unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
 }
 
-/// The button in Nyxs' title bar, and Nyxs asking it to open a project or a file (`request`):
-/// kept until the page takes it with `video_app_take_open`, after a `video-app-open` event. Async:
-/// building a window from a command on the main thread can deadlock on Windows.
-#[tauri::command(async)]
-pub fn video_app_open<R: Runtime>(
-    app: AppHandle<R>,
-    request: Option<VideoAppOpen>,
-) -> Result<(), String> {
-    let asked = request.is_some();
-    if let Some(request) = request {
-        *pending_open().lock().unwrap_or_else(|e| e.into_inner()) = Some(request);
+/// The desktop groups windows, and finds their entry and icon, by the program's name, the same for
+/// both apps. This one is what `nyxs-video.desktop` names (StartupWMClass). Before GTK starts.
+#[cfg(target_os = "linux")]
+fn name_program() {
+    extern "C" {
+        // GLib's, which GTK already links.
+        fn g_set_prgname(name: *const std::ffi::c_char);
     }
-    open(&app)?;
-    // A page still loading takes it once it listens; this only wakes a page that already does.
-    if asked {
-        let _ = app.emit_to(VIDEO_LABEL, OPEN_EVENT, ());
-    }
-    Ok(())
+    // SAFETY: a NUL-terminated string GLib copies.
+    unsafe { g_set_prgname(c"nyxs-video".as_ptr()) };
 }
 
-/// What Nyxs last asked the video window to open, once: a second call gets None.
-#[tauri::command]
-pub fn video_app_take_open() -> Option<VideoAppOpen> {
-    pending_open()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-}
-
-/// Whether Nyxs Video is open: closing Nyxs then only hides it, so the video app keeps running.
-#[tauri::command]
-pub fn video_app_is_open<R: Runtime>(app: AppHandle<R>) -> bool {
-    app.get_window(VIDEO_LABEL).is_some()
-}
-
-/// The account menu's "Open Nyxs Code": Nyxs' own window to the front, as from the tray.
-#[tauri::command]
-pub fn video_app_show_main<R: Runtime>(app: AppHandle<R>) {
-    crate::tray::show_main(&app);
-}
-
-/// The account was signed out from Nyxs Video: Nyxs starts again on its sign-in page, on screen,
-/// and the video window goes, since nothing in it works without an account.
-#[tauri::command]
-pub fn video_app_signed_out<R: Runtime>(app: AppHandle<R>) {
-    crate::tray::show_main(&app);
-    if let Some(main) = app.get_webview("main") {
-        let _ = main.reload();
-    }
-    if let Some(w) = app.get_window(VIDEO_LABEL) {
-        let _ = w.close();
-    }
-}
+/// The icon the installer puts next to the program (`windows/installer-hooks.nsh`).
+#[cfg(windows)]
+pub(crate) const ICON_FILE: &str = "nyxs-video.ico";
+/// Puts an app's identifier on a shortcut, as its window carries it.
+#[cfg(windows)]
+pub(crate) use taskbar::set_app_id;
 
 #[cfg(windows)]
 mod taskbar {
@@ -469,21 +163,40 @@ mod taskbar {
         }
     }
 
-    /// Gives the window its own taskbar button: its ID, and what pinning it starts again (this
-    /// program with `--video`), under its name and icon.
-    pub fn set_identity<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) -> Result<(), String> {
+    pub fn set_app_id(store: &IPropertyStore, id: &str) -> windows::core::Result<()> {
+        set(store, &ID, id)
+    }
+
+    /// Every window of the process goes under this ID from the start: set later, Windows would file
+    /// the first one's button under Nyxs Code's.
+    pub fn name_process(id: &str) {
+        use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+        let id = windows::core::HSTRING::from(id);
+        if let Err(e) = unsafe { SetCurrentProcessExplicitAppUserModelID(&id) } {
+            eprintln!("[nyxs] Nyxs Video keeps Nyxs Code's taskbar button: {e}");
+        }
+    }
+
+    /// What pinning the window's button starts again: this program with `--video`, under its name
+    /// and icon. Without it Windows would pin the program alone, which is Nyxs Code.
+    pub fn set_relaunch<R: tauri::Runtime>(w: &tauri::Window<R>, id: &str) -> Result<(), String> {
         let hwnd = w.hwnd().map_err(|e| e.to_string())?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let exe = exe.to_string_lossy();
         let store: IPropertyStore =
             unsafe { SHGetPropertyStoreForWindow(HWND(hwnd.0 as _)) }.map_err(|e| e.to_string())?;
-        let command = format!("\"{exe}\" {}", super::VIDEO_ARG);
+        let command = format!("\"{exe}\" {}", crate::app_kind::VIDEO_ARG);
         // What pinning relaunches first, the ID last (Microsoft's order for these properties).
         set(&store, &RELAUNCH_COMMAND, &command).map_err(|e| e.to_string())?;
-        set(&store, &RELAUNCH_NAME, super::NAME).map_err(|e| e.to_string())?;
+        set(
+            &store,
+            &RELAUNCH_NAME,
+            crate::app_kind::AppKind::Video.name(),
+        )
+        .map_err(|e| e.to_string())?;
         // The installer puts the icon file next to the program; without it Windows draws the
         // window's own.
-        let icon = std::path::Path::new(&*exe).with_file_name("nyxs-video.ico");
+        let icon = std::path::Path::new(&*exe).with_file_name(super::ICON_FILE);
         if icon.exists() {
             set(
                 &store,
@@ -492,7 +205,7 @@ mod taskbar {
             )
             .map_err(|e| e.to_string())?;
         }
-        set(&store, &ID, super::AUMID).map_err(|e| e.to_string())
+        set_app_id(&store, id).map_err(|e| e.to_string())
     }
 }
 
@@ -500,75 +213,35 @@ mod taskbar {
 mod tests {
     use super::*;
 
-    /// One test for the relay's state: it is global, and tests run in parallel.
-    #[test]
-    fn a_call_gets_its_reply_or_fails_when_the_page_goes() {
-        tauri::async_runtime::block_on(async {
-            let (tx, rx) = oneshot::channel();
-            waiting().lock().unwrap().insert("a".into(), tx);
-            video_relay_reply("a".into(), serde_json::json!({ "text": "done" }));
-            let reply = reply_or_error(rx, "a", Duration::from_secs(5)).await;
-            assert_eq!(reply.unwrap()["text"], "done");
-            // An answer for a call nobody waits for is dropped.
-            video_relay_reply("gone".into(), serde_json::json!({}));
-
-            let (tx, rx) = oneshot::channel();
-            waiting().lock().unwrap().insert("b".into(), tx);
-            ready().send_replace(true);
-            page_gone();
-            assert!(!*ready().borrow());
-            let err = reply_or_error(rx, "b", Duration::from_secs(5))
-                .await
-                .unwrap_err();
-            assert!(err.contains("Call the tool again"), "{err}");
-
-            let (tx, rx) = oneshot::channel::<serde_json::Value>();
-            waiting().lock().unwrap().insert("c".into(), tx);
-            let err = reply_or_error(rx, "c", Duration::from_millis(10))
-                .await
-                .unwrap_err();
-            assert!(err.contains("in time"), "{err}");
-            assert!(!waiting().lock().unwrap().contains_key("c"));
-        });
+    fn config() -> Config {
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap()
     }
 
     #[test]
-    fn an_open_request_is_taken_once() {
-        let request = VideoAppOpen {
-            file: Some("C:/clips/a.mp4".into()),
-            ..Default::default()
-        };
-        *pending_open().lock().unwrap() = Some(request.clone());
-        assert_eq!(video_app_take_open(), Some(request));
-        assert_eq!(video_app_take_open(), None);
-        let parsed: VideoAppOpen = serde_json::from_str(r#"{"slug":"intro"}"#).unwrap();
-        assert_eq!(parsed.slug.as_deref(), Some("intro"));
-        assert_eq!(
-            serde_json::to_string(&parsed).unwrap(),
-            r#"{"slug":"intro"}"#
-        );
+    fn its_window_is_nyxs_codes_with_another_page_name_and_identifier() {
+        let (code, mut video) = (config(), config());
+        configure_app(&mut video);
+        assert_eq!(video.identifier, format!("{}.video", code.identifier));
+        let (from, to) = (&code.app.windows[0], &video.app.windows[0]);
+        assert_eq!(to.url, WebviewUrl::App("video.html".into()));
+        assert_eq!(to.title, "Nyxs Video");
+        // The same window otherwise: what looks for the main one finds it in both.
+        assert_eq!(to.label, crate::MAIN_LABEL);
+        assert_eq!((to.width, to.height), (from.width, from.height));
+        assert_eq!(to.decorations, from.decorations);
+        assert_eq!(video.app.windows.len(), 1);
     }
 
     #[test]
-    fn closing_it_quits_only_with_nothing_else_the_user_opened() {
-        // Opened alone from its shortcut: closing it quits, tray or not.
-        assert!(quits_on_close(false, true, false));
-        assert!(quits_on_close(false, false, false));
-        // Nyxs was opened and then closed to the tray: the tray keeps it.
-        assert!(!quits_on_close(false, true, true));
-        // Nyxs closed with no tray while the video app was open: nothing left, it quits.
-        assert!(quits_on_close(false, false, true));
-        // Nyxs is on screen: only the video window goes.
-        assert!(!quits_on_close(true, false, true));
+    fn its_icon_can_be_read() {
+        let icon = icon().unwrap();
+        assert_eq!((icon.width(), icon.height()), (256, 256));
+        assert_eq!(icon.rgba().len(), 256 * 256 * 4);
     }
 
     #[test]
-    fn only_its_argument_opens_the_video_app() {
-        assert!(wants_video(&["nyxs.exe", "--video"]));
-        assert!(wants_video(&["nyxs.exe", "nyxs://open", "--video"]));
-        assert!(!wants_video(&["nyxs.exe"]));
-        assert!(!wants_video(&["nyxs.exe", "--videos"]));
-        // The program's own path never counts, whatever it is called.
-        assert!(!wants_video(&["--video"]));
+    fn the_linux_entry_names_the_program_the_window_has() {
+        let entry = include_str!("../linux/nyxs-video.desktop");
+        assert!(entry.lines().any(|l| l == "StartupWMClass=nyxs-video"));
     }
 }

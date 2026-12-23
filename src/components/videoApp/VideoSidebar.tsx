@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronsUpDown, Clapperboard, Folder, FolderOpen, House, LayoutTemplate, LibraryBig, Plus, Sparkles, TvMinimalPlay, type LucideIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ChevronsUpDown, Clapperboard, Download, Folder, FolderOpen, House, LayoutTemplate, LibraryBig, Plus, Sparkles, TvMinimalPlay, type LucideIcon } from "lucide-react";
+import { SidebarResizeHandle } from "@/components/SidebarResizeHandle";
+import { UpdateAlert } from "@/components/UpdateAlert";
+import { useUpdater } from "@/lib/updater";
 import type { VideoProjectInfo } from "@/lib/video/videoApi";
+import { setVideoSidebarWidth, useVideoSidebarWidth, VIDEO_SIDEBAR_DEFAULT } from "@/lib/video/videoSidebarWidth";
 import { useTranslations, type Translations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { loadRecentWorkspaces, workspaceName } from "@/lib/workspace";
@@ -45,7 +49,15 @@ export function VideoSidebar({ page, onPage, onNew, projects, onOpen, workspace,
 }) {
   const t = useTranslations().videoApp;
   const tp = useTranslations().videoPanel;
+  const ts = useTranslations().sidebar;
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
+  const width = useVideoSidebarWidth();
+  // The theme's scene and the page's veil start where the sidebar ends, so its width is a variable
+  // (videoApp.css has the narrow window's).
+  useLayoutEffect(() => {
+    document.body.style.setProperty("--sidebar-width", `${width}px`);
+    return () => void document.body.style.removeProperty("--sidebar-width");
+  }, [width]);
   const row = (Icon: LucideIcon, label: string, onClick: () => void, o: { on?: boolean; bright?: boolean; end?: ReactNode } = {}) => (
     <button
       type="button"
@@ -62,7 +74,8 @@ export function VideoSidebar({ page, onPage, onNew, projects, onOpen, workspace,
   );
 
   return (
-    <aside className="video-sidebar sidebar-frame flex w-[var(--sidebar-width)] shrink-0 flex-col gap-px bg-bg-frame px-2 pb-2.5 pt-2">
+    <aside className="video-sidebar sidebar-frame relative flex w-[var(--sidebar-width)] shrink-0 flex-col gap-px bg-bg-frame px-2 pb-2.5 pt-2">
+      {!narrow && <SidebarResizeHandle width={width} onResize={setVideoSidebarWidth} reset={VIDEO_SIDEBAR_DEFAULT} dragHint={ts.dragToResize} label={ts.resizeSidebar} />}
       {row(Plus, tp.newVideo, onNew, { bright: true })}
       <nav aria-label={t.navLabel} className="mt-1.5 flex flex-col gap-px">
         {PAGES.map((p) => (
@@ -85,12 +98,30 @@ export function VideoSidebar({ page, onPage, onNew, projects, onOpen, workspace,
           </section>
         )}
       </div>
+      <UpdateNotice narrow={narrow} row={row} />
       <FolderCard narrow={narrow} workspace={workspace} onFolder={onFolder} onPickFolder={onPickFolder} />
       {row(Sparkles, t.whatsNew, onWhatsNew, {
         end: version && <span className="shrink-0 rounded-[4px] bg-accent/15 px-1.5 text-[10.5px] font-semibold leading-[18px] tabular-nums text-accent">{version}</span>,
       })}
     </aside>
   );
+}
+
+/** A new version, as Nyxs Code offers it: its card over the folder. With only the icons in sight there
+ *  is no room for it, so it's one more icon that asks and installs. */
+function UpdateNotice({ narrow, row }: { narrow: boolean; row: (icon: LucideIcon, label: string, onClick: () => void, o: { bright: boolean }) => ReactNode }) {
+  const t = useTranslations().update;
+  const u = useUpdater();
+  if (!narrow) {
+    // The card stands out of the sidebar by the margins it was drawn for, which this one has already.
+    return <div className="-ml-2"><UpdateAlert /></div>;
+  }
+  if (!u.visible) return null;
+  const pct = String(Math.round(u.progress * 100));
+  if (u.status === "error") return row(Download, `${t.updateFailed}. ${t.retry}`, () => void u.recheck(), { bright: true });
+  if (u.status === "downloading") return row(Download, t.downloading.replace("{pct}", pct), () => {}, { bright: true });
+  if (u.status === "ready") return row(Download, t.restarting, () => {}, { bright: true });
+  return row(Download, `${t.updateAvailable}${u.version ? ` (${u.version})` : ""}`, () => void u.install(), { bright: true });
 }
 
 /** The folder the videos are in; it opens the last ones used and the picker. */

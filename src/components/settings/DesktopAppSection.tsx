@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { invoke } from "@/lib/ipc";
 import { useTranslations } from "@/lib/i18n";
 import { resetOnboarding } from "@/lib/onboarding";
@@ -12,27 +12,17 @@ import { DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, isValidSearchTemplate, type Sear
 import {
   acceleratorLabel,
   acceleratorOf,
-  keepAwakeEnabled,
   quickEntryShortcut,
   setDesktopSettings,
   trayEnabled,
 } from "@/lib/desktopSettings";
-import {
-  DEFAULT_BINDINGS,
-  chordOf,
-  clashesWith,
-  isModifierOnly,
-  overridesFor,
-  problemWith,
-  useBindings,
-} from "@/lib/keyBindings";
-import type { NyxsSettings } from "@/lib/settingsRuntime";
 import { useInstalledVersion } from "@/lib/useInstalledVersion";
 import { TechnicalDetails, VersionRow } from "./AboutPage";
 import { SettingSelect } from "./SettingSelect";
 import type { SectionId } from "./settingsNav";
 import { PaneGroup, PaneRow, SettingsToggle, paneButtonClass, paneFieldClass } from "./settingsControls";
 import { useSavedField } from "./useSaveOnLeave";
+import { DictationShortcutRow, KeepAwakeRow } from "./desktop/DesktopRows";
 import { ShortcutField } from "./desktop/ShortcutField";
 import { StorageDialog } from "./desktop/StorageDialog";
 import { TrustedFoldersDialog } from "./desktop/TrustedFoldersDialog";
@@ -65,8 +55,6 @@ function useRunOnStartup(): [boolean | null, (on: boolean) => void] {
   return [on, set];
 }
 
-type DictationChoice = "default" | "custom" | "off";
-
 /** Settings › Desktop app: this computer's copy of Nyxs — its version and updates, how it starts
  *  and stays (sign-in, tray, keeping the computer awake), its global and in-app shortcuts, the
  *  space it takes, the folders it trusts, the built-in browser, and the way to its extensions. */
@@ -82,17 +70,13 @@ export function DesktopAppSection({ onWhatsNew, onOpenSection }: { onWhatsNew?: 
   const version = useInstalledVersion();
   const [runOnStartup, setRunOnStartup] = useRunOnStartup();
   const tray = useSyncExternalStore(subscribeSettings, trayEnabled, trayEnabled);
-  const keepAwake = useSyncExternalStore(subscribeSettings, keepAwakeEnabled, keepAwakeEnabled);
   const quick = useSyncExternalStore(subscribeSettings, quickEntryShortcut, quickEntryShortcut);
-  const bindings = useBindings();
   const browserPrefs = useBrowserPrefs();
   const [dataDir, setDataDir] = useState("");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
   const [trustedOpen, setTrustedOpen] = useState(false);
-  const [pickedCustom, setPickedCustom] = useState(false);
   const quickDescId = useId();
-  const dictationDescId = useId();
 
   useEffect(() => {
     let alive = true;
@@ -115,33 +99,6 @@ export function DesktopAppSection({ onWhatsNew, onOpenSection }: { onWhatsNew?: 
       throw new Error(tp.shortcutInUse);
     }
     await setDesktopSettings({ quickEntryShortcut: accel });
-  };
-
-  // The dictation shortcut is one of the app's shortcuts (Keyboard shortcuts lists it too).
-  const dictation = bindings.dictation;
-  const dictationChoice: DictationChoice = dictation === null ? "off" : dictation === DEFAULT_BINDINGS.dictation && !pickedCustom ? "default" : "custom";
-  const saveDictation = async (chord: string | null) => {
-    await update({ shortcuts: overridesFor("dictation", chord) } as Partial<NyxsSettings>, "user");
-  };
-  const readChord = (e: KeyboardEvent<HTMLElement>) => {
-    if (isModifierOnly(e.nativeEvent)) return null;
-    const chord = chordOf(e.nativeEvent);
-    if (!chord) return "modifier" as const;
-    const problem = problemWith(chord);
-    if (problem?.kind === "needsModifier") return "modifier" as const;
-    return chord;
-  };
-  const saveCustomDictation = async (chord: string | null) => {
-    if (chord) {
-      const problem = problemWith(chord);
-      if (problem?.kind === "reserved") throw new Error(tr.shortcutsModal.reserved);
-      const clash = clashesWith("dictation", chord, bindings)[0];
-      if (clash) {
-        const name = (tr.shortcutsModal as Record<string, string>)[clash] ?? clash;
-        throw new Error(tr.shortcutsModal.usedBy.replace("{name}", name));
-      }
-    }
-    await saveDictation(chord);
   };
 
   return (
@@ -176,39 +133,7 @@ export function DesktopAppSection({ onWhatsNew, onOpenSection }: { onWhatsNew?: 
           </PaneRow>
         )}
 
-        <PaneRow label={tp.dictation} desc={<span id={dictationDescId}>{tp.dictationDesc}</span>}>
-          <div className="flex flex-col items-end gap-2">
-            <div className="w-[220px]">
-              <SettingSelect<DictationChoice>
-                pane
-                ariaLabel={tp.dictation}
-                value={dictationChoice}
-                options={[
-                  { id: "default", label: mac ? "⌘D" : tp.shortcutCtrlD },
-                  { id: "custom", label: tp.custom },
-                  { id: "off", label: tp.noShortcut },
-                ]}
-                onChange={(v) => {
-                  setPickedCustom(v === "custom");
-                  if (v === "default") void saveDictation(DEFAULT_BINDINGS.dictation);
-                  else if (v === "off") void saveDictation(null);
-                  else if (dictation === null) void saveDictation(DEFAULT_BINDINGS.dictation);
-                }}
-              />
-            </div>
-            {dictationChoice === "custom" && (
-              <ShortcutField
-                value={dictation}
-                label={tp.dictation}
-                describedBy={dictationDescId}
-                read={readChord}
-                display={(v) => v}
-                save={saveCustomDictation}
-                clearable={false}
-              />
-            )}
-          </div>
-        </PaneRow>
+        <DictationShortcutRow />
 
         <PaneRow label={tp.keyboardShortcuts} desc={tp.keyboardShortcutsDesc}>
           <button type="button" className={paneButtonClass} onClick={() => setShortcutsOpen(true)}>{tp.manage}</button>
@@ -220,11 +145,7 @@ export function DesktopAppSection({ onWhatsNew, onOpenSection }: { onWhatsNew?: 
           </PaneRow>
         )}
 
-        {isTauri && (
-          <PaneRow label={tp.keepAwake} desc={tp.keepAwakeDesc}>
-            <SettingsToggle checked={keepAwake} onChange={(v) => void setDesktopSettings({ keepAwake: v })} label={tp.keepAwake} />
-          </PaneRow>
-        )}
+        {isTauri && <KeepAwakeRow desc={tp.keepAwakeDesc} />}
 
         {isTauri && (
           <PaneRow label={tp.storage} desc={tp.storageDesc}>

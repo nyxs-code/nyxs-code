@@ -33,13 +33,14 @@ import { builtinVideoToolName, VIDEO_MCP_SERVER } from "@/lib/videoToolCatalog";
 
 // The agent's control of the video editor. One set of definitions serves the built-in models
 // (src/tools/Video) and the agents with their own CLI, which reach them through the `nyxs-video`
-// MCP server Nyxs hosts (src/lib/browserMcp.ts), as the browser's do. Routing, undo and who wins
+// MCP server Nyxs Video hosts (src/lib/browserMcp.ts). Routing, undo and who wins
 // over whom are in src/lib/video/videoControl.ts. What the app needs before these load (names,
-// which ones only read, the CLI agents' prompt) is in src/lib/videoToolCatalog.ts.
+// which ones only read) is in src/lib/videoToolCatalog.ts; what the agents are told, in
+// src/lib/prompts/videoApp.ts.
 
 export { planText } from "@/lib/video/tools/review";
 export type { VideoToolDef, VideoToolResult } from "@/lib/video/tools/toolDef";
-export { builtinVideoToolName, CLI_VIDEO_PROMPT, VIDEO_MCP_SERVER, VIDEO_RULES } from "@/lib/videoToolCatalog";
+export { builtinVideoToolName, VIDEO_MCP_SERVER } from "@/lib/videoToolCatalog";
 
 const MAX_BATCH = 50;
 

@@ -43,8 +43,9 @@ served from `http://localhost:1420`) and in the installed Nyxs. Both read the sa
   ```
   Filter by `target\debug`: the installed Nyxs (where you run) is also `app.exe`. A restart opens
   a new window with a new id: `focus_window` it from `list_windows` before clicking, or the click
-  lands on whatever app is in front (the user's Edge once). Nyxs Video's window also closes on restart:
-  reopen it with the clapperboard in Nyxs' title bar. Wait for the restart by watching the
+  lands on whatever app is in front (the user's Edge once). Nyxs Video is another
+  `app.exe`, with `--video` in its command line: open it with the clapperboard in Nyxs Code's title bar, and tell the two
+  apart by that or by the window's title. Wait for the restart by watching the
   `tauri dev` log for `ready to type`, not with sleeps.
 - **Holding a modifier during a drag** (Alt to copy, Shift to constrain): the computer tool sends
   no modifiers with `left_click_drag` or mouse down/up. Hold the key from a background PowerShell

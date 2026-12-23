@@ -121,7 +121,7 @@ pub struct Finished {
 }
 
 fn root(workspace: &str) -> Result<PathBuf, String> {
-    crate::project_paths::project_feature_dir(workspace, "video-recordings")
+    crate::project_paths::video_feature_dir(workspace, "video-recordings")
         .ok_or_else(|| "Couldn't find the home folder for the recordings.".to_string())
 }
 

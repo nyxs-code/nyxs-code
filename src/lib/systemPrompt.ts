@@ -7,7 +7,9 @@ import { LANGUAGE_RULE } from "./prompts/languageRule";
 import { PR_CREATED_PROMPT } from "./prCreatedTag";
 import { offerToSaveEnabled } from "./memorySettings";
 import { BUILT_IN_MEMORY_TOOLS, notesPolicy } from "./memory/memoryPrompt";
-import { artifactsEnabled, inlineVisualsEnabled } from "./capabilitySettings";
+import { appHas, artifactToolsOn, chatVisualsOn } from "./agentFeatures";
+import { isVideoApp } from "./appKind";
+import { videoFolderInstructions, videoMemory, VIDEO_ACTING_CARE, VIDEO_ASKING, VIDEO_DOING_TASKS, VIDEO_IDENTITY, VIDEO_PLAN_MODE, VIDEO_SESSION, VIDEO_TONE, VIDEO_USING_TOOLS } from "./prompts/videoApp";
 import { sessionIsAlone } from "./sessionBridge";
 import { unrelatedTaskPolicy, unrelatedTaskPrompt, type UnrelatedTaskPolicy } from "./unrelatedTask";
 
@@ -213,6 +215,7 @@ WHY: drafting the full solution in reasoning and then re-emitting it through the
 
 /** NYXS.md as the model reads it, for Nyxs' own loop and for Claude Code. */
 export function projectInstructionsSection(memory: string): string {
+  if (isVideoApp()) return videoFolderInstructions(memory);
   return `# Project instructions (from NYXS.md)
 The user's project includes these instructions. Treat them as authoritative for this codebase (conventions, stack, rules). Follow them unless the user says otherwise.
 
@@ -308,10 +311,12 @@ export function getSystemPromptSections(input: SystemPromptInput): SystemPromptS
   const sections: SystemPromptSection[] = [];
 
   // Sub-agents get their own prompts (subagentPrompts.ts), so this one is always the main agent's.
-  sections.push({ id: "identity", content: memo("identity", () => IDENTITY_MAIN) });
+  // Nyxs Video's agent edits videos: its own instructions stand in for the ones about code.
+  const video = isVideoApp();
+  sections.push({ id: "identity", content: memo("identity", () => (video ? VIDEO_IDENTITY : IDENTITY_MAIN)) });
   sections.push({ id: "language-rule", content: memo("language-rule", () => LANGUAGE_RULE) });
-  sections.push({ id: "session", content: memo("session", () => SESSION_GUIDANCE) });
-  const alone = sessionIsAlone();
+  sections.push({ id: "session", content: memo("session", () => (video ? VIDEO_SESSION : SESSION_GUIDANCE)) });
+  const alone = !appHas("sessions") || sessionIsAlone();
   if (!alone) sections.push({ id: "app-sessions", content: memo("app-sessions", () => APP_SESSIONS) });
   const unrelatedTask = alone ? null : input.unrelatedTask === undefined ? unrelatedTaskPolicy(workspace) : input.unrelatedTask;
   if (unrelatedTask) {
@@ -320,29 +325,31 @@ export function getSystemPromptSections(input: SystemPromptInput): SystemPromptS
       content: memo(`unrelated-task:${unrelatedTask}`, () => unrelatedTaskPrompt(unrelatedTask, { createSession: "CreateSession", proposeTask: "ProposeTask" })),
     });
   }
-  sections.push({ id: "tone", content: memo("tone", () => TONE) });
+  sections.push({ id: "tone", content: memo("tone", () => (video ? VIDEO_TONE : TONE)) });
   // Settings › Capabilities: each can be turned off.
-  if (inlineVisualsEnabled(workspace)) {
+  if (chatVisualsOn(workspace)) {
     sections.push({ id: "visual-preview", content: visualsSkill ? VISUAL_PREVIEW_BRIEF : VISUAL_PREVIEW_PROMPT });
   }
-  if (artifactsEnabled(workspace)) sections.push({ id: "artifacts", content: memo("artifacts", () => artifactsPrompt("CreateArtifact")) });
+  if (artifactToolsOn(workspace)) sections.push({ id: "artifacts", content: memo("artifacts", () => artifactsPrompt("CreateArtifact")) });
   sections.push({ id: "communicating", content: memo("communicating", () => COMMUNICATING) });
   if (modelFamily === "open-weights" || modelFamily === "default") {
     sections.push({ id: "reasoning-format", content: memo("reasoning-format", () => REASONING_FORMAT) });
   }
-  sections.push({ id: "doing-tasks", content: memo("doing-tasks", () => DOING_TASKS) });
-  sections.push({ id: "using-tools", content: memo(`using-tools:${patchEdits}`, () => (patchEdits ? USING_TOOLS_PATCH : USING_TOOLS)) });
-  sections.push({ id: "acting-care", content: memo("acting-care", () => ACTING_CARE) });
-  sections.push({ id: "asking", content: memo("asking", () => ASKING) });
+  sections.push({ id: "doing-tasks", content: memo("doing-tasks", () => (video ? VIDEO_DOING_TASKS : DOING_TASKS)) });
+  sections.push({ id: "using-tools", content: memo(`using-tools:${patchEdits}`, () => (video ? VIDEO_USING_TOOLS : patchEdits ? USING_TOOLS_PATCH : USING_TOOLS)) });
+  sections.push({ id: "acting-care", content: memo("acting-care", () => (video ? VIDEO_ACTING_CARE : ACTING_CARE)) });
+  sections.push({ id: "asking", content: memo("asking", () => (video ? VIDEO_ASKING : ASKING)) });
   sections.push({ id: "response-length", content: memo("response-length", () => RESPONSE_LENGTH) });
   sections.push({ id: "confidentiality", content: memo("confidentiality", () => CONFIDENTIALITY) });
   sections.push({ id: "content-policy", content: memo("content-policy", () => CONTENT_POLICY) });
   const offerToSave = offerToSaveEnabled(workspace);
-  sections.push({ id: "memory-policy", content: memo(`memory-policy:${offerToSave}:${notesTools}`, () => (notesTools ? memoryPolicyWithNotes(offerToSave) : memoryPolicy(offerToSave))) });
+  if (!video) sections.push({ id: "memory-policy", content: memo(`memory-policy:${offerToSave}:${notesTools}`, () => (notesTools ? memoryPolicyWithNotes(offerToSave) : memoryPolicy(offerToSave))) });
+  else if (notesTools) sections.push({ id: "memory-policy", content: memo(`memory-policy:${offerToSave}`, () => videoMemory(offerToSave)) });
   if (leanReasoning) {
     sections.push({ id: "reasoning-lean", content: memo("reasoning-lean", () => REASONING_LEAN) });
   }
-  if (MODEL_NOTES[modelFamily]) {
+  // In Nyxs Video, only what helps a model call tools: the rest is about writing code.
+  if (MODEL_NOTES[modelFamily] && (!video || modelFamily === "open-weights" || modelFamily === "default")) {
     const notes = MODEL_NOTES[modelFamily];
     sections.push({
       id: `model-notes-${modelFamily}`,
@@ -388,7 +395,7 @@ export function getSystemPromptSections(input: SystemPromptInput): SystemPromptS
       isDynamic: true,
       dynamicReason: "the skills list changes when skills are added or removed",
       content: memo(`skills:${skillsListing}`, () => `# Skills
-The skills below hold expert instructions for particular kinds of work, often the user's or the project's own. When a request matches a skill's description (by meaning, not exact words), call the Skill tool before you read files, plan or write code, and follow what it returns for the whole task, instead of your own generic approach. Write your short opening message first; the skill is the first tool you call. Greetings, small talk and questions that don't touch that kind of work need no skill.
+The skills below hold expert instructions for particular kinds of work, often the user's or the project's own. When a request matches a skill's description (by meaning, not exact words), call the Skill tool before you read files, plan or ${video ? "change the video" : "write code"}, and follow what it returns for the whole task, instead of your own generic approach. Write your short opening message first; the skill is the first tool you call. Greetings, small talk and questions that don't touch that kind of work need no skill.
 
 Available skills:
 ${skillsListing}`),
@@ -427,7 +434,7 @@ ${claudeMemory.trim()}`),
     });
   }
 
-  if (gitRepo) {
+  if (gitRepo && appHas("git")) {
     sections.push({
       id: "git",
       isDynamic: true,
@@ -508,7 +515,7 @@ Run git through Bash (\`git status\`, \`git diff\`, \`git log\`, \`git blame\`, 
       isDynamic: true,
       volatile: true,
       dynamicReason: "toggled via the permission-mode selector",
-      content: memo(`plan-mode:${patchEdits}`, () => fileTools(`# Plan mode (ACTIVE)
+      content: video ? VIDEO_PLAN_MODE : memo(`plan-mode:${patchEdits}`, () => fileTools(`# Plan mode (ACTIVE)
 You are in PLAN MODE. Write, Edit, MultiEdit, WritePdf and KillShell stay listed but are blocked: calling them only returns an error. Bash runs read-only commands only (listing, reading, searching, git status/log/diff).
 
 Investigate with the read-only tools, then present your plan by calling the WritePlan tool with the full plan as markdown — do NOT dump the plan as a long chat message (it opens in a dedicated Plan view, and "Apply plan" sends it back to you). Do not try to create or edit project files. After calling WritePlan, add a one-line note telling the user to press "Apply plan" (or switch out of plan mode) to execute it.`)),
@@ -524,7 +531,7 @@ Investigate with the read-only tools, then present your plan by calling the Writ
       content: memo(`ask-first:${patchEdits}`, () => fileTools(`# Permission mode: ask first (ACTIVE)
 The user is in "ask before acting" mode. BEFORE you create or modify any file (Write/Edit/MultiEdit) or run any shell command (Bash), you MUST first call the **RequestPermission** tool with a one-line summary of what you intend to do — and WAIT for it.
 
-- The summary must NOT contain code or the full command — just the intent (e.g. "Create index.html and styles.css for a minimalist landing page"). This way no code is generated until the user approves.
+- The summary must NOT contain code or the full command — just the intent (e.g. "${video ? "Write the scene for the opening title" : "Create index.html and styles.css for a minimalist landing page"}"). This way no code is generated until the user approves.
 - Group related changes into a SINGLE RequestPermission call; don't ask per file.
 - Only AFTER it returns "granted" do you generate the file contents and call Write/Edit (you won't be asked again for that same work). If it returns "denied", STOP and ask the user how to proceed — do not write anything.
 - For pure investigation (reading/searching files) you do NOT need permission. This applies only to actions that change files or run commands.`)),

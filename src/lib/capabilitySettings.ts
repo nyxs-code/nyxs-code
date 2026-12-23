@@ -132,3 +132,19 @@ export function resolveVoice(v: VoiceSettings, appLanguage: string): { language:
 export function voiceSettings(appLanguage: string): ReturnType<typeof resolveVoice> {
   return resolveVoice(((getMergedSnapshot() as { voice?: VoiceSettings }).voice ?? {}) as VoiceSettings, appLanguage);
 }
+
+/** Each language named in the app's own language ("Español", "Inglés (Reino Unido)"), the app's
+ *  language first, then English, then the rest by name. */
+export function languageOptions(codes: readonly string[], app: string): { id: string; label: string }[] {
+  let names: Intl.DisplayNames | null = null;
+  try {
+    names = new Intl.DisplayNames([app], { type: "language", languageDisplay: "standard" });
+  } catch {
+    names = null;
+  }
+  const label = (code: string) => {
+    const n = names?.of(code) ?? code;
+    return n.charAt(0).toLocaleUpperCase() + n.slice(1);
+  };
+  return orderLanguages(codes, app, label).map((code) => ({ id: code, label: label(code) }));
+}

@@ -71,10 +71,10 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
 /// Builds the hidden quick window ahead of its first use. The main window asks once it's drawn,
 /// so the second WebView doesn't load while the app starts. A test run (NYXS_DATA_DIR) has no
 /// quick window: its shortcut isn't registered either. Async: building a window from a command
-/// on the main thread can deadlock on Windows.
+/// on the main thread can deadlock on Windows. Nyxs Video has no quick window either.
 #[tauri::command(async)]
 pub fn quick_prewarm<R: Runtime>(app: AppHandle<R>) {
-    if !crate::test_data_dir::active() {
+    if !crate::test_data_dir::active() && !crate::app_kind::is_video() {
         prewarm(&app);
     }
 }
@@ -108,7 +108,7 @@ pub fn quick_submit<R: Runtime>(app: AppHandle<R>, prompt: String) -> Result<(),
 static CURRENT: std::sync::Mutex<Option<tauri_plugin_global_shortcut::Shortcut>> =
     std::sync::Mutex::new(None);
 
-/// Whether the global shortcuts plugin is running (a test run doesn't start it).
+/// Whether the global shortcuts plugin is running (a test run and Nyxs Video don't start it).
 #[cfg(desktop)]
 static PLUGIN_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

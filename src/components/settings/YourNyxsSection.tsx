@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { isVideoApp } from "@/lib/appKind";
 import { loadGlobalConfig, updateGeneralPreferences } from "@/lib/globalConfig";
 import { useTranslations } from "@/lib/i18n";
 import { openPersonalMemory } from "@/lib/personalMemory";
@@ -72,9 +73,12 @@ export function YourNyxsSection() {
         </div>
       </PaneGroup>
       <PaneGroup title={y.memory}>
-        <PaneRow label={y.searchChats} desc={y.searchChatsDesc}>
-          <SettingsToggle checked={memory.searchChats ?? true} onChange={(v) => setMemory({ searchChats: v })} label={y.searchChats} />
-        </PaneRow>
+        {/* Nyxs Video's agent has only its own chat. */}
+        {!isVideoApp() && (
+          <PaneRow label={y.searchChats} desc={y.searchChatsDesc}>
+            <SettingsToggle checked={memory.searchChats ?? true} onChange={(v) => setMemory({ searchChats: v })} label={y.searchChats} />
+          </PaneRow>
+        )}
         <PaneRow label={y.generateMemory} desc={y.generateMemoryDesc}>
           <SettingsToggle checked={memory.offerToSave ?? true} onChange={(v) => setMemory({ offerToSave: v })} label={y.generateMemory} />
         </PaneRow>

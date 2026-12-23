@@ -145,6 +145,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** The theme in use, or null, for code outside React. */
+export const getCustomTheme = (): ActiveCustomTheme | null => current;
+
 /** The theme in use, or null. */
 export function useCustomTheme(): ActiveCustomTheme | null {
   return useSyncExternalStore(subscribe, () => current);

@@ -6,10 +6,11 @@
 //!
 //! Each POST to `/mcp/<server>` carries one JSON-RPC message (MCP's Streamable HTTP transport,
 //! answered with plain JSON). It goes to the page as a `hosted-mcp-request` event, and the page
-//! answers with `hosted_mcp_reply`. Requests need the bridge's token, kept in ~/.nyxs so an
-//! address saved in a CLI's config stays valid across restarts.
+//! answers with `hosted_mcp_reply`. Requests need the bridge's token, kept in the app's own folder
+//! (`app_kind::home`), so each app has its bridge.
 
 use super::*;
+use crate::app_kind::AppKind;
 use std::net::TcpStream;
 use std::sync::mpsc;
 
@@ -42,12 +43,17 @@ fn waiting() -> &'static Mutex<HashMap<u64, mpsc::Sender<String>>> {
     WAITING.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn token_file() -> Result<PathBuf, String> {
-    Ok(BridgeFiles::in_dir(&home_dir()?.join(".nyxs")).token)
-}
+/// The server only Nyxs Video has: its editor's tools.
+const VIDEO_SERVER: &str = "nyxs-video";
 
-fn port_file() -> Result<PathBuf, String> {
-    Ok(BridgeFiles::in_dir(&home_dir()?.join(".nyxs")).port)
+/// Which app an `agy` started outside Nyxs is sent to. The two apps write the same entries in its
+/// config, which is global, so the entry can't say which one it is from: only the server can.
+fn app_of(server: &str) -> AppKind {
+    if server == VIDEO_SERVER {
+        AppKind::Video
+    } else {
+        AppKind::Code
+    }
 }
 
 /// Where an `agy` started outside Nyxs finds the latest Nyxs' bridge: its token and its port.
@@ -90,7 +96,7 @@ impl BridgeFiles {
 
 /// A new token for each run of the bridge, never one saved by an earlier run: a token left
 /// behind (Nyxs closed or crashed) is worth nothing to whoever finds it.
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     // RandomState is keyed from the OS's random source on every new instance.
     use std::hash::{BuildHasher, Hasher};
     (0..4)
@@ -144,8 +150,8 @@ pub fn mcp_bridge_start(app: AppHandle) -> Result<McpBridgeInfo, String> {
     }
     // For an `agy` started outside Nyxs, which has no NYXS_MCP_PORT: the latest Nyxs to start.
     // They go when the main window closes, so an `agy` run with Nyxs closed sends no token.
-    if let Ok(home) = home_dir() {
-        let files = BridgeFiles::in_dir(&home.join(".nyxs"));
+    if let Ok(home) = app_home() {
+        let files = BridgeFiles::in_dir(&home);
         if let Err(e) = files.save(port, &token) {
             log::warn!("MCP bridge: {e}");
         }
@@ -274,7 +280,7 @@ fn rpc_error(id: &serde_json::Value, message: &str) -> String {
 }
 
 /// Constant-time, so the token can't be guessed a character at a time.
-fn same_token(given: &str, token: &str) -> bool {
+pub(crate) fn same_token(given: &str, token: &str) -> bool {
     given.len() == token.len()
         && given
             .bytes()
@@ -396,23 +402,21 @@ struct ProxyTarget {
 }
 
 /// Where the proxy sends `server`'s messages: the Nyxs that started this `agy` (its port, token
-/// and chat come in the environment), else the latest Nyxs to open its bridge.
+/// and chat come in the environment), else the latest to open its bridge of the app that has it.
 fn proxy_target(server: &str, env: impl Fn(&str) -> Option<String>) -> Option<ProxyTarget> {
     let given = env(PORT_ENV).and_then(|p| p.trim().parse::<u16>().ok());
+    let files = BridgeFiles::in_dir(&crate::app_kind::home_of(app_of(server))?);
     let port = match given {
         Some(port) => port,
         None => {
             let saved: serde_json::Value =
-                serde_json::from_str(&fs::read_to_string(port_file().ok()?).ok()?).ok()?;
+                serde_json::from_str(&fs::read_to_string(&files.port).ok()?).ok()?;
             u16::try_from(saved["port"].as_u64()?).ok()?
         }
     };
     let token = match env(TOKEN_ENV).filter(|t| !t.is_empty()) {
         Some(token) => token,
-        None => fs::read_to_string(token_file().ok()?)
-            .ok()?
-            .trim()
-            .to_string(),
+        None => fs::read_to_string(&files.token).ok()?.trim().to_string(),
     };
     let mut path = format!("/mcp/{server}");
     // Another Nyxs' chat means nothing to the one in the port file.
@@ -522,7 +526,7 @@ fn post(target: &ProxyTarget, body: &str) -> std::io::Result<(u16, String)> {
 /// `--nyxs-mcp-proxy <server>`: a stdio MCP server that passes each message on to the bridge.
 /// Antigravity's MCP config is global, so it names this command rather than an address: each
 /// run reaches the Nyxs that started it, whatever port its bridge got, and an `agy` started
-/// elsewhere reaches the latest Nyxs to open.
+/// elsewhere reaches the latest Nyxs to open (Nyxs Video for its own server).
 pub fn mcp_proxy_main(server: &str) -> i32 {
     let valid = !server.is_empty()
         && server
@@ -579,6 +583,14 @@ mod tests {
         assert_eq!(target.port, 50123);
         assert_eq!(target.token, "abc");
         assert_eq!(target.path, "/mcp/nyxs-browser/chat%201%2F%C3%B1");
+    }
+
+    #[test]
+    fn an_agy_started_outside_is_sent_to_the_app_that_has_the_server() {
+        assert_eq!(app_of("nyxs-video"), AppKind::Video);
+        for shared in ["nyxs-chat", "nyxs-memory", "nyxs-browser"] {
+            assert_eq!(app_of(shared), AppKind::Code, "{shared}");
+        }
     }
 
     #[test]

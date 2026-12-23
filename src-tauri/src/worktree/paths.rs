@@ -60,16 +60,17 @@ pub(super) fn worktree_path(workspace: &str, id: &str, location: Option<&str>) -
             };
         return base_path.join(&project).join(sanitize_id(id));
     }
-    default_worktree_root(workspace, crate::project_paths::home_dir()).join(sanitize_id(id))
+    default_worktree_root(workspace, crate::app_kind::home()).join(sanitize_id(id))
 }
 
 /// A project's worktree folder when Settings names no location: `~/.nyxs/worktree/<project>`,
 /// without the data folder's hash since git knows each worktree by its absolute path. Without a
-/// home folder they go with the project's data, never inside the project.
-pub(super) fn default_worktree_root(workspace: &str, home: Option<PathBuf>) -> PathBuf {
+/// home folder they go with the project's data, never inside the project. `nyxs` is the app's
+/// folder (`app_kind::home`).
+pub(super) fn default_worktree_root(workspace: &str, nyxs: Option<PathBuf>) -> PathBuf {
     let project = crate::project_paths::encode_project_path(workspace);
-    if let Some(home) = home {
-        return home.join(".nyxs").join("worktree").join(project);
+    if let Some(nyxs) = nyxs {
+        return nyxs.join("worktree").join(project);
     }
     crate::project_paths::project_feature_dir(workspace, "worktrees")
         .unwrap_or_else(|| std::env::temp_dir().join("nyxs-worktree").join(project))

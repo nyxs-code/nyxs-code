@@ -2045,6 +2045,8 @@ const LISTED_FIELDS: &[&str] = &[
     "usageTotals",
     "cloudLink",
     "videoProject",
+    // With the one above, for video_sessions.rs.
+    "permissionMode",
     "projectId",
     "projectRole",
     "threadStatus",
@@ -2061,7 +2063,7 @@ const LISTED_FIELDS: &[&str] = &[
 
 /// The listed fields of a meta, as a JSON object. One that isn't an object goes as it is, for the
 /// app to list the session without them, as before.
-fn listed_meta(path: &str, len: u64, mtime: u64) -> String {
+pub(crate) fn listed_meta(path: &str, len: u64, mtime: u64) -> String {
     static METAS: OnceLock<SeenMap<String>> = OnceLock::new();
     seen(&METAS, path, len, mtime, || {
         vfs::read(path).ok().map(|b| {
@@ -2101,6 +2103,9 @@ pub fn nyxs_list_sessions(workspace: String) -> Result<Vec<SessionSummary>, Stri
             Some(&(len, mtime)) => listed_meta(&session_meta_path(&workspace, id)?, len, mtime),
             None => String::new(),
         };
+        if super::video_sessions::left_to_video(&meta) {
+            continue;
+        }
         let message_count = message_count(&path, entry.len, entry.mtime);
         out.push(SessionSummary {
             id: id.to_string(),
@@ -2121,7 +2126,7 @@ pub fn nyxs_list_sessions(workspace: String) -> Result<Vec<SessionSummary>, Stri
 fn projects_root() -> Result<PathBuf, String> {
     match std::env::var("NYXS_PROJECTS_ROOT") {
         Ok(p) if !p.is_empty() => Ok(PathBuf::from(p)),
-        _ => Ok(account_scoped(home_dir()?.join(".nyxs")).join("projects")),
+        _ => Ok(account_scoped(app_home()?).join("projects")),
     }
 }
 

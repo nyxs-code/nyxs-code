@@ -1,10 +1,10 @@
 [Desktop Entry]
-# Nyxs Video is the same program as Nyxs started with --video; `app` is its binary in /usr/bin.
-# No StartupWMClass: both windows live in one process with one WM_CLASS and Wayland app_id, so
-# naming it here would tie Nyxs' own window to this entry too.
+# Nyxs Video is the same program as Nyxs started with --video, in a process of its own; `app` is
+# its binary in /usr/bin. StartupWMClass is the name that process gives itself (video_window.rs).
 Categories=AudioVideo;Video;AudioVideoEditing;
 Exec=app --video
 Icon=nyxs-video
 Name=Nyxs Video
+StartupWMClass=nyxs-video
 Terminal=false
 Type=Application

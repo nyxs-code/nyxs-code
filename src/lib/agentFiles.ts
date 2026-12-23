@@ -1,5 +1,6 @@
 import { invoke } from "@/lib/ipc";
 import { homeDir } from "@tauri-apps/api/path";
+import { homeFolderName } from "@/lib/paths";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -83,7 +84,7 @@ export async function loadAgentFiles(workspace: string | null): Promise<FileAgen
   }
   try {
     const home = (await homeDir()).replace(/[\\/]+$/, "");
-    dirs.push({ dir: `${home}/.nyxs/agents`, source: "user" });
+    dirs.push({ dir: `${home}/${homeFolderName()}/agents`, source: "user" });
   } catch {
     /* no home dir available */
   }

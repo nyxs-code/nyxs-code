@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { parseDiagnosticsBlock } from "@/lib/toolDetail";
 import { emptyTimeline } from "@/lib/video/timelineSchema";
 import { isVideoTimelinePath, timelineDiagnostics } from "@/lib/video/timelineDiagnostics";
-import { resolveSkill } from "@/lib/skills";
-import { VIDEO_SKILL } from "@/lib/video/videoSkill";
+import { BUILTIN_ORCHESTRATION_SKILLS } from "@/lib/skills";
+import { loadVideoGuide } from "@/lib/video/videoSkill";
 
 describe("isVideoTimelinePath", () => {
   it("matches only videos/<slug>/timeline.json", () => {
@@ -34,12 +34,9 @@ describe("timelineDiagnostics", () => {
   });
 });
 
-describe("video skill", () => {
-  it("ships its body, loaded when it's used", async () => {
-    expect(VIDEO_SKILL.name).toBe("video");
-    expect(VIDEO_SKILL.body).toBe("");
-    const { body } = await resolveSkill(VIDEO_SKILL);
-    expect(body).toContain("timeline.json");
-    expect(body).toContain("screenshot");
+describe("the agent's guide", () => {
+  it("ships with the app, and Nyxs Code's agent isn't offered it as a skill", async () => {
+    expect(await loadVideoGuide()).toContain("timeline.json");
+    expect(BUILTIN_ORCHESTRATION_SKILLS.map((k) => k.name)).not.toContain("video");
   });
 });

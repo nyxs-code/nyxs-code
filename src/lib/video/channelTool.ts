@@ -511,7 +511,7 @@ export const CHANNEL_TOOLS: VideoToolDef[] = [
   {
     name: "channel_results",
     description:
-      "Reads YouTube again right now (from: \"youtube\"), official API and read-only. Seldom needed: channel_read and channel_review read it on their own. readings saves numbers the user gave without being asked; never ask for them. Never take numbers from YouTube's pages with the browser or a script.",
+      "Reads YouTube again right now (from: \"youtube\"), official API and read-only. Seldom needed: channel_read and channel_review read it on their own. readings saves numbers the user gave without being asked; never ask for them. Never take numbers from YouTube's pages with WebFetch or a script.",
     inputSchema: schema({
       from: { type: "string", enum: ["youtube"] },
       readings: {

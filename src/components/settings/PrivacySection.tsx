@@ -13,6 +13,7 @@ import { onRagRunStatusChanged, ragRunStatus, requestRagIndex, type RagRunStatus
 import { workspaceName } from "@/lib/workspace";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { DEFAULT_SETTINGS } from "@/lib/configSchema";
+import { isVideoApp } from "@/lib/appKind";
 import type { PrivacySettings } from "@/lib/privacySettings";
 import { useSettings } from "@/lib/useSettings";
 
@@ -152,6 +153,7 @@ function SemanticProjectLine({ workspace }: { workspace: string }) {
 export function PrivacySection({ title, workspace }: { title: ReactNode; workspace?: string | null }) {
   const p = useTranslations().settings.privacyPage;
   const pp = useTranslations().settings.privacyPane;
+  const video = isVideoApp();
   const { settings, perSource, update } = useSettings();
   // The user's own choices: the privacy switches are read from that layer only (privacySettings).
   const privacy: PrivacySettings = {
@@ -167,6 +169,10 @@ export function PrivacySection({ title, workspace }: { title: ReactNode; workspa
   /** Why the last export failed, until the next try. */
   const [exportError, setExportError] = useState<string | null>(null);
   const t = useTranslations();
+  /** What Nyxs Video says in other words: it has no code, no artifacts and a folder of its own. */
+  const says = video
+    ? { intro: t.videoSettings.privacyIntro, localFirst: p.localFirstDesc.replace("~/.nyxs", "~/.nyxs-video"), noTraining: t.videoSettings.privacyNoTraining, suggestions: t.videoSettings.suggestionsDesc, errors: t.videoSettings.privacyErrors, exported: t.videoSettings.privacyExport, audio: t.videoSettings.privacyAudio, audioDesc: t.videoSettings.privacyAudioDesc }
+    : { intro: p.intro, localFirst: p.localFirstDesc, noTraining: p.noTrainingDesc, suggestions: p.suggestionsDesc, errors: p.errorReportsDesc, exported: p.exportDesc, audio: p.dictationTitle, audioDesc: p.dictationDesc };
 
   useEffect(() => {
     void userNyxsDir().then(setDataDir).catch(() => {});
@@ -211,7 +217,7 @@ export function PrivacySection({ title, workspace }: { title: ReactNode; workspa
       <section className="mb-8 flex flex-col gap-3">
         <h2 className="text-[15px] leading-5 font-[580] text-text-100">{title}</h2>
         <p className="text-[14px] leading-5 text-text-300">
-          {p.intro}{" "}
+          {says.intro}{" "}
           <button type="button" className="underline underline-offset-2 hover:text-text-100" onClick={() => void openExternalUrl(siteUrl("privacy", getLanguage()))}>
             {pp.privacyPolicy}
           </button>
@@ -219,13 +225,13 @@ export function PrivacySection({ title, workspace }: { title: ReactNode; workspa
         </p>
         <div className="divide-y divide-text-100/[0.07]">
           <Disclosure title={pp.howProtect}>
-            <Point title={p.localFirstTitle}>{p.localFirstDesc}</Point>
+            <Point title={p.localFirstTitle}>{says.localFirst}</Point>
             <Point title={p.byokTitle}>{p.byokDesc}</Point>
           </Disclosure>
           <Disclosure title={pp.howUse}>
-            <Point title={p.noTrainingTitle}>{p.noTrainingDesc}</Point>
-            <Point title={p.dictationTitle} tag={p.whenUsed}>{p.dictationDesc}</Point>
-            <Point title={p.cloudTitle} tag={p.whenUsed}>{p.cloudDesc}</Point>
+            <Point title={p.noTrainingTitle}>{says.noTraining}</Point>
+            <Point title={says.audio} tag={p.whenUsed}>{says.audioDesc}</Point>
+            {!video && <Point title={p.cloudTitle} tag={p.whenUsed}>{p.cloudDesc}</Point>}
             <Point title={p.usageTitle} tag={p.always}>{p.usageDesc}</Point>
           </Disclosure>
         </div>
@@ -236,7 +242,7 @@ export function PrivacySection({ title, workspace }: { title: ReactNode; workspa
         <PaneRow label={p.chatTitlesTitle} desc={p.chatTitlesDesc}>
           <SettingsToggle label={p.chatTitlesTitle} checked={privacy.chatTitles} onChange={(v) => void setPrivacy("chatTitles", v).catch(() => {})} />
         </PaneRow>
-        <PaneRow label={p.suggestionsTitle} desc={p.suggestionsDesc}>
+        <PaneRow label={p.suggestionsTitle} desc={says.suggestions}>
           <SettingsToggle
             label={p.suggestionsTitle}
             checked={promptSuggestions}
@@ -246,7 +252,8 @@ export function PrivacySection({ title, workspace }: { title: ReactNode; workspa
         <PaneRow label={p.imagesTitle} desc={p.imagesDesc}>
           <SettingsToggle label={p.imagesTitle} checked={privacy.imageDescriptions} onChange={(v) => void setPrivacy("imageDescriptions", v).catch(() => {})} />
         </PaneRow>
-        <div>
+        {/* Nyxs Video doesn't index code. */}
+        {!video && <div>
           <PaneRow label={p.semanticTitle} desc={p.semanticDesc}>
             <SettingsToggle
               label={p.semanticTitle}
@@ -265,23 +272,23 @@ export function PrivacySection({ title, workspace }: { title: ReactNode; workspa
               <SemanticProjectLine workspace={workspace} />
             </div>
           )}
-        </div>
+        </div>}
         <PaneRow label={p.deviceTitle} desc={p.deviceDesc}>
           <SettingsToggle label={p.deviceTitle} checked={privacy.deviceDetails} onChange={(v) => void setPrivacy("deviceDetails", v).catch(() => {})} />
         </PaneRow>
-        <PaneRow label={p.errorReportsTitle} desc={p.errorReportsDesc}>
+        <PaneRow label={p.errorReportsTitle} desc={says.errors}>
           <SettingsToggle label={p.errorReportsTitle} checked={privacy.errorReports} onChange={(v) => void setPrivacy("errorReports", v).catch(() => {})} />
         </PaneRow>
       </PaneGroup>
 
       <PaneGroup title={p.yourData}>
-        <PaneRow label={p.exportTitle} desc={exportError ?? p.exportDesc}>
+        <PaneRow label={p.exportTitle} desc={exportError ?? says.exported}>
           <button type="button" onClick={exportData} disabled={exporting} className={paneButtonClass}>
             {exporting ? <Loader2 className="size-3.5 animate-spin" /> : exported ? <Check className="size-3.5 text-green-500" /> : null}
             {exporting ? p.exporting : exported ? p.exportDone : p.exportButton}
           </button>
         </PaneRow>
-        <PaneRow label={p.dataFolderTitle} desc={<span className="block truncate font-mono text-[13px]">{dataDir || "~/.nyxs"}</span>}>
+        <PaneRow label={p.dataFolderTitle} desc={<span className="block truncate font-mono text-[13px]">{dataDir || (video ? "~/.nyxs-video" : "~/.nyxs")}</span>}>
           <button type="button" onClick={openPath} className={paneButtonClass}>
             {p.openPath}
           </button>

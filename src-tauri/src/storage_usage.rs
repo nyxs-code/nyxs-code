@@ -1,4 +1,4 @@
-//! Settings › Desktop app › Storage: how much space Nyxs' folder (`~/.nyxs`) takes, in total and
+//! Settings › Desktop app › Storage: how much space the app's folder (`~/.nyxs`) takes, in total and
 //! by its top-level folders, so the user sees where it goes.
 
 use serde::Serialize;
@@ -75,10 +75,10 @@ fn usage_of(root: &Path) -> StorageUsage {
     }
 }
 
-/// Measures `~/.nyxs`. Async: walking a large folder mustn't hold the main thread.
+/// Measures the app's folder. Async: walking a large folder mustn't hold the main thread.
 #[tauri::command(async)]
 pub fn storage_usage() -> Result<StorageUsage, String> {
-    let root = crate::project_paths::nyxs_dir().ok_or("no home folder")?;
+    let root = crate::app_kind::home().ok_or("no home folder")?;
     Ok(usage_of(&root))
 }
 

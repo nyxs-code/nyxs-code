@@ -4,60 +4,45 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter/index.css";
 import "./index.css";
 import App from "./App";
+import { AppsGate } from "./components/AppsGate";
 import { AuthGate } from "./components/AuthGate";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MotionFeatures } from "./components/MotionFeatures";
+import { OtherAppOffer } from "./components/OtherAppOffer";
 import { SessionNotice } from "./components/SessionNotice";
 import { WorkGuard } from "./components/WorkGuard";
 import { MissedRoutines } from "./components/scheduled/MissedRoutines";
 import { OnboardingGate } from "./components/onboarding/OnboardingGate";
 import { needsOnboarding, setOnboardingCheck } from "./lib/onboarding";
 import { invoke } from "@/lib/ipc";
-import { initTheme, restorePersistedTheme } from "./lib/theme";
-import { installFrontendLogging } from "./lib/logs";
-import { installErrorReports } from "./lib/errorReports";
+import { installAppBasics, loadNotificationPrefs, startAccount } from "./lib/appStart";
 import { splashGone } from "./lib/splash";
-import { initAppearance } from "./lib/appearance";
-import { installMacKeyGuard } from "./lib/macKeyGuard";
-import { installPagePointer } from "./lib/pagePointer";
-import { installNativeContextMenuGuard } from "./lib/nativeContextMenu";
-import { hydrateProviderKeys } from "./lib/settings";
-import { getCurrentUserId, getToken } from "./lib/auth";
-import { adoptLegacyAccountData } from "./lib/accountScope";
-import { moveConnectorSecrets } from "./lib/connectorSecrets";
-import { runMigrations } from "./lib/migrations";
-import { refreshNotificationPrefs } from "./lib/notificationPrefs";
+import { getCurrentUserId } from "./lib/auth";
 import type { HeadlessArgs } from "./headless";
 import { preloadAgent } from "./lib/agentLoader";
 import { preloadSettings } from "./lib/settingsLoader";
 import { installWhatsAppAutoStart } from "./lib/whatsapp";
 import { installDesktopIntegration } from "./lib/desktopIntegration";
 import { getLanguage, loadLanguage } from "./lib/i18n";
-import { installVideoToolRelay } from "./lib/video/toolRelay";
 
-installFrontendLogging();
-installErrorReports();
-initTheme();
-initAppearance();
-installNativeContextMenuGuard();
-if (/Mac/i.test(navigator.platform || navigator.userAgent)) {
-  installMacKeyGuard();
-  installPagePointer();
-}
+installAppBasics();
 
 function mount(): void {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <ErrorBoundary>
         <MotionFeatures>
-          <AuthGate>
-            <OnboardingGate>
-              <App />
-              <SessionNotice />
-              <WorkGuard />
-              <MissedRoutines />
-            </OnboardingGate>
-          </AuthGate>
+          <AppsGate>
+            <AuthGate>
+              <OnboardingGate>
+                <App />
+                <SessionNotice />
+                <WorkGuard />
+                <OtherAppOffer />
+                <MissedRoutines />
+              </OnboardingGate>
+            </AuthGate>
+          </AppsGate>
         </MotionFeatures>
       </ErrorBoundary>
     </StrictMode>,
@@ -69,31 +54,7 @@ function mount(): void {
   const language = loadLanguage(getLanguage());
   // Asked now, answered by the time the rest is ready.
   const headlessArgs = invoke<HeadlessArgs | null>("nyxs_headless_args").catch(() => null);
-  // The session token, read from the keychain once for everything below. It doesn't depend on
-  // the migrations (none touches the session), so it's read alongside them.
-  const token = getToken().catch(() => null);
-  // 001 moves the API keys to the keychain the keys step reads, and 002 has always written the
-  // settings before the account is set: both wait for them.
-  const migrated = runMigrations().catch((err) => {
-    console.error("The settings migrations failed", err);
-  });
-  const ready = Promise.all([token, migrated]);
-  // The provider keys and the account's setup don't wait for each other.
-  const account = ready.then(async () => {
-    try {
-      await invoke("nyxs_set_account", { account: getCurrentUserId() });
-      await adoptLegacyAccountData();
-      await moveConnectorSecrets();
-      restorePersistedTheme();
-    } catch (err) {
-      console.error("Couldn't set up the account's own storage", err);
-    }
-  });
-  const keys = ready
-    .then(() => hydrateProviderKeys({ tokenRead: true }))
-    .catch((err) => {
-      console.error("Couldn't load the API keys from the keychain", err);
-    });
+  const { account, keys } = startAccount();
   // The welcome pages' question reads the account's config and chats, so it starts once the
   // account is set, while the keys load; the gate takes its answer without asking again. Only
   // in the window and with an account, where the gate asked it before.
@@ -103,11 +64,7 @@ function mount(): void {
     ),
   );
   const [headless] = await Promise.all([headlessArgs, account, keys, language]);
-  // The account's notification settings, once its data is in place: nothing drawn at start
-  // needs them before a notification goes out, so the window doesn't wait for them.
-  const notificationPrefs = refreshNotificationPrefs().catch((err) => {
-    console.error("Couldn't load the notification settings", err);
-  });
+  const notificationPrefs = loadNotificationPrefs();
   if (headless) {
     playSplash();
     await notificationPrefs;
@@ -116,9 +73,6 @@ function mount(): void {
     await runHeadless(headless);
     return;
   }
-  // The window's agents edit videos in Nyxs Video's window, which owns the editor (a headless
-  // run has no such window, and runs them itself).
-  installVideoToolRelay();
   mount();
   playSplash();
   preloadAgent();

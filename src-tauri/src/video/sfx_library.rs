@@ -516,9 +516,8 @@ pub fn library_dir() -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("NYXS_SOUND_LIBRARY") {
         return Ok(PathBuf::from(dir));
     }
-    Ok(crate::project_paths::home_dir()
+    Ok(crate::app_kind::video_store()
         .ok_or("No home folder.")?
-        .join(".nyxs")
         .join("sound-library"))
 }
 

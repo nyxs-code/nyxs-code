@@ -3,7 +3,7 @@ import { ChapterIndex } from "@/components/ChapterIndex";
 import { CoordinatorWelcome } from "@/components/projects/CoordinatorWelcome";
 import { ChatHighlights } from "@/components/ChatHighlights";
 import { CompactingDivider, CompactionDivider } from "@/components/CompactionDivider";
-import { Message } from "@/components/Message";
+import { LiveMessage } from "@/components/LiveMessage";
 import { MessageErrorBoundary } from "@/components/MessageErrorBoundary";
 import { MessageQueue } from "@/components/MessageQueue";
 import { ScrollToBottom } from "@/components/ScrollToBottom";
@@ -20,14 +20,6 @@ import { ClearedNotice } from "@/components/message/ClearedNotice";
 import { useTranslations } from "@/lib/i18n";
 import type { RetryState } from "@/lib/useStreamingChats";
 import { cn } from "@/lib/utils";
-import { useLiveMessage } from "@/lib/liveMessages";
-
-/** A row's message, read live while it streams (liveMessages.ts): a tick re-renders this row,
- *  not the app above it. */
-function LiveMessage(props: ComponentProps<typeof Message>) {
-  const message = useLiveMessage(props.chatId, props.message);
-  return <Message {...props} message={message} />;
-}
 
 interface ChatTranscriptProps {
   chat: Chat;

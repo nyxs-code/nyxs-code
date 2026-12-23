@@ -11,14 +11,29 @@ tool or default changes, change the guide in the same commit.
 
 ## Where things are
 
-- **Window**: the editor lives only in Nyxs Video, its own window of the same program (`video.html`,
-  `src/videoApp.tsx`, `src/components/videoApp/`, Rust in `src-tauri/src/video_window.rs`). Nyxs has no
-  Video view any more: the clapperboard in its title bar opens the window, "Edit in Video" in Files calls
-  `video_app_open` with the folder and the file (`editInNyxsVideo`), and a saved panel that still names
-  `"video"` drops it (`GONE_VIEWS` in `useChatViews.ts`). The agents still run in Nyxs' main window: each
-  video tool call is relayed to the video window (`src/lib/video/toolRelay.ts`, `useToolHost.ts`), which
-  opens by itself when a call needs it; the chat column there mirrors main's (`useVideoChatMirror.ts`).
-  Main never runs `videoControl` itself: two windows would be two writers of `timeline.json`.
+- **An app of its own** (since December 2026): Nyxs Video shares with Nyxs Code the installer, the program and this code, and nothing
+  while they run. `app.exe --video` is a second process with its own identifier (`….video`: its data folder, WebView2 profile and
+  secret store), account, settings, theme, folder, sessions and agent, in `~/.nyxs-video`. It works with Nyxs Code never opened. Which one
+  a piece of code is in: `isVideoApp()` (`src/lib/appKind.ts`), `app_kind::is_video()` (Rust). Its page is `video.html` → `src/videoApp.tsx`
+  → `videoApp/VideoRoot.tsx`, and its window is called `main` in its own process, like Nyxs Code's.
+- **What stays in `~/.nyxs`** though only the editor uses it (`app_kind::video_store()`): the engine, the models, the libraries, the
+  templates and what is derived from each project. It weighs gigabytes and holds each video's history: it isn't moved.
+- **Between the two apps** there are three messages (`src-tauri/src/other_app.rs`, `src/lib/otherApp.ts`): open this, are you working?, and close for
+  an update. Nyxs Code opens it from the clapperboard in its title bar and from "Edit in Video" in Files (`editInNyxsVideo`), which
+  hands over the folder and the file (`useVideoAppOpen.ts`). Never share state, a window event or a file both write.
+- **The Windows installer asks which app to install** (`src-tauri/windows/installer-hooks.nsh`; its texts in `installer-texts.nsh`, ten
+  languages). Both are the same program, so one left out only lacks its shortcuts. The choice is `NyxsApps` in the install's registry key;
+  updates keep it and never ask. `openOtherApp` offers to add the missing one (`OtherAppOffer`, `src-tauri/src/chosen_apps.rs`).
+  To try the installer, build one with another `productName`, `identifier`, deep-link scheme and `NYXS_VIDEO_NAME`
+  (`tauri bundle --debug --bundles nsis --no-sign --config …`): with the real names it replaces the Nyxs in use.
+- **On macOS and Linux the app asks** (`AppsGate`, before the sign-in), only where neither app ever ran (`identifier::has_run`). The answer
+  is `~/.nyxs/chosen-apps` ("ask" until there is one). With only Nyxs Video, the program started with no arguments opens it
+  (`opens_as`); a Linux package's other entry is hidden from the menu by a copy in the user's own `applications` folder.
+- **Its chat runs here**, with this app's agent (`videoApp/chat/`). What each app's agents have is decided in one place,
+  `src/lib/agentFeatures.ts`: here the video tools, files, commands, WebSearch and WebFetch; no browser (in sight or not), Git, sessions,
+  room, desktop control, music, artifacts or connectors. Nyxs Code's agent has no video tools. A tool here must never need a browser.
+- **The chats it made before the split** stay on disk beside Nyxs Code's, which leaves them out of its lists and searches
+  (`left_to_video` in `src-tauri/src/agent/video_sessions.rs`): `videoProject` alone doesn't tell them, a missing `permissionMode` does.
 - **The window's pages** (`videoApp/VideoApp.tsx`: sidebar, page, or the open project): Inicio (`VideoHome.tsx`,
   `home/`), Tus vídeos (`VideosPage.tsx`) and Plantillas, Biblioteca and Canal (`pages/`). A page gets one prop, `PageHost`.
   Whatever opens a project with something ready goes through `openEditorWith` (`video/editorOpening.ts`): a tool's name or a
@@ -47,11 +62,13 @@ tool or default changes, change the guide in the same commit.
   tools only through `videoChats.ts` (chat on screen, plan mode, Stop), never `videoControl.ts`,
   and `video.md` loads when the agent reads it (`loadVideoGuide`).
 
+- **Keys of services** (voices, Sketchfab): Settings › Audio and voice, on `settings/ServiceKeysGroup.tsx`. Rust checks, keeps and uses each one
+  (`voice_keys.rs`, `sketchfab_key.rs`); it never comes back to the page.
 - **Settings** (Nyxs Video's own, from the account button at the right of its title bar, or Ctrl+,): `videoApp/settings/`
   on `settings/SettingsShell.tsx`, the same dialog as Nyxs' Settings. Its pages keep their values in `lib/video/videoSettings.ts`
   (per account, `nyxs.video.settings`); the editor, the export dialog, the recorder, the Subtitles tab and the agent read them
   (`settingsCommands.ts`: `editor settings.read`/`settings.set`). The export dialog starts from them, and a change there counts
-  for that export only. The pages shared with Nyxs Code are Nyxs' own components, saved where Nyxs reads them (providers through
+  for that export only. The pages Nyxs Code has too are the same components, but each app keeps its own values (providers through
   `windowSettings.ts`). A new setting goes in the store, its page, the search index (`videoSettingsNav.tsx`) and `settings.set`.
 - **Free up space** (`video/storage.rs`): deletes only files in a light project's `media/` whose name no file of the project
   (but `media/`, `out/`, `drafts/`) nor its history (steps, versions, unpacked) mentions, and older than an hour.
@@ -373,7 +390,7 @@ Numbers from a montage of 12 cuts of 4K at 60 fps in the real player; "weak" is 
 - **Measures**: `nyxs:marks-draw` (a stroke: its paints, average and worst), `nyxs:marks-under`, `nyxs:marks-pictures` and `nyxs:marks-picture` (`performance.getEntriesByType("measure")`), and
   `video::marks::tests::how_long` (`--ignored`) for a 4K window.
 - **Undoing a reply**: each step says who made it (`by` in `historySteps.ts`, `b` in the journal): the chat and the reply's first
-  message (`currentReply`, told to the video window with the chats' state). `state.replies` says for each one how many steps back and
+  message (`currentReply`). `state.replies` says for each one how many steps back and
   forward, and how many edits of others would go along; `undoReply`/`redoReply` do it, also after closing, and `undo {turn: true}` for the
   agent. A reply cut in two keeps its first id (`partOf`; `lastParts` says where the button goes).
   The button is `ReplyChanges`, which the chat gives to every `Message` through the `ReplyFooter` context.
@@ -621,7 +638,6 @@ too. That page runs the project's code: only the keys of the list, only with the
 - Logic: vitest next to the file (`src/lib/video/__tests__`). Engine and kit: `tsc -p tsconfig.json` in a folder
   that has the template and the runtime's `node_modules` (the template itself has none, so every package is
   "not found" there). It must report no errors at all: fix any you meet, old ones too.
-- Live: skill `nyxs-live-testing`. A change under `src-tauri/` (resources included) restarts the dev app and
-  closes Nyxs Video's window; a change in `src/lib/video` may reload the editor and empty undo and In/Out.
+- Live: skill `nyxs-live-testing`. A change under `src-tauri/` (resources included) restarts the dev app; a change in `src/lib/video` may reload the editor and empty undo and In/Out.
 - Things that cost money (ElevenLabs "Record", voice, Opus behind "Ask Nyxs…"): open them, don't send.
 - When a visible label or panel changes, update nyxs.dev's pictures (skill `nyxs-site-pictures`).

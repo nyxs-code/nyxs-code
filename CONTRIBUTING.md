@@ -63,6 +63,10 @@ recorded in `window.__E2E__.unknown`: add a stub to `e2e/backend.ts`.
 
 ## Architecture
 
+Nyxs Code and Nyxs Video are two apps in one program: `app.exe`, and `app.exe --video`. They share the
+installer and the code below, and nothing while they run (`src-tauri/src/app_kind.rs`,
+`src/lib/appKind.ts`).
+
 ```
 ┌──────────────────────────── src/ (TypeScript, React 19) ────────────────────────────┐
 │  UI: chat, panels, settings          Agent loop: agentTurn.ts, assistantTurn.ts      │
@@ -78,6 +82,7 @@ recorded in `window.__E2E__.unknown`: add a stub to `e2e/backend.ts`.
 | Path | What's there |
 | --- | --- |
 | `src/` | The interface (React 19, TypeScript, Vite, Tailwind CSS 4) and the agent: the turn loop, tools and model providers |
+| `src/main.tsx`, `src/videoApp.tsx` | Where each app starts: Nyxs Code (`index.html`) and Nyxs Video (`video.html`, `src/components/videoApp/`) |
 | `src-tauri/` | The Rust backend: system access, the embedded browser, LSP, RAG, secrets, SSH helpers |
 | `e2e/`, `e2e-native/` | Browser end-to-end tests with a fake backend, and native tests against a real build |
 | `resources/plugins/` | Plugins bundled with the app |

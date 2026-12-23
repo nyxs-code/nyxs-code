@@ -1,6 +1,5 @@
 import { jsonSchema, tool, type JSONSchema7, type ToolSet } from "ai";
 import type { VideoToolResult } from "@/lib/videoTools";
-import { runVideoTool } from "@/lib/video/toolRelay";
 import { builtinVideoToolName, loadedVideoTools } from "@/lib/videoToolCatalog";
 import type { ToolContext } from "@/tools/context";
 import { checkGate } from "@/tools/gate";
@@ -10,7 +9,7 @@ import { checkGate } from "@/tools/gate";
 export function addVideoTools(tools: ToolSet, ctx: ToolContext): void {
   const video = loadedVideoTools();
   if (!video) throw new Error("The video tools haven't loaded: await loadVideoTools() before buildTools().");
-  const { allowImages, nativeToolImages, browserChat, sessionKey, workspace, gate, trackEdit, resolve } = ctx;
+  const { allowImages, nativeToolImages, browserChat, sessionKey, workspace, gate, trackEdit } = ctx;
   for (const def of video.VIDEO_TOOLS) {
     // A model that can't see images gets no pictures; a frame can't be judged from a path.
     if (def.image && !allowImages) continue;
@@ -24,9 +23,8 @@ export function addVideoTools(tools: ToolSet, ctx: ToolContext): void {
           if (denied) return { text: denied };
         }
         try {
-          // Gated here, run where the editor is (Nyxs Video's window). A relayed call resolves
-          // the model's paths against the folder: `resolve` can't cross windows.
-          return await runVideoTool(def, input ?? {}, { chat: browserChat ?? sessionKey, workspace, signal: abortSignal, toolCallId, trackEdit, resolve });
+          // No `resolve`: it keeps the file tools inside the folder, and the user's footage is anywhere.
+          return await def.run(input ?? {}, { chat: browserChat ?? sessionKey, workspace, signal: abortSignal, toolCallId, trackEdit });
         } catch (e) {
           return { text: `Error: ${e instanceof Error ? e.message : String(e)}` };
         }

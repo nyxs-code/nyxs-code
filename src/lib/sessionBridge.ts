@@ -108,6 +108,23 @@ export const setSessionBridge = (b: SessionBridge | null) => {
 export const sessionBridge = () => bridge;
 export const sessionIsAlone = (): boolean => bridge?.alone === true;
 
+/** The bridge where there are no other sessions to reach: a session in the cloud, and Nyxs Video's
+ *  chats. What asks for one says `why` there isn't. */
+export function aloneBridge(why: string, workspaceOf: (id: string) => string | null): SessionBridge {
+  return {
+    alone: true,
+    create: async () => {
+      throw new Error(why);
+    },
+    list: () => [],
+    read: async () => null,
+    send: async () => "missing",
+    rename: async () => false,
+    archive: async () => false,
+    workspaceOf,
+  };
+}
+
 /** How a message from another session shows in the one it's sent to: who sent it, then the
  *  text quoted. */
 export function attributedMessage(header: string, text: string): string {

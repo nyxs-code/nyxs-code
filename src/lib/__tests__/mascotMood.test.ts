@@ -35,7 +35,6 @@ describe("moodOfTool", () => {
 
   it("shows the app the agent is using before the generic tools", () => {
     expect(moodOfTool("mcp__nyxs-browser__navigate")).toBe("browser");
-    expect(moodOfTool("mcp__nyxs-video__apply")).toBe("video");
     expect(moodOfTool("Agent")).toBe("orchestrate");
     expect(moodOfTool("mcp__nyxs-sessions__create_session")).toBe("orchestrate");
     expect(moodOfTool("TodoWrite")).toBe("plan");

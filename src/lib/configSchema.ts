@@ -193,7 +193,6 @@ export const SETTINGS_FIELDS = {
   allowPermissionBypass: z.boolean().default(false),
 
   allowPreview: z.boolean().default(true),
-  allowVideoTools: z.boolean().default(true),
 
   // The Computer tool: the agent sees the screen and uses the mouse and keyboard.
   allowComputerUse: z.boolean().default(false),

@@ -24,7 +24,7 @@ use super::command_safety::{
     split_outside_quotes, trim, Risk,
 };
 use super::command_scripts::scripts_of;
-use super::{skills::main_checkout, vfs};
+use super::{no_browser, skills::main_checkout, vfs};
 
 /// Who a command is from. One that doesn't say is taken for the agent's: a caller that forgets
 /// must not open the door.
@@ -143,13 +143,8 @@ fn rules_for(workspace: Option<&str>, cwd: Option<&str>) -> Rules {
 /// ones. A worktree doesn't have the local ones (git ignores them): its main checkout does.
 fn settings_files(folders: &[&str]) -> Vec<String> {
     let mut files = Vec::new();
-    if let Ok(home) = super::home_dir() {
-        files.push(
-            home.join(".nyxs")
-                .join("settings.json")
-                .to_string_lossy()
-                .to_string(),
-        );
+    if let Ok(home) = super::app_home() {
+        files.push(home.join("settings.json").to_string_lossy().to_string());
     }
     for folder in folders.iter().filter(|f| !f.is_empty()) {
         let main = main_checkout(Path::new(folder)).map(|p| p.to_string_lossy().to_string());
@@ -335,11 +330,25 @@ fn held_inside<'a>(
         })
 }
 
-/// Why a `deny` rule of the user's keeps a command from running, as the agent is told. None when
-/// none does.
+/// Whether a command, or a script it starts, opens a browser.
+fn opens_browser(command: &str, cwd: &str, depth: usize) -> bool {
+    let segments = Forms::of(command).segments;
+    no_browser::opens_browser(command, &segments)
+        || (depth < MAX_SHELL_DEPTH
+            && !cwd.is_empty()
+            && scripts_of(&segments, cwd)
+                .iter()
+                .any(|script| opens_browser(&script.commands, cwd, depth + 1)))
+}
+
+/// Why a command doesn't run, whoever allows it, as the agent is told: a `deny` rule of the user's,
+/// or a browser in Nyxs Video. None when nothing keeps it from running.
 fn denial(command: &str, workspace: Option<&str>, cwd: Option<&str>) -> Option<String> {
-    let rules = rules_for(workspace, cwd);
     let from = cwd.or(workspace).unwrap_or_default();
+    if crate::app_kind::is_video() && opens_browser(command, from, 0) {
+        return Some(no_browser::REFUSAL.into());
+    }
+    let rules = rules_for(workspace, cwd);
     let (rule, script) = held_inside(command, &rules.deny, from, 0)?;
     let what = script.map_or("this command".to_string(), |s| {
         format!("a command in {s}, which this one runs")
@@ -512,8 +521,14 @@ pub fn agent_command_check_line(workspace: String) -> Option<String> {
     }
     // Codex runs its hooks in PowerShell on Windows, where a quoted program needs the `&`.
     let call = if cfg!(windows) { "& " } else { "" };
+    // The check runs as a process of its own: it has to know whose settings and limits it applies.
+    let app: String = crate::app_kind::current()
+        .args()
+        .iter()
+        .map(|a| format!(" {a}"))
+        .collect();
     Some(format!(
-        r#"{call}"{exe}" {COMMAND_CHECK_FLAG} "{workspace}""#
+        r#"{call}"{exe}" {COMMAND_CHECK_FLAG} "{workspace}"{app}"#
     ))
 }
 
@@ -594,6 +609,20 @@ fn compare(command: &str, judged: &Judged) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_a_browser_wherever_the_command_has_it() {
+        for yes in [
+            "cd out && start https://x.dev",
+            "cmd /c start https://x.dev",
+            "powershell -Command \"Start-Process https://x.dev\"",
+            "x=firefox; $x https://y.dev",
+            "npm test; npx playwright install chromium",
+        ] {
+            assert!(opens_browser(yes, "", 0), "{yes}");
+        }
+        assert!(!opens_browser("npm run build && node a.mjs", "", 0));
+    }
 
     #[derive(Deserialize)]
     struct RuleCase {

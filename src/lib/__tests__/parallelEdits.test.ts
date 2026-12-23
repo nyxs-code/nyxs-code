@@ -1,8 +1,4 @@
-import { beforeAll, describe, it, expect, vi, beforeEach } from "vitest";
-import { loadVideoTools } from "@/lib/videoToolCatalog";
-
-// buildTools needs the video tools in, as a turn loads them first.
-beforeAll(() => loadVideoTools());
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 type Json = Record<string, unknown>;
 

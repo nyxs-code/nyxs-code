@@ -1,6 +1,7 @@
 import { useAppearance, setAppearance, CODE_FONT_SIZES, CODE_THEMES, DEFAULT_CODE_FONT_SIZE, codePaletteFor, MONO_STACK, SERIF_STACK, type CodeFontSize, type Contrast, type InterfaceFont, type MascotId, type TranscriptTextSize, type ChatWidth, type CodeTheme, type ReduceMotion, type ResponseFont, type ServerFillChoice } from "@/lib/appearance";
 import { ServerFillSample } from "./ServerFillSample";
 import { MascotSample } from "./MascotSample";
+import { isVideoApp } from "@/lib/appKind";
 import { tokenize } from "@/lib/highlight";
 import type { AmbientKind, AmbientVolume } from "@/lib/ambientSound";
 import { useTranslations } from "@/lib/i18n";
@@ -61,7 +62,9 @@ const THEMES: { id: ThemePreference; icon: PaneIconName }[] = [
   { id: "pink", icon: "heart" },
 ];
 
-/** Settings › Appearance: theme and colors, fonts and sizes, accessibility, and how code looks. */
+/** Settings › Appearance: theme and colors, fonts and sizes, accessibility, and how code looks. Nyxs
+ *  Video shows it without what it never draws: the mascot, the ambient sound, the dev servers'
+ *  particles, the popups, the conversation's width and the look of code. */
 export function AppearanceSettingsSection() {
   const t = useTranslations().settings;
   const ap = t.appearancePane;
@@ -73,6 +76,7 @@ export function AppearanceSettingsSection() {
   const custom = useCustomTheme();
   const colorMode = resolved.startsWith("high-contrast") ? resolved : custom?.mode ?? resolved;
   const appearance = useAppearance();
+  const video = isVideoApp();
   const codeFontField = useSavedField(appearance.codeFont, (codeFont) => setAppearance({ codeFont }));
   const codeGroup = useSettingAnchor("codeAppearance");
   const themeValue = custom?.mode ?? preference;
@@ -129,19 +133,21 @@ export function AppearanceSettingsSection() {
             onChange={(v) => setAppearance({ responseFont: v })}
           />
         </PaneRow>
-        <PaneRow label={ap.transcriptWidth} desc={ap.transcriptWidthDesc}>
-          <SettingSelect<ChatWidth>
-            pane
-            ariaLabel={ap.transcriptWidth}
-            value={appearance.chatWidth}
-            options={[
-              { id: "narrow", label: tChatUi.widthNarrow },
-              { id: "comfortable", label: tChatUi.widthComfortable },
-              { id: "wide", label: tChatUi.widthWide },
-            ]}
-            onChange={(v) => setAppearance({ chatWidth: v })}
-          />
-        </PaneRow>
+        {!video && (
+          <PaneRow label={ap.transcriptWidth} desc={ap.transcriptWidthDesc}>
+            <SettingSelect<ChatWidth>
+              pane
+              ariaLabel={ap.transcriptWidth}
+              value={appearance.chatWidth}
+              options={[
+                { id: "narrow", label: tChatUi.widthNarrow },
+                { id: "comfortable", label: tChatUi.widthComfortable },
+                { id: "wide", label: tChatUi.widthWide },
+              ]}
+              onChange={(v) => setAppearance({ chatWidth: v })}
+            />
+          </PaneRow>
+        )}
         <PaneRow label={cs.transcriptSizeTitle} desc={cs.transcriptSizeDesc}>
           <SettingSelect<TranscriptTextSize>
             pane
@@ -155,65 +161,69 @@ export function AppearanceSettingsSection() {
             onChange={(v) => setAppearance({ transcriptTextSize: v })}
           />
         </PaneRow>
-        <PaneRow label={cs.mascotTitle} desc={cs.mascotDesc}>
-          <SettingSelect<MascotId>
-            pane
-            ariaLabel={cs.mascotTitle}
-            value={appearance.mascot}
-            options={[
-              { id: "bandi", label: "Bandi", description: cs.mascotBandiDesc },
-              { id: "avellana", label: "Avellana", description: cs.mascotAvellanaDesc },
-            ]}
-            onChange={(v) => setAppearance({ mascot: v })}
-          />
-        </PaneRow>
-        <MascotSample />
-        <PaneRow label={cs.themeSoundTitle} desc={cs.themeSoundDesc}>
-          <SettingSelect<"off" | AmbientKind>
-            pane
-            ariaLabel={cs.themeSoundTitle}
-            value={appearance.themeSound}
-            options={[
-              { id: "off", label: cs.themeSoundOff },
-              { id: "rain", label: cs.themeSoundRain },
-              { id: "campfire", label: cs.themeSoundCampfire },
-              { id: "ambience", label: cs.themeSoundAmbience },
-            ]}
-            onChange={(v) => setAppearance({ themeSound: v })}
-          />
-        </PaneRow>
-        {appearance.themeSound !== "off" && (
-          <PaneRow label={cs.themeSoundVolumeTitle}>
-            <SettingSelect<AmbientVolume>
-              pane
-              ariaLabel={cs.themeSoundVolumeTitle}
-              value={appearance.themeSoundVolume}
-              options={[
-                { id: "low", label: cs.volumeLow },
-                { id: "medium", label: cs.volumeMedium },
-                { id: "high", label: cs.volumeHigh },
-              ]}
-              onChange={(v) => setAppearance({ themeSoundVolume: v })}
-            />
-          </PaneRow>
+        {!video && (
+          <>
+            <PaneRow label={cs.mascotTitle} desc={cs.mascotDesc}>
+              <SettingSelect<MascotId>
+                pane
+                ariaLabel={cs.mascotTitle}
+                value={appearance.mascot}
+                options={[
+                  { id: "bandi", label: "Bandi", description: cs.mascotBandiDesc },
+                  { id: "avellana", label: "Avellana", description: cs.mascotAvellanaDesc },
+                ]}
+                onChange={(v) => setAppearance({ mascot: v })}
+              />
+            </PaneRow>
+            <MascotSample />
+            <PaneRow label={cs.themeSoundTitle} desc={cs.themeSoundDesc}>
+              <SettingSelect<"off" | AmbientKind>
+                pane
+                ariaLabel={cs.themeSoundTitle}
+                value={appearance.themeSound}
+                options={[
+                  { id: "off", label: cs.themeSoundOff },
+                  { id: "rain", label: cs.themeSoundRain },
+                  { id: "campfire", label: cs.themeSoundCampfire },
+                  { id: "ambience", label: cs.themeSoundAmbience },
+                ]}
+                onChange={(v) => setAppearance({ themeSound: v })}
+              />
+            </PaneRow>
+            {appearance.themeSound !== "off" && (
+              <PaneRow label={cs.themeSoundVolumeTitle}>
+                <SettingSelect<AmbientVolume>
+                  pane
+                  ariaLabel={cs.themeSoundVolumeTitle}
+                  value={appearance.themeSoundVolume}
+                  options={[
+                    { id: "low", label: cs.volumeLow },
+                    { id: "medium", label: cs.volumeMedium },
+                    { id: "high", label: cs.volumeHigh },
+                  ]}
+                  onChange={(v) => setAppearance({ themeSoundVolume: v })}
+                />
+              </PaneRow>
+            )}
+            <PaneRow label={cs.serverFillTitle} desc={cs.serverFillDesc}>
+              <SettingSelect<ServerFillChoice>
+                pane
+                ariaLabel={cs.serverFillTitle}
+                value={appearance.serverFill}
+                options={[
+                  { id: "sparks", label: cs.serverFillSparks },
+                  { id: "liquid", label: cs.serverFillLiquid },
+                  { id: "swarm", label: cs.serverFillSwarm },
+                  { id: "sand", label: cs.serverFillSand },
+                  { id: "random", label: cs.serverFillRandom },
+                  { id: "off", label: cs.serverFillOff },
+                ]}
+                onChange={(v) => setAppearance({ serverFill: v })}
+              />
+            </PaneRow>
+            {appearance.serverFill !== "off" && <ServerFillSample choice={appearance.serverFill} />}
+          </>
         )}
-        <PaneRow label={cs.serverFillTitle} desc={cs.serverFillDesc}>
-          <SettingSelect<ServerFillChoice>
-            pane
-            ariaLabel={cs.serverFillTitle}
-            value={appearance.serverFill}
-            options={[
-              { id: "sparks", label: cs.serverFillSparks },
-              { id: "liquid", label: cs.serverFillLiquid },
-              { id: "swarm", label: cs.serverFillSwarm },
-              { id: "sand", label: cs.serverFillSand },
-              { id: "random", label: cs.serverFillRandom },
-              { id: "off", label: cs.serverFillOff },
-            ]}
-            onChange={(v) => setAppearance({ serverFill: v })}
-          />
-        </PaneRow>
-        {appearance.serverFill !== "off" && <ServerFillSample choice={appearance.serverFill} />}
       </PaneGroup>
 
       <PaneGroup title={cs.accessibilityTitle}>
@@ -242,25 +252,29 @@ export function AppearanceSettingsSection() {
             onChange={(v) => setAppearance({ contrast: v })}
           />
         </PaneRow>
-        <PaneRow label={ap.popups} desc={ap.popupsDesc}>
-          <SettingSelect<"auto" | "keep">
-            pane
-            ariaLabel={ap.popups}
-            value={appearance.keepPopups ? "keep" : "auto"}
-            options={[
-              { id: "auto", label: ap.popupsAuto },
-              { id: "keep", label: ap.popupsKeep },
-            ]}
-            onChange={(v) => setAppearance({ keepPopups: v === "keep" })}
-          />
-        </PaneRow>
-        <PaneRow label={ap.dynamicTitle} desc={cs.dynamicChatsDesc}>
-          <SettingsToggle
-            checked={appearance.dynamicConversations}
-            onChange={(v) => setAppearance({ dynamicConversations: v })}
-            label={ap.dynamicTitle}
-          />
-        </PaneRow>
+        {!video && (
+          <PaneRow label={ap.popups} desc={ap.popupsDesc}>
+            <SettingSelect<"auto" | "keep">
+              pane
+              ariaLabel={ap.popups}
+              value={appearance.keepPopups ? "keep" : "auto"}
+              options={[
+                { id: "auto", label: ap.popupsAuto },
+                { id: "keep", label: ap.popupsKeep },
+              ]}
+              onChange={(v) => setAppearance({ keepPopups: v === "keep" })}
+            />
+          </PaneRow>
+        )}
+        {!video && (
+          <PaneRow label={ap.dynamicTitle} desc={cs.dynamicChatsDesc}>
+            <SettingsToggle
+              checked={appearance.dynamicConversations}
+              onChange={(v) => setAppearance({ dynamicConversations: v })}
+              label={ap.dynamicTitle}
+            />
+          </PaneRow>
+        )}
         <PaneRow label={ap.scrollOnSend} desc={ap.scrollOnSendDesc}>
           <SettingsToggle
             checked={appearance.scrollOnSend}
@@ -270,41 +284,43 @@ export function AppearanceSettingsSection() {
         </PaneRow>
       </PaneGroup>
 
-      <div ref={codeGroup}>
-        <PaneGroup title={cs.codeGroupTitle}>
-          <div className="grid grid-cols-2 gap-3 py-3">
-            {(["light", "dark"] as const).map((mode) => (
-              <div key={mode} className="min-w-0 space-y-2">
-                <SettingSelect<CodeTheme>
-                  pane
-                  filled
-                  align="left"
-                  ariaLabel={mode === "dark" ? cs.darkThemeTitle : cs.lightThemeTitle}
-                  value={mode === "dark" ? appearance.codeThemeDark : appearance.codeThemeLight}
-                  options={CODE_THEMES.filter((x) => x.mode === mode).map((x) => ({ id: x.id, label: x.label }))}
-                  onChange={(v) => setAppearance(mode === "dark" ? { codeThemeDark: v } : { codeThemeLight: v })}
-                />
-                <CodeThemePreview theme={mode === "dark" ? appearance.codeThemeDark : appearance.codeThemeLight} />
-              </div>
-            ))}
-          </div>
-          <PaneRow label={ap.codeFont} desc={ap.codeFontDesc}>
-            <input type="text" aria-label={ap.codeFont} className={cn(paneFieldClass, "w-[224px]")} placeholder={cs.codeFontPlaceholder} {...codeFontField} />
-          </PaneRow>
-          <PaneRow label={ap.codeFontSize} desc={ap.codeFontSizeDesc}>
-            <SettingSelect<`${CodeFontSize}`>
-              pane
-              ariaLabel={ap.codeFontSize}
-              value={`${appearance.codeFontSize}`}
-              options={CODE_FONT_SIZES.map((size) => ({
-                id: `${size}`,
-                label: size === DEFAULT_CODE_FONT_SIZE ? ap.codeFontSizeDefault.replace("{size}", px(size)) : px(size),
-              }))}
-              onChange={(v) => setAppearance({ codeFontSize: Number(v) as CodeFontSize })}
-            />
-          </PaneRow>
-        </PaneGroup>
-      </div>
+      {!video && (
+        <div ref={codeGroup}>
+          <PaneGroup title={cs.codeGroupTitle}>
+            <div className="grid grid-cols-2 gap-3 py-3">
+              {(["light", "dark"] as const).map((mode) => (
+                <div key={mode} className="min-w-0 space-y-2">
+                  <SettingSelect<CodeTheme>
+                    pane
+                    filled
+                    align="left"
+                    ariaLabel={mode === "dark" ? cs.darkThemeTitle : cs.lightThemeTitle}
+                    value={mode === "dark" ? appearance.codeThemeDark : appearance.codeThemeLight}
+                    options={CODE_THEMES.filter((x) => x.mode === mode).map((x) => ({ id: x.id, label: x.label }))}
+                    onChange={(v) => setAppearance(mode === "dark" ? { codeThemeDark: v } : { codeThemeLight: v })}
+                  />
+                  <CodeThemePreview theme={mode === "dark" ? appearance.codeThemeDark : appearance.codeThemeLight} />
+                </div>
+              ))}
+            </div>
+            <PaneRow label={ap.codeFont} desc={ap.codeFontDesc}>
+              <input type="text" aria-label={ap.codeFont} className={cn(paneFieldClass, "w-[224px]")} placeholder={cs.codeFontPlaceholder} {...codeFontField} />
+            </PaneRow>
+            <PaneRow label={ap.codeFontSize} desc={ap.codeFontSizeDesc}>
+              <SettingSelect<`${CodeFontSize}`>
+                pane
+                ariaLabel={ap.codeFontSize}
+                value={`${appearance.codeFontSize}`}
+                options={CODE_FONT_SIZES.map((size) => ({
+                  id: `${size}`,
+                  label: size === DEFAULT_CODE_FONT_SIZE ? ap.codeFontSizeDefault.replace("{size}", px(size)) : px(size),
+                }))}
+                onChange={(v) => setAppearance({ codeFontSize: Number(v) as CodeFontSize })}
+              />
+            </PaneRow>
+          </PaneGroup>
+        </div>
+      )}
     </div>
   );
 }

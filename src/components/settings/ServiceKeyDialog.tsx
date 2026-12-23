@@ -5,13 +5,21 @@ import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTranslations } from "@/lib/i18n";
 import { describeError } from "@/lib/ipc";
 import { handleExternalLinkClick } from "@/lib/openExternal";
-import { connectVoiceService, VOICE_SERVICES, type VoiceService } from "@/lib/voiceKeys";
-import { VoiceServiceTile } from "./VoiceServiceTile";
+import { ServiceTile } from "./ServiceTile";
 
-/** Asks for a voice service's key; it closes only once the service accepted it. */
-export function VoiceServiceKeyDialog({ service, onClose, onConnected }: { service: VoiceService; onClose: () => void; onConnected: () => void }) {
+/** A service the user's own key opens. */
+export interface KeyService {
+  name: string;
+  /** Its page where the key is. */
+  keysUrl: string;
+  /** What to know about the key, after where it's kept. */
+  tip?: string;
+}
+
+/** Asks for a service's key; it closes only once the service accepted it. */
+export function ServiceKeyDialog({ service, connect: keep, onClose, onConnected }: { service: KeyService; connect: (key: string) => Promise<void>; onClose: () => void; onConnected: () => void }) {
   const t = useTranslations();
-  const { name, keysUrl } = VOICE_SERVICES.find((s) => s.id === service)!;
+  const { name, keysUrl, tip } = service;
   const [key, setKey] = useState("");
   const [reveal, setReveal] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -23,7 +31,7 @@ export function VoiceServiceKeyDialog({ service, onClose, onConnected }: { servi
     setChecking(true);
     setError(null);
     try {
-      await connectVoiceService(service, key.trim());
+      await keep(key.trim());
       onConnected();
     } catch (e) {
       setError(describeError(e, t));
@@ -34,23 +42,23 @@ export function VoiceServiceKeyDialog({ service, onClose, onConnected }: { servi
   return (
     <Dialog open onClose={onClose} stacked initialFocus={focusRef} className="overflow-y-auto custom-scrollbar">
       <DialogHeader className="px-5 pt-5 pb-0">
-        <VoiceServiceTile name={name} />
+        <ServiceTile name={name} />
         <DialogTitle className="text-base font-semibold truncate">{name}</DialogTitle>
       </DialogHeader>
       <div className="px-5 pt-4 pb-5 space-y-4">
         <p className="text-[12px] text-text-400">
-          {t.settings.pasteApiKey} {t.voiceSettings.limitTip}
+          {t.settings.pasteApiKey} {tip}
         </p>
         <a href={keysUrl} onClick={handleExternalLinkClick} rel="noreferrer" className="text-[12px] text-accent hover:underline inline-flex items-center gap-1">
           {t.settings.getKey} <ExternalLink className="w-3 h-3" />
         </a>
         <div>
-          <label htmlFor="voice-service-key-input" className="sr-only">
+          <label htmlFor="service-key-input" className="sr-only">
             {t.settings.apiKey}
           </label>
           <div className="relative">
             <input
-              id="voice-service-key-input"
+              id="service-key-input"
               ref={focusRef}
               type={reveal ? "text" : "password"}
               value={key}
@@ -63,7 +71,7 @@ export function VoiceServiceKeyDialog({ service, onClose, onConnected }: { servi
               autoComplete="off"
               spellCheck={false}
               aria-invalid={error !== null}
-              aria-describedby={error ? "voice-service-key-error" : undefined}
+              aria-describedby={error ? "service-key-error" : undefined}
               className="w-full pr-10 px-3 py-2 text-sm rounded-[6px] bg-bg-200 border border-bg-300 text-text-100 placeholder:text-text-400 outline-none focus:border-accent font-mono"
             />
             <button
@@ -76,7 +84,7 @@ export function VoiceServiceKeyDialog({ service, onClose, onConnected }: { servi
             </button>
           </div>
           {error && (
-            <p id="voice-service-key-error" role="alert" className="mt-1.5 text-[12px] text-red-400">
+            <p id="service-key-error" role="alert" className="mt-1.5 text-[12px] text-red-400">
               {error}
             </p>
           )}

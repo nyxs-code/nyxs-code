@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Play } from "@/components/artifacts/design/claudeIcons";
+import { isVideoApp } from "@/lib/appKind";
 import { loadGlobalConfig, updateGeneralPreferences, type GeneralPreferences } from "@/lib/globalConfig";
 import {
   notificationEnabledIn,
@@ -99,13 +100,16 @@ export function NotificationsSection() {
             onChange={(v) => setEnabled("responseCompletions", v === "banner")}
           />
         </PaneRow>
-        {switchRow("codeUpdates", p.codeUpdates, p.codeUpdatesDesc)}
+        {!isVideoApp() && switchRow("codeUpdates", p.codeUpdates, p.codeUpdatesDesc)}
         {switchRow("otherSessions", g.notifOtherSessionsTitle, g.notifOtherSessionsDesc)}
       </PaneGroup>
-      <PaneGroup title={p.activity}>
-        {switchRow("scheduledTasks", p.scheduledTasks, p.scheduledTasksDesc)}
-        {switchRow("projects", p.projects, p.projectsDesc)}
-      </PaneGroup>
+      {/* Nyxs Video has no scheduled tasks nor projects of sessions. */}
+      {!isVideoApp() && (
+        <PaneGroup title={p.activity}>
+          {switchRow("scheduledTasks", p.scheduledTasks, p.scheduledTasksDesc)}
+          {switchRow("projects", p.projects, p.projectsDesc)}
+        </PaneGroup>
+      )}
       <PaneGroup title={p.thisComputer}>
         <PaneRow label={p.sound} desc={p.soundDesc}>
           <button

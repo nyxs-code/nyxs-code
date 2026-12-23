@@ -4,6 +4,7 @@ import type { ChatMessage } from "@/components/Message";
 import type { TurnFailure, TurnOutcome } from "@/lib/goalMode";
 import type { PermissionMode } from "@/components/ui/claude-style-chat-input";
 import type { CacheStats, ChatTurn } from "@/lib/ai";
+import { appHas } from "@/lib/agentFeatures";
 import { loadAgent } from "@/lib/agentLoader";
 import { MissingKeyError } from "@/lib/modelBasics";
 import type { AskAnswer, AskQuestion } from "@/lib/agentTools";
@@ -306,8 +307,9 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
   const noteReplyText = (chars: number) => {
     if (!streamReportsWriting) genClock.note(chars);
   };
-  // The room is the project's, wherever the session works (its own worktree).
-  const roomWs = turn.sessionWorkspace ?? workspace;
+  // The room is the project's, wherever the session works (its own worktree). Nyxs Video's chats
+  // are in none.
+  const roomWs = appHas("sessions") ? (turn.sessionWorkspace ?? workspace) : null;
   const baseInbox = withRoomMail(env.queue.inboxFor(chatId), chatId, roomWs);
   const inbox: TurnInbox = {
     ...baseInbox,

@@ -7,8 +7,10 @@ vi.mock("@/components/settings/ProvidersSection", () => ({ ProvidersSection: () 
 vi.mock("@/components/settings/AccountSection", () => ({ AccountSection: () => <div data-testid="account-page" /> }));
 vi.mock("@/components/settings/usage/UsageSection", () => ({ UsageSection: () => <div data-testid="usage-page" /> }));
 vi.mock("@/components/settings/AppearanceSettingsSection", () => ({ AppearanceSettingsSection: () => <div data-testid="appearance-page" /> }));
-vi.mock("@/components/settings/DesktopAppSection", () => ({ DesktopAppSection: () => <div data-testid="desktop-page" /> }));
+vi.mock("@/components/settings/PrivacySection", () => ({ PrivacySection: () => <div data-testid="privacy-page" /> }));
+vi.mock("@/lib/appKind", () => ({ isVideoApp: () => true, appKind: () => "video" }));
 vi.mock("@/components/settings/VoiceSettingsSection", () => ({ VoiceSettingsSection: ({ title }: { title: string }) => <h3>{title}</h3> }));
+vi.mock("@/components/settings/SketchfabSettingsSection", () => ({ SketchfabSettingsSection: ({ title }: { title: string }) => <h3>{title}</h3> }));
 vi.mock("@/lib/windowSettings", () => ({ useWindowSettings: () => [{}, () => {}] }));
 const storage = vi.hoisted(() => ({ usage: vi.fn(), free: vi.fn() }));
 vi.mock("@/lib/video/videoStorage", () => ({ storageUsage: storage.usage, freeSpace: storage.free }));
@@ -32,20 +34,28 @@ afterEach(cleanup);
 const open = (initial?: Parameters<typeof VideoSettingsDialog>[0]["initial"]) => render(<VideoSettingsDialog initial={initial} workspace="C:/work" onClose={() => {}} />);
 
 describe("Nyxs Video's Settings", () => {
-  it("splits its menu into its own pages and the ones shared with Nyxs Code", () => {
+  it("has the videos' pages, then the app's own", () => {
     open();
-    expect(screen.getByText(t.groupVideo)).toBeTruthy();
-    expect(screen.getByText(t.groupShared)).toBeTruthy();
     const items = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual([t.editor, t.export, t.audioVoice, t.subtitles, t.record, t.storage, tr.settings.account, tr.settings.providers, tr.settings.usage, tr.settings.appearanceNav, tr.settings.desktopApp]);
+    expect(items).toEqual([t.editor, t.export, t.audioVoice, t.subtitles, t.record, t.storage, tr.settings.account, tr.settings.providers, tr.settings.usage, tr.settings.appearanceNav, tr.settings.yourNyxs, tr.settings.notificationsNav, tr.settings.privacy, tr.settings.desktopApp]);
   });
 
-  it("shows Nyxs' own page under a note only on the shared ones", () => {
+  it("shows the same pages as Nyxs Code for the account, the providers and the rest", () => {
     open();
-    expect(screen.queryByText(t.sharedNote)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: tr.settings.providers }));
-    expect(screen.getByText(t.sharedNote)).toBeTruthy();
-    expect(screen.getByTestId("providers-page")).toBeTruthy();
+    for (const [name, id] of [[tr.settings.account, "account-page"], [tr.settings.providers, "providers-page"], [tr.settings.privacy, "privacy-page"]]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(screen.getByTestId(id)).toBeTruthy();
+    }
+  });
+
+  it("leaves the tray, Quick Entry and the browser to Nyxs Code, on the page and in the search", () => {
+    const tp = tr.settings.desktopAppPane;
+    open("escritorio");
+    expect(screen.getByRole("switch", { name: tp.keepAwake })).toBeTruthy();
+    expect(screen.getByText(tp.dictation)).toBeTruthy();
+    for (const label of [tp.tray, tp.quickEntry, tp.runOnStartup, tp.browserUse]) expect(screen.queryByText(label)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: tp.quickEntry } });
+    expect(screen.queryByRole("option", { name: new RegExp(tp.quickEntry) })).toBeNull();
   });
 
   it("saves what its pages change where the editor reads it", () => {
@@ -63,6 +73,13 @@ describe("Nyxs Video's Settings", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: t.gpu.slice(0, 12) } });
     fireEvent.click(screen.getByRole("option", { name: new RegExp(t.gpu) }));
     expect(screen.getByRole("switch", { name: t.gpu })).toBeTruthy();
+  });
+
+  it("asks for the Sketchfab token beside the voices' keys, and finds it by its name", () => {
+    open();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "sketchfab" } });
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(t.models3d) }));
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([t.narrationVoices, tr.settings.privacyPage.dictationTitle, t.models3d]);
   });
 
   it("says what freeing space deletes and asks before it", async () => {

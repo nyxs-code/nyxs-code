@@ -9,14 +9,14 @@ import type { Translations } from "@/lib/i18n";
 
 /** Nyxs Video's own pages. */
 export type VideoPageId = "editor" | "export" | "audio" | "subtitles" | "record" | "storage";
-/** Nyxs' pages it shows as they are: changing one changes it in both apps. */
-export type SharedPageId = Extract<SectionId, "cuenta" | "providers" | "uso" | "apariencia" | "escritorio">;
-export type VideoSettingsPage = VideoPageId | SharedPageId;
+/** The pages every app has: the same components as Nyxs Code's, over this app's own account and data. */
+export type AppPageId = Extract<SectionId, "cuenta" | "providers" | "uso" | "apariencia" | "tunyxs" | "notificaciones" | "privacidad" | "escritorio">;
+export type VideoSettingsPage = VideoPageId | AppPageId;
 
 export const VIDEO_PAGES: VideoPageId[] = ["editor", "export", "audio", "subtitles", "record", "storage"];
-export const SHARED_PAGES: SharedPageId[] = ["cuenta", "providers", "uso", "apariencia", "escritorio"];
+export const APP_PAGES: AppPageId[] = ["cuenta", "providers", "uso", "apariencia", "tunyxs", "notificaciones", "privacidad", "escritorio"];
 
-export const isSharedPage = (id: VideoSettingsPage): id is SharedPageId => (SHARED_PAGES as string[]).includes(id);
+const isAppPage = (id: string): id is AppPageId => (APP_PAGES as string[]).includes(id);
 
 const VIDEO_LABEL: Record<VideoPageId, keyof Translations["videoSettings"]> = {
   editor: "editor",
@@ -28,7 +28,7 @@ const VIDEO_LABEL: Record<VideoPageId, keyof Translations["videoSettings"]> = {
 };
 
 export function pageName(id: VideoSettingsPage, t: Translations): string {
-  return isSharedPage(id) ? (t.settings[SECTION_LABEL_KEY[id]] as string) : (t.videoSettings[VIDEO_LABEL[id]] as string);
+  return isAppPage(id) ? (t.settings[SECTION_LABEL_KEY[id]] as string) : (t.videoSettings[VIDEO_LABEL[id]] as string);
 }
 
 const ICON = "size-5 shrink-0";
@@ -52,12 +52,12 @@ export function pageIcon(id: VideoSettingsPage): ReactNode {
   }
 }
 
-/** The menu: Nyxs Video's pages, then the ones shared with Nyxs Code, each under its title. */
+/** The menu: what a video starts with, then the app itself. */
 export function videoSettingsNav(t: Translations): SettingsNavGroup<VideoSettingsPage>[] {
   const item = (id: VideoSettingsPage) => ({ id, label: pageName(id, t), icon: pageIcon(id) });
   return [
-    { heading: t.videoSettings.groupVideo, items: VIDEO_PAGES.map(item) },
-    { heading: t.videoSettings.groupShared, items: SHARED_PAGES.map(item) },
+    { items: VIDEO_PAGES.map(item) },
+    { items: APP_PAGES.map(item) },
   ];
 }
 
@@ -69,7 +69,7 @@ const row = (section: VideoPageId, label: (t: Translations) => string, hints?: (
   terms,
 });
 
-/** Every row of Nyxs Video's pages, in the order they show them, then the shared pages' own. */
+/** Every row of Nyxs Video's pages, in the order they show them, then the pages every app has. */
 export const VIDEO_SETTINGS_SEARCH_INDEX: Entry[] = [
   row("editor", (t) => t.videoSettings.timeline),
   row("editor", (t) => t.videoSettings.snapping, (t) => [t.videoSettings.snappingDesc], ["magnet", "imán", "snap"]),
@@ -77,6 +77,10 @@ export const VIDEO_SETTINGS_SEARCH_INDEX: Entry[] = [
   row("editor", (t) => t.videoSettings.player),
   row("editor", (t) => t.videoSettings.safeAreas, (t) => [t.videoSettings.safeAreasDesc], ["tiktok", "reels", "shorts"]),
   row("editor", (t) => t.videoSettings.lightCopies, (t) => [t.videoSettings.lightCopiesDesc], ["proxy"]),
+  row("editor", (t) => t.settings.generalPage.enterNewlineTitle, (t) => [t.settings.generalPage.enterNewlineDesc]),
+  row("editor", (t) => t.videoSettings.permissions),
+  row("editor", (t) => t.codeSettings.defaultModeTitle, (t) => [t.chatInput.modeSkip, t.chatInput.modeAsk, t.chatInput.modeAuto, t.chatInput.modeAcceptEdits, t.chatInput.modePlan]),
+  row("editor", (t) => t.settings.codePane.bypass, (t) => [t.chatInput.modeSkip]),
   row("export", (t) => t.videoSettings.formatQuality),
   row("export", (t) => t.videoSettings.format, undefined, ["mp4", "h264", "h265", "webm", "prores", "gif"]),
   row("export", (t) => t.videoSettings.quality),
@@ -89,6 +93,9 @@ export const VIDEO_SETTINGS_SEARCH_INDEX: Entry[] = [
   row("export", (t) => t.videoSettings.gpu, (t) => [t.videoSettings.gpuDesc], ["gpu", "nvenc", "cpu"]),
   row("export", (t) => t.videoSettings.reveal),
   row("audio", (t) => t.videoSettings.narrationVoices, undefined, ["Cartesia", "ElevenLabs"]),
+  row("audio", (t) => t.settings.capabilitiesPane.microphone, (t) => [t.chatInput.voiceDictate]),
+  row("audio", (t) => t.settings.capabilitiesPane.dictationLanguage, (t) => [t.chatInput.voiceDictate]),
+  row("audio", (t) => t.videoSettings.models3d, (t) => [t.videoSettings.sketchfabDesc], ["Sketchfab", "3d", "token"]),
   row("subtitles", (t) => t.videoSettings.newCaptions),
   row("subtitles", (t) => t.videoSettings.captionStyle, (t) => [t.videoSettings.captionStyleDesc]),
   row("subtitles", (t) => t.videoSettings.translation),
@@ -103,11 +110,11 @@ export const VIDEO_SETTINGS_SEARCH_INDEX: Entry[] = [
   row("storage", (t) => t.videoSettings.history, (t) => [t.videoSettings.historyDesc]),
   row("storage", (t) => t.videoSettings.cache, (t) => [t.videoSettings.cacheDesc]),
   row("storage", (t) => t.videoSettings.freeSpace, (t) => [t.videoSettings.unused]),
-  ...SETTINGS_SEARCH_INDEX.filter((e): e is SettingsSearchEntry<SharedPageId> => (SHARED_PAGES as string[]).includes(e.section)),
+  ...SETTINGS_SEARCH_INDEX.filter((e): e is SettingsSearchEntry<AppPageId> => isAppPage(e.section)),
 ];
 
 export const VIDEO_SETTINGS_SEARCH: SettingsSearchSource<VideoSettingsPage> = {
-  pages: [...VIDEO_PAGES, ...SHARED_PAGES],
+  pages: [...VIDEO_PAGES, ...APP_PAGES],
   pageName,
   index: VIDEO_SETTINGS_SEARCH_INDEX,
 };

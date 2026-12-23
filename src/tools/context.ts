@@ -3,6 +3,7 @@ import { claudeMemoryDir } from "@/lib/claudeMemoryDir";
 import { runDiagnosticsForFile, relativeTo } from "@/lib/diagnostics";
 import { isRemotePath } from "@/lib/remote";
 import { formatAfterEdit } from "@/lib/formatters";
+import { isVideoApp } from "@/lib/appKind";
 import { newToolSession, type ToolSession } from "@/lib/fileStateCache";
 import { lspConfig, lspDiagnosticsForFile, isLspSupported } from "@/lib/lsp";
 import type { SkillDef } from "@/lib/skills";
@@ -165,7 +166,7 @@ export function createToolContext(toolOptions: BuildToolsOptions) {
       result += `\n\n[${formatter} reformatted the file after this change; Read it again before editing the same lines.]`;
     }
     // A Nyxs Video timeline has no linter; its schema errors are what the model needs back.
-    if (isVideoTimelinePath(absPath)) {
+    if (isVideoApp() && isVideoTimelinePath(absPath)) {
       const text = await invoke<string | null>("agent_read_text", { path: absPath, scope }).catch(() => null);
       const diag = text == null ? null : timelineDiagnostics(text, relativeTo(workspace, absPath) ?? absPath);
       return diag ? `${result}\n\n${diag}` : result;

@@ -204,7 +204,7 @@ export const OUTPUT_TOOLS: VideoToolDef[] = [
       const t = await targetFor(ctx);
       await t.flush();
       await cutoutsForRender(t.workspace, t.slug, null, ctx.signal, (p) => reportToolProgress(ctx.toolCallId, `Taking out the background ${Math.round(p * 100)}%`));
-      const out = await exportStandalone(t.workspace, t.slug, absolute(ctx, t.workspace, String(dest ?? "")));
+      const out = await exportStandalone(t.workspace, t.slug, absolute(t.workspace, String(dest ?? "")));
       return { text: `Exported to ${out}.` };
     },
   },

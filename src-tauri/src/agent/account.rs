@@ -39,7 +39,7 @@ pub fn nyxs_adopt_account_data(app: AppHandle, account: String) -> Result<(), St
         adopt_move(&data_dir.join("chats.json"), &dest.join("chats.json"))?;
     }
 
-    let nyxs = home_dir()?.join(".nyxs");
+    let nyxs = app_home()?;
     let dest = nyxs.join("accounts").join(&uid);
     adopt_move(&nyxs.join("projects"), &dest.join("projects"))?;
     adopt_move(&nyxs.join("nyxs.json"), &dest.join("nyxs.json"))?;
@@ -152,7 +152,9 @@ fn write_atomic(path: &Path, json: &str) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn nyxs_load_chat_index(app: AppHandle) -> Result<String, String> {
     let _lock = chat_files_lock();
-    load_chat_json(&chats_dir(&app)?.join("index.json")).map(index_json)
+    load_chat_json(&chats_dir(&app)?.join("index.json"))
+        .map(index_json)
+        .map(super::video_sessions::index_without_video)
 }
 
 /// The index as read. One that was corrupt comes back as an empty index naming where it went

@@ -27,7 +27,7 @@ function wholeReply(which: "undo" | "redo", t: VideoTarget, ctx: VideoCallContex
   const [reply, { undo, redo, others }] = own;
   if (which === "undo" && others && !withOthers) {
     throw new VideoToolError(
-      `After those changes the video was edited ${others === 1 ? "once more" : `${others} more times`} by the user or another session, and going back to before them would lose that too. Nothing was changed. Tell the user and, if they agree, call undo with turn: true and with_later: true; or put back only what they mean with the other tools.`,
+      `After those changes the video was edited ${others === 1 ? "once more" : `${others} more times`} by the user or another chat, and going back to before them would lose that too. Nothing was changed. Tell the user and, if they agree, call undo with turn: true and with_later: true; or put back only what they mean with the other tools.`,
     );
   }
   return { reply, steps: which === "undo" ? undo : redo };

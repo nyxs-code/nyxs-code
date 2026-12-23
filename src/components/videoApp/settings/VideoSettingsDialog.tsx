@@ -1,34 +1,24 @@
 import { useState } from "react";
-import { Link } from "@/components/artifacts/design/claudeIcons";
 import { AccountSection } from "@/components/settings/AccountSection";
 import { AppearanceSettingsSection } from "@/components/settings/AppearanceSettingsSection";
-import { DesktopAppSection } from "@/components/settings/DesktopAppSection";
+import { NotificationsSection } from "@/components/settings/NotificationsSection";
+import { PrivacySection } from "@/components/settings/PrivacySection";
 import { ProvidersSection } from "@/components/settings/ProvidersSection";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { UsageSection } from "@/components/settings/usage/UsageSection";
+import { YourNyxsSection } from "@/components/settings/YourNyxsSection";
 import { useTranslations } from "@/lib/i18n";
 import { useWindowSettings } from "@/lib/windowSettings";
 import { ExportSettingsPage } from "./ExportSettingsPage";
 import { StorageSettingsPage } from "./StorageSettingsPage";
+import { VideoDesktopPage } from "./VideoDesktopPage";
 import { AudioSettingsPage, EditorSettingsPage, RecordSettingsPage, SubtitlesSettingsPage } from "./VideoSettingsPages";
-import { isSharedPage, pageIcon, VIDEO_SETTINGS_SEARCH, videoSettingsNav, type VideoSettingsPage } from "./videoSettingsNav";
-
-/** Over a page Nyxs Video shares with Nyxs Code. */
-function SharedNote() {
-  const t = useTranslations().videoSettings;
-  return (
-    <div className="mb-6 flex items-start gap-2 rounded-[8px] bg-text-100/[0.04] px-3 py-[9px] text-[13px] leading-[18px] text-text-300">
-      <Link className="mt-px size-4 shrink-0 text-text-400" aria-hidden />
-      <span>{t.sharedNote}</span>
-    </div>
-  );
-}
+import { pageIcon, VIDEO_SETTINGS_SEARCH, videoSettingsNav, type VideoSettingsPage } from "./videoSettingsNav";
 
 /**
  * Nyxs Video's Settings: the same dialog as Nyxs', with its own pages (Editor, Export, Audio and
- * voice, Subtitles, Record, Storage) and, under their own title, Nyxs' pages that both apps share,
- * as they are. Those save where Nyxs reads them: the providers through this window's copy
- * (windowSettings.ts), the rest through their own stores.
+ * voice, Subtitles, Record, Storage) and the ones every app has, which are the same components as
+ * Nyxs Code's over this app's own account, providers and preferences.
  */
 export function VideoSettingsDialog({ initial = "editor", page: shown, onPage, workspace, onClose }: {
   initial?: VideoSettingsPage;
@@ -67,7 +57,13 @@ export function VideoSettingsDialog({ initial = "editor", page: shown, onPage, w
       case "apariencia":
         return <AppearanceSettingsSection />;
       case "escritorio":
-        return <DesktopAppSection />;
+        return <VideoDesktopPage />;
+      case "tunyxs":
+        return <YourNyxsSection />;
+      case "notificaciones":
+        return <NotificationsSection />;
+      case "privacidad":
+        return <PrivacySection title={tr.settings.privacy} />;
     }
   };
 
@@ -81,7 +77,6 @@ export function VideoSettingsDialog({ initial = "editor", page: shown, onPage, w
       search={VIDEO_SETTINGS_SEARCH}
       searchIcon={pageIcon}
     >
-      {isSharedPage(active) && <SharedNote />}
       {page()}
     </SettingsShell>
   );

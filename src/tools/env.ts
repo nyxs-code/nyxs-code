@@ -1,3 +1,4 @@
+import { appHas } from "@/lib/agentFeatures";
 import { cachedRemoteInfo, remoteHostOf, remoteOsName } from "@/lib/remote";
 
 export interface ToolPromptEnv {
@@ -57,7 +58,7 @@ export function defaultToolPromptEnv(workspace?: string | null): ToolPromptEnv {
   const remote = hostPlatform(workspace);
   return {
     shell: remote.remoteHost ? remote.shell : detectedShell === "pwsh" ? "PowerShell 7" : remote.shell,
-    git: true,
+    git: appHas("git"),
     backgroundTasks: true,
     sandbox: false,
     embeddedSearchTools: false,

@@ -151,7 +151,7 @@ pub struct Adopted {
 }
 
 fn adopted_file(workspace: &str) -> Result<PathBuf, String> {
-    crate::project_paths::project_feature_dir(workspace, "video")
+    crate::project_paths::video_feature_dir(workspace, "video")
         .map(|d| d.join("adopted.json"))
         .ok_or_else(|| "Couldn't find the home folder for the video cache.".to_string())
 }
@@ -242,7 +242,7 @@ pub fn own_compositions_file(workspace: &str, slug: &str) -> Result<PathBuf, Str
 /// The project's cache: `~/.nyxs/projects/<encoded>/video/<slug>/`.
 pub fn cache_dir(workspace: &str, slug: &str) -> Result<PathBuf, String> {
     check_slug(slug)?;
-    crate::project_paths::project_feature_dir(workspace, "video")
+    crate::project_paths::video_feature_dir(workspace, "video")
         .map(|d| d.join(slug))
         .ok_or_else(|| "Couldn't find the home folder for the video cache.".to_string())
 }

@@ -13,8 +13,10 @@ import {
   stopClaudeCodeTasksOfRun,
   subscribeClaudeCodeTasks,
   type ClaudeCodeTask,
+  noteTaskOutputFile,
 } from "./claudeCodeTasks";
 import { hostedMcpHandler } from "./browserMcp";
+import { endStuckWatch, onStuckCommand, prepareStuckWatch, stuckNoteFor, watchAnnouncedCommand, type StuckCommand } from "./claudeCodeStuck";
 import { deniedByRules, RULED_TOOLS } from "./agentRules";
 import { languageOfNote, midTurnLanguageNote } from "./replyLanguage";
 import { writtenNoteReview } from "./memory/writtenNotes";
@@ -237,6 +239,10 @@ export interface SpawnOptions {
   promptSuggestions?: boolean;
   /** Folders the session was given besides its own (sessionFolders.ts): `--add-dir`. */
   addDirs?: readonly string[];
+  /** Only the MCP servers Nyxs hosts, not the ones in the user's own Claude Code settings. */
+  strictMcp?: boolean;
+  /** Claude Code's own tools taken out of the run. */
+  disallowedTools?: readonly string[];
 }
 
 export interface AttemptOutcome {
@@ -568,6 +574,8 @@ export async function spawnLive(o: SpawnOptions): Promise<LiveProcess> {
       ultracode: o.ultracode === true,
       compactWindow: o.compactWindow ?? null,
       addDirs: o.addDirs ?? [],
+      strictMcp: o.strictMcp ?? false,
+      disallowedTools: o.disallowedTools ?? [],
     },
     onEvent: channel,
   });
@@ -660,7 +668,21 @@ function messageOf(line: string | Json): Json | null {
   }
 }
 
+/** A command of Claude Code's printed an error and only waits: moved to the background, as with
+ *  Ctrl+B in the CLI. Nothing is cut, and the model gets its turn back. */
+async function moveStuckCommand(c: StuckCommand): Promise<boolean> {
+  const proc = procs.get(c.runId);
+  if (!proc || proc.exited || proc.closing) return false;
+  const answer = await controlRequest(proc, { subtype: "background_tasks", tool_use_id: c.toolUseId });
+  if ((answer?.response as Json | undefined)?.backgrounded !== true) return false;
+  // Claude Code goes on by itself when it ends.
+  proc.expectsWake = true;
+  noteTaskOutputFile(c.taskId, c.outputFile);
+  return true;
+}
+
 function channelFor(proc: LiveProcess): Channel<ProcessEvent> {
+  onStuckCommand(moveStuckCommand);
   const channel = new Channel<ProcessEvent>();
   channel.onmessage = (event) => {
     if (event.kind === "batch") event.events.forEach(handle);
@@ -703,6 +725,7 @@ function channelFor(proc: LiveProcess): Channel<ProcessEvent> {
     }
     if (msg.type === "system" && msg.subtype === "init" && typeof msg.cwd === "string") setRunCwd(proc.runId, msg.cwd);
     observeClaudeCodeMessage(proc.runId, proc.sessionId, msg, proc.chatKey);
+    watchAnnouncedCommand(proc.runId, proc.sessionId, msg);
     if (msg.type === "rate_limit_event") {
       noteClaudeRateLimit((msg.rate_limit_info ?? {}) as Json);
       return;
@@ -780,23 +803,30 @@ function languageHookOutput(proc: LiveProcess, input: Json): Json {
   return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: midTurnLanguageNote(proc.replyLanguage) } };
 }
 
-/** What Claude Code is told after a tool call: the language reminder when it's due, and after
- *  writing one of the project's notes, the ones that look like it. */
+/** What Claude Code is told after a tool call: the language reminder when it's due, why Nyxs moved a
+ *  command to the background, and after writing one of the project's notes, the ones that look like it. */
 async function afterToolOutput(proc: LiveProcess, input: Json): Promise<Json> {
   const language = languageHookOutput(proc, input);
+  const stuck = stuckNoteFor(input.tool_use_id, input.tool_response);
+  endStuckWatch(input.tool_use_id);
   const review = await writtenNoteReview(input);
-  if (!review) return language;
+  if (!review && !stuck) return language;
   const reminder = (language.hookSpecificOutput as Json | undefined)?.additionalContext;
-  return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: [review, reminder].filter(Boolean).join("\n\n") } };
+  return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: [stuck, review, reminder].filter(Boolean).join("\n\n") } };
 }
 
 /** What Claude Code is told before a tool call: no, when a deny rule forbids it or it couldn't be
  *  checked. Nothing otherwise: its own permissions, and Nyxs', still decide. */
 async function beforeToolOutput(proc: LiveProcess, input: Json): Promise<Json> {
   const cwd = typeof input.cwd === "string" ? input.cwd : undefined;
-  const reason = await deniedByRules(String(input.tool_name ?? ""), (input.tool_input ?? {}) as Json, proc.cwd ?? cwd, cwd).catch(
-    () => "Nyxs couldn't check this call against the user's rules, so it wasn't made. Tell the user.",
-  );
+  const args = (input.tool_input ?? {}) as Json;
+  const [reason] = await Promise.all([
+    deniedByRules(String(input.tool_name ?? ""), args, proc.cwd ?? cwd, cwd).catch(
+      () => "Nyxs couldn't check this call against the user's rules, so it wasn't made. Tell the user.",
+    ),
+    prepareStuckWatch(proc.runId, input.tool_use_id, input.tool_name, args),
+  ]);
+  if (reason) endStuckWatch(input.tool_use_id);
   return reason ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } } : {};
 }
 
@@ -804,7 +834,7 @@ async function beforeToolOutput(proc: LiveProcess, input: Json): Promise<Json> {
  *  wake turn's tool calls come with no turn of ours attached. */
 async function answerHook(proc: LiveProcess, msg: Json): Promise<void> {
   const request = (msg.request ?? {}) as Json;
-  const input = (request.input ?? {}) as Json;
+  const input = { tool_use_id: request.tool_use_id, ...((request.input ?? {}) as Json) };
   const response =
     request.callback_id === LANGUAGE_HOOK_ID
       ? { subtype: "success", request_id: msg.request_id, response: await afterToolOutput(proc, input) }

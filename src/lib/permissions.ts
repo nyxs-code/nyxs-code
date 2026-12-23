@@ -44,7 +44,7 @@ export const EXTERNAL_TOOLS = new Set(["WebFetch", "Skill"]);
 const COMMAND_TOOLS = new Set(["Bash", "PowerShell", "Monitor"]);
 const FILE_WRITE_TOOLS = new Set([...EDIT_TOOLS, "WritePdf"]);
 
-const PROTECTED_CONFIG_RE = /(^|[\\/])\.nyxs[\\/]+settings(\.local)?\.json$/i;
+const PROTECTED_CONFIG_RE = /(^|[\\/])\.nyxs(-video)?[\\/]+settings(\.local)?\.json$/i;
 
 export function isDangerousCommand(cmd: string): boolean {
   return classifyCommand(cmd).risk !== "safe";

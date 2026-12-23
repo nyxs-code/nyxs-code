@@ -111,11 +111,10 @@ fn without_a_home_folder_worktrees_go_with_the_projects_data_not_inside_it() {
         crate::project_paths::project_feature_dir(&ws, "worktrees").unwrap()
     );
     assert!(!root.starts_with(&ws), "{}", root.display());
-    let home = std::env::temp_dir().join("nyxs-wt-test-home");
+    let nyxs = std::env::temp_dir().join("nyxs-wt-test-home").join(".nyxs");
     assert_eq!(
-        default_worktree_root(&ws, Some(home.clone())),
-        home.join(".nyxs")
-            .join("worktree")
+        default_worktree_root(&ws, Some(nyxs.clone())),
+        nyxs.join("worktree")
             .join(crate::project_paths::encode_project_path(&ws))
     );
 }

@@ -4,10 +4,8 @@ import { SettingsSearch } from "./SettingsSearch";
 import { revealSettingRow } from "./revealSettingRow";
 import type { SettingsSearchSource } from "./settingsSearchIndex";
 
-/** A group of the Settings menu: split from the one above by an inset line, with an optional
- *  heading (Nyxs Video's are titled; Nyxs' own aren't). */
+/** A group of the Settings menu: split from the one above by an inset line. */
 export interface SettingsNavGroup<S extends string> {
-  heading?: string;
   items: { id: S; label: string; icon: ReactNode; badge?: string }[];
 }
 
@@ -68,7 +66,6 @@ export function SettingsShell<S extends string>({
             {groups.map((g, gi) => (
               <div key={gi}>
                 {gi > 0 && <div className="mx-3 my-3 border-t border-text-100/[0.1]" />}
-                {g.heading && <div className="px-2 pt-0.5 pb-1.5 text-[12px] leading-4 font-medium text-text-400">{g.heading}</div>}
                 <ul className="flex flex-col gap-px">
                   {g.items.map((it) => (
                     <li key={it.id}>

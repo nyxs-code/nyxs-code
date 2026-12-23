@@ -13,7 +13,7 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
   `Directed.tsx`, `clock.ts`; tests in `src/lib/video/__tests__/kit3dDirect.test.ts`. How it is built:
   `docs/shorts-3d-api.md`, "Directing by name".
 - **Voice**: `src-tauri/src/video/voice*.rs`, `nyxs/voice.mjs`, `src/lib/video/voiceTool.ts`,
-  `docs/shorts-voice-api.md`. Settings: `VoiceSettingsSection` (its place is provisional).
+  `docs/shorts-voice-api.md`. Settings: `VoiceSettingsSection`, only in Nyxs Video (Settings › Audio and voice).
 - **Sound**: `nyxs/sfx.mjs`, `nyxs/lib/sampleSfx.mjs`, `nyxs/loudness.mjs`, `src/lib/video/sfxTool.ts`;
   the user's sound library in `src-tauri/src/video/sfx_library.rs` (`~/.nyxs/sound-library`).
   Generated sounds (steps on six grounds, click, thud, whoosh, chime) are Rust: `src-tauri/src/video/foley.rs`; automatic steps read the landings of every walking `Figure`, directed or not (`kit3d/footsteps.ts`, logged by `kit3d/stepsNote.ts` from `Figure` and `<Actor>` under `NYXS_PLAN`, collected by `review.mjs` `steps` through `nyxs/lib/sceneSteps.mjs`); `generated: false` cuts the user's recorded `steps_*`/`footsteps` take into single steps instead. Short 24 (office-thermostat, a copy): 19 frames drawn, 71 s in the task, 1 walk of 16 steps, none off its frame (2026-12-21).
@@ -39,6 +39,9 @@ description: How the animated-shorts parts of Nyxs Video work (3D kit, voice, so
   `src-tauri/src/video/asset_library.rs` (catalog, search, Poly Haven and Sketchfab, checks), tools in
   `src/lib/video/assetLibraryTool.ts`, `nyxs/lib/assetLibrary.mjs` (the `public/library` link, the
   `/library/` route, the `<video>.assets.json` a render writes), `kit3d/library.ts` (`asset(id, file)`).
+  Sketchfab goes by its official download API with the user's own token (`sketchfab_key.rs`, pasted once beside the voices' keys;
+  `Authorization: Token …`, a link good for 300 s): searching needs none, and without it the tool says so and suggests Poly Haven.
+  Never a browser: Nyxs Video has none.
   Credits of CC BY assets go into the description by themselves (`full_description`). The kit's own
   pieces reach their models through `kitMedia` (older `media/<folder>/…` paths mapped to library ids);
   `Model` hides each card's `hide` patterns, emissive maps off non-lamps, tyre and plate maps.

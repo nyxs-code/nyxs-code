@@ -20,7 +20,7 @@ beforeEach(() => {
 describe("Nyxs Video's settings", () => {
   it("start as the editor always did", () => {
     expect(getVideoSettings()).toEqual(DEFAULT_VIDEO_SETTINGS);
-    expect(DEFAULT_VIDEO_SETTINGS).toMatchObject({ snapping: true, trackSize: "m", exportFormat: "h264", exportQuality: "high", exportScale: 1, exportGpu: true, exportFolder: null });
+    expect(DEFAULT_VIDEO_SETTINGS).toMatchObject({ permissionMode: "skip", snapping: true, trackSize: "m", exportFormat: "h264", exportQuality: "high", exportScale: 1, exportGpu: true, exportFolder: null });
   });
 
   it("bring along the recorder's switches and the last subtitle language kept before", () => {

@@ -16,14 +16,14 @@ import { supportsNativeToolSearch } from "./promptPrefix";
 import { nativeToolSearchUnsupported } from "./providerFetch";
 import type { Settings } from "./settings";
 import { collectText } from "./turnStream";
-import { DEFER_LOCAL_TOOLS, EXTRACT_SYSTEM } from "./turnSupport";
+import { EXTRACT_SYSTEM, isDeferredLocalTool } from "./turnSupport";
 import { buildWorkflowTool } from "./workflowTool";
 import { BUILTIN_VIDEO_TOOL_NAMES, builtinVideoToolName } from "./videoToolCatalog";
 import { catalogSummary, getToolSearchDescription, groupListing, groupNamed, otherMatches, rankDeferredTools, DEFER_THRESHOLD, type DeferredToolInfo } from "../tools/ToolSearch/prompt";
 
 // The video editor's tools are one line of the list, like an MCP server's.
 const VIDEO_GROUP = "Video editor";
-const VIDEO_SUMMARY = `Make, edit, caption, render and publish videos in Nyxs Video, Nyxs' video editor app. Start with ${builtinVideoToolName("guide")}.`;
+const VIDEO_SUMMARY = `Make, edit, caption, render and publish the user's videos in the editor beside this chat. Start with ${builtinVideoToolName("guide")}.`;
 
 /** The line of ToolSearch's list a tool goes in: its MCP server's or its family's. */
 function toolGroup(name: string, mcp: Set<string>): string | undefined {
@@ -107,7 +107,7 @@ export function deferTools(
   toolAccessMode: ToolAccessMode = "onDemand",
 ): ToolDeferral {
   const mcp = new Set(mcpToolNames);
-  const deferLocalNames = Object.keys(tools).filter((n) => !mcp.has(n) && DEFER_LOCAL_TOOLS.has(n));
+  const deferLocalNames = Object.keys(tools).filter((n) => !mcp.has(n) && isDeferredLocalTool(n));
   // Below the threshold, the ToolSearch schema and its extra round trip cost more than the schemas it would hide.
   const deferMcp = toolAccessMode === "onDemand" && mcpToolNames.length > DEFER_THRESHOLD;
   const deferredNames = new Set<string>([...deferLocalNames, ...(deferMcp ? mcpToolNames : [])]);

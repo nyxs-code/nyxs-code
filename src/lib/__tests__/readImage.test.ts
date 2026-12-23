@@ -1,11 +1,7 @@
-import { beforeAll, describe, it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import { generateText, type ModelMessage } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { buildTools, readImageModelOutput, type ReadImageOutput } from "@/lib/agentTools";
-import { loadVideoTools } from "@/lib/videoToolCatalog";
-
-// buildTools needs the video tools in, as a turn loads them first.
-beforeAll(() => loadVideoTools());
 
 (globalThis as { AI_SDK_LOG_WARNINGS?: boolean }).AI_SDK_LOG_WARNINGS = false;
 

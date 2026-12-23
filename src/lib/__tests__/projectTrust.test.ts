@@ -343,15 +343,14 @@ describe("the project's own Claude Code config", () => {
 });
 
 describe("Nyxs' own feature switches in a project", () => {
-  it("holds back claude.ai connectors, the browser and the video editor until trusted, while the user's values apply", async () => {
-    writeFile(`${HOME}/.nyxs/settings.json`, { allowPreview: false, allowVideoTools: false });
-    writeFile(PROJECT, { claudeAiConnectors: true, allowPreview: true, allowVideoTools: true });
+  it("holds back claude.ai connectors and the browser until trusted, while the user's values apply", async () => {
+    writeFile(`${HOME}/.nyxs/settings.json`, { allowPreview: false });
+    writeFile(PROJECT, { claudeAiConnectors: true, allowPreview: true });
     await openWorkspace();
     let merged = await rt.getMergedSettings();
     expect(merged.claudeAiConnectors).toBeUndefined();
     expect(merged.allowPreview).toBe(false);
-    expect(merged.allowVideoTools).toBe(false);
-    expect(rt.getProjectTrustSnapshot()?.findings.map((f) => f.key)).toEqual(["claudeAiConnectors", "allowPreview", "allowVideoTools"]);
+    expect(rt.getProjectTrustSnapshot()?.findings.map((f) => f.key)).toEqual(["claudeAiConnectors", "allowPreview"]);
 
     await rt.trustProjectSettings(WS, rt.getProjectTrustSnapshot()!.digest);
     merged = await rt.getMergedSettings();

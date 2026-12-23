@@ -43,8 +43,7 @@ the model you prefer, and <strong>every change it makes can be rewound.</strong>
   local model through Ollama or LM Studio, or run Claude Code, Codex, Cursor and other agent
   CLIs inside Nyxs with your existing subscription.
 - **Everything an agent needs in one window.** Chat, terminal, file tree, diff review, browser
-  preview, background tasks and a video editor open as tabs of one side panel, and the agent can
-  use all of them.
+  preview and background tasks open as tabs of one side panel, and the agent can use all of them.
 - **Safe to let loose.** Every change is tracked in a shadow git repository, so you can rewind
   the code, the conversation or both to any message. Permission modes and per-tool rules
   decide what runs without asking.
@@ -73,11 +72,15 @@ the model you prefer, and <strong>every change it makes can be rewound.</strong>
   page to show it what you mean.
 - **Computer use:** the agent can operate desktop apps. Nyxs shrinks to a corner and a glowing
   frame marks the screen while it works.
-- **Video editor:** a timeline editor the agent drives as fully as you do: vertical shorts out of
-  a long video, background removal without a green screen, voice cleaning, recording, cuts to the
-  beat, speed curves, a 9:16 reframe that follows faces, captions in two languages, masks, titles,
-  transitions, colour looks, sound effects, templates, versions and rendering.
 - Subagents and multi-agent workflows, and questions with options when it needs a decision.
+
+### Nyxs Video
+
+A second app that comes with the same installer (you choose either or both) and works on its own, with its own account, models
+and chats: a timeline editor its agent drives as fully as you do. Vertical shorts out of a long
+video, background removal without a green screen, voice cleaning, recording, cuts to the beat, speed
+curves, a 9:16 reframe that follows faces, captions in two languages, masks, titles, transitions,
+colour looks, sound effects, templates, versions and rendering.
 
 ### Working with the agent
 

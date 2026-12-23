@@ -150,7 +150,7 @@ pub fn installed(workspace: &str, slug: &str) -> Result<Vec<String>, String> {
 }
 
 fn cache_dir() -> Result<PathBuf, String> {
-    crate::project_paths::nyxs_dir()
+    crate::app_kind::video_store()
         .map(|d| d.join("transitions"))
         .ok_or_else(|| "Couldn't find the home folder.".to_string())
 }

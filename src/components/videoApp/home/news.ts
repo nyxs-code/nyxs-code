@@ -3,6 +3,7 @@ import { getLanguage, type Translations } from "@/lib/i18n";
 import { isLangCode, DEFAULT_LANG } from "@/lib/i18nLocales";
 import { pickLang } from "@/lib/updateCard";
 import behind from "./pictures/behind.jpg";
+import cover from "./pictures/cover.jpg";
 import dibujar from "./pictures/dibujar.jpg";
 import mover from "./pictures/mover.jpg";
 import shorts from "./pictures/shorts.jpg";
@@ -10,8 +11,8 @@ import transiciones from "./pictures/transiciones.jpg";
 import wave from "./pictures/wave.jpg";
 
 /**
- * The start's banners: the slides of the update card (changelog.ts) of the running version that are
- * about video, for a week after that version first ran on this computer, or until each is closed.
+ * The start's banners: slides of Nyxs Video's update card (changelog.ts; Nyxs Code's in the versions
+ * from before it had one) of the running version, for a week after that version first ran on this computer, or until each is closed.
  */
 
 interface Banner {
@@ -25,6 +26,7 @@ interface Banner {
 
 /** Each version's, written with its update card. A version that isn't here shows none. */
 const BANNERS: Record<string, Banner[]> = {
+  "0.9.25": [{ slide: 0, line: "newsOwnApp", picture: cover, position: "center" }],
   "0.9.22": [{ slide: 0, line: "newsTransitions", picture: transiciones, position: "center" }],
   "0.9.21": [
     { slide: 1, line: "newsMove", picture: mover, position: "center" },
@@ -100,7 +102,10 @@ export function useNews(version: string | null): NewsItem[] {
     const banners = bannersOf(version);
     // The changelog is half a megabyte: read only when there is something of it to show.
     const slides = banners.length
-      ? import("@/lib/changelog").then((m) => m.CHANGELOG.find((e) => e.version === version)?.card?.slides ?? [])
+      ? import("@/lib/changelog").then((m) => {
+          const entry = m.CHANGELOG.find((e) => e.version === version);
+          return (entry?.videoCard ?? entry?.card)?.slides ?? [];
+        })
       : Promise.resolve([]);
     const lang = getLanguage();
     void slides.then(

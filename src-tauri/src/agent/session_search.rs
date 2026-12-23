@@ -294,8 +294,9 @@ fn search_blocking(
     let mut ordered: Vec<(Candidate, String, bool)> = all
         .into_iter()
         .zip(metas)
+        .map(|(c, meta)| (c, meta.unwrap_or_default()))
+        .filter(|(_, meta)| !super::video_sessions::left_to_video(meta))
         .map(|(c, meta)| {
-            let meta = meta.unwrap_or_default();
             let title_match = !find_all(&fold(&session_title(&meta)), &needle.chars).is_empty();
             (c, meta, title_match)
         })

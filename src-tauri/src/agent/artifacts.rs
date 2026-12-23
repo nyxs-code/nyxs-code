@@ -28,7 +28,7 @@ pub(crate) const ARTIFACT_PATH: &str = "/__nyxs/artifact/";
 pub(crate) fn artifacts_root() -> Result<PathBuf, String> {
     match std::env::var("NYXS_PROJECTS_ROOT") {
         Ok(p) if !p.is_empty() => Ok(PathBuf::from(p).join(".artifacts")),
-        _ => Ok(account_scoped(home_dir()?.join(".nyxs")).join("artifacts")),
+        _ => Ok(account_scoped(app_home()?).join("artifacts")),
     }
 }
 
@@ -763,7 +763,7 @@ const MAX_GENERATED_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 fn generated_images_root() -> Result<PathBuf, String> {
     match std::env::var("NYXS_PROJECTS_ROOT") {
         Ok(p) if !p.is_empty() => Ok(PathBuf::from(p).join(".generated-images")),
-        _ => Ok(account_scoped(home_dir()?.join(".nyxs")).join("generated-images")),
+        _ => Ok(account_scoped(app_home()?).join("generated-images")),
     }
 }
 

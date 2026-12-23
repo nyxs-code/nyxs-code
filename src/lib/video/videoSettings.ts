@@ -1,10 +1,10 @@
 // Nyxs Video's own settings (Settings › Nyxs Video): what the editor, the export dialog, the
-// recorder and the captions start with. Kept per account in localStorage, and heard by every
-// window of the app through the `storage` event. Light copies keep their own switch
+// recorder and the captions start with. Kept per account in localStorage. Light copies keep their own switch
 // (lightCopies.ts), which the player already reads.
 
 import { useSyncExternalStore } from "react";
 import { accountKey } from "@/lib/accountScope";
+import type { PermissionMode } from "@/lib/configSchema";
 import { CAPTION_STYLE_IDS, type CaptionStyleId } from "./captionStyles";
 import type { RecordOptions } from "./recorder";
 import { TRACK_SIZES, type TrackSize } from "./trackHeights";
@@ -17,7 +17,13 @@ export const EXPORT_QUALITIES: ExportQuality[] = ["high", "medium", "low"];
 /** The export dialog's sizes, as a share of the video's. */
 export const EXPORT_SCALES = [2, 1, 0.75, 0.5, 0.25];
 
+/** The permission modes, from the one that never asks. */
+export const PERMISSION_MODES: PermissionMode[] = ["skip", "auto", "acceptEdits", "ask", "plan"];
+
 export interface VideoSettings {
+  /** The mode every chat works in. The agent never asks unless the user chose otherwise: it starts
+   *  with "skip", whatever Nyxs Code uses. */
+  permissionMode: PermissionMode;
   /** The timeline's magnet when a video opens. */
   snapping: boolean;
   /** The tracks' size for a video opened the first time; each video keeps its own after. */
@@ -44,6 +50,7 @@ export interface VideoSettings {
 }
 
 export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
+  permissionMode: "skip",
   snapping: true,
   trackSize: "m",
   safeAreas: false,
@@ -74,6 +81,7 @@ export function sanitizeVideoSettings(raw: unknown): VideoSettings {
   const rec = (s.record && typeof s.record === "object" ? s.record : {}) as Record<string, unknown>;
   const pick = <T>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
   return {
+    permissionMode: pick(s.permissionMode, PERMISSION_MODES, d.permissionMode),
     snapping: bool(s.snapping, d.snapping),
     trackSize: pick(s.trackSize, TRACK_SIZES, d.trackSize),
     safeAreas: bool(s.safeAreas, d.safeAreas),
@@ -150,29 +158,16 @@ export function setVideoSettings(patch: Partial<VideoSettings>): void {
   notify();
 }
 
-/** Another window saved them. */
-function onStorage(e: StorageEvent) {
-  if (e.key !== accountKey(KEY)) return;
-  current = null;
-  notify();
-}
-
-function subscribe(l: () => void): () => void {
-  if (!listeners.size && typeof window !== "undefined") window.addEventListener("storage", onStorage);
+/** Calls `l` whenever the settings change. */
+export function subscribeVideoSettings(l: () => void): () => void {
   listeners.add(l);
   return () => {
     listeners.delete(l);
-    if (!listeners.size && typeof window !== "undefined") window.removeEventListener("storage", onStorage);
   };
 }
 
-/** Calls `l` whenever the settings change, here or in another window. */
-export function subscribeVideoSettings(l: () => void): () => void {
-  return subscribe(l);
-}
-
 export function useVideoSettings(): VideoSettings {
-  return useSyncExternalStore(subscribe, getVideoSettings, getVideoSettings);
+  return useSyncExternalStore(subscribeVideoSettings, getVideoSettings, getVideoSettings);
 }
 
 /** Test hook: forgets the copy in memory. */

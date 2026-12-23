@@ -98,18 +98,18 @@ export const TEMPLATE_TOOLS: VideoToolDef[] = [
 ];
 
 /** `create_project` with a template: files by slot id, or in order, and the texts by key. */
-export async function projectFromTemplate(input: Json, ctx: VideoCallContext, workspace: string): Promise<{ made: MadeFromTemplate; note: string }> {
+export async function projectFromTemplate(input: Json, workspace: string): Promise<{ made: MadeFromTemplate; note: string }> {
   const template = await templateOf(input.template);
   if (template.broken) throw new VideoToolError(`The template "${template.name}" can't be read.`);
   const given = input.files;
   const files: Record<string, string> = {};
   if (Array.isArray(given)) {
     if (given.length > template.slots.length) throw new VideoToolError(`${given.length} files for ${template.slots.length} places. ${describe(template)}`);
-    given.forEach((path, i) => (files[template.slots[i].id] = absolute(ctx, workspace, String(path))));
+    given.forEach((path, i) => (files[template.slots[i].id] = absolute(workspace, String(path))));
   } else if (given && typeof given === "object") {
     for (const [slot, path] of Object.entries(given)) {
       if (!template.slots.some((s) => s.id === slot)) throw new VideoToolError(`The template has no file "${slot}". ${describe(template)}`);
-      files[slot] = absolute(ctx, workspace, String(path));
+      files[slot] = absolute(workspace, String(path));
     }
   }
   const texts = input.texts && typeof input.texts === "object" && !Array.isArray(input.texts) ? Object.fromEntries(Object.entries(input.texts).map(([k, v]) => [k, String(v)])) : {};

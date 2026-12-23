@@ -8,7 +8,7 @@ vi.mock("@/lib/ipc", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined), emitTo: vi.fn(async () => undefined) }));
 
 import { LIBRARY_TABS } from "@/components/video/library/libraryTab";
-import { SHARED_PAGES, VIDEO_PAGES } from "@/components/videoApp/settings/videoSettingsNav";
+import { APP_PAGES, VIDEO_PAGES } from "@/components/videoApp/settings/videoSettingsNav";
 import { VIDEO_TOOLS } from "@/lib/videoTools";
 import { VIEW_TOOLS_OPEN } from "../appCommands";
 import { editorCommand, EDITOR_COMMANDS } from "../commands";
@@ -125,15 +125,15 @@ describe("everything the interface does, the agent can do", () => {
     expect([...new Set(ways)].map(problem).filter(Boolean)).toEqual([]);
   });
 
-  it("only three things are left to the user", () => {
-    expect(Object.keys(USER_ONLY)).toEqual(["record", "publish", "account"]);
+  it("only four things are left to the user", () => {
+    expect(Object.keys(USER_ONLY)).toEqual(["record", "publish", "account", "permissions"]);
   });
 });
 
 describe("whatever can be opened, the agent opens", () => {
   it("the window's pages, Settings' pages and the panels' tabs", () => {
     expect(editorCommand("app.page")?.args).toBe(`{page: ${WINDOW_PAGES.map((p) => `"${p}"`).join("|")}}`);
-    expect(Object.values(SETTINGS_PAGES).sort()).toEqual([...VIDEO_PAGES, ...SHARED_PAGES].sort());
+    expect(Object.values(SETTINGS_PAGES).sort()).toEqual([...VIDEO_PAGES, ...APP_PAGES].sort());
     const view = tools.get("set_view")!.inputSchema.properties as Record<string, { enum?: string[] }>;
     expect(view.media_tab.enum).toEqual([...LIBRARY_TABS]);
     expect(view.inspector_tab.enum).toEqual([...INSPECTOR_TABS]);
@@ -147,12 +147,12 @@ describe("whatever can be opened, the agent opens", () => {
     expect(wanted.filter((name) => !(VIEW_TOOLS_OPEN as readonly string[]).includes(name))).toEqual([]);
   });
 
-  it("every setting of Nyxs Video is one of settings.set's", async () => {
+  it("every setting of Nyxs Video is one of settings.set's, but the one only the user changes", async () => {
     const read = await editorCommand("settings.read")!.run!({ ctx: {}, input: {}, host: {} as never });
     const told = Object.keys(JSON.parse(read) as object);
     const flat = Object.entries(DEFAULT_VIDEO_SETTINGS).flatMap(([key, value]) => (value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value).map((k) => `${key}${k[0].toUpperCase()}${k.slice(1)}`) : [key]));
     const camel = told.map((key) => key.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()));
-    expect(flat.filter((key) => !camel.includes(key))).toEqual([]);
+    expect(flat.filter((key) => !camel.includes(key))).toEqual(["permissionMode"]);
     const { args } = editorCommand("settings.set")!;
     expect(told.filter((key) => !args.includes(`${key}?`))).toEqual([]);
   });

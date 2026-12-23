@@ -19,6 +19,7 @@ import type { ActivityEvent } from "./agentActivity";
 import { newAgentId, withStoppedNote } from "./orchestrator";
 import { getWorkflowStore } from "./workflowSession";
 import { BROWSER_TOOLS, builtinBrowserToolName } from "./browserTools";
+import { videoToolsOn } from "./agentFeatures";
 import { BUILTIN_VIDEO_TOOL_NAMES, loadVideoTools } from "./videoToolCatalog";
 import { helperProgressSummarizer, trackSubagentProgress, type ProgressTracker } from "./subagentProgress";
 import { withWorktree, worktreeSupported } from "./worktree";
@@ -230,8 +231,8 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
   };
 
   return async ({ prompt, subagentType, model: modelOverride, fork, signal: taskSignal, detachable = false, onUsage: onSubUsage, onActivity, reflect = true }) => {
-    // Its tools are built here, and the video ones load apart from the app (a turn's are in by now).
-    await loadVideoTools();
+    // Its tools are built here, and Nyxs Video's load apart from the app (a turn's are in by now).
+    if (videoToolsOn()) await loadVideoTools();
     let subModelId = modelOverride;
     const wfStore = getWorkflowStore(ctx.chatId);
     const wfId = newAgentId();

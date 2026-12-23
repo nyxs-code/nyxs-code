@@ -2,9 +2,8 @@ import { invoke } from "@/lib/ipc";
 import { rememberClaudeMemoryDir } from "./claudeMemoryDir";
 import { dueNotesText } from "./memory/dueNotes";
 import type { DueNote } from "./memory/memoryStore";
-import { userNyxsDir } from "./paths";
+import { homeFolderName, userNyxsDir } from "./paths";
 import { loadPluginRawSkills } from "./plugins/pluginSkills";
-import { VIDEO_SKILL } from "./video/videoSkill";
 import { MODS_SKILL } from "./mods/skill/modsSkill";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -149,9 +148,9 @@ export async function loadProjectMemoryBundle(
   try {
     const global = await readRawFile(`${await userNyxsDir()}/NYXS.md`);
     if (global.trim()) {
-      const part = `## Personal instructions (~/.nyxs/NYXS.md)\n\n${global.trim()}`;
+      const part = `## Personal instructions (~/${homeFolderName()}/NYXS.md)\n\n${global.trim()}`;
       parts.unshift(part);
-      files.unshift({ name: "~/.nyxs/NYXS.md", chars: part.length });
+      files.unshift({ name: `~/${homeFolderName()}/NYXS.md`, chars: part.length });
     }
   } catch {
     /* no home directory */
@@ -243,7 +242,6 @@ Apply ONLY safe, behavior-preserving cleanups with Edit/MultiEdit. Skip anything
 ## Step 4 — Report
 Summarize what you changed and why, and list anything you intentionally left untouched (with the reason).`,
   },
-  VIDEO_SKILL,
   MODS_SKILL,
 ];
 

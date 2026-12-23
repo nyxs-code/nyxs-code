@@ -115,6 +115,32 @@ fn asset_protocol_is_limited_to_app_data() {
     }
 }
 
+/// Each app shows the pictures of its own folder, and neither's bridge or run files.
+#[test]
+fn asset_protocol_covers_the_folders_of_both_apps_alike() {
+    use crate::app_kind::AppKind;
+    let scope = &security()["assetProtocol"]["scope"];
+    let of = |kind: AppKind| -> Vec<String> {
+        let prefix = format!("$HOME/{}/", kind.dir_name());
+        scope["allow"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str()?.strip_prefix(&prefix).map(str::to_string))
+            .collect()
+    };
+    assert!(!of(AppKind::Code).is_empty());
+    assert_eq!(of(AppKind::Code), of(AppKind::Video));
+    let deny = scope["deny"].as_array().unwrap();
+    for private in [
+        "$HOME/.nyxs/mcp-bridge*",
+        "$HOME/.nyxs-video/mcp-bridge*",
+        "$HOME/.nyxs/run/**",
+    ] {
+        assert!(deny.iter().any(|d| d == private), "{private}");
+    }
+}
+
 #[test]
 fn http_capability_allows_providers_and_lan_but_not_cleartext_internet() {
     let scope = HttpScope::load();

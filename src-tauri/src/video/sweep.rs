@@ -83,7 +83,7 @@ pub fn sweep_workspace(workspace: &str) {
         }
         last.insert(workspace.to_string(), Instant::now());
     }
-    let Some(root) = crate::project_paths::project_feature_dir(workspace, "video") else {
+    let Some(root) = crate::project_paths::video_feature_dir(workspace, "video") else {
         return;
     };
     let Ok(projects) = fs::read_dir(&root) else {

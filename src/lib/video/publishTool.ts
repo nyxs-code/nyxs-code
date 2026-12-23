@@ -105,15 +105,15 @@ const SLOT_SCHEMA = {
   additionalProperties: false,
 };
 
-const resolver = (workspace: string, ctx: VideoCallContext) => (path: string) => {
+const resolver = (workspace: string) => (path: string) => {
   if (!path || /^([a-zA-Z]:[\\/]|[\\/])/.test(path)) return path;
-  return ctx.resolve ? ctx.resolve(path) : `${workspace.replace(/[\\/]+$/, "")}/${path}`;
+  return `${workspace.replace(/[\\/]+$/, "")}/${path}`;
 };
 
 async function savePackageTool(input: Json, ctx: VideoCallContext): Promise<VideoToolResult> {
   const workspace = workspaceFor(ctx);
   const old = input.id === undefined ? emptyPackage() : await find(workspace, input.id);
-  const next = applyPackageInput(old, input, resolver(workspace, ctx));
+  const next = applyPackageInput(old, input, resolver(workspace));
   if (!next.videoPath) throw new VideoToolError("Pass video_path: the finished MP4, as render returned it.");
   const saved = await savePackage(workspace, next);
   const taken = saved.visibility === "scheduled" && saved.publishAt ? slotTakenBy(await listPackages(workspace), saved.id, saved.publishAt) : undefined;
@@ -226,7 +226,7 @@ export const PUBLISH_TOOLS: VideoToolDef[] = [
   {
     name: "publish_review",
     description:
-      "Opens the publish dialog on a prepared video, for the user to read and upload it themselves. Only they can press its button: you can't upload, schedule on YouTube or confirm for them, so don't try it any other way (not in the browser either). It returns at once; see what they did with publish_list.",
+      "Opens the publish dialog on a prepared video, for the user to read and upload it themselves. Only they can press its button: you can't upload, schedule on YouTube or confirm for them, so don't try it any other way. It returns at once; see what they did with publish_list.",
     inputSchema: schema({ id: { type: "string" } }, ["id"]),
     readOnly: false,
     run: async ({ id }, ctx) => {

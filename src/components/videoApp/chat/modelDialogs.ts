@@ -1,6 +1,5 @@
 // The model menus of Nyxs Video (the chat's and the start's) connect providers and manage models
-// in this window: Nyxs' window, where Settings lives, may be hidden or not open at all. Shown by
-// VideoModelDialogs, mounted once in the window.
+// in a dialog over what the user is doing. Shown by VideoModelDialogs, mounted once in the window.
 
 export type ModelDialog = "providers" | "models" | null;
 

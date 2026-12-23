@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const merged = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+const app = vi.hoisted(() => ({ video: false }));
+vi.mock("@/lib/appKind", () => ({ isVideoApp: () => app.video }));
 const write = vi.hoisted(() => vi.fn(async () => ({})));
 vi.mock("@/lib/settingsRuntime", () => ({
   getMergedSnapshot: () => merged.value,
@@ -24,6 +26,7 @@ const key = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey
 
 beforeEach(() => {
   merged.value = {};
+  app.video = false;
   write.mockClear();
 });
 
@@ -34,6 +37,12 @@ describe("desktop settings", () => {
     merged.value = { desktop: { tray: false, keepAwake: true } };
     expect(ds.trayEnabled()).toBe(false);
     expect(ds.keepAwakeEnabled()).toBe(true);
+  });
+
+  it("has no tray in Nyxs Video, whatever the copied settings say", () => {
+    app.video = true;
+    merged.value = { desktop: { tray: true } };
+    expect(ds.trayEnabled()).toBe(false);
   });
 
   it("uses the default Quick Entry shortcut until one is chosen, and none when cleared", () => {

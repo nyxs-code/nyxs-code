@@ -47,7 +47,6 @@ import {
 import { listProjects, readTimeline, writeTimeline, type VideoProjectInfo } from "./videoApi";
 import { currentReply, isVideoChatOnScreen, onVideoChatTurn, resetVideoChatsForTests, stopVideoChat, videoChatStopped, videoChatTurn, workspaceOfVideoChat } from "./videoChats";
 import { appendSteps, openSteps, putVersionBack, saveVersion, versionDocument, versionFiles, writeWithSteps } from "./videoHistory";
-import { videoToolsRelayed } from "./toolRelay";
 
 export { chatInPlanMode, isVideoChatOnScreen, noteVideoChatTurn, setVideoAgentStopper, setVideoChatContext } from "./videoChats";
 
@@ -162,8 +161,6 @@ export interface VideoCallContext {
   toolCallId?: string;
   /** Makes a file edit revertible (rewind), before it happens. */
   trackEdit?: (absolutePath: string) => Promise<void>;
-  /** Makes a path the model gave absolute. */
-  resolve?: (path: string) => string;
   /** Set inside a batch: its edits are one undo step. */
   txn?: string;
 }
@@ -520,7 +517,6 @@ function missingProject(projects: VideoProjectInfo[], asked?: string): VideoTool
  *  background gets the view for when the user goes there, and edits headless until then, since
  *  the one live editor may be showing the user something else. */
 export async function openProjectFor(ctx: VideoCallContext, slug: string, at: { compositionId?: string; frame?: number } = {}): Promise<VideoTarget> {
-  refuseOutsideEditor();
   const workspace = workspaceFor(ctx);
   const projects = await listProjects(workspace);
   if (!projects.some((p) => p.slug === slug)) throw missingProject(projects, slug);
@@ -533,18 +529,11 @@ export async function openProjectFor(ctx: VideoCallContext, slug: string, at: { 
   return target;
 }
 
-/** The window that relays the tools (Nyxs' main one) never runs one against a document: Nyxs
- *  Video's window owns it, and a second copy here would be a second writer of timeline.json. */
-function refuseOutsideEditor(): void {
-  if (videoToolsRelayed()) throw new VideoToolError("Video tools run in Nyxs Video's window, not here. Call the tool again.");
-}
-
 /** The chat's project, the way a tool call needs it. A chat that never opened one takes what the
  *  editor shows, else the project this folder left open or its only one (opening the view).
  *  Once bound, the panel isn't brought back: if the user closed it, that stands, and the agent
  *  keeps working out of sight until it calls open_project. */
 export async function targetFor(ctx: VideoCallContext): Promise<VideoTarget> {
-  refuseOutsideEditor();
   const workspace = workspaceFor(ctx);
   const bound = bindings.get(chatKey(ctx));
   if (bound && norm(bound.workspace) === norm(workspace)) return targetOf(bound);
@@ -597,7 +586,7 @@ export function noteSeen(ctx: VideoCallContext, t: VideoTarget): void {
 /**
  * The editor changed the document by itself (it added a file that appeared in media/, most often one an agent's tool
  * just wrote: a narration, music, a sound): no chat counts that as someone else's edit. Before, the next call of the
- * agent that wrote the file read "the user or another session edited it" and stopped to look (short 15, 2026-12-10).
+ * agent that wrote the file read "the user or another chat edited it" and stopped to look (short 15, 2026-12-10).
  */
 export function followEditor(before: Timeline, after: Timeline): void {
   if (before === after) return;
@@ -608,7 +597,7 @@ export function followEditor(before: Timeline, after: Timeline): void {
 function staleNote(ctx: VideoCallContext, t: VideoTarget): string {
   const seen = lastSeen.get(seenKey(ctx, t));
   // By content: a reload of what this chat wrote is a new object and no news.
-  return seen && seen !== t.timeline() && serializeTimeline(seen) !== serializeTimeline(t.timeline()) ? "Note: the document changed since your last call (the user or another session edited it): snapshot if you need to see how.\n" : "";
+  return seen && seen !== t.timeline() && serializeTimeline(seen) !== serializeTimeline(t.timeline()) ? "Note: the document changed since your last call (the user or another chat edited it): snapshot if you need to see how.\n" : "";
 }
 
 /**
@@ -786,7 +775,7 @@ export function logSlowShaders(workspace: string, slug: string, ms: number): voi
   logVideoEvent(workspace, slug, {
     level: "error",
     source: "scene",
-    message: `${SLOW_SHADERS} ${(ms / 1000).toFixed(1)} s to build a scene's WebGL shaders, and the user's whole Nyxs window stood frozen meanwhile. It happens again on every edit of them. Make the shader smaller before you go on (guide, topic "webgl").`,
+    message: `${SLOW_SHADERS} ${(ms / 1000).toFixed(1)} s to build a scene's WebGL shaders, and the user's whole window stood frozen meanwhile. It happens again on every edit of them. Make the shader smaller before you go on (guide, topic "webgl").`,
   });
 }
 

@@ -6,20 +6,21 @@ import { TopCard } from "@/components/ui/top-card";
 import { useTranslations } from "@/lib/i18n";
 import { finishBeforeClose } from "@/lib/beforeClose";
 import { answerGuard, endWaiting, guardWork, isBusy, useWorkGuard } from "@/lib/workGuard";
-import { isQuitting, trayEnabled } from "@/lib/desktopSettings";
-import { invoke } from "@/lib/ipc";
+import { isQuitAgreed, isQuitting, trayEnabled } from "@/lib/desktopSettings";
+import { otherAppName, tellWorking, thisAppName } from "@/lib/otherApp";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-const videoAppOpen = () => invoke<boolean>("video_app_is_open").catch(() => false);
-
-/** Closing the window, or an update's restart, with turns in progress: asks whether to go ahead,
- *  wait for them to end or cancel, and while it waits says so in a card under the title bar.
- *  How many sessions are working comes from useStreamingChats. */
+/** Closing the window, or an update's restart, with work in progress: asks whether to go ahead,
+ *  wait for it to end or cancel, and while it waits says so in a card under the title bar. An
+ *  update also says that the other app, if it's open, closes with it. How many sessions are working
+ *  comes from useStreamingChats, and Nyxs Video's exports from useVideoJobs. */
 export function WorkGuard() {
   const t = useTranslations();
   const tw = t.workGuard;
   const g = useWorkGuard();
+  const working = g.busy > 0 || g.jobs > 0;
+  useEffect(() => tellWorking(working), [working]);
 
   // Every way to close the window (its X, Alt+F4, the taskbar) asks for it first. With the tray
   // icon on, closing only hides the window and Nyxs keeps running there; quitting on purpose
@@ -35,20 +36,18 @@ export function WorkGuard() {
       const unlisten = await win.onCloseRequested(async (e) => {
         // Never throws: a failing handler would leave the window impossible to close.
         try {
-          // Nyxs Video runs in this same program: closing Nyxs while it's open only hides Nyxs, as
-          // the tray does, and closing it later quits (video_window.rs).
-          if (!allowed && !isQuitting() && (trayEnabled() || (await videoAppOpen()))) {
+          if (!allowed && !isQuitting() && trayEnabled()) {
             e.preventDefault();
             void win.hide();
             return;
           }
-          if (allowed || !isBusy()) {
+          if (allowed || isQuitAgreed() || !isBusy()) {
             // The window goes once this answers: what was waiting to be saved is saved first.
             await finishBeforeClose();
             return;
           }
           e.preventDefault();
-          // Quitting from Nyxs Video with Nyxs hidden: the question needs Nyxs on screen.
+          // Quitting from the tray with the window hidden: the question needs it on screen.
           if (!(await win.isVisible())) await win.show();
           guardWork("quit", () => {
             allowed = true;
@@ -67,17 +66,32 @@ export function WorkGuard() {
     };
   }, []);
 
-  const count = String(g.busy);
+  const other = otherAppName();
+  const fill = (text: string, n: number) => text.replace("{count}", String(n));
+  const update = g.asking === "update";
+  const otherWorks = update && g.other.working;
+  /** Only the other app's closing to tell: nothing to wait for. */
+  const onlyOther = update && !working && !otherWorks;
+  const onlyTurns = g.busy > 0 && !g.jobs && !otherWorks;
+  const body = [
+    g.busy > 0 && fill(update ? tw.updateBody : tw.quitBody, g.busy),
+    g.jobs > 0 && fill(update ? tw.updateJobs : tw.quitJobs, g.jobs),
+    update && g.other.running && (otherWorks ? tw.otherWorking : tw.otherOpen).replace("{app}", other),
+  ].filter(Boolean).join(" ");
+  const waitingText =
+    g.busy > 0 && !g.jobs && !(g.waiting === "update" && g.other.working)
+      ? fill(g.waiting === "quit" ? tw.waitingQuit : tw.waitingUpdate, g.busy)
+      : (g.waiting === "quit" ? tw.waitingQuitWork : tw.waitingUpdateWork).replace("{app}", thisAppName());
   return (
     <>
       {g.asking && (
         <ConfirmDialog
-          title={tw.title}
-          message={(g.asking === "quit" ? tw.quitBody : tw.updateBody).replace("{count}", count)}
+          title={onlyOther ? tw.otherTitle.replace("{app}", other) : onlyTurns ? tw.title : tw.workTitle}
+          message={body}
           cancelLabel={t.modals.cancel}
-          alternative={{ label: g.asking === "quit" ? tw.quitAnyway : tw.updateNow, onClick: () => answerGuard("now") }}
-          confirmLabel={g.asking === "quit" ? tw.waitAndQuit : tw.updateWhenFree}
-          onConfirm={() => answerGuard("wait")}
+          alternative={onlyOther ? undefined : { label: update ? tw.updateNow : tw.quitAnyway, onClick: () => answerGuard("now") }}
+          confirmLabel={onlyOther ? tw.updateNow : update ? tw.updateWhenFree : tw.waitAndQuit}
+          onConfirm={() => answerGuard(onlyOther ? "now" : "wait")}
           onCancel={() => answerGuard("cancel")}
         />
       )}
@@ -85,7 +99,7 @@ export function WorkGuard() {
         <TopCard role="status">
           <Loader2 className="w-4 h-4 shrink-0 text-accent animate-spin" aria-hidden />
           <span className="text-[12px] text-text-200 leading-snug">
-            {(g.waiting === "quit" ? tw.waitingQuit : tw.waitingUpdate).replace("{count}", count)}
+            {waitingText}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <Button variant="ghost" onClick={() => endWaiting(false)}>

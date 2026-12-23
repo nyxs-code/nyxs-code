@@ -1,6 +1,7 @@
 // The agent's tools for the user's asset library of 3D models, textures and HDR skies
 // (src-tauri/src/video/asset_library.rs): look in the library first, then on Poly Haven (CC0) and
 // Sketchfab (CC BY 4.0), import what a story needs and review it before a render uses it.
+import { getCurrentUserId } from "@/lib/auth";
 import { invoke } from "@/lib/ipc";
 import type { VideoToolDef, VideoToolResult } from "@/lib/videoTools";
 import { VideoToolError } from "./agentEdits";
@@ -34,7 +35,7 @@ export type AssetCandidate = {
   error?: string;
 };
 
-export const assetLibrary = (request: Json) => invoke<Json>("video_asset_library", { request });
+export const assetLibrary = (request: Json) => invoke<Json>("video_asset_library", { request, userId: getCurrentUserId() });
 
 const line = (a: AssetLine) =>
   `${a.id} — ${a.name} (${a.kind}, ${a.license}${a.status === "ready" ? "" : ", PENDING review"})\n  use: ${a.use}${a.credit ? `\n  credit: ${a.credit}` : ""}${a.tags.length ? `\n  tags: ${a.tags.slice(0, 10).join(", ")}` : ""}`;
@@ -86,6 +87,7 @@ async function webSearchTool(input: Json): Promise<VideoToolResult> {
     parts.push(`${site === "polyhaven" ? "Poly Haven (CC0)" : "Sketchfab (CC BY 4.0, downloadable)"}: ${found.length ? "" : "nothing."}`);
     parts.push(...found.map(candidateText));
   }
+  if (r.sketchfabToken === false) parts.push("Sketchfab's can't be brought yet: they need the user's API token, pasted once in Nyxs Video, Settings › Audio and voice. Take one from Poly Haven, or tell the user.");
   parts.push("Nothing was downloaded. Look at the thumbnails, pick, then asset_import.");
   return { text: parts.join("\n") };
 }
@@ -94,18 +96,8 @@ async function importTool(input: Json): Promise<VideoToolResult> {
   const site = String(input.site ?? "");
   const ref = String(input.ref ?? "").trim();
   if (!ref) throw new VideoToolError("ref: the Poly Haven name or the Sketchfab uid, as asset_web_search gave it.");
-  const r = await assetLibrary({ action: "import", site, ref, ...(typeof input.answer === "string" ? { answer: input.answer } : {}) });
+  const r = await assetLibrary({ action: "import", site, ref });
   if (r.inLibrary) return { text: `Already in the library:\n${line(r.inLibrary as AssetLine)}` };
-  if (typeof r.script === "string") {
-    return {
-      text: [
-        `Checked on Sketchfab: CC BY 4.0, downloadable, no sign of a game.\n${candidateText(r.candidate as AssetCandidate)}`,
-        "Now, in the built-in browser, on a tab already at https://sketchfab.com (navigate there first if needed; don't navigate it again until this is done), run this with eval and pass what it returns, as it is, to asset_import with the same ref as answer:",
-        r.script,
-        'If it returns {"login":true}, ask the user to sign in to Sketchfab in the built-in browser, then start over.',
-      ].join("\n\n"),
-    };
-  }
   const a = r.asset as AssetLine;
   const next =
     a.status === "ready"
@@ -158,12 +150,11 @@ export const ASSET_TOOLS: VideoToolDef[] = [
   {
     name: "asset_import",
     description:
-      "Brings a Poly Haven or Sketchfab asset into the library, one at a time. Poly Haven: fetched whole at once. Sketchfab, in two steps: with only ref it checks the model again and gives a script to run with eval in the built-in browser on sketchfab.com (the user's own session); then call again with ref and answer (what the script returned) to download it. Models come PENDING until asset_library review. CC0 and CC BY 4.0 go in without asking the user; never NC, ND or paid.",
+      "Brings a Poly Haven or Sketchfab asset into the library, one at a time. A Sketchfab model's licence and page are checked again first, and it needs the user's API token, saved in Nyxs Video's settings: without it, the answer says so. Models come PENDING until asset_library review. CC0 and CC BY 4.0 go in without asking the user; never NC, ND or paid.",
     inputSchema: schema(
       {
         site: { type: "string", enum: ["polyhaven", "sketchfab"] },
         ref: { type: "string", description: "Poly Haven's name (clean_asphalt) or Sketchfab's uid." },
-        answer: { type: "string", description: "Sketchfab, second step: what the browser script returned." },
       },
       ["site", "ref"],
     ),

@@ -1,16 +1,18 @@
 import { invoke } from "@/lib/ipc";
 import { agentFailed, agentNoReply, endOfStderr, noUserMessage } from "./agentCli";
 import { appendPromptFor, ClaudeCodeAuthError } from "./claudeCode";
+import { isVideoApp } from "./appKind";
 import { LocalizedError } from "./localizedError";
 import { BROWSER_MCP_SERVER } from "./browserTools";
-import { CLI_VIDEO_PROMPT, VIDEO_MCP_SERVER } from "./videoToolCatalog";
+import { appHas, artifactToolsOn, browserToolsOn, chatVisualsOn, CLAUDE_CODE_TOOLS_OFF_IN_VIDEO, codeSearchOn, computerToolOn, musicToolOn, videoToolsOn, whatsappToolOn } from "./agentFeatures";
+import { cliVideoAppPrompt, VIDEO_USER_TRUST } from "./prompts/videoApp";
+import { VIDEO_MCP_SERVER } from "./videoToolCatalog";
 import { CLI_SESSIONS_PROMPT as CLAUDE_SESSIONS_PROMPT, SESSIONS_MCP_SERVER } from "./sessionTools";
 import { mcpNamer, projectPromptFor } from "./projects/projectPrompt";
 import { projectRoleOf } from "./projects/projectDirectory";
 import { unrelatedTaskPolicy, unrelatedTaskPrompt } from "./unrelatedTask";
 import { getMergedSnapshot, settingsFor } from "./settingsRuntime";
 import { worktreeConfigAccepted } from "./cliTrust";
-import { computerUseEnabled, musicToolEnabled, whatsappEnabled } from "./featureSettings";
 import { COMPUTER_MCP_SERVER } from "@/tools/Computer/actions";
 import { MUSIC_MCP_SERVER } from "@/tools/Music/tool";
 import { IMAGE_GEN_MCP_SERVER, imageGenAvailable } from "@/tools/ImageGen/tool";
@@ -24,7 +26,6 @@ import { isGoogleWorkspaceMcp } from "./mcpElicitation";
 import { claudeCodeAuth, claudeCodeKeepsGoogleData, withheldGoogleNote } from "./googleDataPolicy";
 import { priceForModel, costFromPrice } from "./pricing";
 import { VISUAL_PREVIEW_PROMPT } from "./prompts/visualPreview";
-import { artifactsEnabled, inlineVisualsEnabled } from "./capabilitySettings";
 import { autoMemoryEnabled } from "./memorySettings";
 import { LANGUAGE_RULE } from "./prompts/languageRule";
 import { currentUserProfilePrompt } from "./prompts/userProfile";
@@ -521,7 +522,7 @@ async function startOrTake(t: ClaudeCodeTurn, resumeId: string | undefined, resu
   const noTools = !workspace;
   const ephemeral = Boolean(t.ephemeral);
   // Ultracode (dynamic-workflow orchestration) for the chat's own turns, not background helpers.
-  const ultracode = !noTools && !ephemeral && ultracodeOn() && ultracodeAvailableFor(t.model.apiModel);
+  const ultracode = !noTools && !ephemeral && appHas("workflow") && ultracodeOn() && ultracodeAvailableFor(t.model.apiModel);
   // Every turn reads these, also one that reuses its live process: they start together, so the
   // wait before the message goes is the slowest read rather than their sum.
   const userProfileRead = ephemeral ? Promise.resolve("") : currentUserProfilePrompt();
@@ -543,34 +544,34 @@ async function startOrTake(t: ClaudeCodeTurn, resumeId: string | undefined, resu
   const sandbox = remoteHostOf(workspace) ? "off" : claudeCodeSandboxMode(settings);
   const compactWindow = ephemeral ? null : claudeCodeCompactWindow(settings);
   // The built-in browser, under the same setting as for the other models.
-  const allowPreview = (settings as { allowPreview?: boolean }).allowPreview !== false;
+  const browser = !noTools && browserToolsOn(settings);
   // The user's sessions too: without them, Claude answered "create
   // a new session" with one of its own sub-agents, which the user never sees in Recents.
-  const sessions = !noTools && !ephemeral && !!t.chatKey;
+  const sessions = !noTools && !ephemeral && !!t.chatKey && appHas("sessions");
   // The desktop (Computer tool), under its setting, as for the other models.
-  const computer = !noTools && !ephemeral && computerUseEnabled();
-  // The video editor, as the built-in models have it.
-  const video = !noTools && !ephemeral && (settings as { allowVideoTools?: boolean }).allowVideoTools !== false;
+  const computer = !noTools && !ephemeral && computerToolOn();
+  // The video editor, for Nyxs Video's agent.
+  const video = !noTools && !ephemeral && videoToolsOn();
   const hostedMcp = [
-    ...(!noTools && allowPreview ? [BROWSER_MCP_SERVER] : []),
+    ...(browser ? [BROWSER_MCP_SERVER] : []),
     ...(sessions ? [SESSIONS_MCP_SERVER] : []),
     // The user's artifacts: they open beside this chat.
     ...(sessions ? [ARTIFACTS_MCP_SERVER] : []),
     ...(computer ? [COMPUTER_MCP_SERVER] : []),
     ...(video ? [VIDEO_MCP_SERVER] : []),
     // A chat without a folder can ask for music too; background helpers can't.
-    ...(!ephemeral && musicToolEnabled() ? [MUSIC_MCP_SERVER] : []),
+    ...(!ephemeral && musicToolOn() ? [MUSIC_MCP_SERVER] : []),
     // Pictures, with the user's OpenAI or Google key.
     ...(!noTools && !ephemeral && imageGenAvailable() ? [IMAGE_GEN_MCP_SERVER] : []),
     // The user's linked WhatsApp, once they turned it on in Plugins › Connectors › WhatsApp.
-    ...(!noTools && !ephemeral && whatsappEnabled() ? [WHATSAPP_MCP_SERVER] : []),
+    ...(!noTools && !ephemeral && whatsappToolOn() ? [WHATSAPP_MCP_SERVER] : []),
     // The project's code search, as the built-in models have it (retrieve_context).
-    ...(!noTools && !ephemeral && (settings as { rag?: { enabled?: boolean } }).rag?.enabled !== false ? [CODE_SEARCH_MCP_SERVER] : []),
+    ...(!noTools && !ephemeral && codeSearchOn(settings) ? [CODE_SEARCH_MCP_SERVER] : []),
   ];
   // The connectors the user signed in to in Nyxs (Gmail, Calendar…), which the CLI can't see.
   // Gmail and Calendar only when Claude Code runs under terms that don't train on them (an API
   // key, a Team or Enterprise plan; googleDataPolicy).
-  const hosted = noTools || ephemeral ? [] : [...hostedConnectors(hostedMcp)];
+  const hosted = noTools || ephemeral || !appHas("connectors") ? [] : [...hostedConnectors(hostedMcp)];
   const keepsGoogle = hosted.some(([, s]) => isGoogleWorkspaceMcp(s.url)) && claudeCodeKeepsGoogleData(await claudeCodeAuth());
   const nyxsConnectors = hosted.filter(([, s]) => keepsGoogle || !isGoogleWorkspaceMcp(s.url)).map(([name]) => name);
   const withheldGoogle = keepsGoogle ? [] : hosted.filter(([, s]) => isGoogleWorkspaceMcp(s.url)).map(([, s]) => s.name);
@@ -587,7 +588,7 @@ async function startOrTake(t: ClaudeCodeTurn, resumeId: string | undefined, resu
   const appendSystemPrompt = ephemeral
     ? null
     : appendPromptFor(
-        [LANGUAGE_RULE, USER_TRUST_PROMPT, ...(inlineVisualsEnabled(workspace) ? [VISUAL_PREVIEW_PROMPT] : []), ...(userProfile ? [userProfile] : []), ...(sessions ? [sessionIsAlone() ? "" : CLAUDE_SESSIONS_PROMPT, sessionIsAlone() || projectRoleOf(t.chatKey) ? "" : unrelatedTaskPrompt(unrelatedTaskPolicy(workspace), { createSession: `mcp__${SESSIONS_MCP_SERVER}__create_session`, proposeTask: `mcp__${SESSIONS_MCP_SERVER}__propose_task` }), artifactsEnabled(workspace) ? artifactsPrompt(`mcp__${ARTIFACTS_MCP_SERVER}__${CREATE_ARTIFACT_MCP_TOOL}`) : "", projectPromptFor(t.chatKey, mcpNamer(`mcp__${SESSIONS_MCP_SERVER}__`))].filter(Boolean) : []), ...(video ? [CLI_VIDEO_PROMPT] : []), ...(nyxsConnectors.length ? [connectorsPrompt(nyxsConnectors)] : []), ...(withheldGoogle.length ? [withheldGoogleNote(withheldGoogle)] : []), ...(noTools ? [] : [PR_CREATED_PROMPT])].join("\n\n"),
+        [LANGUAGE_RULE, video ? VIDEO_USER_TRUST : USER_TRUST_PROMPT, ...(chatVisualsOn(workspace) ? [VISUAL_PREVIEW_PROMPT] : []), ...(userProfile ? [userProfile] : []), ...(sessions ? [sessionIsAlone() ? "" : CLAUDE_SESSIONS_PROMPT, sessionIsAlone() || projectRoleOf(t.chatKey) ? "" : unrelatedTaskPrompt(unrelatedTaskPolicy(workspace), { createSession: `mcp__${SESSIONS_MCP_SERVER}__create_session`, proposeTask: `mcp__${SESSIONS_MCP_SERVER}__propose_task` }), artifactToolsOn(workspace) ? artifactsPrompt(`mcp__${ARTIFACTS_MCP_SERVER}__${CREATE_ARTIFACT_MCP_TOOL}`) : "", projectPromptFor(t.chatKey, mcpNamer(`mcp__${SESSIONS_MCP_SERVER}__`))].filter(Boolean) : []), ...(video ? [cliVideoAppPrompt((tool) => `mcp__${VIDEO_MCP_SERVER}__${tool}`)] : []), ...(nyxsConnectors.length ? [connectorsPrompt(nyxsConnectors)] : []), ...(withheldGoogle.length ? [withheldGoogleNote(withheldGoogle)] : []), ...(noTools || !appHas("git") ? [] : [PR_CREATED_PROMPT])].join("\n\n"),
         await memoryRead,
         remoteHostOf(workspace) && hostPlatform(workspace).os === "Windows" ? REMOTE_WINDOWS_PROMPT_LIMIT : undefined,
       );
@@ -596,7 +597,7 @@ async function startOrTake(t: ClaudeCodeTurn, resumeId: string | undefined, resu
   const sessionEnv = await sessionEnvRead;
   // The connectors of the user's claude.ai account load into every run otherwise, their tool
   // list and instructions with them; --strict-mcp-config doesn't reach them.
-  const connectors = (settings as { claudeAiConnectors?: boolean }).claudeAiConnectors === true;
+  const connectors = appHas("connectors") && (settings as { claudeAiConnectors?: boolean }).claudeAiConnectors === true;
   // The chat box's guess of the next message; background helpers have no chat box.
   const promptSuggestions = !ephemeral && (settings as { promptSuggestions?: boolean }).promptSuggestions !== false;
   // The folders the user added to the session (the composer's "Add folder"), on this PC only.
@@ -607,7 +608,8 @@ async function startOrTake(t: ClaudeCodeTurn, resumeId: string | undefined, resu
   const autoMemory = autoMemoryEnabled(workspace);
   // The settings' `env` goes under Nyxs' own variables; a project's only once it's trusted, as
   // `settings` already leaves it out. Claude Code adds its own settings.json's `env` itself.
-  const env = { ...(ephemeral ? {} : settingsEnv(settings)), NYXS_CLAUDE_CODE: "1", ...(connectors ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: "false" }), ...(autoMemory ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }), ...sessionEnv };
+  // Without connectors, Claude in Chrome neither, which the user may have on by default.
+  const env = { ...(ephemeral ? {} : settingsEnv(settings)), NYXS_CLAUDE_CODE: "1", ...(appHas("browser") ? {} : { CLAUDE_CODE_ENABLE_CFC: "false" }), ...(connectors ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: "false" }), ...(autoMemory ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }), ...sessionEnv };
   // The prompt goes in as a fingerprint: an edited NYXS.md starts a fresh process on the next turn.
   // So do the variables: `config` is kept in sessionStorage to find the process after a reload,
   // and a saved environment's values are often keys.
@@ -659,7 +661,7 @@ async function startOrTake(t: ClaudeCodeTurn, resumeId: string | undefined, resu
       await endRun(other);
     }
     await readyRemoteMachine(t);
-    proc = await spawnLive({ config, cwd: workspace, model: t.model.apiModel, resume: resumeId, resumeAt, fork, permissionMode, effort, noTools, ephemeral, hostedMcp, appendSystemPrompt, env, maxTurns: t.maxTurns, untrustedProject, promptSuggestions, sandbox, ultracode, compactWindow, addDirs });
+    proc = await spawnLive({ config, cwd: workspace, model: t.model.apiModel, resume: resumeId, resumeAt, fork, permissionMode, effort, noTools, ephemeral, hostedMcp, appendSystemPrompt, env, maxTurns: t.maxTurns, untrustedProject, promptSuggestions, sandbox, ultracode, compactWindow, addDirs, strictMcp: !appHas("connectors"), disallowedTools: isVideoApp() ? CLAUDE_CODE_TOOLS_OFF_IN_VIDEO : [] });
   }
   if (t.chatKey && proc.chatKey !== t.chatKey) {
     proc.chatKey = t.chatKey;

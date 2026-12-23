@@ -132,8 +132,8 @@ pub fn root() -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("NYXS_VIDEO_TEMPLATES").filter(|p| !p.is_empty()) {
         return Ok(PathBuf::from(dir));
     }
-    crate::project_paths::home_dir()
-        .map(|h| h.join(".nyxs").join("video-templates"))
+    crate::app_kind::video_store()
+        .map(|h| h.join("video-templates"))
         .ok_or_else(|| "Couldn't find the home folder for the templates.".to_string())
 }
 

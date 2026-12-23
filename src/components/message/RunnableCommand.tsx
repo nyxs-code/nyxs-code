@@ -77,7 +77,8 @@ function AnsiOutput({ text }: { text: string }) {
 
 /** The run's output as the terminal prints it, attached under the command. Follows the end
  *  unless the user scrolled up to read. */
-function RunOutput({ run, onOpen }: { run: Run; onOpen: () => void }) {
+/** `onOpen`: takes the shell to the Terminal view, where there is one. */
+function RunOutput({ run, onOpen }: { run: Run; onOpen?: () => void }) {
   const tx = useTranslations().messageExtra;
   const running = run.status === "running";
   const text = useMemo(
@@ -108,7 +109,7 @@ function RunOutput({ run, onOpen }: { run: Run; onOpen: () => void }) {
         {text ? <AnsiOutput text={text} /> : !running && <span className="text-text-400">{tx.noOutput}</span>}
         {running && !text && <span className="inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse bg-text-400" />}
       </pre>
-      {run.termId && (
+      {run.termId && onOpen && (
         // right-[5px] + the 1px border puts it in the same column as Copy in the box above.
         <button type="button" onClick={onOpen} aria-label={tx.openInTerminal} data-tooltip={tx.openInTerminal} className={cn(ICON_BUTTON, "absolute right-[5px] top-1")}>
           <Terminal className="h-3.5 w-3.5" />
@@ -289,7 +290,7 @@ export function RunnableCommand({
                 {box.rows.map((row, k) => renderRow(row, box.start + k))}
               </div>
             </div>
-            {run && <RunOutput run={run} onOpen={() => openInTerminal(run.termId)} />}
+            {run && <RunOutput run={run} onOpen={openView && (() => openInTerminal(run.termId))} />}
           </Fragment>
         );
       })}

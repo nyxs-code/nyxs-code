@@ -8,6 +8,8 @@
 //!   are stored as `%USERPROFILE%\AppData\...` and expanded with the process's environment, so
 //!   they follow `USERPROFILE` once those folders exist; on Linux they follow the XDG variables;
 //! - secrets go to `<dir>/secrets.json` instead of the OS keychain;
+//! - Nyxs Video (`--video`) shares the folder as the two installed apps share the user's: its
+//!   profile is `<dir>/webview-video` and its secrets `<dir>/secrets-video.json`;
 //! - no OS notifications and no global shortcut, which would reach the user's desktop.
 //!
 //! As a second guard, a build for these tests uses an identifier of its own (`e2e-native/build.mjs`):
@@ -17,7 +19,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use crate::app_kind::{self, AppKind};
+
 pub const ENV: &str = "NYXS_DATA_DIR";
+/// Where WebView2 keeps a window's profile, when this names a folder.
+pub const WEBVIEW_ENV: &str = "WEBVIEW2_USER_DATA_FOLDER";
 /// The identifier of the published app, whose data must never be used by a test run.
 const PRODUCTION_IDENTIFIER: &str = crate::identifier::IDENTIFIER;
 
@@ -32,12 +38,22 @@ pub fn active() -> bool {
     dir().is_some()
 }
 
+/// The folder of an app's WebView2 profile in a test run.
+pub fn webview_dir(kind: AppKind) -> Option<PathBuf> {
+    dir().map(|d| {
+        d.join(match kind {
+            AppKind::Code => "webview",
+            AppKind::Video => "webview-video",
+        })
+    })
+}
+
 /// Points the app's folders at the test data folder. Called first thing in `run()`, before any
 /// thread starts, so every later read of these variables sees the test folder.
 pub fn isolate() {
     let Some(dir) = dir() else { return };
     let home = dir.join("home");
-    let webview = dir.join("webview");
+    let webview = webview_dir(app_kind::current()).unwrap_or_else(|| dir.join("webview"));
     for d in [&home, &webview] {
         let _ = std::fs::create_dir_all(d);
     }
@@ -57,8 +73,8 @@ pub fn isolate() {
     }
     // A WebDriver run already gives WebView2 a temporary profile of its own (msedgedriver sets
     // this and reads its DevToolsActivePort file there): kept as it is.
-    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
-        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &webview);
+    if std::env::var_os(WEBVIEW_ENV).is_none() {
+        std::env::set_var(WEBVIEW_ENV, &webview);
     }
     for (var, sub) in [
         ("XDG_DATA_HOME", "xdg-data"),
@@ -77,7 +93,8 @@ pub fn isolate() {
 
 /// Stops a test run that would use the installed app's data folder (see the module notes).
 pub fn check_identifier(identifier: &str) {
-    if active() && cfg!(windows) && identifier == PRODUCTION_IDENTIFIER {
+    let production = app_kind::code_identifier(identifier) == PRODUCTION_IDENTIFIER;
+    if active() && cfg!(windows) && production {
         eprintln!(
             "[nyxs] {ENV} needs a build with its own identifier (e2e-native/tauri.e2e.conf.json); \
              this one would share the installed app's data folder. Exiting."
@@ -121,7 +138,17 @@ fn show_without_focus<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) {
 static SECRETS: Mutex<()> = Mutex::new(());
 
 fn secrets_path() -> Option<PathBuf> {
-    dir().map(|d| d.join("secrets.json"))
+    let dir = dir()?;
+    let code = dir.join("secrets.json");
+    if !app_kind::is_video() {
+        return Some(code);
+    }
+    // Nyxs Video starts from a copy of Nyxs Code's, once: the file is there from then on.
+    let video = dir.join("secrets-video.json");
+    if !video.exists() && std::fs::copy(&code, &video).is_err() {
+        let _ = std::fs::write(&video, "{}");
+    }
+    Some(video)
 }
 
 fn read_secrets(path: &PathBuf) -> BTreeMap<String, String> {

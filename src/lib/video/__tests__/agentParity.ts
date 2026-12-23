@@ -5,11 +5,13 @@
 // of the registry ("editor:clip.paste"), or something only the user does ("user:publish"). A button that runs a command
 // with `runVideoCommandHere` needs no line here: it already is the agent's. To add an action, prefer that.
 
-/** Decided by the user (2026-12-20). The agent leaves each of these ready and open; adding one more is theirs to decide. */
+/** Decided by the user (2026-12-20), but `permissions`, added when Nyxs Video got its own mode (2026-12-22). The agent leaves each
+ *  of these ready and open; adding one more is theirs to decide. */
 export const USER_ONLY = {
   record: "Starting to record the microphone, the camera or the screen: only a press of theirs does.",
   publish: "Uploading to YouTube: only their press in the publish dialog does.",
   account: "Connecting or leaving an account, and signing out.",
+  permissions: "Changing the permission mode, once they have restricted it: the agent would be giving itself leave. It reads it (preferences.read).",
 } as const;
 
 /** What the store does whose name already says what it is, wherever it's called. */
@@ -75,6 +77,7 @@ export const EDITS: Record<string, (string | string[])[]> = {
 
 /** What the interface does through `src/lib/video`, by the function's name. */
 export const DOES: Record<string, string | string[]> = {
+  setVideoSidebarWidth: "editor:app.sidebar",
   // The document.
   addClip: "add_clip",
   addCommentTo: "comment:add",
@@ -234,7 +237,6 @@ export const INVOKES: Record<string, string> = {
 export const PLUMBING: Record<string, string> = {
   // Functions of src/lib/video.
   applyEasing: "computes a curve to draw it",
-  applyVideoChatsState: "the chats' state, from Nyxs' window",
   askNyxsAboutVideo: "writes to the agent",
   cancelGesture: "Escape during a drag",
   cancelReframe: "a newer search for the face replaces the last",
@@ -272,20 +274,16 @@ export const PLUMBING: Record<string, string> = {
   splitWords: "splits a sample to draw its card",
   stopScenePreviews: "the smooth preview, by itself",
   stopVideoAgent: "the user's Stop, on the agent itself",
+  stopVideoChat: "the user's Stop, on the agent itself",
   tellNoMore: "a notice goes",
   // The player's.
   frameLoaded: "the player's page says it loaded",
   // The backend's.
   agent_prepare_video: "gets a file ready to preview it",
   system_memory_load: "how busy the computer is",
-  video_app_open: "Nyxs' window opens this one",
-  video_app_ready: "between the two windows",
-  video_app_show_main: "goes to Nyxs' window",
-  video_app_signed_out: "after signing out",
-  video_app_take_open: "between the two windows",
+  app_take_open: "what Nyxs Code asked to open here",
   video_frames: "pictures of the timeline",
   video_pictures: "pictures of the timeline",
-  video_relay_reply: "between the two windows",
   video_thumbnails: "pictures of the timeline",
   video_waveform: "pictures of the timeline",
 };

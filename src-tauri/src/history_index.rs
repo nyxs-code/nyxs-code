@@ -413,10 +413,21 @@ fn nyxs_sessions(
         }
         let session_topic = format!("session:nyxs:{id}");
         let meta_source = format!("nyxs-meta:{id}");
-        seen.insert(meta_source.clone());
         let Ok(file_meta) = entry.metadata() else {
+            seen.insert(meta_source);
             continue;
         };
+        // Not `seen`: what was indexed of it before goes. Its listed fields are kept in memory, so
+        // the file isn't read again on every sync.
+        let listed = crate::agent::listed_meta(
+            &entry.path().to_string_lossy(),
+            file_meta.len(),
+            mtime_ms(&file_meta) as u64,
+        );
+        if crate::agent::video_sessions::left_to_video(&listed) {
+            continue;
+        }
+        seen.insert(meta_source.clone());
         let mut title = title_of(tx, &session_topic);
         let mut state = states.get(&meta_source).cloned().unwrap_or_default();
         let stamp = stamp_of(&file_meta);
@@ -1305,6 +1316,24 @@ mod tests {
         // The user takes the delete back.
         fs::remove_file(f.root.join("nyxs/.deleted-sessions/s1")).unwrap();
         assert_eq!(f.search("walrus", None).len(), 2);
+    }
+
+    #[test]
+    fn a_chat_made_in_nyxs_video_is_not_in_nyxs_codes_history() {
+        let f = Fixture::new("video-chat");
+        let made = |mode: &str| {
+            format!(
+                r#"{{"title":"Walrus","createdAt":1797810234593,"videoProject":{{"workspace":"C:/v","slug":"clip"}}{mode}}}"#
+            )
+        };
+        f.write("nyxs/s1.jsonl", &nyxs_line("m1", "user", "walrus", 1));
+        f.write("nyxs/s1.meta.json", &made(""));
+        f.sync();
+        assert!(f.search("walrus", None).is_empty());
+        // One of Nyxs Code whose agent opened a video project.
+        f.write("nyxs/s1.meta.json", &made(r#","permissionMode":"ask""#));
+        f.sync();
+        assert!(!f.search("walrus", None).is_empty());
     }
 
     #[test]

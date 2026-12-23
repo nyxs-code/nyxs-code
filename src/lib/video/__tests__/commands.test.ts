@@ -33,6 +33,8 @@ vi.mock("@/lib/ipc", () => ({
   }),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
+// They read and change the app itself (its theme, its language): appPreferences.test.ts has them.
+vi.mock("../appPreferences", () => ({ PREFERENCE_COMMANDS: [] }));
 vi.mock("@/lib/video/videoOpen", () => ({
   OPEN_VIDEO_EVENT: "nyxs:open-video",
   takePendingVideoOpen: () => null,
@@ -157,6 +159,7 @@ function sampleFor(trackId: string): Record<string, Record<string, unknown>> {
     "app.page": { page: "library" },
     "app.closeProject": {},
     "app.folder": { path: "/other" },
+    "app.sidebar": { width: 300 },
     "app.settings": { page: "storage" },
     "app.stopWork": { kind: "sound" },
     "storage.read": {},

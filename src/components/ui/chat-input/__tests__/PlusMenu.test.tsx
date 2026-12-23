@@ -113,8 +113,8 @@ describe("the composer's + menu", () => {
     await waitFor(() => expect(state.toggled).toEqual([["theme-examples@official", true]]));
 
     // The search box narrows the list.
-    await user.type(screen.getByPlaceholderText("Search plugins"), "vid");
-    expect(screen.getAllByRole("menuitemcheckbox").map((r) => r.textContent)).toEqual(["VVideo editor"]);
+    await user.type(screen.getByPlaceholderText("Search plugins"), "brow");
+    expect(screen.getAllByRole("menuitemcheckbox").map((r) => r.textContent)).toEqual(["BBrowser"]);
   });
 
   it("opens the Plugins page from Manage plugins", async () => {

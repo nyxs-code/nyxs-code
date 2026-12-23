@@ -9,14 +9,14 @@ export interface AgentOpen {
 }
 
 /**
- * The agent's `open_project` and `create_project` run in this window and ask for the project with
- * `OPEN_VIDEO_EVENT`, which the Video view honors (it is mounted at the start too). This adds what
- * the view can't know: which chat asked, so the chat column shows that one, and its folder, which
- * the window switches to first when it is another (then asks again, once the view is on it). A
- * request from another chat while a project is open is left alone, as the view leaves it: that
+ * The agent's `open_project` and `create_project` ask for the project with `OPEN_VIDEO_EVENT`,
+ * which the Video view honors (it is mounted at the start too). This adds what the view can't know:
+ * which chat asked, so the column goes on with that one beside the new project, and its folder,
+ * which the window switches to first when it is another (then asks again, once the view is on it).
+ * A request from another chat while a project is open is left alone, as the view leaves it: that
  * agent edits without showing it.
  */
-export function useAgentOpen(chatId: string | undefined, workspace: string | null, setWorkspace: (ws: string) => void): AgentOpen | null {
+export function useAgentOpen(chatId: string | undefined, workspace: string | null, switchTo: (ws: string) => Promise<void>): AgentOpen | null {
   const [asked, setAsked] = useState<AgentOpen | null>(null);
   const live = useRef({ chatId, workspace });
   const again = useRef<VideoOpenRequest | null>(null);
@@ -38,12 +38,12 @@ export function useAgentOpen(chatId: string | undefined, workspace: string | nul
       const ws = workspaceOfVideoChat(req.chat);
       if (ws && ws !== folder) {
         again.current = req;
-        setWorkspace(ws);
+        void switchTo(ws);
       }
     };
     window.addEventListener(OPEN_VIDEO_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_VIDEO_EVENT, onOpen);
-  }, [setWorkspace]);
+  }, [switchTo]);
 
   return asked;
 }

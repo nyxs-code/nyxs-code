@@ -332,6 +332,8 @@ const handlers: Record<string, Handler> = {
   nyxs_write_settings: ({ source, workspace, json }, s) =>
     void s.settings.set(`${source}:${workspace ?? ""}`, String(json)),
   nyxs_headless_args: () => null,
+  apps_to_choose: () => false,
+  other_app_added: () => true,
   nyxs_set_account: () => null,
   nyxs_adopt_account_data: () => null,
   agent_allow_ui_path: () => null,

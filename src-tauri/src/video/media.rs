@@ -1071,11 +1071,9 @@ pub fn stage_more(workspace: &str, path: &str, bytes: &[u8]) -> Result<String, S
 
 fn staged_dir(workspace: &str) -> Result<PathBuf, String> {
     project::check_workspace(workspace)?;
-    Ok(
-        crate::project_paths::project_feature_dir(workspace, "video")
-            .ok_or_else(|| "Couldn't find the home folder for the video cache.".to_string())?
-            .join("incoming"),
-    )
+    Ok(crate::project_paths::video_feature_dir(workspace, "video")
+        .ok_or_else(|| "Couldn't find the home folder for the video cache.".to_string())?
+        .join("incoming"))
 }
 
 /// Saves the bytes of a file dropped from the OS (which reach the WebView without a path) in

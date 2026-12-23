@@ -132,9 +132,9 @@ vi.mock("@tauri-apps/api/core", () => {
 // initialize request.
 vi.mock("@/lib/settingsRuntime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settingsRuntime")>()),
-  getMergedSnapshot: () => ({ allowPreview: false, allowMusic: false, allowVideoTools: false, rag: { enabled: false }, promptSuggestions: false, claudeAiConnectors: fake.connectors }),
+  getMergedSnapshot: () => ({ allowPreview: false, allowMusic: false, rag: { enabled: false }, promptSuggestions: false, claudeAiConnectors: fake.connectors }),
   settingsFor: async (ws?: string | null) => ({
-    merged: { allowPreview: false, allowMusic: false, allowVideoTools: false, rag: { enabled: false }, promptSuggestions: false, claudeAiConnectors: fake.connectors, ...fake.folderSettings[ws ?? ""] },
+    merged: { allowPreview: false, allowMusic: false, rag: { enabled: false }, promptSuggestions: false, claudeAiConnectors: fake.connectors, ...fake.folderSettings[ws ?? ""] },
     perSource: {},
     projectTrusted: !fake.untrustedFolders.has(ws ?? ""),
   }),

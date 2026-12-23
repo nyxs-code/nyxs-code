@@ -32,7 +32,7 @@ import { antigravityDenyRules } from "./agentRules";
 import { cliNotesPrompt, notesToolsFor } from "./memory/memoryPrompt";
 import { MEMORY_MCP_SERVER } from "./memory/names";
 import { antigravityMcpEnv, syncAntigravityMcp } from "./mcpBridge";
-import { getMergedSnapshot } from "./settingsRuntime";
+import { appHas, browserToolsOn, videoToolsOn } from "./agentFeatures";
 import { abortChatTurn } from "./turnAborts";
 import { layerEnv } from "./settingsEnv";
 import { invoke } from "@/lib/ipc";
@@ -156,8 +156,7 @@ export async function streamAntigravityCli(t: AgentCliTurn): Promise<string> {
   // servers only from its config.
   let served = { browser: false, chatTools: false, video: false, notes: false };
   if (!t.ephemeral) {
-    const allowPreview = (getMergedSnapshot() as { allowPreview?: boolean }).allowPreview !== false;
-    served = await syncAntigravityMcp({ browser: allowPreview, chatTools: true, video: !!t.workspace, notes: notesToolsFor(t.workspace, t.chatKey) });
+    served = await syncAntigravityMcp({ browser: browserToolsOn(), chatTools: true, video: videoToolsOn() && !!t.workspace, notes: notesToolsFor(t.workspace, t.chatKey) });
   }
   // agy has no system-prompt flag: Nyxs' guide goes before a conversation's first message, and
   // the CLI keeps it in the conversation's context from then on. Built every turn (NYXS.md is
@@ -181,9 +180,10 @@ export async function streamAntigravityCli(t: AgentCliTurn): Promise<string> {
   const denied = antigravityDenyRules(t.workspace);
   const userPermissions = served.browser || served.chatTools || denied.length ? await invoke<Json | null>("agent_cli_antigravity_permissions").catch(() => null) : null;
   const settings = hostedToolsSettings(served, userPermissions, denied);
-  // The servers' entries are global; this tells the proxies agy starts this Nyxs and chat.
+  // The servers' entries are global; this tells the proxies agy starts this Nyxs and chat. In
+  // Nyxs Video always: without it the browser's entry would reach an open Nyxs Code's.
   // The turn's variables (settings and saved environment), with what tells the proxies this chat.
-  const env = layerEnv(t.env, served.browser || served.chatTools || served.notes ? await antigravityMcpEnv(t.chatKey) : undefined);
+  const env = layerEnv(t.env, served.browser || served.chatTools || served.notes || !appHas("browser") ? await antigravityMcpEnv(t.chatKey) : undefined);
   const prompt = promptText(current, guide + priorContext(resume.since, PRIOR_CONTEXT_CHAR_BUDGET), prior, t.teamNote);
   let proc: Awaited<ReturnType<typeof startCliProcess>>;
   try {

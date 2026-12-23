@@ -106,6 +106,9 @@ stable setters are fine to pass.
 
 ## What the start loads
 
+What Nyxs Code (`src/main.tsx`) and Nyxs Video (`src/videoApp.tsx`) both do as they start is in
+`src/lib/appStart.ts`. They are two processes with the same code: nothing in App reads or mirrors the other.
+
 The app's start is what `src/main.tsx` reaches through static imports, and the agent isn't in it:
 `ai.ts` and all it brings (the turn, its tools, the model clients, the other CLIs) load through
 `loadAgent()` (`src/lib/agentLoader.ts`), in the background once the splash has gone, or first

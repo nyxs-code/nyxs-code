@@ -74,7 +74,7 @@ export const MEDIA_TOOLS: VideoToolDef[] = [
   {
     name: "record",
     description:
-      "Records a scripted browser session of a site or app (never by hand, and never install Playwright): steps [{type: goto, url} | {type: click|hover, selector|text} | {type: type, text, selector?} | {type: press, key} | {type: scroll, y|selector} | {type: wait, ms|selector|text} | {type: eval, js}]. The video lands in media/ as an asset; events says when each step happened, for placing cuts. Requests other than GET are blocked unless allow_writes names them; routes fakes responses. Add it to the timeline with add_clip or apply.",
+      "Films a site or app as footage for the video, following your steps, with nothing shown on screen (never by hand, and never install Playwright). Only for a recording the user wants in the video: to look something up or read a page, use WebSearch and WebFetch. steps [{type: goto, url} | {type: click|hover, selector|text} | {type: type, text, selector?} | {type: press, key} | {type: scroll, y|selector} | {type: wait, ms|selector|text} | {type: eval, js}]. The video lands in media/ as an asset; events says when each step happened, for placing cuts. Requests other than GET are blocked unless allow_writes names them; routes fakes responses. Add it to the timeline with add_clip or apply.",
     inputSchema: schema(
       {
         steps: { type: "array", items: { type: "object" } },

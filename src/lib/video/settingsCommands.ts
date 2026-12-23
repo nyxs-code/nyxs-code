@@ -1,7 +1,9 @@
-// The agent's way into Settings › Nyxs Video (the editor tool's `settings.*` commands): what the
-// page shows, read and changed with the same store, so both end the same.
+// The agent's way into the pages of Settings about videos (the editor tool's `settings.*` commands):
+// what they show, read and changed with the same store, so both end the same. The app's own
+// preferences are in appPreferences.ts.
 
 import { VideoToolError } from "./agentEdits";
+import { PREFERENCE_COMMANDS } from "./appPreferences";
 import { CAPTION_STYLE_IDS } from "./captionStyles";
 import type { EditorCommand } from "./commands";
 import { lightCopiesEnabled, setLightCopiesEnabled } from "./lightCopies";
@@ -99,7 +101,7 @@ export const SETTINGS_COMMANDS: EditorCommand[] = [
   {
     id: "settings.read",
     group: "settings",
-    title: "Read Nyxs Video's settings (Settings › Nyxs Video): what the editor, exports, captions and the recorder start with.",
+    title: "Read Nyxs Video's settings about videos: what the editor, exports, captions and the recorder start with. preferences.read has the app's own (language, theme, privacy).",
     args: "{}",
     readOnly: true,
     run: async () => JSON.stringify(described(getVideoSettings()), null, 2),
@@ -121,4 +123,5 @@ export const SETTINGS_COMMANDS: EditorCommand[] = [
       return `Settings now:\n${JSON.stringify(described(getVideoSettings()), null, 2)}`;
     },
   },
+  ...PREFERENCE_COMMANDS,
 ];

@@ -38,8 +38,13 @@ pub(crate) fn add_read_only_root(path: PathBuf) {
 
 fn default_shared_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
+    out.extend(crate::app_kind::home());
+    // The engine, the libraries and the history of the videos, and the attachments of the chats
+    // Nyxs Video took a copy of. Nyxs Code has no business in Nyxs Video's folder.
+    if crate::app_kind::is_video() {
+        out.extend(crate::app_kind::video_store());
+    }
     if let Ok(home) = home_dir() {
-        out.push(home.join(".nyxs"));
         // `dev-mods`: the mods Claude Code writes in a session, which Nyxs loads (src/lib/mods/).
         for sub in ["skills", "commands", "agents", "dev-mods"] {
             out.push(home.join(".claude").join(sub));
@@ -310,7 +315,7 @@ pub(crate) fn is_protected_config(path: &Path) -> bool {
     matches!(
         name.as_deref(),
         Some("settings.json" | "settings.local.json")
-    ) && parent.as_deref() == Some(".nyxs")
+    ) && matches!(parent.as_deref(), Some(".nyxs" | ".nyxs-video"))
 }
 
 pub(crate) fn confine_write(
@@ -446,7 +451,7 @@ fn confine_remote(path: &str, scope: Option<&str>) -> Result<(), String> {
 }
 
 /// A remote path is allowed inside its scope's remote roots, or in Nyxs' own folder in the
-/// machine's home (`~/.nyxs`: sessions, skills). As locally, symlinks are followed: the path
+/// machine's home (`app_kind::home`: sessions, skills). As locally, symlinks are followed: the path
 /// and the roots are resolved on the machine (see `resolve_remote`), so a link in the project
 /// that points outside it is refused. A path outside the roots as written is refused without
 /// asking the machine.
@@ -477,7 +482,11 @@ fn confine_remote_with(
     if let Some(conn) = crate::remote::existing_info(&target.host) {
         roots.push(crate::remote::RemotePath {
             host: target.host.clone(),
-            path: format!("{}/.nyxs", conn.home.trim_end_matches('/')),
+            path: format!(
+                "{}/{}",
+                conn.home.trim_end_matches('/'),
+                crate::app_kind::current().dir_name()
+            ),
         });
     }
     roots.retain(|r| r.host == target.host);
@@ -1058,6 +1067,21 @@ mod tests {
             None
         )
         .is_ok());
+    }
+
+    #[test]
+    fn the_settings_of_both_apps_are_protected_and_nyxs_code_stays_out_of_nyxs_videos_folder() {
+        for path in [
+            "/home/me/.nyxs/settings.json",
+            "/home/me/.nyxs-video/settings.json",
+            "/home/me/.NYXS-VIDEO/Settings.local.json",
+        ] {
+            assert!(is_protected_config(Path::new(path)), "{path}");
+        }
+        assert!(!is_protected_config(Path::new("/home/me/x/settings.json")));
+        let roots = default_shared_roots();
+        assert!(roots.iter().any(|r| r.ends_with(".nyxs")));
+        assert!(!roots.iter().any(|r| r.ends_with(".nyxs-video")));
     }
 
     #[test]

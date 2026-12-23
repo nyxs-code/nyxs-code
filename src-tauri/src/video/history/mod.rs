@@ -25,7 +25,7 @@ pub use steps::{Appended, Delta, Stored};
 pub use versions::{Difference, FilesBack, Listing, Restored, Version};
 
 fn root(workspace: &str) -> Result<PathBuf, String> {
-    crate::project_paths::project_feature_dir(workspace, "video-history")
+    crate::project_paths::video_feature_dir(workspace, "video-history")
         .ok_or_else(|| "Couldn't find the home folder for the video's history.".to_string())
 }
 

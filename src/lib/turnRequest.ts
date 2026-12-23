@@ -35,7 +35,7 @@ import { turnEnv } from "./settingsEnv";
 import { remoteHostOf } from "./remote";
 import { sessionFolders } from "./sessionFolders";
 import { loadVideoTools } from "./videoToolCatalog";
-import { inlineVisualsEnabled } from "./capabilitySettings";
+import { appHas, chatVisualsOn, videoToolsOn } from "./agentFeatures";
 import { VISUALS_SKILL } from "./prompts/visualsSkill";
 import type { AgentTurnDeps, StreamChatOptions } from "./agentTurn";
 
@@ -128,8 +128,8 @@ export async function prepareTurnRequest(o: TurnRequestOptions, deps: AgentTurnD
   // What the request waits on starts here, all at once: each used to wait for the one before.
   const allowImages = supportsImages(model);
   const visionP = allowImages ? Promise.resolve(undefined) : describeAttachedImages(history);
-  // The video tools load apart from the app; buildTools needs them in.
-  const toolCodeP = toolsEnabled ? Promise.all([loadShellInfo(), loadVideoTools()]) : Promise.resolve();
+  // Nyxs Video's tools load apart from the app; buildTools needs them in.
+  const toolCodeP = toolsEnabled ? Promise.all([loadShellInfo(), videoToolsOn() ? loadVideoTools() : undefined]) : Promise.resolve();
   // The settings of the turn's own folder: a chat of another project (a session woken in the
   // background) runs with its own MCP servers and options, not those of the folder open in the app.
   const settingsP = settingsFor(workspace ?? undefined).catch(() => null);
@@ -159,14 +159,14 @@ export async function prepareTurnRequest(o: TurnRequestOptions, deps: AgentTurnD
 
   // Gmail and Calendar only reach models that don't train on what they receive (googleDataPolicy).
   const keepsGoogle = keepsGoogleData(model, settings);
-  const configuredMcpServers = isTauri ? loadMergedMcpServers(workspace ?? undefined).filter((s) => s.enabled && isMcpServerConfigured(s)) : [];
+  const configuredMcpServers = isTauri && appHas("connectors") ? loadMergedMcpServers(workspace ?? undefined).filter((s) => s.enabled && isMcpServerConfigured(s)) : [];
   const enabledMcpServers = configuredMcpServers.filter((s) => keepsGoogle || !isGoogleWorkspaceMcp(s.url));
   const withheldGoogle = keepsGoogle ? [] : configuredMcpServers.filter((s) => isGoogleWorkspaceMcp(s.url)).map((s) => s.name);
   const googleData = keepsGoogle && (enabledMcpServers.some((s) => isGoogleWorkspaceMcp(s.url)) || historyHasGoogleData(history));
 
   const gatherP = Promise.all([
     toolsEnabled ? cachedPreflight(workspace!) : Promise.resolve(EMPTY_PREFLIGHT),
-    isTauri && workspace ? cachedGitContext(workspace) : Promise.resolve(""),
+    isTauri && workspace && appHas("git") ? cachedGitContext(workspace) : Promise.resolve(""),
     isTauri && enabledMcpServers.length > 0
       ? // A server slower than this keeps connecting in the background for the next turn.
         // OpenAI-compatible endpoints get a tool's images too, moved into a user message (withToolMedia).
@@ -226,12 +226,13 @@ export async function prepareTurnRequest(o: TurnRequestOptions, deps: AgentTurnD
   const { skills: allSkills, plugins: pluginComps, agents: fileAgents, memory: projectMemory, claudeMemory } = preflight;
 
   const wfCfg = (turnSettings as { workflow?: { enabled?: boolean; maxAgents?: number } }).workflow;
-  const wfEnabled = toolsEnabled && Boolean(wfCfg?.enabled);
+  const wfEnabled = toolsEnabled && appHas("workflow") && Boolean(wfCfg?.enabled);
 
-  const baseSkills = wfEnabled ? allSkills.filter((s) => s.name !== "review") : allSkills;
+  // Nyxs' own skills review code: Nyxs Video's agent has the user's only.
+  const baseSkills = !appHas("workflow") ? allSkills.filter((s) => s.source !== "builtin") : wfEnabled ? allSkills.filter((s) => s.name !== "review") : allSkills;
   // The chat's visuals guide is a skill the agent reads when it needs it, not 3,300 tokens of
   // every request. A skill of the user's with that name stands in for it.
-  const visualsSkill = toolsEnabled && inlineVisualsEnabled(workspace);
+  const visualsSkill = toolsEnabled && chatVisualsOn(workspace);
   const skills = visualsSkill && !baseSkills.some((s) => s.name.toLowerCase() === VISUALS_SKILL.name) ? [...baseSkills, VISUALS_SKILL] : baseSkills;
   const extraAgents = collectExtraAgents(fileAgents, pluginComps);
 
@@ -325,7 +326,7 @@ For a multi-dimension code review, or whenever the user asks to "use Workflow", 
         compatMaxOutputTokens,
         maxSteps: (mergedSettings as { generation?: { subagentMaxSteps?: number } }).generation?.subagentMaxSteps,
         isolateSubagents:
-          (turnSettings as { worktree?: { isolateSubagents?: boolean } }).worktree?.isolateSubagents ?? false,
+          appHas("workflow") && ((turnSettings as { worktree?: { isolateSubagents?: boolean } }).worktree?.isolateSubagents ?? false),
         onSubagentEdit: o.onSubagentEdit,
         signal,
         chatId: sessionKey,

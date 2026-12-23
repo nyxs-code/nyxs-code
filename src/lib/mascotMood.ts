@@ -31,11 +31,10 @@ export function moodOfMessage(text: string): MascotMood | null {
 /** A reply that ended on an error carries the "⚠️ Error:" line the turn appends. */
 const endedOnError = (content: string) => /⚠️ Error:/.test(content.slice(-2000));
 
-// Checked in order: the specific apps (browser, video, sessions) before the generic reading
+// Checked in order: the specific apps (browser, sessions) before the generic reading
 // and writing tools.
 const TOOL_MOODS: readonly (readonly [RegExp, MascotMood])[] = [
   [/^mcp__nyxs-browser__/, "browser"],
-  [/^mcp__nyxs-video__/, "video"],
   [/^(Agent|Task|Workflow|SendMessage|mcp__nyxs-sessions__(create_session|send_to_session))$/, "orchestrate"],
   [/^(EnterPlanMode|ExitPlanMode|TodoWrite|update_plan|mcp__nyxs-sessions__propose_goal)$/, "plan"],
   [/^(ReportFindings|mcp__.*review\w*)$/i, "review"],

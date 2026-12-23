@@ -265,7 +265,11 @@ pub fn project_data_dir_str(workspace: &str) -> Option<String> {
         return project_data_dir(workspace).map(|p| p.to_string_lossy().to_string());
     };
     let home = crate::remote::fs::home(&r.host).ok()?;
-    let mut base = format!("{}/.nyxs", home.path.trim_end_matches('/'));
+    let mut base = format!(
+        "{}/{}",
+        home.path.trim_end_matches('/'),
+        crate::app_kind::current().dir_name()
+    );
     if let Some(uid) = crate::agent::current_account() {
         base = format!("{base}/accounts/{uid}");
     }
@@ -281,26 +285,35 @@ pub fn project_feature_dir_str(workspace: &str, feature: &str) -> Option<String>
     project_data_dir_str(workspace).map(|d| crate::agent::vfs::join(&d, feature))
 }
 
-/// `~/.nyxs`: Nyxs' folder, shared by every account.
+/// The app's folder (`app_kind::home`), shared by every account.
 pub fn nyxs_dir() -> Option<PathBuf> {
-    home_dir().map(|h| h.join(".nyxs"))
+    crate::app_kind::home()
+}
+
+/// The signed-in account's own folder inside one of the app's.
+fn account_dir_in(base: PathBuf) -> PathBuf {
+    match crate::agent::current_account() {
+        Some(uid) => base.join("accounts").join(uid),
+        None => base,
+    }
 }
 
 /// `~/.nyxs[/accounts/<uid>]`: the signed-in account's own folder.
 pub fn account_dir() -> Option<PathBuf> {
-    let base = nyxs_dir()?;
-    Some(match crate::agent::current_account() {
-        Some(uid) => base.join("accounts").join(uid),
-        None => base,
-    })
+    nyxs_dir().map(account_dir_in)
+}
+
+/// Where the projects' data folders are, inside one of the app's.
+fn projects_root_in(base: Option<PathBuf>) -> Option<PathBuf> {
+    match std::env::var("NYXS_PROJECTS_ROOT") {
+        Ok(p) if !p.is_empty() => Some(PathBuf::from(p)),
+        _ => base.map(|b| account_dir_in(b).join("projects")),
+    }
 }
 
 /// The folder holding every local project's data folder for the signed-in account.
 pub fn projects_root() -> Option<PathBuf> {
-    match std::env::var("NYXS_PROJECTS_ROOT") {
-        Ok(p) if !p.is_empty() => Some(PathBuf::from(p)),
-        _ => account_dir().map(|d| d.join("projects")),
-    }
+    projects_root_in(nyxs_dir())
 }
 
 /// Whether a project data folder under `projects_root` was copied to a new name and is only kept
@@ -330,6 +343,14 @@ pub fn project_data_dir(workspace: &str) -> Option<PathBuf> {
 
 pub fn project_feature_dir(workspace: &str, feature: &str) -> Option<PathBuf> {
     project_data_dir(workspace).map(|d| d.join(feature))
+}
+
+/// As `project_feature_dir`, for what only the video editor uses (a project's history, light
+/// copies, recordings, channel…): where it was before Nyxs Video was an app of its own
+/// (`app_kind::video_store`), in both apps.
+pub fn video_feature_dir(workspace: &str, feature: &str) -> Option<PathBuf> {
+    let root = projects_root_in(crate::app_kind::video_store())?;
+    Some(resolve_local_data_dir(&root, workspace).join(feature))
 }
 
 #[cfg(test)]

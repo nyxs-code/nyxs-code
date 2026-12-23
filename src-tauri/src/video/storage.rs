@@ -182,7 +182,7 @@ fn media_of(dir: &Path, history: &Path, now: SystemTime) -> Vec<MediaFile> {
 
 /// Each video of the folder: its folder and its history's.
 fn projects(workspace: &str) -> Result<Vec<(PathBuf, PathBuf)>, String> {
-    let history = crate::project_paths::project_feature_dir(workspace, "video-history")
+    let history = crate::project_paths::video_feature_dir(workspace, "video-history")
         .ok_or_else(|| "Couldn't find the home folder for the video's history.".to_string())?;
     Ok(project::list(workspace)?
         .into_iter()
@@ -206,7 +206,7 @@ pub fn usage(workspace: &str) -> Result<StorageUsage, String> {
             }
         }
     }
-    let feature = |name: &str| crate::project_paths::project_feature_dir(workspace, name);
+    let feature = |name: &str| crate::project_paths::video_feature_dir(workspace, name);
     out.history_bytes = feature("video-history").map_or(0, |d| folder_bytes(&d));
     out.cache_bytes = feature("video").map_or(0, |d| folder_bytes(&d));
     Ok(out)

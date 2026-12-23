@@ -1,17 +1,28 @@
+import { DictationLanguageRow, MicrophoneRow } from "@/components/settings/DictationRows";
 import { PaneGroup, PaneRow, PaneSegmented, SettingsToggle } from "@/components/settings/settingsControls";
 import { SettingSelect } from "@/components/settings/SettingSelect";
+import { SketchfabSettingsSection } from "@/components/settings/SketchfabSettingsSection";
 import { VoiceSettingsSection } from "@/components/settings/VoiceSettingsSection";
+import type { PermissionMode } from "@/lib/configSchema";
 import { getLanguage, useTranslations } from "@/lib/i18n";
+import { useSettings } from "@/lib/useSettings";
 import { CAPTION_STYLE_IDS, CAPTION_STYLE_LABEL_KEY, type CaptionStyleId } from "@/lib/video/captionStyles";
 import { setLightCopiesEnabled, useLightCopiesEnabled } from "@/lib/video/lightCopies";
 import { SUBTITLE_LANGUAGES, subtitleLanguageName } from "@/lib/video/subtitleLanguages";
 import { timelineActions } from "@/lib/video/timelineStore";
 import { TRACK_SIZES, type TrackSize } from "@/lib/video/trackHeights";
-import { setVideoSettings, useVideoSettings } from "@/lib/video/videoSettings";
+import { PERMISSION_MODES, setVideoSettings, useVideoSettings } from "@/lib/video/videoSettings";
 
-/** Settings › Editor: how the timeline and the player start. */
+/** Settings › Editor: how the timeline and the player start, and what Nyxs may do without asking. */
 export function EditorSettingsPage() {
-  const t = useTranslations().videoSettings;
+  const tr = useTranslations();
+  const t = tr.videoSettings;
+  const mi = tr.chatInput;
+  const g = tr.settings.generalPage;
+  const { settings, update } = useSettings();
+  const enterNewline = (settings as { enterNewline?: boolean }).enterNewline ?? false;
+  const modeName: Record<PermissionMode, string> = { skip: mi.modeSkip, auto: mi.modeAuto, acceptEdits: mi.modeAcceptEdits, ask: mi.modeAsk, plan: mi.modePlan };
+  const aboutMode: Partial<Record<PermissionMode, string>> = { skip: t.neverAsksDesc, auto: tr.onboarding.modeAutoDesc, acceptEdits: tr.onboarding.modeEditsDesc, ask: tr.onboarding.modeAskDesc };
   const s = useVideoSettings();
   const light = useLightCopiesEnabled();
   const sizeLabel: Record<TrackSize, string> = { s: t.trackSmall, m: t.trackMedium, l: t.trackLarge };
@@ -46,14 +57,41 @@ export function EditorSettingsPage() {
           <SettingsToggle checked={light} label={t.lightCopies} onChange={setLightCopiesEnabled} />
         </PaneRow>
       </PaneGroup>
+      <PaneGroup title={tr.sidebarMenu.chat}>
+        <PaneRow label={g.enterNewlineTitle} desc={g.enterNewlineDesc}>
+          <SettingsToggle checked={enterNewline} label={g.enterNewlineTitle} onChange={(on) => void update({ enterNewline: on } as Parameters<typeof update>[0], "user")} />
+        </PaneRow>
+      </PaneGroup>
+      <PaneGroup title={t.permissions}>
+        <PaneRow label={tr.codeSettings.defaultModeTitle} desc={aboutMode[s.permissionMode]}>
+          <SettingSelect
+            pane
+            value={s.permissionMode}
+            ariaLabel={tr.codeSettings.defaultModeTitle}
+            onChange={(id) => setVideoSettings({ permissionMode: id as PermissionMode })}
+            options={PERMISSION_MODES.map((id) => ({ id, label: modeName[id] }))}
+          />
+        </PaneRow>
+      </PaneGroup>
     </>
   );
 }
 
-/** Settings › Audio and voice: the voices a video is narrated with (the same list Nyxs keeps). */
+/** Settings › Audio and voice: the voices a video is narrated with, the dictation, and the other service used with
+ *  the user's own key. */
 export function AudioSettingsPage() {
-  const t = useTranslations().videoSettings;
-  return <VoiceSettingsSection title={t.narrationVoices} />;
+  const tr = useTranslations();
+  const t = tr.videoSettings;
+  return (
+    <>
+      <VoiceSettingsSection title={t.narrationVoices} />
+      <PaneGroup title={tr.settings.privacyPage.dictationTitle}>
+        <MicrophoneRow />
+        <DictationLanguageRow />
+      </PaneGroup>
+      <SketchfabSettingsSection title={t.models3d} />
+    </>
+  );
 }
 
 const AUTO = "auto";

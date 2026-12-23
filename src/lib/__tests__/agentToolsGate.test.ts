@@ -1,9 +1,5 @@
-import { beforeAll, describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { dynamicTool, jsonSchema, type ToolSet } from "ai";
-import { loadVideoTools } from "@/lib/videoToolCatalog";
-
-// buildTools needs the video tools in, as a turn loads them first.
-beforeAll(() => loadVideoTools());
 
 const calls: Array<[string, Record<string, unknown>]> = [];
 

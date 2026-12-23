@@ -36,6 +36,7 @@ import { getLanguage, getTranslations } from "./i18n";
 import { LocalizedError } from "./localizedError";
 import { acpExited, markAcpBusy, parkAcp, takeParkedAcp, takeSavedAcp, type LiveAcp } from "./acpProcesses";
 import { BROWSER_MCP_SERVER } from "./browserTools";
+import { cliVideoAppPrompt } from "./prompts/videoApp";
 import { VIDEO_MCP_SERVER } from "./videoToolCatalog";
 import { SESSIONS_MCP_SERVER } from "./sessionTools";
 import { CHAT_MCP_SERVER, registerChatTurn } from "./chatMcp";
@@ -539,7 +540,9 @@ export async function streamAcpAgent(spec: AcpSpec, t: AgentCliTurn): Promise<st
       : null;
     // An agent with no guide still gets the user's name and instructions, and the project's
     // notes, before the session's first message.
-    const profile = guide === null && !t.ephemeral ? await currentUserProfilePrompt() : "";
+    // In Nyxs Video, that it edits videos too: it goes first.
+    const videoApp = served.has(VIDEO_MCP_SERVER) ? cliVideoAppPrompt((tool) => `the \`${tool}\` tool of the MCP server \`${VIDEO_MCP_SERVER}\``) : "";
+    const profile = guide === null && !t.ephemeral ? [videoApp, await currentUserProfilePrompt()].filter(Boolean).join("\n\n") : "";
     const guidePrint = t.ephemeral ? undefined : guideFingerprint(guide ?? profile);
     const notes = t.ephemeral ? "" : await cliNotesPrompt(t.workspace, t.chatKey, served.has(MEMORY_MCP_SERVER));
     const opening = [profile, notes].filter(Boolean).join("\n\n");

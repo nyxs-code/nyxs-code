@@ -1,4 +1,5 @@
 import { homeDir as tauriHomeDir } from "@tauri-apps/api/path";
+import { isVideoApp } from "./appKind";
 import { getCurrentUserId } from "./auth";
 import { invoke } from "./ipc";
 
@@ -37,8 +38,12 @@ function join(...parts: string[]): string {
   return parts.map(norm).filter(Boolean).join("/");
 }
 
+/** The name of this app's own folder in the user's home, as `app_kind::home()` in Rust has it: each
+ *  app keeps its settings, skills, agents, plugins and attachments in its own. */
+export const homeFolderName = (): string => (isVideoApp() ? ".nyxs-video" : ".nyxs");
+
 export async function userNyxsDir(): Promise<string> {
-  return join(await resolveHome(), ".nyxs");
+  return join(await resolveHome(), homeFolderName());
 }
 
 export async function userAttachmentsDir(): Promise<string> {

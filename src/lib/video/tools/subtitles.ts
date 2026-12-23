@@ -38,7 +38,7 @@ function languageArg(value: unknown): string {
 
 async function importFile(input: Json, ctx: VideoCallContext, t: VideoTarget): Promise<VideoToolResult> {
   if (typeof input.path !== "string" || !input.path.trim()) throw new VideoToolError("Pass path: the .srt or .vtt file.");
-  const path = absolute(ctx, t.workspace, input.path.trim());
+  const path = absolute(t.workspace, input.path.trim());
   if (!/\.(srt|vtt)$/i.test(path)) throw new VideoToolError(`"${path}" isn't a .srt or .vtt file.`);
   const style = typeof input.style === "string" && input.style ? input.style : undefined;
   if (style && !captionStyleById(style)) throw new VideoToolError(`Unknown caption style "${style}". The ids are ${CAPTION_STYLE_IDS.join(", ")}.`);
@@ -78,10 +78,10 @@ async function importFile(input: Json, ctx: VideoCallContext, t: VideoTarget): P
   });
 }
 
-async function exportFile(input: Json, ctx: VideoCallContext, t: VideoTarget): Promise<VideoToolResult> {
+async function exportFile(input: Json, t: VideoTarget): Promise<VideoToolResult> {
   const comp = compOf(t);
   const track = trackOf(comp, input.captions_clip_id);
-  const path = typeof input.path === "string" && input.path.trim() ? absolute(ctx, t.workspace, input.path.trim()) : undefined;
+  const path = typeof input.path === "string" && input.path.trim() ? absolute(t.workspace, input.path.trim()) : undefined;
   const named = path && /\.(srt|vtt)$/i.exec(path)?.[1].toLowerCase();
   if (path && !named) throw new VideoToolError("path must end in .srt or .vtt.");
   const format = (named ?? input.format ?? "srt") as SubtitleFormat;
@@ -209,7 +209,7 @@ export const SUBTITLE_TOOLS: VideoToolDef[] = [
       try {
         switch (input.action) {
           case "import": return await importFile(input, ctx, t);
-          case "export": return await exportFile(input, ctx, t);
+          case "export": return await exportFile(input, t);
           case "read": return readPhrases(input, t);
           case "translate": return await translate(input, ctx, t);
           case "set_translation": return await setTranslation(input, ctx);

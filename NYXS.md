@@ -8,6 +8,12 @@ sombra, navegador integrado, LSP, RAG, secretos) en `src-tauri/` (Rust). Qué ha
 `README.md`; cómo compilarla, las comprobaciones, la arquitectura y cómo se publica:
 `CONTRIBUTING.md`. Guías por tarea: `.claude/skills/`.
 
+Son **dos aplicaciones**, Nyxs Code y Nyxs Video (el editor de vídeo), que solo comparten el
+instalador, el ejecutable (`app.exe` y `app.exe --video`) y este código. Cada una funciona con la
+otra cerrada y tiene lo suyo: proceso, cuenta, proveedores, ajustes, tema, idioma, carpeta, sesiones
+y agente. Nada de una cambia la otra. En cuál se está: `isVideoApp()` (`src/lib/appKind.ts`) y
+`app_kind::is_video()` (Rust). Detalles: skill `nyxs-video-editor`.
+
 ## Conventions
 
 ### Almacenamiento por proyecto — NO ensuciar el proyecto del usuario
@@ -24,6 +30,10 @@ por proyecto, junto a las sesiones:
 - Fuente única de la convención (Rust): **`src-tauri/src/project_paths.rs`** →
   `project_data_dir(workspace)` y `project_feature_dir(workspace, "<feature>")`.
   Úsalas SIEMPRE para ubicar estado nuevo (no construyas rutas a mano).
+- **La carpeta de casa la da `src-tauri/src/app_kind.rs`**, nunca se escribe `~/.nyxs` a mano:
+  `home()` es la de esta app (`~/.nyxs` en Nyxs Code, `~/.nyxs-video` en Nyxs Video) y
+  `video_store()` donde está lo del editor (motor, modelos, bibliotecas y lo derivado de cada
+  vídeo), que sigue en `~/.nyxs`.
 - La codificación del path coincide con `agent.rs::encode_project_path` (sesiones),
   así todo el estado de un proyecto cae en la misma carpeta.
 - Override de tests: env `NYXS_PROJECTS_ROOT` (apúntalo a temp en los tests para
@@ -177,6 +187,16 @@ work around them on your own; if a task seems to need it, ask the user first.
   the spinner; git runs that don't depend on each other run in parallel (`readChanges`); the
   default branch is cached per folder; and hovering the Changes button prefetches
   (`onPrepareView` → `prefetchChanges`). Don't make these reads sequential again.
+
+### Nyxs Code and Nyxs Video (the user, 2026-12-22)
+
+- **Two separate apps that share only the installer.** Closing, signing out of or changing the folder,
+  model, theme or language of one does nothing to the other. Don't bring back a relay, a mirrored chat
+  or settings kept in step between them.
+- **Nyxs Video has no browser, in sight or not**: its agent uses WebSearch and WebFetch. Its chats
+  never show in Nyxs Code. **Nyxs Code's agent doesn't edit videos**: only the title bar's button and
+  "Edit in Video" in Files lead there.
+- **The first time, Nyxs Video copies** what Nyxs Code had; it never moves or deletes it.
 
 ### Startup
 

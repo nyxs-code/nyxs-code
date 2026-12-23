@@ -54,7 +54,7 @@ pub fn nyxs_save_attachment(request: tauri::ipc::Request<'_>) -> Result<String, 
         return Err("nyxs_save_attachment expects the file's bytes as a raw body.".into());
     };
     let name = raw_header(&request, "nyxs_save_attachment", "x-name")?;
-    save_attachment_in(&home_dir()?.join(".nyxs").join("attachments"), &name, bytes)
+    save_attachment_in(&app_home()?.join("attachments"), &name, bytes)
 }
 
 fn save_attachment_in(root: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {

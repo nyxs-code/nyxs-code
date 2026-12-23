@@ -6,6 +6,11 @@
 //! extra copies of `Nyxs.exe` (the MCP proxy, `--nyxs-mcp-proxy`, that agent CLIs start, even
 //! ones opened outside Nyxs, since their MCP config is global). The frontend calls
 //! `nyxs_prepare_update` between downloading the update and installing it.
+//!
+//! The other app (Nyxs Video, or Nyxs Code from there) runs from the same executable, and it isn't
+//! one of those to end: it may have an agent or an export running. The app that updates asks it to
+//! close before (`other_app::other_app_quit`), and this refuses to go on while it's open. Once the
+//! update is in, or if it fails, it is opened again.
 
 /// How long stopping the language servers may hold the exit.
 const LSP_SHUTDOWN_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
@@ -30,17 +35,22 @@ pub fn shutdown_children() {
 }
 
 /// The update's installer failed after `nyxs_prepare_update` stopped the app's processes; the
-/// app stays open and starts each one again when it is next used.
-#[tauri::command]
+/// app stays open and starts each one again when it is next used, and the other app comes back.
+#[tauri::command(async)]
 pub fn nyxs_update_install_failed(error: String) {
     log::warn!(
         "update: the installer failed after the app's processes were stopped ({error}); \
          the app stays open and starts them again as they are used"
     );
+    crate::other_app::reopen_after_update();
 }
 
 #[tauri::command(async)]
-pub fn nyxs_prepare_update() {
+pub fn nyxs_prepare_update() -> Result<(), String> {
+    if crate::other_app::is_running() {
+        let other = crate::app_kind::current().other().name();
+        return Err(format!("{other} is still open: close it to update."));
+    }
     log::info!("update: stopping the app's processes before the installer runs");
     shutdown_children();
     #[cfg(windows)]
@@ -50,6 +60,7 @@ pub fn nyxs_prepare_update() {
             log::info!("update: ended {killed} processes running from the install folder");
         }
     }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -123,10 +134,11 @@ mod windows {
         }
     }
 
-    /// Ends every other copy of the app's executable and, when the app runs from the folder the
-    /// installer made (it holds `uninstall.exe`), every other process running from that folder.
-    /// An exe started from anywhere else (Downloads, a build folder) only takes its own copies:
-    /// the programs next to it aren't the app's. Returns how many it ended.
+    /// Ends every other copy of the app's executable (the helpers it starts itself as: the other app
+    /// has closed by now) and, when the app runs from the folder the installer made (it holds
+    /// `uninstall.exe`), every other process running from that folder. An exe started from anywhere
+    /// else (Downloads, a build folder) only takes its own copies: the programs next to it aren't
+    /// the app's. Returns how many it ended.
     pub fn kill_install_dir_processes() -> usize {
         let Ok(exe) = std::env::current_exe() else {
             return 0;
