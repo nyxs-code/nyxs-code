@@ -53,6 +53,17 @@ describe("sessions.unrelatedTask", () => {
     }
   });
 
+  it("asks only about a large separate job in a session with work of its own", () => {
+    const text = prompt("ask");
+    expect(text).toContain("a different topic is not by itself a reason to ask");
+    expect(text).toContain("A small request, whatever it is about");
+    expect(text).toContain("Anything while the session is young");
+    expect(text).toContain("Only when the session already has substantial work of its own AND the request is a large job apart from it");
+    expect(text).toContain("When in doubt, do it here without asking");
+    // "Always start a new session" is the user's explicit choice: size doesn't change it.
+    expect(prompt("newSession")).not.toContain("A small request, whatever it is about");
+  });
+
   it("names the built-in tools, and leaves the rule out when told to", () => {
     expect(prompt("ask")).toContain("ProposeTask");
     expect(prompt("newSession")).toContain("start a new session for it with CreateSession");
