@@ -125,7 +125,7 @@ export function rankDeferredTools(catalog: DeferredToolInfo[], query: string, ma
 
 /** One line per MCP server or family (`groupSummaries` says what each is for), and one per tool
  *  that belongs to none. */
-export function getToolSearchDescription(catalog: DeferredToolInfo[], groupSummaries: Record<string, string> = {}): string {
+export function toolGroupLines(catalog: DeferredToolInfo[], groupSummaries: Record<string, string> = {}): string[] {
   const lines: string[] = [];
   const groups = new Map<string, DeferredToolInfo[]>();
   for (const c of catalog) {
@@ -138,15 +138,19 @@ export function getToolSearchDescription(catalog: DeferredToolInfo[], groupSumma
     else groups.set(c.group, [c]);
   }
   for (const [group, tools] of groups) lines.push(groupLine(group, tools, groupSummaries[group] ?? ""));
+  return lines;
+}
+
+export function getToolSearchDescription(catalog: DeferredToolInfo[], groupSummaries: Record<string, string> = {}): string {
   return (
     `Search and ACTIVATE deferred tools on demand. To save context, the ${catalog.length} tools below ` +
     `(less common built-in tools and MCP tools) are not loaded up front, so calling one before activating it fails. ` +
     `Call ToolSearch with keywords for what you need (or "select:Name1,Name2" for exact names); the matching tools ` +
     `stay callable for the rest of the conversation.` +
-    (groups.size
+    (catalog.some((c) => c.group)
       ? ` A server or family is one line here: search its name plus the action ("github create issue"), or only its ` +
         `name to list all its tools. Search it before saying something can't be done.`
       : "") +
-    `\n\nDeferred tools:\n${lines.join("\n")}`
+    `\n\nDeferred tools:\n${toolGroupLines(catalog, groupSummaries).join("\n")}`
   );
 }

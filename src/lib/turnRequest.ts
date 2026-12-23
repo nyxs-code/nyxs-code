@@ -29,13 +29,13 @@ import { localDate } from "./localDate";
 import { toModelMessage, describeAttachedImages } from "./turnInput";
 import type { TurnCallOptions } from "./turnContext";
 import { collectExtraAgents, createSubagentRunner, type ParentRequest } from "./turnSubagents";
-import { connectMcpTools, createExtractor, createWorkflowTool, deferTools, sortToolsInPlace } from "./turnTools";
+import { addScriptTool, connectMcpTools, createExtractor, createWorkflowTool, deferTools, sortToolsInPlace } from "./turnTools";
 import { branchOfGitContext, prAutoFixOn } from "./prAutoFix";
 import { turnEnv } from "./settingsEnv";
 import { remoteHostOf } from "./remote";
 import { sessionFolders } from "./sessionFolders";
 import { loadVideoTools } from "./videoToolCatalog";
-import { appHas, chatVisualsOn, videoToolsOn } from "./agentFeatures";
+import { appHas, chatVisualsOn, toolScriptsOn, videoToolsOn } from "./agentFeatures";
 import { VISUALS_SKILL } from "./prompts/visualsSkill";
 import type { AgentTurnDeps, StreamChatOptions } from "./agentTurn";
 
@@ -388,6 +388,7 @@ For a multi-dimension code review, or whenever the user asks to "use Workflow", 
     injectedState.activatedTools,
     sessionSettings.toolAccessMode,
   );
+  if (toolScriptsOn(workspace)) addScriptTool(tools, Object.keys(mcpTools), { deferredNames, activeToolNames, deferActive }, { workspace, onEdit: o.onSubagentEdit });
   sortToolsInPlace(tools);
 
   const isAnthropic = PROVIDERS[model.provider]?.kind === "anthropic";

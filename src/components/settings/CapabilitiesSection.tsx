@@ -9,7 +9,7 @@ import { AudioLines } from "@/components/artifacts/design/claudeIcons";
 import { MusicSettingsSection } from "./MusicSettingsSection";
 import { VoiceCallAccessRow } from "./VoiceCallAccessRow";
 import { SettingSelect } from "./SettingSelect";
-import { PaneGroup, PaneRow, SettingsToggle } from "./settingsControls";
+import { PaneBadge, PaneGroup, PaneRow, SettingsToggle } from "./settingsControls";
 import { useSettingAnchor } from "./useSettingAnchor";
 import { DictationLanguageRow, MicrophoneRow } from "./DictationRows";
 
@@ -162,6 +162,9 @@ export function CapabilitiesSection() {
             ]}
             onChange={(toolAccessMode) => void update({ toolAccessMode }, "user")}
           />
+        </PaneRow>
+        <PaneRow label={<>{cp.toolScripts}<PaneBadge>{cp.experimental}</PaneBadge></>} desc={cp.toolScriptsDesc}>
+          <SettingsToggle checked={caps.toolScripts ?? false} onChange={(v) => setCaps({ toolScripts: v })} label={cp.toolScripts} />
         </PaneRow>
       </PaneGroup>
     </div>

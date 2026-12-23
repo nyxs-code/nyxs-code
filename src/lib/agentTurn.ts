@@ -45,6 +45,7 @@ import {
   withoutThoughtOnlyTail,
 } from "./turnSupport";
 import { toModelMessage, type ChatTurn, type CacheStats } from "./turnInput";
+import type { CacheRequest } from "./cacheMisses";
 import { isWrapUpTool } from "./turnWrapUp";
 import { endsWithLeakedToolCall, LEAKED_TOOL_CALL_PROMPT, MAX_LEAKED_CALL_RETRIES, withoutLeakedToolCalls } from "./leakedToolCall";
 import { TurnContext, createCompactor, type Compacted, type Precompaction } from "./turnContext";
@@ -72,7 +73,9 @@ export interface StreamChatOptions {
   /** Folders outside `workspace` the turn's tools may reach too: the session's worktree when
    *  it's made on its first write, partway through the turn. */
   extraRoots?: string[];
-  onTool?: (id: string, detail: ToolDetail) => void;
+  /** `output` comes once, with the call's end: all it printed (printedOutput), which `detail` only
+   *  keeps an excerpt of. */
+  onTool?: (id: string, detail: ToolDetail, output?: string) => void;
   onUsage?: (tokens: number) => void;
   /** Characters the model writes, as they arrive, and each model call's tokens and writing
    *  time: how fast it writes (genSpeed.ts). Agent CLIs other than Claude Code don't say. */
@@ -94,6 +97,8 @@ export interface StreamChatOptions {
   onReasoning?: (id: string, delta: string) => void;
   onMessages?: (messages: ModelMessage[], segment?: number) => void;
   onCacheStats?: (stats: CacheStats) => void;
+  /** The chat's latest request, to tell what this turn's first one had to pay for again. */
+  previousRequest?: CacheRequest;
   effort?: EffortLevel;
   sessionKey?: string;
   attachSession?: string;
@@ -336,7 +341,7 @@ async function agentTurn(
   }
 
   // ── The model call ───────────────────────────────────────────────────────
-  const st = newTurnStreamState();
+  const st = newTurnStreamState(chatOptions.previousRequest);
   let arrivalChars = 0;
   let arrivalFirstAt = 0;
   let arrivalLastAt = 0;
@@ -469,6 +474,7 @@ async function agentTurn(
     mark,
     passthroughReasoning: isAnthropic,
     showDiagInUi: false,
+    modelId: model.id,
     workspace: workspace ?? undefined,
     onTool,
     onUsage,

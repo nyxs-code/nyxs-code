@@ -58,6 +58,43 @@ describe("processTurnStream", () => {
     expect(onContext.mock.calls.map((c) => c[0])).toEqual([900, 300]);
   });
 
+  it("tells which steps paid again for what the chat had cached, from the last turn's request on", async () => {
+    const read = tool({ description: "read", inputSchema: z.object({ file_path: z.string() }), execute: async () => "x" });
+    const cached = (input: number, cacheRead: number) => ({ ...usage(input, 5), inputTokens: { total: input, noCache: input - cacheRead, cacheRead, cacheWrite: 0 } });
+    const model = stepsModel([
+      [
+        { type: "tool-call", toolCallId: "c1", toolName: "Read", input: JSON.stringify({ file_path: "a.ts" }) },
+        { type: "finish", finishReason: { unified: "tool-calls", raw: "tool-calls" }, usage: cached(51_000, 0) },
+      ],
+      [{ type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: cached(52_000, 51_000) }],
+    ]);
+    const result = streamText({ model, prompt: "go", tools: { Read: read }, stopWhen: stepCountIs(5) });
+    const state = newTurnStreamState({ prompt: 50_000, at: 0, model: "openai:gpt", cached: true });
+    const { s } = sinks({ modelId: "openai:gpt", now: () => 600_000 });
+    await processTurnStream(result.fullStream, state, s);
+    expect(state.cacheMisses).toEqual([{ cause: "idle", tokens: 50_000, uncachedTokens: 51_000, writeTokens: 0 }]);
+    expect(state.lastRequest).toEqual({ prompt: 52_000, at: 600_000, model: "openai:gpt", cached: true });
+  });
+
+  it("hands over all a command printed, of which the row keeps an excerpt", async () => {
+    const printed = Array.from({ length: 200 }, (_, i) => `line ${i}`).join("\n");
+    const bash = tool({ description: "bash", inputSchema: z.object({ command: z.string() }), execute: async () => printed });
+    const model = stepsModel([
+      [
+        { type: "tool-call", toolCallId: "c1", toolName: "Bash", input: JSON.stringify({ command: "ls" }) },
+        { type: "finish", finishReason: { unified: "tool-calls", raw: "tool-calls" }, usage: usage(9, 5) },
+      ],
+      [{ type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: usage(9, 5) }],
+    ]);
+    const result = streamText({ model, prompt: "go", tools: { Bash: bash }, stopWhen: stepCountIs(5) });
+    const onTool = vi.fn();
+    const { s } = sinks({ onTool });
+    await processTurnStream(result.fullStream, newTurnStreamState(), s);
+    const [, detail, output] = onTool.mock.calls.at(-1)!;
+    expect(output).toBe(printed);
+    expect(detail.output).not.toContain("line 100\n");
+  });
+
   it("marks a tool call and its result and accounts usage per step", async () => {
     const read = tool({
       description: "read",

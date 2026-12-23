@@ -60,6 +60,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   // Usage
   row("uso", (t) => t.usage.yourLimits),
   row("uso", (t) => t.usage.yourActivity, (t) => [t.usage.apiCost, t.usage.activeDays, t.usage.longestStreak]),
+  row("uso", (t) => t.usage.cacheMisses, (t) => [t.usage.cacheMissCost], ["prompt cache"]),
   row("uso", (t) => t.usage.byProviderShort),
   row("uso", (t) => t.usage.byModelShort),
 
@@ -100,6 +101,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   // Capabilities
   row("capacidades", (t) => t.settings.capabilitiesPane.artifacts, (t) => [t.settings.capabilitiesPane.artifactsDesc]),
   row("capacidades", (t) => t.settings.capabilitiesPane.inlineVisuals, (t) => [t.settings.capabilitiesPane.inlineVisualsDesc]),
+  row("capacidades", (t) => t.settings.capabilitiesPane.toolScripts, (t) => [t.settings.capabilitiesPane.toolScriptsDesc], ["codemode", "code mode"]),
   row("capacidades", (t) => t.settings.capabilitiesPane.voice),
   row("capacidades", (t) => t.settings.capabilitiesPane.voiceCalls),
   row("capacidades", (t) => t.settings.capabilitiesPane.microphone, (t) => [t.chatInput.voiceDictate]),

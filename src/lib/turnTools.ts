@@ -18,6 +18,8 @@ import type { Settings } from "./settings";
 import { collectText } from "./turnStream";
 import { EXTRACT_SYSTEM, isDeferredLocalTool } from "./turnSupport";
 import { buildWorkflowTool } from "./workflowTool";
+import { SCRIPTABLE_TOOLS, SCRIPT_TOOL_NAME } from "./codemode/names";
+import { createScriptTool, type ScriptToolOptions } from "./codemode/scriptTool";
 import { BUILTIN_VIDEO_TOOL_NAMES, builtinVideoToolName } from "./videoToolCatalog";
 import { catalogSummary, getToolSearchDescription, groupListing, groupNamed, otherMatches, rankDeferredTools, DEFER_THRESHOLD, type DeferredToolInfo } from "../tools/ToolSearch/prompt";
 
@@ -85,6 +87,36 @@ export function createWorkflowTool(runSubagent: SubagentRunner, deps: RunnerDeps
   return buildWorkflowTool(deps, maxAgents, signal, runner, chatId);
 }
 
+/** Puts the Script tool in `tools`, when the user turned it on (Settings › Capabilities): the model
+ *  writes a script that calls these same tools (lib/codemode). Called once `tools` has them all. */
+export function addScriptTool(
+  tools: ToolSet,
+  mcpToolNames: string[],
+  deferral: Pick<ToolDeferral, "deferredNames" | "activeToolNames" | "deferActive">,
+  o: Pick<ScriptToolOptions, "workspace" | "onEdit">,
+): void {
+  const mcp = new Set(mcpToolNames);
+  const names = Object.keys(tools).filter((n) => (mcp.has(n) || SCRIPTABLE_TOOLS.has(n)) && tools[n].execute).sort();
+  if (!names.length) return;
+  const { catalog, groupSummaries } = deferredCatalog(tools, names.filter((n) => deferral.deferredNames.has(n)), mcp);
+  tools[SCRIPT_TOOL_NAME] = createScriptTool({ ...o, tools, names, hidden: catalog, groupSummaries, listed: deferral.deferActive });
+  deferral.activeToolNames.add(SCRIPT_TOOL_NAME);
+}
+
+/** The deferred tools as ToolSearch lists them, and what each server or family is for. */
+function deferredCatalog(tools: ToolSet, names: Iterable<string>, mcp: Set<string>): { catalog: DeferredToolInfo[]; groupSummaries: Record<string, string> } {
+  const catalog: DeferredToolInfo[] = [...names].map((name) => ({
+    name,
+    summary: catalogSummary((tools[name] as { description?: string }).description ?? ""),
+    group: toolGroup(name, mcp),
+  }));
+  const groupSummaries: Record<string, string> = {};
+  for (const { group } of catalog) {
+    if (group) groupSummaries[group] ??= group === VIDEO_GROUP ? VIDEO_SUMMARY : catalogSummary(mcpServerSummary(group));
+  }
+  return { catalog, groupSummaries };
+}
+
 export interface ToolDeferral {
   deferredNames: Set<string>;
   /** Tools the model may call now; ToolSearch adds to it. */
@@ -127,15 +159,7 @@ export function deferTools(
     }
     tools.ToolSearch = anthropicTools().toolSearchBm25_20251119();
   } else if (deferActive) {
-    const catalog: DeferredToolInfo[] = [...deferredNames].map((name) => ({
-      name,
-      summary: catalogSummary((tools[name] as { description?: string }).description ?? ""),
-      group: toolGroup(name, mcp),
-    }));
-    const groupSummaries: Record<string, string> = {};
-    for (const { group } of catalog) {
-      if (group) groupSummaries[group] ??= group === VIDEO_GROUP ? VIDEO_SUMMARY : catalogSummary(mcpServerSummary(group));
-    }
+    const { catalog, groupSummaries } = deferredCatalog(tools, deferredNames, mcp);
     tools.ToolSearch = tool({
       description: getToolSearchDescription(catalog, groupSummaries),
       inputSchema: z.object({

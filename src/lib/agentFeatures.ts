@@ -1,5 +1,5 @@
 import { isVideoApp } from "./appKind";
-import { artifactsEnabled, inlineVisualsEnabled } from "./capabilitySettings";
+import { artifactsEnabled, inlineVisualsEnabled, toolScriptsEnabled } from "./capabilitySettings";
 import { computerUseEnabled, musicToolEnabled, whatsappEnabled } from "./featureSettings";
 import { getMergedSnapshot } from "./settingsRuntime";
 
@@ -34,6 +34,8 @@ const APP_OF = {
   connectors: "code",
   /** Charts, diagrams and mockups drawn in the chat, and opening a view of the side panel. */
   visuals: "code",
+  /** Scripts of the model that call its other tools (lib/codemode). */
+  scripts: "code",
 } as const;
 
 export type AgentFeature = keyof typeof APP_OF;
@@ -53,6 +55,7 @@ export const musicToolOn = (): boolean => appHas("music") && musicToolEnabled();
 export const whatsappToolOn = (): boolean => appHas("whatsapp") && whatsappEnabled();
 export const artifactToolsOn = (workspace: string | null | undefined): boolean => appHas("artifacts") && artifactsEnabled(workspace);
 export const chatVisualsOn = (workspace: string | null | undefined): boolean => appHas("visuals") && inlineVisualsEnabled(workspace);
+export const toolScriptsOn = (workspace: string | null | undefined): boolean => appHas("scripts") && toolScriptsEnabled(workspace);
 
 /** Claude Code's own tools that Nyxs Video's agent goes without: worktrees, schedules and the
  *  sessions and pages of claude.ai. */

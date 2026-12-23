@@ -17,6 +17,8 @@ import { MemoryStopNote } from "./MemoryStopNote";
 import { isImageGenTool } from "@/tools/ImageGen/names";
 import { BackgroundMoveNote } from "./BackgroundMoveNote";
 import { deliveryIdIn, useDeliveryState } from "@/lib/sessionDelivery";
+import { ScriptRun } from "./ScriptRun";
+import { totalCalls } from "@/lib/codemode/scriptDetail";
 import { SearchResults } from "./SearchResults";
 import { StuckState } from "./StuckNote";
 import { useMovedState } from "./useMovedState";
@@ -111,8 +113,11 @@ function ToolChipView({
   const diagTool = info?.diagnosticsTool;
   const output = !pending && done ? info?.output : undefined;
   const links = !pending && done ? info?.links : undefined;
+  // Its code shows from the start: what is running can be read before it ends.
+  const script = info?.script;
+  const scriptCalls = script?.calls ? totalCalls(script.calls) : 0;
   const errorText = failed && end?.status === "err" ? end.message : undefined;
-  const expandable = !pending && ((!!diff && diff.length > 0) || !!diagnostics || !!output || !!links || !!errorText);
+  const expandable = !!script || !pending && ((!!diff && diff.length > 0) || !!diagnostics || !!output || !!links || !!errorText);
   const hasCounts = !pending && !failed && !stopped && (info?.added !== undefined || info?.removed !== undefined);
 
   const shown = PATH_TOOLS.has(name) ? basename(detail) : name === "Bash" ? compactCommand(detail) : detail;
@@ -162,6 +167,10 @@ function ToolChipView({
         </code>
       )}
       {!running && info?.answeredFrom && <AnsweredFrom device={info.answeredFrom} />}
+      {done && scriptCalls > 0 && (
+        <span className="shrink-0 text-[11.5px] text-text-400 tabular-nums">· {scriptCalls === 1 ? tMsg.scriptCallsOne : tMsg.scriptCalls.replace("{n}", String(scriptCalls))}</span>
+      )}
+      {done && script?.failed && <span className="shrink-0 text-[11.5px] text-warning">· {tMsg.scriptFailed}</span>}
       {links && (
         <span className="shrink-0 text-[11.5px] text-text-400">· {links.length === 1 ? tRich.searchResult : tRich.searchResults.replace("{n}", String(links.length))}</span>
       )}
@@ -226,7 +235,8 @@ function ToolChipView({
         ? <EditDiffCard path={detail} diff={diff} />
         : <DiffView diff={diff} lang={langFromPath(detail)} />)}
       {open && links && <SearchResults links={links} />}
-      {open && output && <ToolOutput output={output} truncated={!!info?.outputTruncated} label={tUi.output} truncatedNote={tUi.outputTruncated} />}
+      {open && script && <ScriptRun script={script} output={output} truncated={!!info?.outputTruncated} />}
+      {open && output && !script && <ToolOutput output={output} truncated={!!info?.outputTruncated} label={tUi.output} truncatedNote={tUi.outputTruncated} />}
       {open && diagnostics && (
         <div className="mt-1.5 rounded-lg border border-warning/30 bg-warning/[0.06] px-3 py-2">
           <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-warning">

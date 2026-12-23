@@ -1,6 +1,7 @@
 import type { ToolSet } from "ai";
 import type { AskUserFn } from "./agentTools";
 import { approvalText } from "./approvalText";
+import { isScriptCall } from "@/tools/scriptCall";
 
 /**
  * Confirmations an MCP server asks for before acting (MCP "elicitation", form mode), as Google
@@ -118,7 +119,7 @@ export function askMcpApproval(askUser: AskUserFn): McpApprovalAsk {
 /** How a cached MCP tool runs with a turn's way of asking the user. */
 export const MCP_CALL = Symbol("mcp-call");
 
-type McpCallable = { [MCP_CALL]?: (args: unknown, ask?: McpApprovalAsk) => Promise<unknown> };
+type McpCallable = { [MCP_CALL]?: (args: unknown, ask?: McpApprovalAsk, whole?: boolean) => Promise<unknown> };
 
 /**
  * The turn's copy of its MCP tools, whose confirmations are asked in its own chat. The tools
@@ -129,7 +130,7 @@ export function withMcpApproval(tools: ToolSet, ask: McpApprovalAsk | undefined)
   const out: ToolSet = {};
   for (const [name, tool] of Object.entries(tools)) {
     const call = (tool as McpCallable)[MCP_CALL];
-    out[name] = call ? ({ ...tool, execute: (args: unknown) => call(args, ask) } as typeof tool) : tool;
+    out[name] = call ? ({ ...tool, execute: (args: unknown, options: unknown) => call(args, ask, isScriptCall(options)) } as typeof tool) : tool;
   }
   return out;
 }

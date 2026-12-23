@@ -57,6 +57,7 @@ import { pausedProjectOf, withPausedNotice } from "@/lib/projects/projectPause";
 import { limitWaitNotice, scheduleLimitContinue, usageLimitHit } from "@/lib/projects/limitContinue";
 import { totalsOfTurn, withTurnUsage } from "@/lib/projects/projectUsage";
 import { recordTurnUsage } from "@/lib/usageLog";
+import { lastCacheRequest } from "@/lib/cacheMisses";
 import { costFromPrice, priceForModel } from "@/lib/pricing";
 import { patchSessionMeta } from "@/lib/sessionStorage";
 import { withWorktreeScope, type WorktreeScope } from "@/lib/worktreeScope";
@@ -393,6 +394,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
       modelId: turn.modelId,
       teamNote,
       precompacted,
+      previousRequest: lastCacheRequest(env.liveChat(chatId)?.messages ?? []),
       history: turn.history,
       settings: env.settings,
       onChunk: (delta) => {
@@ -402,11 +404,13 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
       },
       signal: controller.signal,
       workspace,
-      onTool: (id, detail) => {
-        prCalls.onTool(id, detail);
-        mergeCalls.onTool(id, detail);
-        prToolCalls(id, detail);
-        pushCalls?.(id, detail);
+      onTool: (id, detail, output) => {
+        // They read all the call printed; the chat keeps only the row's excerpt.
+        const call = output === undefined ? detail : { ...detail, output };
+        prCalls.onTool(id, call);
+        mergeCalls.onTool(id, call);
+        prToolCalls(id, call);
+        pushCalls?.(id, call);
         noteToolActivity(fileActivity, chatId, id, detail);
         agentWrites?.tool(detail);
         void autoOpen(id, detail);
@@ -612,6 +616,7 @@ export async function runAssistantTurn(turn: AssistantTurn, env: TurnEnv): Promi
           model: model?.apiModel ?? turn.modelId,
           label: model?.name,
           totals: totalsOfTurn(usage),
+          cacheMisses: usage.cacheMisses,
           costUsd: costUsd ?? 0,
           durationMs: startedAt ? Date.now() - startedAt : 0,
         });

@@ -2,6 +2,7 @@ import { invoke } from "@/lib/ipc";
 import { tool } from "ai";
 import { z } from "zod";
 import { getGlobDescription } from "@/tools/Glob/prompt";
+import { isScriptCall } from "@/tools/scriptCall";
 import type { ToolContext } from "@/tools/context";
 import { checkGate } from "@/tools/gate";
 import { truncateForTool } from "@/tools/limits";
@@ -19,7 +20,7 @@ export function createGlobTool(ctx: ToolContext) {
         .optional()
         .describe("Optional subdirectory to scope the search to (faster on big repos). The pattern is matched relative to it. Defaults to the whole workspace."),
     }),
-    execute: async ({ pattern, path }) => {
+    execute: async ({ pattern, path }, options) => {
       const abs = path ? resolveRead(path) : undefined;
       const denied = (await checkGate(gate, "Glob", { pattern, path })) ?? (path && abs ? await gateRead(path, abs, true) : null);
       if (denied) return denied;
@@ -33,6 +34,7 @@ export function createGlobTool(ctx: ToolContext) {
         skippedNote(abs ?? workspace, [pattern], scope),
       ]);
       const hits = found.filter((hit) => !readDenied(hit));
+      if (isScriptCall(options)) return hits;
       if (hits.length === 0) return withNote("No matches.", note);
       return withNote(truncateForTool(Names.GLOB_TOOL_NAME, hits.join("\n")), note);
     },

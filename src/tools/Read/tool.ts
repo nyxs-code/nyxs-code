@@ -6,12 +6,25 @@ import { IMAGE_EXT_RE, type FileRange, formatReadRange, type ReadImageOutput, re
 import { nestedInstructionsFor } from "@/tools/Read/nested";
 import { getReadDescription } from "@/tools/Read/prompt";
 import { VIDEO_EXT_RE } from "@/tools/WatchVideo/format";
+import { isScriptCall } from "@/tools/scriptCall";
 import type { ToolContext } from "@/tools/context";
 import { outputLimitFor } from "@/tools/limits";
 import * as Names from "@/tools/toolNames";
 
 export function createReadTool(ctx: ToolContext) {
   const { allowImages, nativeToolImages, scope, resolveRead, gateRead, fileState, visibleReads, workspace, session } = ctx;
+  /** A file for a script: its text as it is, whole unless it asked for some lines. The model hasn't
+   *  seen it, so it isn't noted as in its context, only as read (Edit and Write check that). */
+  const readForScript = async (file_path: string, abs: string, start: number, limit: number | undefined): Promise<string> => {
+    const [text, { mtime }] = await Promise.all([
+      invoke<string | null>("agent_read_text", { path: abs, scope }),
+      invoke<FileRange>("agent_read_file_range", { path: abs, offset: 0, limit: 1, scope }),
+    ]);
+    if (text === null) throw new Error(`${file_path} can't be read as text: it is binary, too large or not a file.`);
+    fileState.set(abs, { mtime, size: text.length, read: { mtime, offset: start, limit: limit ?? null, fingerprint: "" } });
+    if (start === 1 && limit === undefined) return text;
+    return text.split("\n").slice(start - 1, limit === undefined ? undefined : start - 1 + limit).join("\n");
+  };
   return tool({
     description: getReadDescription(),
     inputSchema: z.object({
@@ -24,7 +37,7 @@ export function createReadTool(ctx: ToolContext) {
         .describe("Line number to start reading from (1-based, the same numbers shown in the output). Only needed for long files."),
       limit: z.number().int().min(1).optional().describe("Maximum number of lines to read."),
     }),
-    execute: async ({ file_path, offset, limit }) => {
+    execute: async ({ file_path, offset, limit }, options) => {
       const abs = resolveRead(file_path);
       const denied = await gateRead(file_path, abs);
       if (denied) return denied;
@@ -44,6 +57,7 @@ export function createReadTool(ctx: ToolContext) {
         }
       }
       const start = Math.max(1, offset ?? 1);
+      if (isScriptCall(options)) return readForScript(file_path, abs, start, limit);
       const prev = fileState.get(abs);
       const last = prev?.read;
       const repeated = last && last.offset === start && last.limit === (limit ?? null) && visibleReads.has(last.fingerprint);

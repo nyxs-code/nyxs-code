@@ -43,6 +43,11 @@ can't.
 - **Rich text from an agent or a page**: render Markdown with the app's renderer, or strip to
   plain text; never inject its HTML.
 
+- **Code a model writes** (the Script tool, `src/lib/codemode/`): in QuickJS, compiled to WebAssembly, in a
+  Worker of its own. It reaches only the turn's tools, through their permissions; a built-in tool is
+  callable once it's in `SCRIPTABLE_TOOLS`. The page's CSP doesn't allow WebAssembly and stays so: a
+  worker has its own policy (`devCspPlugin` sets it in dev; Tauri sends one only with HTML).
+
 ## The CSP
 
 `src-tauri/tauri.conf.json` has two policies (`csp` and `devCsp`): `default-src`/`script-src`

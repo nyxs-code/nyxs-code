@@ -4,6 +4,7 @@ import { accountKey } from "@/lib/accountScope";
 import { getLanguage } from "@/lib/i18n";
 import { SOURCE_PRECEDENCE, getPerSourceSnapshot, settingsSnapshotFor } from "@/lib/settingsRuntime";
 import { getCachedPluginComponents } from "@/lib/plugins/pluginLoader";
+import { isScriptCall } from "@/tools/scriptCall";
 import { rememberMcpAnnotations, rememberMcpServerSummary } from "@/lib/mcpAnnotations";
 import {
   answerInputRequests,
@@ -513,6 +514,7 @@ export interface McpContentOutput {
 }
 
 const MAX_MCP_OUTPUT = 30_000;
+const MAX_SCRIPT_OUTPUT = 2_000_000;
 
 const MAX_MCP_IMAGE_BASE64 = 7_000_000;
 
@@ -567,7 +569,7 @@ function imageNote(image: McpImage, reason: string): string {
   return `[image: ${image.mediaType}, ${approxKb(image.data)} KB — ${reason}]`;
 }
 
-export function formatMcpOutput(out: McpToolOutput, toolImages: boolean): string | McpContentOutput {
+export function formatMcpOutput(out: McpToolOutput, toolImages: boolean, max = MAX_MCP_OUTPUT): string | McpContentOutput {
   const sendable = toolImages ? out.images.filter((img) => img.data.length <= MAX_MCP_IMAGE_BASE64) : [];
   const notes = out.images
     .filter((img) => !sendable.includes(img))
@@ -575,8 +577,8 @@ export function formatMcpOutput(out: McpToolOutput, toolImages: boolean): string
   let text = [out.text, ...notes].filter(Boolean).join("\n");
   if (!text && sendable.length === 0) text = "(empty result)";
   if (out.isError) text = `Tool reported an error:\n${text}`;
-  if (text.length > MAX_MCP_OUTPUT) {
-    text = text.slice(0, MAX_MCP_OUTPUT) + `\n… [output truncated to ${MAX_MCP_OUTPUT} characters]`;
+  if (text.length > max) {
+    text = text.slice(0, max) + `\n… [output truncated to ${max} characters]`;
   }
   return sendable.length > 0 ? { __mcpContent: true, text, images: sendable } : text;
 }
@@ -785,12 +787,13 @@ type AiModule = typeof import("ai");
 
 function buildMcpTool({ dynamicTool, jsonSchema }: AiModule, server: McpServer, def: McpToolDef, client: McpClient, toolImages: boolean) {
   rememberMcpAnnotations(mcpToolName(server.name, def.name), def.annotations);
-  const call = async (args: unknown, ask?: McpApprovalAsk) => formatMcpOutput(convertMcpResult(await client.callTool(def.name, args, ask)), toolImages);
+  // `whole`: for a script, which filters the answer itself and can't parse half a JSON.
+  const call = async (args: unknown, ask?: McpApprovalAsk, whole = false) => formatMcpOutput(convertMcpResult(await client.callTool(def.name, args, ask)), toolImages, whole ? MAX_SCRIPT_OUTPUT : undefined);
   const tool = dynamicTool({
     description: def.description ?? `Tool "${def.name}" from MCP server "${server.name}".`,
     inputSchema: jsonSchema(def.inputSchema ?? { type: "object", properties: {} }),
     // Without a turn to ask in (withMcpApproval), a confirmation is declined.
-    execute: (args: unknown) => call(args),
+    execute: (args: unknown, options: unknown) => call(args, undefined, isScriptCall(options)),
     toModelOutput: ({ output }) => mcpToolModelOutput(output),
   });
   return Object.assign(tool, { [MCP_CALL]: call });

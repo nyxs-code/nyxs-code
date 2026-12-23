@@ -2,6 +2,7 @@ import { invoke } from "@/lib/ipc";
 import { tool } from "ai";
 import { z } from "zod";
 import { getListDirDescription } from "@/tools/ListDir/prompt";
+import { isScriptCall } from "@/tools/scriptCall";
 import type { ToolContext } from "@/tools/context";
 import { checkGate } from "@/tools/gate";
 import { truncateForTool } from "@/tools/limits";
@@ -14,7 +15,7 @@ export function createListDirTool(ctx: ToolContext) {
     inputSchema: z.object({
       path: z.string().describe("Path of the directory to list."),
     }),
-    execute: async ({ path }) => {
+    execute: async ({ path }, options) => {
       const abs = resolveRead(path);
       const denied = (await checkGate(gate, "ListDir", { ...pathInput(path, abs, true), path })) ?? (await gateRead(path, abs, true));
       if (denied) return denied;
@@ -22,6 +23,7 @@ export function createListDirTool(ctx: ToolContext) {
         path: abs,
         scope,
       });
+      if (isScriptCall(options)) return entries;
       if (entries.length === 0) return "(empty directory)";
       return truncateForTool(Names.LIST_DIR_TOOL_NAME, entries.join("\n"));
     },

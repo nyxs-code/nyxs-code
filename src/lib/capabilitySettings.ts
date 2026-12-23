@@ -6,6 +6,8 @@ export interface CapabilitySettings {
   artifacts?: boolean;
   /** The agent can draw charts, diagrams and mockups right in the chat (`preview` blocks). */
   inlineVisuals?: boolean;
+  /** The model can write a script that calls its other tools (lib/codemode). */
+  toolScripts?: boolean;
 }
 
 const capsOf = (ws: string | null | undefined): CapabilitySettings =>
@@ -16,6 +18,9 @@ export const artifactsEnabled = (ws: string | null | undefined): boolean => caps
 
 /** Whether the agents of `ws` are told to draw visuals in the chat. On unless turned off. */
 export const inlineVisualsEnabled = (ws: string | null | undefined): boolean => capsOf(ws).inlineVisuals ?? true;
+
+/** Whether the models of `ws` get the Script tool. Off unless turned on: it is experimental. */
+export const toolScriptsEnabled = (ws: string | null | undefined): boolean => capsOf(ws).toolScripts ?? false;
 
 export type VoiceSpeed = "slow" | "normal" | "fast";
 

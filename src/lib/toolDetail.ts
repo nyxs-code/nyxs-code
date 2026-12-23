@@ -17,6 +17,7 @@ import { memoryBuiltInName, topicKey } from "@/lib/memory/names";
 import { parsePatch, patchPaths, type PatchOp } from "@/tools/ApplyPatch/parse";
 import { resolvePath } from "@/tools/paths";
 import { artifactBuiltInName } from "./artifacts/names";
+import { SCRIPT_TOOL_NAME, scriptDetailOf, type ScriptDetail } from "./codemode/scriptDetail";
 import { searchLinks, type SearchLink } from "./searchLinks";
 
 export interface ToolCallLabel {
@@ -74,11 +75,13 @@ export interface ToolDetail {
   wrapUp?: WrapUp;
   /** ProposeTask: the task, drawn as a card with "New session" and "Do it here". */
   proposal?: { title: string; message: string };
+  /** Script: what it ran, the calls it made and whether it failed. */
+  script?: ScriptDetail;
   /** SaveMemory: the note's title and whether it changes one that was there (MemoryLine). */
   note?: { title: string; update: boolean };
 }
 
-export const OUTPUT_PREVIEW_TOOLS = new Set(["Bash", "BashOutput", "Grep", "Glob"]);
+export const OUTPUT_PREVIEW_TOOLS = new Set(["Bash", "BashOutput", "Grep", "Glob", SCRIPT_TOOL_NAME]);
 
 export const PREVIEW_EDGE_LINES = 30;
 
@@ -111,6 +114,14 @@ export function resultDetail(name: string, text: string): Partial<ToolDetail> | 
     return links.length > 0 ? { links } : null;
   }
   return OUTPUT_PREVIEW_TOOLS.has(name) || name === "PowerShell" ? previewToolOutput(text) : null;
+}
+
+/** All a finished call printed, for what reads it whole (the PRs it opened, the branches it
+ *  pushed): the row's excerpt may leave the URL out. A command that failed counts too, since what
+ *  it did before failing stays done (`gh pr create; gh pr checks` exits 8 while checks run); any
+ *  other tool that failed did nothing. */
+export function printedOutput(name: string, text: string, ok: boolean): string | undefined {
+  return ok || OUTPUT_PREVIEW_TOOLS.has(name) || name === "PowerShell" ? text : undefined;
 }
 
 export function parseDiagnosticsBlock(output: string): { tool: string; body: string } | null {
@@ -346,6 +357,7 @@ export async function buildToolDetail(
     const decision = decisionOf(input);
     if (decision) return { name, detail, decision };
   }
+  if (toolName === SCRIPT_TOOL_NAME) return { name, detail, script: scriptDetailOf(input) };
   if (name === "WrapUp") {
     const wrapUp = wrapUpOf(input);
     if (wrapUp) return { name, detail, wrapUp };
@@ -414,6 +426,8 @@ export function describeToolCall(toolName: string, input: unknown): ToolCallLabe
     // Shown as an edit, so the changes card and the trace count it like one.
     case "apply_patch":
       return { name: "Edit", detail: patchPaths(str(i.input)).join(", ") };
+    case SCRIPT_TOOL_NAME:
+      return { name: SCRIPT_TOOL_NAME, detail: str(i.title).replace(/\s+/g, " ").trim() };
     case "Preview":
       return { name: "Preview", detail: str(i.path) };
     case "TodoWrite":

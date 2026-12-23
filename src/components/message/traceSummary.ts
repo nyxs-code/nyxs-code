@@ -1,5 +1,6 @@
 import type { ToolDetail } from "@/lib/agentTools";
 import type { Translations } from "@/locales/types";
+import { SCRIPT_TOOL_NAME } from "@/lib/codemode/scriptDetail";
 import { toolCompleted, type ToolEnd } from "./parse";
 import type { WorkItem } from "./liveFormat";
 import { FILE_EDIT_TOOLS, basename } from "./toolFormat";
@@ -25,6 +26,7 @@ export function traceSummary(
   agentNotices = 0,
 ): { phrases: SummaryPart[][]; added: number; removed: number } {
   let ran = 0;
+  let scripts = 0;
   let read = 0;
   let searched = 0;
   let pages = 0;
@@ -36,6 +38,7 @@ export function traceSummary(
   let removed = 0;
   for (const it of tools) {
     if (it.name === "Bash") ran++;
+    else if (it.name === SCRIPT_TOOL_NAME) scripts++;
     else if (STOP_TOOLS.has(it.name)) stopped++;
     else if (READ_TOOLS.has(it.name)) read++;
     else if (SEARCH_TOOLS.has(it.name)) searched++;
@@ -59,6 +62,7 @@ export function traceSummary(
   };
   const phrases = [
     count(ran, t.sumRanOne, t.sumRan),
+    count(scripts, t.sumScriptOne, t.sumScripts),
     count(stopped, t.sumStoppedOne, t.sumStopped),
     count(read, t.sumReadOne, t.sumRead),
     count(searched, t.sumSearchOne, t.sumSearch),

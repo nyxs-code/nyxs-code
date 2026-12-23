@@ -11,8 +11,18 @@ export async function checkGate(
   const allowed = await gate(toolName, input);
   if (allowed) return null;
   emitEvent({ type: "tool.denied", tool: toolName });
-  return gate.refusal?.(toolName, input) ?? takeCommandRefusal(toolName, input) ?? `Permission denied by the user for this ${toolName} action.`;
+  const refusal = gate.refusal?.(toolName, input) ?? takeCommandRefusal(toolName, input) ?? `Permission denied by the user for this ${toolName} action.`;
+  refusals.add(refusal);
+  if (refusals.size > MAX_REFUSALS) refusals.delete(refusals.values().next().value!);
+  return refusal;
 }
+
+const MAX_REFUSALS = 100;
+const refusals = new Set<string>();
+
+/** Whether a tool's answer is the gate's refusal: the model reads it as text, a script (lib/codemode)
+ *  needs it as an error. */
+export const wasRefused = (answer: string): boolean => refusals.has(answer);
 
 export function gateToolSet(tools: ToolSet, gate?: PermissionGate): ToolSet {
   if (!gate) return tools;

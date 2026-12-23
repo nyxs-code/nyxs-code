@@ -1,11 +1,13 @@
 import { stoppedToolMarker, toolEndMarker, toolStartMarker } from "./toolMarkers";
 import { runsToolCalls } from "./orphanToolCalls";
+import { cacheMissOf, cacheRequestOf, type CacheMiss, type CacheRequest } from "./cacheMisses";
 import { replyStopOf, type ReplyStop } from "./replyStop";
 import type { TextStreamPart, ToolSet } from "ai";
 import { createReasoningRouter } from "./reasoningStream";
 import { subscribeToolProgress } from "./toolProgress";
 import { memoryStopIn } from "./commandMemory";
 import { movedIn } from "./commandBackground";
+import { SCRIPT_TOOL_NAME, scriptResultOf } from "./codemode/scriptDetail";
 import {
   buildToolDetail,
   describeToolCall,
@@ -60,6 +62,11 @@ export interface TurnStreamState {
   cacheCreateTokens: number;
   totalInputTokens: number;
   providerCostUsd: number;
+  /** The chat's latest request, an earlier turn's until this one's first ends (cacheMisses.ts). */
+  lastRequest: CacheRequest | undefined;
+  cacheMisses: CacheMiss[];
+  /** When the step being streamed began to answer. */
+  stepStartedAt: number | undefined;
   contextUsed: number;
   lastStepInput: number;
   finishReason: string | undefined;
@@ -87,13 +94,16 @@ export interface TurnStreamState {
   editedDiag: Map<string, { tool: string; body: string }>;
 }
 
-export function newTurnStreamState(): TurnStreamState {
+export function newTurnStreamState(previousRequest?: CacheRequest): TurnStreamState {
   return {
     outputTokens: 0,
     cacheReadTokens: 0,
     cacheCreateTokens: 0,
     totalInputTokens: 0,
     providerCostUsd: 0,
+    lastRequest: previousRequest,
+    cacheMisses: [],
+    stepStartedAt: undefined,
     contextUsed: 0,
     lastStepInput: 0,
     finishReason: undefined,
@@ -124,7 +134,9 @@ export interface TurnStreamSinks {
   passthroughReasoning: boolean;
   showDiagInUi: boolean;
   workspace?: string;
-  onTool?: (id: string, detail: ToolDetail) => void;
+  /** `output` comes once, with the call's end: all it printed (printedOutput), which `detail` only
+   *  keeps an excerpt of. */
+  onTool?: (id: string, detail: ToolDetail, output?: string) => void;
   onUsage?: (tokens: number) => void;
   onContext?: (usedTokens: number) => void;
   onTodos?: (todos: Todo[]) => void;
@@ -133,6 +145,8 @@ export interface TurnStreamSinks {
   emitEvent: (event: { type: "tool.executed"; tool: string; ok: boolean }) => void;
   afterToolResult?: (call: { name: string; input: unknown }, output: unknown) => Promise<void>;
   now?: () => number;
+  /** The model asked, as its id: its cache misses are counted when given. */
+  modelId?: string;
 }
 
 export const EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit"]);
@@ -165,12 +179,12 @@ export function compactToolError(raw: string): string {
 
 const outputOf = (u: { outputTokens?: number; totalTokens?: number } | undefined) => u?.outputTokens ?? u?.totalTokens ?? 0;
 
-export function stampToolEnd(state: TurnStreamState, sinks: Pick<TurnStreamSinks, "onTool" | "now">, id: string): void {
+export function stampToolEnd(state: TurnStreamState, sinks: Pick<TurnStreamSinks, "onTool" | "now">, id: string, output?: string): void {
   const prev = state.toolDetails.get(id);
   if (!prev) return;
   const next = { ...prev, endedAt: (sinks.now ?? Date.now)() };
   state.toolDetails.set(id, next);
-  sinks.onTool?.(id, next);
+  sinks.onTool?.(id, next, output);
 }
 
 /** The stream, with running tools' progress lines (toolProgress.ts) forwarded while it lasts. */
@@ -285,6 +299,9 @@ export async function processTurnStream(
         router.markReasoningSeen();
         emitReasoning(part.text);
         break;
+      case "start-step":
+        state.stepStartedAt = now();
+        break;
       case "finish-step": {
         router.newStep();
         state.stepText = "";
@@ -321,6 +338,18 @@ export async function processTurnStream(
           .providerMetadata?.anthropic;
         state.cacheCreateTokens += anthropicMeta?.cacheCreationInputTokens ?? 0;
         state.totalInputTokens += input;
+        if (sinks.modelId && input > 0) {
+          const request = {
+            model: sinks.modelId,
+            at: state.stepStartedAt ?? now(),
+            inputTokens: input,
+            readTokens: stepUsage?.cachedInputTokens ?? 0,
+            writeTokens: anthropicMeta?.cacheCreationInputTokens ?? 0,
+          };
+          const miss = cacheMissOf(state.lastRequest, request);
+          if (miss) state.cacheMisses.push(miss);
+          state.lastRequest = cacheRequestOf(request, state.lastRequest);
+        }
         const meta = (part as { providerMetadata?: Record<string, { usage?: { cost?: number }; cost?: number }> })
           .providerMetadata;
         const stepCost = meta?.openrouter?.usage?.cost ?? meta?.openrouter?.cost;
@@ -369,10 +398,6 @@ export async function processTurnStream(
       }
       case "tool-result": {
         unansweredCalls.delete(part.toolCallId);
-        stampToolEnd(state, sinks, part.toolCallId);
-        emit(toolEndMarker(part.toolCallId));
-        const call = state.toolCalls.get(part.toolCallId);
-        if (call) sinks.emitEvent({ type: "tool.executed", tool: call.name, ok: true });
         const out = (part as { output?: unknown }).output;
         const text =
           typeof out === "string"
@@ -380,6 +405,10 @@ export async function processTurnStream(
             : typeof (out as { value?: unknown })?.value === "string"
               ? (out as { value: string }).value
               : "";
+        stampToolEnd(state, sinks, part.toolCallId, text);
+        emit(toolEndMarker(part.toolCallId));
+        const call = state.toolCalls.get(part.toolCallId);
+        if (call) sinks.emitEvent({ type: "tool.executed", tool: call.name, ok: true });
         const parsed = text ? parseDiagnosticsBlock(text) : null;
         if (parsed && sinks.showDiagInUi) {
           const prev = state.toolDetails.get(part.toolCallId);
@@ -393,8 +422,15 @@ export async function processTurnStream(
             const background = movedIn(text);
             const next = { ...prev, ...shown, ...(memoryStop && { memoryStop }), ...(background && { background }) };
             state.toolDetails.set(part.toolCallId, next);
-            onTool?.(part.toolCallId, next);
+            onTool?.(part.toolCallId, next, text);
           }
+        }
+        const script = call?.name === SCRIPT_TOOL_NAME ? scriptResultOf(out) : null;
+        const scriptRow = script && state.toolDetails.get(part.toolCallId);
+        if (scriptRow) {
+          const next = { ...scriptRow, script: { code: "", ...scriptRow.script, ...script } };
+          state.toolDetails.set(part.toolCallId, next);
+          onTool?.(part.toolCallId, next);
         }
         const thumbnail = (out as { thumbnail?: unknown } | null)?.thumbnail;
         if (call && (call.name === "VideoStill" || call.name === "VideoRender" || call.name === "VideoScreenshot") && typeof thumbnail === "string") {

@@ -208,6 +208,16 @@ export interface Translations {
     durationSec: string;
     durationMin: string;
     durationHour: string;
+    cacheMisses: string;
+    cacheMissIdle: string;
+    cacheMissIdleDesc: string;
+    cacheMissModel: string;
+    cacheMissModelDesc: string;
+    cacheMissOther: string;
+    cacheMissOtherDesc: string;
+    cacheMissNone: string;
+    cacheMissCost: string;
+    cacheMissNote: string;
   };
   titleBar: {
     browser: string;
@@ -695,6 +705,17 @@ export interface Translations {
     interrupted: string;
     diagnostics: string;
     diagnosticsOf: string;
+    scriptCallsOne: string;
+    scriptCalls: string;
+    sumScriptOne: string;
+    sumScripts: string;
+    scriptCode: string;
+    scriptCallsTitle: string;
+    scriptResult: string;
+    scriptTimesOne: string;
+    scriptTimes: string;
+    scriptFailedCalls: string;
+    scriptFailed: string;
   };
   toolVerbs: Record<string, [string, string]>;
   modals: {
@@ -1229,6 +1250,9 @@ export interface Translations {
       artifactsDesc: string;
       inlineVisuals: string;
       inlineVisualsDesc: string;
+      toolScripts: string;
+      toolScriptsDesc: string;
+      experimental: string;
       voice: string;
       microphone: string;
       speakers: string;
