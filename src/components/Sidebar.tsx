@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useCloseOnBlur } from "@/lib/useCloseOnBlur";
 import { Cloud, Plus, Search, Clock, Plug, Copy, ChevronDown, Ellipsis, GitPullRequest, GitPullRequestDraft, GitPullRequestClosed, GitMerge, Folder, FolderOpen, Layers, Pin, Pencil, Trash2, X } from "lucide-react";
+import { NestLines } from "@/components/sidebar/NestLines";
 import { AccountMenu } from "@/components/sidebar/AccountMenu";
 import { NavRows } from "@/components/sidebar/NavRows";
 import { ProjectsList, type ProjectRowActions } from "@/components/sidebar/ProjectsList";
@@ -613,7 +614,7 @@ function SidebarView(props: SidebarProps) {
               {!folded && group.items.length === 0 && sessionsLoaded && (byProject || group.kind === "section") && (
                 <p className="px-2 py-1 text-[13px] text-text-500">{group.kind === "section" ? tm.emptySection : t.noConversationsYet}</p>
               )}
-              {!folded && nestSessions(group.items, foldedParents).map(({ item: session, depth, descendants, last }) => {
+              {!folded && nestSessions(group.items, foldedParents).map(({ item: session, depth, descendants, last, through }) => {
             const isActive = session.id === activeChatId;
             const menuOpen = chatMenu?.id === session.id;
             const working = streamingChatIds?.has(session.id) ?? false;
@@ -627,7 +628,8 @@ function SidebarView(props: SidebarProps) {
             const needsAttention = askingNow || !!wrapStatus?.blocked;
             if (renamingId === session.id) {
               return (
-                <div key={session.id}>
+                <div key={session.id} className="relative" style={depth ? { paddingLeft: depth * NEST_INDENT } : undefined}>
+                  <NestLines depth={depth} last={last} through={through} indent={NEST_INDENT} />
                   <input
                     autoFocus
                     value={renameValue}
@@ -637,7 +639,7 @@ function SidebarView(props: SidebarProps) {
                       if (e.key === "Escape") setRenamingId(null);
                     }}
                     onBlur={commitRename}
-                    className="w-full bg-bg-0 border border-accent rounded-[5px] px-2 py-[3px] text-sm leading-5 text-text-100 outline-none"
+                    className="relative w-full bg-bg-0 border border-accent rounded-[5px] px-2 py-[3px] text-sm leading-5 text-text-100 outline-none"
                   />
                 </div>
               );
@@ -654,25 +656,7 @@ function SidebarView(props: SidebarProps) {
                 onContextMenu={(e) => contextMenuAt(e, session.id)}
                 {...titleTooltip(session.title, menuOpen)}
               >
-                {depth > 0 && (
-                  // The line from the parent above, bending into this row; it carries on down
-                  // to the parent's next session unless this is the last one.
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "pointer-events-none absolute top-0 w-[7px] border-l border-text-500/50",
-                      last ? "h-1/2 border-b rounded-bl-[4px]" : "h-full",
-                    )}
-                    style={{ left: (depth - 1) * NEST_INDENT + 13 }}
-                  />
-                )}
-                {depth > 0 && !last && (
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute top-0 h-1/2 w-[7px] border-b border-text-500/50"
-                    style={{ left: (depth - 1) * NEST_INDENT + 13 }}
-                  />
-                )}
+                <NestLines depth={depth} last={last} through={through} indent={NEST_INDENT} />
                 <button
                   onClick={() => (selected ? toggleSelected(session.id) : onSelectSession?.(session.id))}
                   aria-pressed={isSelected}

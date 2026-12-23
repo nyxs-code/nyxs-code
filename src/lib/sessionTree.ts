@@ -8,6 +8,8 @@ export interface TreeRow<T> {
   descendants: number;
   /** The last of its parent's sessions: the line joining them ends at this row. */
   last: boolean;
+  /** The levels above whose line carries on past this row, down to a later session of theirs. */
+  through: number[];
 }
 
 /** Orders `items` so each session follows its parent, children in their own order, as long as
@@ -29,17 +31,18 @@ export function nestSessions<T extends { id: string; parentId?: string }>(items:
   };
   const out: TreeRow<T>[] = [];
   const placed = new Set<string>();
-  const walk = (s: T, depth: number, last: boolean) => {
+  const walk = (s: T, depth: number, last: boolean, through: number[]) => {
     if (placed.has(s.id)) return;
     placed.add(s.id);
-    out.push({ item: s, depth, descendants: count(s.id, new Set()), last });
+    out.push({ item: s, depth, descendants: count(s.id, new Set()), last, through });
     if (folded.has(s.id)) return;
     const kids = (children.get(s.id) ?? []).filter((c) => !placed.has(c.id));
-    kids.forEach((c, i) => walk(c, depth + 1, i === kids.length - 1));
+    const below = depth > 0 && !last ? [...through, depth] : through;
+    kids.forEach((c, i) => walk(c, depth + 1, i === kids.length - 1, below));
   };
-  for (const r of roots) walk(r, 0, true);
+  for (const r of roots) walk(r, 0, true, []);
   // A loop of parents (a → b → a) has no root: list what is left at the top level.
-  for (const s of items) if (!placed.has(s.id) && !isUnderFolded(s, items, folded)) walk(s, 0, true);
+  for (const s of items) if (!placed.has(s.id) && !isUnderFolded(s, items, folded)) walk(s, 0, true, []);
   return out;
 }
 

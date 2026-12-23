@@ -14,6 +14,14 @@ describe("nestSessions", () => {
     expect(rows([s("a"), s("b", "a"), s("c", "b")])).toEqual(["a (2)", "  b (1) └", "    c └"]);
   });
 
+  it("says which lines of the levels above pass through each row", () => {
+    const through = (items: ReturnType<typeof s>[]) => nestSessions(items).map((r) => [r.item.id, r.through]);
+    // b still has a sister (e) below c and d, so its line passes through both; b's own children end at d.
+    expect(through([s("a"), s("b", "a"), s("c", "b"), s("x", "c"), s("d", "b"), s("e", "a"), s("f", "e")])).toEqual([
+      ["a", []], ["b", []], ["c", [1]], ["x", [1, 2]], ["d", [1]], ["e", []], ["f", []],
+    ]);
+  });
+
   it("keeps a session whose parent isn't listed at the top level", () => {
     expect(rows([s("b", "gone"), s("a")])).toEqual(["b", "a"]);
   });
