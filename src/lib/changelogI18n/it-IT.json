@@ -1,4 +1,26 @@
 {
+ "0.9.28": {
+  "added": [
+   "La chat laterale accetta immagini, file di testo e testi lunghi incollati: trascinali, incollali o premi Ctrl+U.",
+   "Script di strumenti (sperimentale): un modello usato via API può scrivere uno script che chiama molti strumenti insieme e leggerne solo il risultato. Ogni chiamata rispetta le tue autorizzazioni. Si attiva in Impostazioni › Funzionalità › Avanzate.",
+   "Impostazioni › Utilizzo mostra quanto costano le cache mancate con i modelli usati via API, e perché succedono."
+  ],
+  "improved": [
+   "L’agente svolge le piccole richieste su altri argomenti nella stessa sessione. Ne propone una nuova solo per un lavoro grande a parte.",
+   "I file vengono controllati e formattati prima dopo una modifica, nei progetti con il proprio ESLint, TypeScript, Prettier o Biome.",
+   "Le frecce che disegni su immagini, pagine e design hanno una punta piena e pulita.",
+   "Le frecce che disegni su un video hanno una punta piena e pulita.",
+   "Dopo /clear, l’avviso sparisce da solo e l’immagine del tema si vede intera. Il menu della sessione recupera ancora i messaggi.",
+   "Le immagini delle chat che non guardi più liberano la memoria, e le sessioni cloud con molte immagini non le riscaricano di continuo.",
+   "Lo sfondo della finestra appare prima quando Nyxs si apre su un PC occupato, per esempio appena acceso."
+  ],
+  "fixed": [
+   "Un’attività in background che finiva mentre eri in altre chat poteva sostituire l’intera conversazione di una sessione con l’ultima risposta. Non succede più, e una sessione colpita può recuperarsi quando la apri.",
+   "Le pull request aperte da un comando con un output lungo, o che usa variabili, vengono collegate alla loro sessione.",
+   "Con un tema illustrato, un artefatto non appare più chiaro in una finestra scura, né scuro in una chiara.",
+   "Le linee che uniscono le sessioni annidate nella barra laterale non sono più interrotte."
+  ]
+ },
  "0.9.27": {
   "improved": [
    "Il menu delle cartelle di una nuova sessione ha una casella di ricerca per cartelle e ambienti. Mostra prima le ultime cartelle usate e il resto con un clic.",

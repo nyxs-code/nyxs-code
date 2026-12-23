@@ -1,4 +1,26 @@
 {
+ "0.9.28": {
+  "added": [
+   "O chat lateral aceita imagens, arquivos de texto e textos longos colados: solte, cole ou pressione Ctrl+U.",
+   "Scripts de ferramentas (experimental): um modelo usado por API pode escrever um script que chama várias ferramentas de uma vez e ler só o resultado. Cada chamada respeita suas permissões. Ative em Configurações › Recursos › Avançado.",
+   "Configurações › Uso mostra quanto custam as falhas de cache com os modelos usados por API, e por que acontecem."
+  ],
+  "improved": [
+   "O agente faz pedidos pequenos de outro assunto na própria sessão. Só oferece uma nova quando o pedido é um trabalho grande à parte.",
+   "Os arquivos são verificados e formatados mais rápido após uma edição, em projetos com seu próprio ESLint, TypeScript, Prettier ou Biome.",
+   "As setas que você desenha em imagens, páginas e designs têm a ponta preenchida e limpa.",
+   "As setas que você desenha em um vídeo têm a ponta preenchida e limpa.",
+   "Depois de /clear, o aviso some sozinho e a imagem do tema aparece inteira. O menu da sessão ainda recupera as mensagens.",
+   "As imagens de chats que você não está vendo liberam memória, e sessões na nuvem com muitas imagens não as baixam repetidamente.",
+   "O fundo da janela aparece antes quando o Nyxs abre em um PC ocupado, como logo após ligá-lo."
+  ],
+  "fixed": [
+   "Uma tarefa em segundo plano que terminava enquanto você estava em outros chats podia trocar toda a conversa de uma sessão pela última resposta. Isso não acontece mais, e uma sessão afetada pode se recuperar ao ser aberta.",
+   "Pull requests abertos por um comando com saída longa, ou que usa variáveis, são vinculados à sessão.",
+   "Com um tema ilustrado, um artefato não aparece mais claro em uma janela escura, nem escuro em uma clara.",
+   "As linhas que ligam as sessões aninhadas na barra lateral não ficam mais cortadas."
+  ]
+ },
  "0.9.27": {
   "improved": [
    "O menu de pastas de uma nova sessão tem uma caixa de busca para suas pastas e ambientes. Ele mostra primeiro as últimas pastas usadas, e o resto com um clique.",

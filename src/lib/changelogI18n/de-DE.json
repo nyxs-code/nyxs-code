@@ -1,4 +1,26 @@
 {
+ "0.9.28": {
+  "added": [
+   "Der Seitenchat nimmt Bilder, Textdateien und lange eingefügte Texte an: hineinziehen, einfügen oder Ctrl+U drücken.",
+   "Tool-Skripte (experimentell): Ein über eine API genutztes Modell kann ein Skript schreiben, das viele Tools auf einmal aufruft, und nur das Ergebnis lesen. Jeder Aufruf hält sich an deine Berechtigungen. Einschalten unter Einstellungen › Funktionen › Erweitert.",
+   "Einstellungen › Nutzung zeigt, was Cache-Fehlschläge bei über eine API genutzten Modellen kosten und woran sie liegen."
+  ],
+  "improved": [
+   "Der Agent erledigt kleine Anfragen zu anderen Themen direkt in der Sitzung. Eine neue bietet er nur an, wenn es eine große eigene Aufgabe ist.",
+   "Dateien werden nach einer Bearbeitung schneller geprüft und formatiert, in Projekten mit eigenem ESLint, TypeScript, Prettier oder Biome.",
+   "Pfeile, die du auf Bilder, Seiten und Designs zeichnest, haben eine saubere, gefüllte Spitze.",
+   "Pfeile, die du auf ein Video zeichnest, haben eine saubere, gefüllte Spitze.",
+   "Nach /clear verschwindet der Hinweis von selbst und das Bild des Designs ist ganz zu sehen. Das Menü der Sitzung holt die Nachrichten weiterhin zurück.",
+   "Bilder aus Chats, die du nicht mehr ansiehst, geben ihren Speicher frei, und Cloud-Sitzungen mit vielen Bildern laden sie nicht mehr ständig neu.",
+   "Der Fensterhintergrund erscheint früher, wenn Nyxs auf einem ausgelasteten PC startet, etwa direkt nach dem Einschalten."
+  ],
+  "fixed": [
+   "Eine Hintergrundaufgabe, die fertig wurde, während du in anderen Chats warst, konnte das ganze Gespräch einer Sitzung durch ihre letzte Antwort ersetzen. Das passiert nicht mehr, und eine betroffene Sitzung kann sich beim Öffnen wiederherstellen.",
+   "Pull Requests, die ein Befehl mit langer Ausgabe oder mit Variablen öffnet, werden mit ihrer Sitzung verknüpft.",
+   "Mit einem illustrierten Design erscheint ein Artefakt nicht mehr hell in einem dunklen Fenster oder dunkel in einem hellen.",
+   "Die Linien, die verschachtelte Sitzungen in der Seitenleiste verbinden, sind nicht mehr unterbrochen."
+  ]
+ },
  "0.9.27": {
   "improved": [
    "Das Ordnermenü einer neuen Sitzung hat ein Suchfeld für deine Ordner und Umgebungen. Es zeigt zuerst die zuletzt verwendeten Ordner und den Rest mit einem Klick.",

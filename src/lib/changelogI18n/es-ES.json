@@ -1,4 +1,26 @@
 {
+ "0.9.28": {
+  "added": [
+   "El chat lateral admite imágenes, archivos de texto y textos largos pegados: suéltalos, pégalos o pulsa Ctrl+U.",
+   "Scripts de herramientas (experimental): un modelo que usas por API puede escribir un script que llama a muchas herramientas a la vez y leer solo el resultado. Cada llamada respeta tus permisos. Actívalo en Ajustes › Capacidades › Avanzado.",
+   "Ajustes › Uso muestra cuánto te cuestan los fallos de caché con los modelos que usas por API, y a qué se deben."
+  ],
+  "improved": [
+   "El agente hace los encargos pequeños de otro tema en la misma sesión. Solo ofrece una nueva cuando el encargo es un trabajo grande aparte.",
+   "Los archivos se comprueban y se formatean antes tras una edición, en proyectos con su propio ESLint, TypeScript, Prettier o Biome.",
+   "Las flechas que dibujas sobre imágenes, páginas y diseños tienen la punta rellena y limpia.",
+   "Las flechas que dibujas sobre un vídeo tienen la punta rellena y limpia.",
+   "Tras /clear, el aviso se va solo y el fondo del tema se ve entero. El menú de la sesión sigue recuperando los mensajes.",
+   "Las imágenes de los chats que ya no miras liberan su memoria, y las sesiones en la nube con muchas imágenes no las descargan una y otra vez.",
+   "El fondo de la ventana aparece antes cuando Nyxs se abre con el PC ocupado, por ejemplo recién encendido."
+  ],
+  "fixed": [
+   "Una tarea en segundo plano que terminaba mientras usabas otros chats podía sustituir toda la conversación de una sesión por su última respuesta. Ya no pasa, y una sesión afectada puede recuperarse al abrirla.",
+   "Los pull requests que abre un comando con una salida larga, o que usa variables, se enlazan a su sesión.",
+   "Con un tema ilustrado, un artefacto ya no sale claro dentro de una ventana oscura, ni oscuro dentro de una clara.",
+   "Las líneas que unen las sesiones anidadas en la barra lateral ya no se cortan."
+  ]
+ },
  "0.9.27": {
   "improved": [
    "El menú de carpetas de una sesión nueva tiene un buscador de carpetas y entornos. Muestra primero las últimas carpetas que usaste y el resto con un clic.",

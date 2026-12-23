@@ -18,6 +18,290 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.28",
+    "date": "December 23, 2026",
+    "added": [
+      "The side chat takes pictures, text files and long pasted text: drop them on it, paste them or press Ctrl+U.",
+      "Tool scripts (experimental): a model you use through an API can write a script that calls many tools at once and reads only the result. Every call follows your permissions. Turn it on in Settings › Capabilities › Advanced.",
+      "Settings › Usage shows what prompt cache misses cost you with the models you use through an API, and why they happened."
+    ],
+    "improved": [
+      "The agent does small unrelated requests right in the session. It offers a new one only when the request is a large job of its own.",
+      "Files are checked and formatted sooner after an edit, in projects with their own ESLint, TypeScript, Prettier or Biome.",
+      "Arrows you draw on pictures, pages and designs have a clean, filled head.",
+      "Arrows you draw on a video have a clean, filled head.",
+      "After /clear, the notice leaves by itself and the theme’s picture shows whole. The session’s menu still brings the messages back.",
+      "Pictures of chats you no longer look at free their memory, and cloud sessions with many pictures don’t download them again and again.",
+      "The window’s background shows sooner when Nyxs opens on a busy PC, such as right after turning it on."
+    ],
+    "fixed": [
+      "A background task that finished while you were in other chats could replace a session’s whole conversation with its last reply. It no longer does, and a session it happened to can recover when you open it.",
+      "Pull requests opened by a command with a long output, or one that uses variables, are linked to their session.",
+      "With an illustrated theme, an artifact no longer shows light inside a dark window, or dark inside a light one.",
+      "The lines that join nested sessions in the sidebar are no longer cut."
+    ],
+    "video": {
+      "improved": [
+        3
+      ]
+    },
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Your chats stay whole",
+            "es-ES": "Tus chats, siempre enteros",
+            "fr-FR": "Vos chats restent entiers",
+            "de-DE": "Chats bleiben vollständig",
+            "it-IT": "Le chat restano intere",
+            "pt-BR": "Seus chats, completos",
+            "id-ID": "Obrolan tetap utuh",
+            "ja-JP": "チャットは消えません",
+            "ko-KR": "채팅은 그대로",
+            "hi-IN": "चैट पूरी रहती है"
+          },
+          "desc": {
+            "en-US": "A task that ends in the background no longer overwrites a conversation.",
+            "es-ES": "Una tarea que acaba en segundo plano ya no sobrescribe la conversación.",
+            "fr-FR": "Une tâche finie en arrière-plan n’écrase plus la conversation.",
+            "de-DE": "Eine Aufgabe im Hintergrund überschreibt kein Gespräch mehr.",
+            "it-IT": "Un’attività in background non sovrascrive più la conversazione.",
+            "pt-BR": "Uma tarefa em segundo plano não apaga mais a conversa.",
+            "id-ID": "Tugas latar belakang tidak lagi menimpa percakapan.",
+            "ja-JP": "裏で終わったタスクが会話を上書きしなくなりました。",
+            "ko-KR": "백그라운드 작업이 대화를 덮어쓰지 않습니다.",
+            "hi-IN": "बैकग्राउंड का काम अब बातचीत नहीं मिटाता।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Reading chat",
+                  "es-ES": "Leyendo chat",
+                  "fr-FR": "Lecture",
+                  "de-DE": "Liest Chat",
+                  "it-IT": "Leggo la chat",
+                  "pt-BR": "Lendo o chat",
+                  "id-ID": "Membaca",
+                  "ja-JP": "確認中",
+                  "ko-KR": "읽는 중",
+                  "hi-IN": "पढ़ रहा है"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "All there",
+                  "es-ES": "Está todo",
+                  "fr-FR": "Tout est là",
+                  "de-DE": "Alles da",
+                  "it-IT": "C’è tutto",
+                  "pt-BR": "Está tudo aí",
+                  "id-ID": "Lengkap",
+                  "ja-JP": "全部あります",
+                  "ko-KR": "모두 있어요",
+                  "hi-IN": "सब मौजूद है"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Files in the side chat",
+            "es-ES": "Archivos al chat lateral",
+            "fr-FR": "Fichiers au chat latéral",
+            "de-DE": "Dateien im Seitenchat",
+            "it-IT": "File nella chat laterale",
+            "pt-BR": "Arquivos no chat lateral",
+            "id-ID": "File di obrolan samping",
+            "ja-JP": "サイドチャットに添付",
+            "ko-KR": "사이드 채팅에 첨부",
+            "hi-IN": "साइड चैट में फ़ाइलें"
+          },
+          "desc": {
+            "en-US": "Drop pictures and text files on it, or press Ctrl+U, and ask about them.",
+            "es-ES": "Suelta imágenes y archivos de texto, o pulsa Ctrl+U, y pregunta por ellos.",
+            "fr-FR": "Déposez images et fichiers texte, ou Ctrl+U, et posez vos questions.",
+            "de-DE": "Bilder und Textdateien hineinziehen oder Ctrl+U drücken und fragen.",
+            "it-IT": "Trascina immagini e file di testo, o premi Ctrl+U, e chiedi.",
+            "pt-BR": "Solte imagens e arquivos de texto, ou use Ctrl+U, e pergunte.",
+            "id-ID": "Jatuhkan gambar dan file teks, atau tekan Ctrl+U, lalu bertanya.",
+            "ja-JP": "画像やテキストをドロップするか Ctrl+U で添えて質問できます。",
+            "ko-KR": "이미지와 텍스트 파일을 놓거나 Ctrl+U 로 넣고 물어보세요.",
+            "hi-IN": "चित्र और टेक्स्ट फ़ाइलें छोड़ें या Ctrl+U दबाएँ, फिर पूछें।"
+          },
+          "scene": {
+            "kind": "reply",
+            "quote": {
+              "en-US": "What does this chart say?",
+              "es-ES": "¿Qué dice este gráfico?",
+              "fr-FR": "Que dit ce graphique ?",
+              "de-DE": "Was zeigt das Diagramm?",
+              "it-IT": "Cosa dice il grafico?",
+              "pt-BR": "O que diz o gráfico?",
+              "id-ID": "Apa arti grafik ini?",
+              "ja-JP": "このグラフの意味は？",
+              "ko-KR": "이 그래프는 뭐예요?",
+              "hi-IN": "यह चार्ट क्या बताता है?"
+            },
+            "attach": [
+              {
+                "icon": "image",
+                "label": "chart.png"
+              },
+              {
+                "icon": "file",
+                "label": "log.txt"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Many tools, one script",
+            "es-ES": "Un script, muchas tareas",
+            "fr-FR": "Un script, plein d’outils",
+            "de-DE": "Ein Skript, viele Tools",
+            "it-IT": "Uno script, più strumenti",
+            "pt-BR": "Um script, várias tarefas",
+            "id-ID": "Satu skrip, banyak alat",
+            "ja-JP": "一つのスクリプトで",
+            "ko-KR": "스크립트 하나로",
+            "hi-IN": "एक स्क्रिप्ट, कई टूल"
+          },
+          "desc": {
+            "en-US": "API models can call many tools at once. Experimental: turn it on in Capabilities.",
+            "es-ES": "Los modelos por API llaman a muchas a la vez. Experimental: en Capacidades.",
+            "fr-FR": "Les modèles via API en appellent plusieurs à la fois. Expérimental.",
+            "de-DE": "API-Modelle rufen viele auf einmal auf. Experimentell, unter Funktionen.",
+            "it-IT": "I modelli via API ne chiamano molti insieme. Sperimentale, in Funzionalità.",
+            "pt-BR": "Modelos por API chamam várias de uma vez. Experimental, em Recursos.",
+            "id-ID": "Model API memanggil banyak alat sekaligus. Eksperimental, di Kemampuan.",
+            "ja-JP": "API モデルが多くのツールを一度に呼べます。試験運用中です。",
+            "ko-KR": "API 모델이 여러 도구를 한 번에 호출합니다. 실험적 기능입니다.",
+            "hi-IN": "API मॉडल एक साथ कई टूल चलाते हैं। प्रायोगिक सुविधा।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "cmd",
+                "text": "run script"
+              },
+              {
+                "kind": "add",
+                "text": "list_clients ×1"
+              },
+              {
+                "kind": "add",
+                "text": "list_invoices ×50"
+              },
+              {
+                "kind": "ok",
+                "text": "8 overdue"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "What the cache costs",
+            "es-ES": "Lo que cuesta la caché",
+            "fr-FR": "Le coût du cache",
+            "de-DE": "Was der Cache kostet",
+            "it-IT": "Quanto costa la cache",
+            "pt-BR": "Quanto custa o cache",
+            "id-ID": "Biaya cache",
+            "ja-JP": "キャッシュの費用",
+            "ko-KR": "캐시 비용 보기",
+            "hi-IN": "कैश की लागत"
+          },
+          "desc": {
+            "en-US": "Usage shows what cache misses cost with API models, and why they happen.",
+            "es-ES": "Uso muestra cuánto cuestan los fallos de caché por API y su causa.",
+            "fr-FR": "Utilisation montre le coût des échecs de cache et leur cause.",
+            "de-DE": "Nutzung zeigt, was Cache-Fehlschläge kosten und warum.",
+            "it-IT": "Utilizzo mostra quanto costano le cache mancate e perché.",
+            "pt-BR": "Uso mostra quanto custam as falhas de cache e por quê.",
+            "id-ID": "Penggunaan menampilkan biaya cache meleset dan sebabnya.",
+            "ja-JP": "使用状況でキャッシュミスの費用と原因が分かります。",
+            "ko-KR": "사용량에서 캐시 미스 비용과 원인을 볼 수 있습니다.",
+            "hi-IN": "उपयोग में कैश मिस की लागत और कारण दिखते हैं।"
+          },
+          "scene": {
+            "kind": "icon",
+            "icon": "gauge"
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Fewer interruptions and less waiting.",
+            "es-ES": "Menos interrupciones y menos esperas.",
+            "fr-FR": "Moins d’interruptions et moins d’attente.",
+            "de-DE": "Weniger Unterbrechungen, weniger Warten.",
+            "it-IT": "Meno interruzioni e meno attese.",
+            "pt-BR": "Menos interrupções e menos espera.",
+            "id-ID": "Lebih sedikit gangguan dan menunggu.",
+            "ja-JP": "中断も待ち時間も減りました。",
+            "ko-KR": "방해도 기다림도 줄었습니다.",
+            "hi-IN": "कम रुकावट और कम इंतज़ार।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Small requests are done here, with no question first",
+                  "es-ES": "Los encargos pequeños se hacen aquí, sin preguntar antes",
+                  "fr-FR": "Les petites demandes se font ici, sans question",
+                  "de-DE": "Kleine Anfragen werden hier erledigt, ohne Rückfrage",
+                  "it-IT": "Le piccole richieste si fanno qui, senza domande",
+                  "pt-BR": "Pedidos pequenos são feitos aqui, sem perguntar",
+                  "id-ID": "Permintaan kecil dikerjakan di sini, tanpa bertanya",
+                  "ja-JP": "小さな依頼は確認なしでその場で対応",
+                  "ko-KR": "작은 요청은 묻지 않고 바로 처리",
+                  "hi-IN": "छोटे काम बिना पूछे यहीं हो जाते हैं"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Faster checks and formatting after an edit",
+                  "es-ES": "Comprobación y formato más rápidos tras editar",
+                  "fr-FR": "Vérification et mise en forme plus rapides",
+                  "de-DE": "Schnelleres Prüfen und Formatieren",
+                  "it-IT": "Controllo e formattazione più rapidi",
+                  "pt-BR": "Verificação e formatação mais rápidas",
+                  "id-ID": "Pemeriksaan dan format lebih cepat",
+                  "ja-JP": "編集後のチェックと整形が高速に",
+                  "ko-KR": "편집 후 검사와 서식이 더 빠르게",
+                  "hi-IN": "एडिट के बाद जाँच और फ़ॉर्मैट तेज़"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.27",
     "date": "December 23, 2026",
     "improved": [

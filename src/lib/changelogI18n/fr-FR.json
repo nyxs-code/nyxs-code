@@ -1,4 +1,26 @@
 {
+ "0.9.28": {
+  "added": [
+   "Le chat latéral accepte des images, des fichiers texte et de longs textes collés : déposez-les, collez-les ou appuyez sur Ctrl+U.",
+   "Scripts d’outils (expérimental) : un modèle utilisé via une API peut écrire un script qui appelle plusieurs outils à la fois et n’en lire que le résultat. Chaque appel respecte vos autorisations. À activer dans Paramètres › Capacités › Avancé.",
+   "Paramètres › Utilisation montre ce que coûtent les échecs de cache avec les modèles utilisés via une API, et leur cause."
+  ],
+  "improved": [
+   "L’agent traite les petites demandes sans rapport dans la session même. Il n’en propose une nouvelle que pour un gros travail à part.",
+   "Les fichiers sont vérifiés et mis en forme plus vite après une modification, dans les projets qui ont leur ESLint, TypeScript, Prettier ou Biome.",
+   "Les flèches dessinées sur des images, des pages et des designs ont une pointe pleine et nette.",
+   "Les flèches dessinées sur une vidéo ont une pointe pleine et nette.",
+   "Après /clear, l’avis disparaît tout seul et l’image du thème s’affiche en entier. Le menu de la session permet toujours de récupérer les messages.",
+   "Les images des chats que vous ne regardez plus libèrent leur mémoire, et les sessions cloud avec beaucoup d’images ne les retéléchargent plus sans cesse.",
+   "Le fond de la fenêtre s’affiche plus tôt quand Nyxs s’ouvre sur un PC occupé, par exemple juste après l’allumage."
+  ],
+  "fixed": [
+   "Une tâche en arrière-plan terminée pendant que vous étiez dans d’autres chats pouvait remplacer toute la conversation d’une session par sa dernière réponse. C’est corrigé, et une session touchée peut se rétablir à l’ouverture.",
+   "Les pull requests ouvertes par une commande à longue sortie, ou qui utilise des variables, sont liées à leur session.",
+   "Avec un thème illustré, un artefact ne s’affiche plus en clair dans une fenêtre sombre, ni en sombre dans une fenêtre claire.",
+   "Les lignes qui relient les sessions imbriquées dans la barre latérale ne sont plus coupées."
+  ]
+ },
  "0.9.27": {
   "improved": [
    "Le menu des dossiers d'une nouvelle session a un champ de recherche pour vos dossiers et environnements. Il montre d'abord vos derniers dossiers, et le reste en un clic.",

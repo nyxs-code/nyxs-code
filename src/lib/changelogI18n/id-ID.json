@@ -1,4 +1,26 @@
 {
+ "0.9.28": {
+  "added": [
+   "Obrolan samping menerima gambar, file teks, dan teks panjang yang ditempel: jatuhkan, tempel, atau tekan Ctrl+U.",
+   "Skrip alat (eksperimental): model yang Anda pakai lewat API dapat menulis skrip yang memanggil banyak alat sekaligus dan hanya membaca hasilnya. Setiap panggilan mengikuti izin Anda. Aktifkan di Pengaturan › Kemampuan › Lanjutan.",
+   "Pengaturan › Penggunaan menampilkan biaya cache yang meleset pada model yang Anda pakai lewat API, dan penyebabnya."
+  ],
+  "improved": [
+   "Agen mengerjakan permintaan kecil yang tidak terkait langsung di sesi itu. Sesi baru hanya ditawarkan bila permintaannya pekerjaan besar tersendiri.",
+   "File diperiksa dan diformat lebih cepat setelah diedit, di proyek yang punya ESLint, TypeScript, Prettier, atau Biome sendiri.",
+   "Panah yang Anda gambar di gambar, halaman, dan desain punya ujung yang terisi dan rapi.",
+   "Panah yang Anda gambar di video punya ujung yang terisi dan rapi.",
+   "Setelah /clear, pemberitahuan hilang sendiri dan gambar tema tampil utuh. Menu sesi tetap bisa mengembalikan pesannya.",
+   "Gambar dari obrolan yang tidak lagi dilihat melepaskan memorinya, dan sesi cloud dengan banyak gambar tidak mengunduhnya berulang kali.",
+   "Latar jendela muncul lebih cepat saat Nyxs dibuka di PC yang sibuk, misalnya tepat setelah dinyalakan."
+  ],
+  "fixed": [
+   "Tugas latar belakang yang selesai saat Anda di obrolan lain bisa mengganti seluruh percakapan sesi dengan balasan terakhirnya. Kini tidak lagi, dan sesi yang terdampak dapat pulih saat dibuka.",
+   "Pull request yang dibuka oleh perintah dengan keluaran panjang, atau yang memakai variabel, ditautkan ke sesinya.",
+   "Dengan tema bergambar, artefak tidak lagi tampil terang di jendela gelap, atau gelap di jendela terang.",
+   "Garis yang menghubungkan sesi bersarang di bilah samping tidak lagi terputus."
+  ]
+ },
  "0.9.27": {
   "improved": [
    "Menu folder pada sesi baru punya kotak pencarian untuk folder dan lingkungan Anda. Folder yang terakhir dipakai tampil lebih dulu, dan sisanya dengan satu klik.",
