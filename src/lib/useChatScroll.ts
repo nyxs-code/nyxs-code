@@ -129,12 +129,18 @@ export function useChatScroll(activeId: string | null, messages: ChatMessage[] |
   }, []);
   // What Find in chat asked to draw stays drawn while it looks (in this chat).
   const findFloorRef = useRef({ chat: activeId, count: 0 });
-  useEffect(() => {
+  // How many it took to have something to scroll (in this chat). Letting go of more than that drew
+  // them again at once, and the chat blinked every two seconds for as long as it was open.
+  const fillFloorRef = useRef({ chat: activeId, count: 0 });
+  // Before the browser paints: the filling below reads them in the same pass.
+  useLayoutEffect(() => {
     messagesRef.current = messages;
     hasEarlierRef.current = (messages?.length ?? 0) > visibleCount;
     showEarlierRef.current = showEarlierMessages;
-    const floor = findFloorRef.current.chat === activeId ? findFloorRef.current.count : 0;
-    trimRef.current = () => setVisibleCount((c) => Math.min(c, Math.max(first ?? MESSAGE_RENDER_FIRST, floor)));
+    trimRef.current = () => {
+      const floors = [findFloorRef.current, fillFloorRef.current].map((f) => (f.chat === activeId ? f.count : 0));
+      setVisibleCount((c) => Math.min(c, Math.max(first ?? MESSAGE_RENDER_FIRST, ...floors)));
+    };
   });
   useEffect(() => cancelTrim, [activeId, cancelTrim]);
   const activeIdRef = useRef(activeId);
@@ -155,11 +161,14 @@ export function useChatScroll(activeId: string | null, messages: ChatMessage[] |
     restoreScrollRef.current = null;
   }, [visibleCount]);
   // Long texts can take little room (a reply's steps are folded) and short ones come later: more
-  // are drawn while there is nothing to scroll.
+  // are drawn while there is nothing to scroll, before the browser paints the ones there are.
   const drawable = messages?.length ?? 0;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && drawable > visibleCount && el.scrollHeight < el.clientHeight * FILL_SCREENS) showEarlierRef.current();
+    if (!el || drawable <= visibleCount || el.scrollHeight >= el.clientHeight * FILL_SCREENS) return;
+    const count = visibleCount + messagesToDraw(messagesRef.current ?? [], visibleCount, MESSAGE_RENDER_STEP);
+    fillFloorRef.current = { chat: activeId, count };
+    showEarlierRef.current();
   }, [activeId, drawable, visibleCount]);
 
   // Another chat opens at its end.

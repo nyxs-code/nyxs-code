@@ -221,6 +221,29 @@ describe("useChatScroll", () => {
     }
   });
 
+  it("keeps the ones it took to have something to scroll when it lets the earlier ones go", () => {
+    vi.useFakeTimers();
+    const heavy = LONG.map((m) => ({ ...m, content: "x".repeat(30_000) }));
+    const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(CLIENT_HEIGHT);
+    const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return (Number((this as HTMLElement).dataset.count ?? 4) / 4) * 300;
+    });
+    try {
+      const el = render(<LongChat messages={heavy} />).getByTestId("scroller");
+      const watch = new MutationObserver(() => undefined);
+      watch.observe(el, { attributes: true, attributeFilter: ["data-count"] });
+      userScrollsTo(el, 300);
+      userScrollsTo(el, 400);
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(watch.takeRecords()).toHaveLength(0);
+      expect(el.dataset.count).toBe("12");
+    } finally {
+      client.mockRestore();
+      scroll.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("tells how many to draw once the chat's messages are in memory", () => {
     const heavy = LONG.map((m) => ({ ...m, content: "x".repeat(30_000) }));
     const view = render(<LongChat messages={[]} />);
