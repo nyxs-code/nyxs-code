@@ -2,7 +2,7 @@ import { invoke } from "@/lib/ipc";
 import { sessionPrState, setSessionArchived, setSessionPrBranch, type SessionSummary } from "@/lib/sessionStorage";
 import { runGit } from "@/lib/gitErrors";
 import { linkSessionPr, notifyPrLinked, parsePrUrl, type PrRef, type SessionPrLink } from "@/lib/sessionPrLinks";
-import { cdTarget, resolvePath, shellSegments } from "@/lib/shellWords";
+import { cdTarget, expandVariables, resolvePath, shellSegments } from "@/lib/shellWords";
 import { uncommittedSessionFiles, uncommittedWorktreeFiles } from "@/lib/archiveGuard";
 import { warnUncommittedArchive } from "@/lib/featureSettings";
 
@@ -346,9 +346,9 @@ export function openedPrs(command: string): PrTarget[] {
   const targets: PrTarget[] = [];
   // The folder the command has moved to (`cd ../wt && gh pr create`), relative to where it started.
   let dir: string | null = null;
-  shellSegments(command).forEach((segment, i) => {
-    // The tool's name heads the line ("Bash gh pr create …").
-    const words = i === 0 && SHELL_TOOL_RE.test(segment[0]) ? segment.slice(1) : segment;
+  // The tool's name heads the line ("Bash gh pr create …").
+  const segments = shellSegments(command).map((segment, i) => (i === 0 && SHELL_TOOL_RE.test(segment[0]) ? segment.slice(1) : segment));
+  expandVariables(segments).forEach((words) => {
     const cd = cdTarget(words);
     if (cd !== null) {
       dir = dir === null ? cd : resolvePath(dir, cd);

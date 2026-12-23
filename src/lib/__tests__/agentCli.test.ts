@@ -433,6 +433,34 @@ describe("Grok CLI over ACP", () => {
     expect(changes).toEqual(recorded);
   });
 
+  it("hands over what a failed command printed, so the PR it opened is still found", async () => {
+    const printed = "https://github.com/acme/app/pull/403\nbuild pending";
+    const outputs: (string | undefined)[] = [];
+    let last: Json = {};
+    agent((id) => {
+      update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "gh", kind: "execute", status: "pending", rawInput: { command: "gh pr create --fill; gh pr checks" } });
+      setTimeout(() => {
+        update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "failed", content: [{ type: "content", content: { type: "text", text: printed } }] });
+        reply(id, { stopReason: "end_turn" });
+      }, 10);
+    });
+    await streamGrokCli({
+      model: grokModel,
+      history: [userTurn("open the PR")],
+      workspace: "C:/work",
+      planMode: false,
+      effort: "medium",
+      onChunk: () => {},
+      onTool: (_id, d, output) => {
+        last = d as unknown as Json;
+        outputs.push(output);
+      },
+    });
+    expect(outputs.at(-1)).toBe(printed);
+    // The card still shows only that it failed.
+    expect(last.output).toBeUndefined();
+  });
+
   it("asks for permission as soon as the request comes, behind the text said before it", async () => {
     const piece = (text: string) => ({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
     const chunks: string[] = [];

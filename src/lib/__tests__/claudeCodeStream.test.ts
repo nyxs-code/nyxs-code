@@ -17,6 +17,8 @@ type StreamTurn = import("@/lib/claudeCodeStream").StreamTurn;
 type ClaudeCodeTurn = import("@/lib/claudeCodeStream").ClaudeCodeTurn;
 type ShellChange = import("@/lib/shellChanges").ShellChange;
 const { createCliShellWatch } = await import("@/lib/cliShellChanges");
+const { createMergeCallTracker, createPrCallTracker } = await import("@/lib/prArchive");
+const { createPrToolLinker } = await import("@/lib/prDetect");
 
 /** A turn wired to plain recorders instead of the chat. */
 function turn(extra: Partial<ClaudeCodeTurn> = {}, opts: { promptEchoed?: boolean } = {}) {
@@ -112,6 +114,56 @@ describe("tool use and results", () => {
     await handleMessage(c, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "unknown", content: "x" }] } });
     expect(chunks.at(-1)).toMatch(/^⟦TOOLEND⟧t1⟦SEP⟧err⟦SEP⟧File does not exist/);
     expect(chunks.filter((x) => x.includes("unknown"))).toEqual([]);
+  });
+
+  describe("the PRs a call opened or merged", () => {
+    const url = "https://github.com/acme/app/pull/403";
+    /** What the PR detectors make of a call, fed as assistantTurn does. */
+    async function detect(name: string, input: Record<string, unknown>, content: string, isError = false) {
+      const found: unknown[] = [];
+      const opened = createPrCallTracker((targets) => found.push(...targets));
+      const merged = createMergeCallTracker((refs) => found.push(...refs));
+      const byTool = createPrToolLinker((urls) => found.push(...urls));
+      const details: Record<string, unknown>[] = [];
+      const { c } = turn({
+        onTool: (id, detail, output) => {
+          details.push(detail as unknown as Record<string, unknown>);
+          const call = output === undefined ? detail : { ...detail, output };
+          opened.onTool(id, call);
+          merged.onTool(id, call);
+          byTool(id, call);
+        },
+      });
+      await handleMessage(c, { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name, input }] } });
+      await handleMessage(c, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: isError, content }] } });
+      await vi.waitFor(() => expect(found.length).toBeGreaterThan(0));
+      return { found, last: details.at(-1)! };
+    }
+
+    it("are read from a command that then failed, as `gh pr checks` does while they run", async () => {
+      const command = "cd ../wt && gh pr create --fill; sleep 45; gh pr checks feat/x";
+      const { found, last } = await detect("Bash", { command }, `Exit code 8\n${url}\nbuild\tpending\n`, true);
+      expect(found).toEqual([{ url }]);
+      // The failed call's card stays as it was: its error, no output.
+      expect(last.output).toBeUndefined();
+    });
+
+    it("are read from a merge whose command then failed", async () => {
+      const { found } = await detect("Bash", { command: "gh pr merge 403 --squash; npm test" }, "Exit code 1\n✓ Squashed and merged pull request acme/app#403 (x)", true);
+      expect(found).toEqual([{ repo: "acme/app", number: 403 }]);
+    });
+
+    it("are found in the middle of a long output, which the card cuts", async () => {
+      const lines = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n");
+      const { found, last } = await detect("Bash", { command: "npm test; gh pr create --fill; npm run build" }, `${lines}\n${url}\n${lines}`);
+      expect(found).toEqual([{ url }]);
+      expect(last.output).not.toContain(url);
+    });
+
+    it("are read from a PR-opening MCP tool", async () => {
+      const { found } = await detect("mcp__github__create_pull_request", { title: "x" }, JSON.stringify({ html_url: url }));
+      expect(new Set(found.map((f) => (typeof f === "string" ? f : (f as { url: string }).url)))).toEqual(new Set([url]));
+    });
   });
 
   it("shows TodoWrite once as a list and flags background work", async () => {

@@ -18,7 +18,7 @@ import { sessionMovedOn, setSessionHead } from "./claudeCodeHeads";
 import { remoteHostOf } from "./remote";
 import { createCliShellWatch } from "./cliShellChanges";
 import type { ShellChange } from "./shellChanges";
-import { buildToolDetail, describeToolCall, resultDetail, type ToolDetail } from "./toolDetail";
+import { buildToolDetail, describeToolCall, printedOutput, resultDetail, type ToolDetail } from "./toolDetail";
 import type { AskUserFn, FileEditTracker, PermissionGate, Todo } from "./agentTools";
 
 /** Other vendors' coding agents, run like Claude Code: the user's own Grok CLI or Antigravity
@@ -391,7 +391,9 @@ export interface AgentCliTurn {
   /** A plan handed over for review (Cursor's `cursor/create_plan`). */
   onPlan?: (plan: string) => void;
   onChunk: (text: string) => void;
-  onTool?: (id: string, detail: ToolDetail) => void;
+  /** `output` comes once, with the call's end: all it printed (printedOutput), which `detail` only
+   *  keeps an excerpt of. */
+  onTool?: (id: string, detail: ToolDetail, output?: string) => void;
   onUsage?: (tokens: number) => void;
   onContext?: (usedTokens: number) => void;
   onTodos?: (todos: Todo[]) => void;
@@ -738,7 +740,7 @@ export function createTurnOutput(t: AgentCliTurn) {
         detail = { ...detail, ...resultDetail(entry.name, output) };
       }
       entry.detail = detail;
-      t.onTool?.(id, detail);
+      t.onTool?.(id, detail, printedOutput(entry.name, output, ok));
     },
     /** Closes the cards of tools still running when the turn ends: done if it finished, cut off
      *  (not failed) if it was stopped or broke off. */

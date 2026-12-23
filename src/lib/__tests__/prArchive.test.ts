@@ -39,6 +39,11 @@ describe("openedPrs", () => {
     expect(openedPrs("Bash gh pr create --fill --head someone:feat/y")).toEqual([{ branch: "feat/y" }]);
   });
 
+  it("follows a variable the same command set, to the folder and the branch", () => {
+    expect(openedPrs('Bash R=/c/wt; cd "$R" && gh pr create --fill')).toEqual([{ current: true, dir: "/c/wt" }]);
+    expect(openedPrs('Bash B=feat/y; gh pr create --fill --head "$B"')).toEqual([{ branch: "feat/y" }]);
+  });
+
   it("doesn't link pushes or merges: they don't make a PR the session's", () => {
     expect(openedPrs("Bash git push -q origin amanda/intake-fix")).toEqual([]);
     expect(openedPrs("Bash git push")).toEqual([]);

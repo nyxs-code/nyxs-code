@@ -7,7 +7,7 @@ import type { PublishedChange } from "./prDetect";
 import { EDIT_TOOLS } from "./permissions";
 import { takeCommandRefusal } from "./commandPermits";
 import type { AskQuestion, AskUserFn, FileEditTracker, PermissionGate, Todo } from "./agentTools";
-import { buildToolDetail, diffFromStructuredPatch, diffStatsOf, editStatsOfResult, resultDetail, type ToolDetail } from "./toolDetail";
+import { buildToolDetail, diffFromStructuredPatch, diffStatsOf, editStatsOfResult, printedOutput, resultDetail, type ToolDetail } from "./toolDetail";
 import { INBOX_SETTLE_MS, sendTo, type Json, type LiveProcess } from "./claudeCodeProcesses";
 import { takeStuckCommand } from "./claudeCodeStuck";
 import { editedPath, resultText, shortError, toolLabel, userContent } from "./claudeCodeText";
@@ -57,7 +57,9 @@ export interface ClaudeCodeTurn {
   gate?: PermissionGate;
   askUser?: AskUserFn;
   onChunk: (text: string) => void;
-  onTool?: (id: string, detail: ToolDetail) => void;
+  /** `output` comes once, with the call's end: all it printed (printedOutput), which `detail` only
+   *  keeps an excerpt of. */
+  onTool?: (id: string, detail: ToolDetail, output?: string) => void;
   onUsage?: (tokens: number) => void;
   /** Characters the model writes, as they arrive, and each API message's tokens and writing
    *  time: how fast it writes (genSpeed.ts). */
@@ -340,7 +342,7 @@ export function onToolResult(c: StreamTurn, block: ContentBlock, toolResult: unk
   const stuck = takeStuckCommand(id, text);
   if (stuck) detail = { ...detail, ...resultDetail(entry.name, stuck.output), background: { shellId: stuck.taskId, stuck: stuck.error } };
   entry.detail = detail;
-  c.t.onTool?.(id, detail);
+  c.t.onTool?.(id, detail, printedOutput(entry.name, stuck?.output ?? text, !block.is_error));
 }
 
 /** A raw API event (`stream_event`): text and thinking as they are written, and token counts. */

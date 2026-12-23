@@ -9,7 +9,7 @@ test("Push sends the open PR's unpushed commits without an agent turn", async ({
   await sendPrompt(page, "Hola");
   await expect(page.getByText("OK", { exact: true })).toBeVisible();
 
-  await expect(page.getByRole("button", { name: "View PR" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View PR", exact: true })).toBeVisible();
   const push = page.getByRole("button", { name: "Push (2)" });
   await expect(push).toBeVisible();
   const turnsBefore = model.requests.length;

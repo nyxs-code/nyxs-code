@@ -164,6 +164,15 @@ describe("pushedBranches", () => {
     expect(pushedBranches("git -C D:/wt push origin feat/x", newBranch, "/w")[0].cwd).toBe("D:/wt");
   });
 
+  it("finds the folder behind a variable of the same command and Git Bash's drive paths", () => {
+    expect(pushedBranches('R=/c/Users/me/wt; cd "$R" && git push -u origin feat/x', newBranch, "D:/w")[0].cwd).toBe("C:/Users/me/wt");
+    expect(pushedBranches("git -C /c/Users/me/wt push origin feat/x", newBranch, "D:/w")[0].cwd).toBe("C:/Users/me/wt");
+  });
+
+  it("asks from the session's folder when only the shell knew where it pushed from", () => {
+    expect(pushedBranches('cd "$HOME/wt" && git push -u origin feat/x', newBranch, "/w")[0]).toMatchObject({ cwd: "/w", branch: "feat/x" });
+  });
+
   it("ignores rejected pushes, tags, deletions and other commands", () => {
     const rejected = "To github.com:acme/app.git\n ! [rejected]        feat/x -> feat/x (fetch first)\nerror: failed to push some refs\n";
     expect(pushedBranches("git push origin feat/x", rejected, "/w")).toEqual([]);

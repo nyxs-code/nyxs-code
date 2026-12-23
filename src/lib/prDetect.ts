@@ -8,7 +8,7 @@ import {
   type BranchPrDetails,
 } from "@/lib/prArchive";
 import { linkSessionPr, parsePrUrl } from "@/lib/sessionPrLinks";
-import { cdTarget, resolvePath, shellSegments } from "@/lib/shellWords";
+import { cdTarget, expandVariables, isUnresolved, resolvePath, shellSegments } from "@/lib/shellWords";
 import { pageInUse } from "@/lib/windowInFront";
 
 export { PR_CREATED_PROMPT, createDeclaredPrScanner, declaredPrUrls, stripPrCreatedTags } from "@/lib/prCreatedTag";
@@ -170,10 +170,13 @@ export function pushedBranches(command: string, output: string | undefined, work
   const out = output ?? "";
   let cwd = workspace;
   const fromCommand: { cwd: string; remote: string | null; branches: string[] }[] = [];
-  for (const words of shellSegments(command)) {
+  // A folder only the shell knew (`cd "$HOME/x"`) isn't followed: the branch and its repo come from
+  // the command and git's output, so any folder will do to ask GitHub, but it has to exist.
+  const follow = (from: string, dir: string) => (isUnresolved(dir) ? from : resolvePath(from, dir));
+  for (const words of expandVariables(shellSegments(command))) {
     const dir = cdTarget(words);
     if (dir !== null) {
-      cwd = resolvePath(cwd, dir);
+      cwd = follow(cwd, dir);
       continue;
     }
     const gitAt = words.findIndex((w) => /^git(?:\.exe)?$/i.test(w));
@@ -181,7 +184,7 @@ export function pushedBranches(command: string, output: string | undefined, work
     let i = gitAt + 1;
     let at = cwd;
     while (i < words.length && words[i].startsWith("-")) {
-      if (words[i] === "-C" && words[i + 1]) at = resolvePath(at, words[i + 1]);
+      if (words[i] === "-C" && words[i + 1]) at = follow(at, words[i + 1]);
       i += GIT_GLOBAL_WITH_VALUE.has(words[i]) ? 2 : 1;
     }
     if (words[i] !== "push") continue;

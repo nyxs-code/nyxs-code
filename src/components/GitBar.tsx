@@ -399,11 +399,10 @@ export function GitBar({
     <>
     {cards}
     <div className="relative z-0 mx-2 md:mx-0 mb-2 flex items-center gap-1.5 rounded-[8px] bg-bg-200 py-1.5 pl-3.5 pr-1.5 text-[13px]">
+      {/* No PR number in the bar: the session's row in the sidebar already shows it. */}
       {prOpen ? (
         <span className="flex min-w-0 items-center gap-1.5 text-text-200">
           <GitPullRequest className={cn("h-4 w-4 shrink-0", prOpen.status === "draft" ? "text-text-400" : "text-green-600 dark:text-green-400")} />
-          <span className="shrink-0 font-medium tabular-nums text-text-100">#{prOpen.number}</span>
-          <span className="shrink-0 text-text-400" aria-hidden>·</span>
           <span className="shrink-0">{prOpen.base || state.defaultBranch || "main"}</span>
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-text-400" />
           <span className="truncate">{prOpen.head || state.branch}</span>
@@ -411,7 +410,6 @@ export function GitBar({
       ) : unreadPr ? (
         <span className="flex min-w-0 items-center gap-1.5 text-text-200">
           <GitPullRequest className="h-4 w-4 shrink-0 text-text-400" />
-          <span className="shrink-0">#{unreadPr.number}</span>
           <span className="truncate text-text-400">{ghProblemText(unreadPr.problem, t)}</span>
         </span>
       ) : (
@@ -476,8 +474,8 @@ export function GitBar({
           {prOpen.local && (
             <GitPushButton workspace={workspace} branch={state.branch} version={state} disabled={disabled} className={btn} onPushed={() => void load(true)} />
           )}
-          <button type="button" onClick={() => prOpen.url && openExternalUrl(prOpen.url)} className={cn(btn, "shrink-0 rounded-[6px] tabular-nums")}>
-            {t.viewPr} #{prOpen.number}
+          <button type="button" onClick={() => prOpen.url && openExternalUrl(prOpen.url)} className={cn(btn, "shrink-0 rounded-[6px]")}>
+            {t.viewPr}
           </button>
           <div ref={menuRef} className="relative shrink-0">
             <button

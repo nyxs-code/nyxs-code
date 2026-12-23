@@ -14,6 +14,7 @@ type StreamOptions = Record<string, unknown> & {
 };
 
 const fake = vi.hoisted(() => ({
+  prCalls: [] as object[],
   /** What the fake model does during the turn. */
   run: async (_o: StreamOptions): Promise<void> => {},
   notified: [] as string[],
@@ -40,7 +41,7 @@ vi.mock("@/lib/notify", () => ({
 vi.mock("@/lib/telemetry", () => ({ reportUsage: async (...args: unknown[]) => { fake.reported.push(args); } }));
 vi.mock("@/lib/prArchive", () => ({ PR_OPENING_TOOL_RE: /^$/,
   linkOpenedPrs: async () => {},
-  createPrCallTracker: () => ({ onTool: () => {}, flush: () => {} }),
+  createPrCallTracker: () => ({ onTool: (_id: string, call: object) => { fake.prCalls.push(call); }, flush: () => {} }),
   createMergeCallTracker: () => ({ onTool: () => {}, flush: () => {} }),
   fetchMergedPr: async () => null,
 }));
@@ -349,6 +350,17 @@ describe("runAssistantTurn", () => {
     await runAssistantTurn(turn, env);
     expect(chat().contextTokens).toBe(31_000);
     expect(chat().compactions).toEqual([{ afterId: "u1", ms: expect.any(Number), beforeTokens: 160_000, afterTokens: 30_000 }]);
+  });
+
+  it("gives the PR detectors all a call printed, and the chat only its row's detail", async () => {
+    const { env, turn, messages } = setup();
+    fake.prCalls.length = 0;
+    fake.run = async (o) => {
+      (o.onTool as (id: string, d: object, output?: string) => void)("t1", { name: "Bash" }, "all of it");
+    };
+    await runAssistantTurn(turn, env);
+    expect(fake.prCalls).toEqual([{ name: "Bash", output: "all of it" }]);
+    expect(messages().at(-1)!.toolData).toEqual({ t1: { name: "Bash" } });
   });
 
   it("splits the reply where Claude Code compacted, with the divider between its two parts", async () => {
