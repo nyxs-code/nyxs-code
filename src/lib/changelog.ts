@@ -18,6 +18,192 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.26",
+    "date": "December 23, 2026",
+    "improved": [
+      "Long chats open faster: Nyxs draws what fits on the screen first, and the rest as you scroll up. Starting with a long chat open is faster too.",
+      "On a PC with its processor full, the window keeps answering instead of freezing for seconds.",
+      "Long chats take less memory, and far less is written to the disk while the agent replies.",
+      "When the PC can't keep up, animations slow down instead of holding up the window.",
+      "Nyxs no longer prepares Quick Entry at every start if you don't use its shortcut.",
+      "On Windows, an agent can no longer run a command that would close Nyxs' own window."
+    ],
+    "fixed": [
+      "The Quick Entry shortcut works every time. After the first time in a session, the window hid itself as it opened.",
+      "The new session's animated background comes back when the graphics card's process restarts, instead of staying blank."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Long chats open faster",
+            "es-ES": "Chats largos, más rápidos",
+            "fr-FR": "Longs chats, plus rapides",
+            "de-DE": "Lange Chats öffnen schneller",
+            "it-IT": "Chat lunghe più veloci",
+            "pt-BR": "Conversas longas, já",
+            "id-ID": "Obrolan panjang lebih cepat",
+            "ja-JP": "長いチャットがすぐ開く",
+            "ko-KR": "긴 대화가 더 빨리 열림",
+            "hi-IN": "लंबी चैट जल्दी खुलें"
+          },
+          "desc": {
+            "en-US": "Nyxs draws what fits on the screen first, and the rest as you scroll up.",
+            "es-ES": "Nyxs dibuja primero lo que cabe en pantalla y el resto al subir.",
+            "fr-FR": "Nyxs affiche d'abord ce qui tient à l'écran, le reste en remontant.",
+            "de-DE": "Nyxs zeichnet zuerst, was auf den Bildschirm passt, den Rest beim Scrollen.",
+            "it-IT": "Nyxs disegna prima ciò che entra nello schermo, il resto scorrendo in su.",
+            "pt-BR": "O Nyxs mostra primeiro o que cabe na tela e o resto ao rolar para cima.",
+            "id-ID": "Nyxs menampilkan yang muat di layar dulu, sisanya saat Anda gulir ke atas.",
+            "ja-JP": "画面に収まる分を先に表示し、残りは上にスクロールすると表示します。",
+            "ko-KR": "화면에 보이는 부분을 먼저 그리고, 나머지는 위로 스크롤할 때 그립니다.",
+            "hi-IN": "पहले स्क्रीन पर दिखने वाला हिस्सा, बाकी ऊपर स्क्रॉल करने पर।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "search",
+                "label": {
+                  "en-US": "Opening chat",
+                  "es-ES": "Abriendo chat",
+                  "fr-FR": "Ouverture",
+                  "de-DE": "Chat öffnet",
+                  "it-IT": "Apro la chat",
+                  "pt-BR": "Abrindo",
+                  "id-ID": "Membuka",
+                  "ja-JP": "開いています",
+                  "ko-KR": "여는 중",
+                  "hi-IN": "खुल रही है"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Ready",
+                  "es-ES": "Listo",
+                  "fr-FR": "Prêt",
+                  "de-DE": "Fertig",
+                  "it-IT": "Pronto",
+                  "pt-BR": "Pronto",
+                  "id-ID": "Siap",
+                  "ja-JP": "完了",
+                  "ko-KR": "완료",
+                  "hi-IN": "तैयार"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "No freezing on a busy PC",
+            "es-ES": "Sin parones con el PC lleno",
+            "fr-FR": "Fini les blocages",
+            "de-DE": "Kein Einfrieren mehr",
+            "it-IT": "Niente più blocchi",
+            "pt-BR": "Sem travar no PC cheio",
+            "id-ID": "Tak lagi macet",
+            "ja-JP": "重いときも固まらない",
+            "ko-KR": "바빠도 멈추지 않음",
+            "hi-IN": "व्यस्त PC पर भी चालू"
+          },
+          "desc": {
+            "en-US": "With the processor full, the window keeps answering.",
+            "es-ES": "Con el procesador al máximo, la ventana sigue respondiendo.",
+            "fr-FR": "Même avec le processeur saturé, la fenêtre continue de répondre.",
+            "de-DE": "Auch bei voll ausgelastetem Prozessor reagiert das Fenster weiter.",
+            "it-IT": "Anche con il processore al massimo, la finestra continua a rispondere.",
+            "pt-BR": "Mesmo com o processador no máximo, a janela continua respondendo.",
+            "id-ID": "Walau prosesor penuh, jendela tetap merespons.",
+            "ja-JP": "CPU が埋まっていても、ウィンドウは反応し続けます。",
+            "ko-KR": "프로세서가 가득 차도 창이 계속 반응합니다.",
+            "hi-IN": "प्रोसेसर भरा हो तब भी विंडो जवाब देती रहती है।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "cmd",
+                "text": "npm run build"
+              },
+              {
+                "kind": "out",
+                "text": "CPU 100%"
+              },
+              {
+                "kind": "ok",
+                "text": "window still answers"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "ほかにも",
+            "ko-KR": "그리고 또",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Lighter in the background, and a shortcut that never fails.",
+            "es-ES": "Más ligero por dentro y un atajo que ya no falla.",
+            "fr-FR": "Plus léger, et un raccourci qui marche à chaque fois.",
+            "de-DE": "Sparsamer im Hintergrund, und ein Kürzel, das immer klappt.",
+            "it-IT": "Più leggero, e una scorciatoia che funziona sempre.",
+            "pt-BR": "Mais leve por dentro e um atalho que sempre funciona.",
+            "id-ID": "Lebih ringan, dan pintasan yang selalu berfungsi.",
+            "ja-JP": "動作が軽くなり、ショートカットも毎回使えます。",
+            "ko-KR": "더 가벼워지고, 단축키는 매번 작동합니다.",
+            "hi-IN": "हल्का ऐप, और हर बार चलने वाला शॉर्टकट।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "The quick prompt opens every time",
+                  "es-ES": "El atajo rápido abre siempre",
+                  "fr-FR": "Le raccourci rapide s'ouvre toujours",
+                  "de-DE": "Schnelleingabe öffnet jedes Mal",
+                  "it-IT": "La richiesta rapida si apre sempre",
+                  "pt-BR": "O atalho rápido abre sempre",
+                  "id-ID": "Perintah cepat selalu terbuka",
+                  "ja-JP": "クイック入力が毎回開きます",
+                  "ko-KR": "빠른 입력이 매번 열립니다",
+                  "hi-IN": "क्विक प्रॉम्प्ट हर बार खुलता है"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Long chats use less memory",
+                  "es-ES": "Los chats largos usan menos memoria",
+                  "fr-FR": "Les longs chats prennent moins de mémoire",
+                  "de-DE": "Lange Chats brauchen weniger Speicher",
+                  "it-IT": "Le chat lunghe usano meno memoria",
+                  "pt-BR": "Conversas longas usam menos memória",
+                  "id-ID": "Obrolan panjang hemat memori",
+                  "ja-JP": "長いチャットのメモリ使用を削減",
+                  "ko-KR": "긴 대화가 메모리를 덜 씁니다",
+                  "hi-IN": "लंबी चैट कम मेमोरी लेती हैं"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.25",
     "date": "December 22, 2026",
     "added": [

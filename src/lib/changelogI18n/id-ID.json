@@ -1,4 +1,18 @@
 {
+ "0.9.26": {
+  "improved": [
+   "Obrolan panjang terbuka lebih cepat: Nyxs menampilkan yang muat di layar lebih dulu, lalu sisanya saat Anda menggulir ke atas. Memulai dengan obrolan panjang yang terbuka juga lebih cepat.",
+   "Di PC dengan prosesor penuh, jendela tetap merespons alih-alih macet beberapa detik.",
+   "Obrolan panjang memakai lebih sedikit memori, dan jauh lebih sedikit data ditulis ke disk saat agen menjawab.",
+   "Saat PC kewalahan, animasi melambat alih-alih menahan jendela.",
+   "Nyxs tidak lagi menyiapkan Entri Cepat setiap kali dimulai jika Anda tidak memakai pintasannya.",
+   "Di Windows, agen tidak bisa lagi menjalankan perintah yang akan menutup jendela Nyxs sendiri."
+  ],
+  "fixed": [
+   "Pintasan Entri Cepat selalu berfungsi. Setelah dipakai sekali dalam satu sesi, jendelanya langsung tersembunyi begitu terbuka.",
+   "Latar animasi sesi baru muncul lagi saat proses kartu grafis dimulai ulang, bukan tetap kosong."
+  ]
+ },
  "0.9.25": {
   "added": [
    "Nyxs Code dan Nyxs Video kini menjadi dua aplikasi terpisah, masing-masing dengan akun, model, setelan, folder, dan obrolannya sendiri. Menutup salah satunya, atau mengubah apa pun di dalamnya, tidak pernah memengaruhi yang lain.",

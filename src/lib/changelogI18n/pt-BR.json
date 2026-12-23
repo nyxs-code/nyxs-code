@@ -1,4 +1,18 @@
 {
+ "0.9.26": {
+  "improved": [
+   "Conversas longas abrem mais rápido: o Nyxs desenha primeiro o que cabe na tela e o resto conforme você rola para cima. Iniciar com uma conversa longa aberta também ficou mais rápido.",
+   "Em um PC com o processador no máximo, a janela continua respondendo em vez de travar por segundos.",
+   "Conversas longas ocupam menos memória, e muito menos é gravado no disco enquanto o agente responde.",
+   "Quando o PC não dá conta, as animações ficam mais lentas em vez de travar a janela.",
+   "O Nyxs não prepara mais a Entrada Rápida a cada início se você não usa o atalho dela.",
+   "No Windows, um agente não pode mais executar um comando que fecharia a própria janela do Nyxs."
+  ],
+  "fixed": [
+   "O atalho da Entrada Rápida funciona sempre. Depois do primeiro uso na sessão, a janela se escondia assim que abria.",
+   "O fundo animado de uma nova sessão volta quando o processo da placa de vídeo reinicia, em vez de ficar em branco."
+  ]
+ },
  "0.9.25": {
   "added": [
    "O Nyxs Code e o Nyxs Video agora são dois aplicativos separados, cada um com sua conta, seus modelos, seus ajustes, sua pasta e suas conversas. Fechar um, ou mudar algo nele, nunca afeta o outro.",

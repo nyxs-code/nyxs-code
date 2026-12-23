@@ -1,4 +1,18 @@
 {
+ "0.9.26": {
+  "improved": [
+   "Le chat lunghe si aprono più in fretta: Nyxs disegna prima ciò che entra nello schermo e il resto man mano che scorri in su. È più veloce anche l'avvio con una chat lunga aperta.",
+   "Su un PC con il processore al massimo, la finestra continua a rispondere invece di bloccarsi per secondi.",
+   "Le chat lunghe occupano meno memoria e si scrive molto meno sul disco mentre l'agente risponde.",
+   "Quando il PC non ce la fa, le animazioni rallentano invece di bloccare la finestra.",
+   "Nyxs non prepara più l'inserimento rapido a ogni avvio se non usi la sua scorciatoia.",
+   "Su Windows, un agente non può più eseguire un comando che chiuderebbe la finestra stessa di Nyxs."
+  ],
+  "fixed": [
+   "La scorciatoia dell'inserimento rapido funziona ogni volta. Dopo il primo uso nella sessione, la finestra si nascondeva appena aperta.",
+   "Lo sfondo animato di una nuova sessione torna quando il processo della scheda grafica si riavvia, invece di restare vuoto."
+  ]
+ },
  "0.9.25": {
   "added": [
    "Nyxs Code e Nyxs Video sono ora due app separate, ognuna con il suo account, i suoi modelli, le sue impostazioni, la sua cartella e le sue chat. Chiuderne una, o cambiarvi qualcosa, non tocca mai l'altra.",

@@ -1,4 +1,18 @@
 {
+ "0.9.26": {
+  "improved": [
+   "Les longs chats s'ouvrent plus vite : Nyxs affiche d'abord ce qui tient à l'écran, puis le reste à mesure que vous remontez. Le démarrage avec un long chat ouvert est lui aussi plus rapide.",
+   "Sur un PC au processeur saturé, la fenêtre continue de répondre au lieu de se figer plusieurs secondes.",
+   "Les longs chats prennent moins de mémoire, et bien moins de données sont écrites sur le disque pendant que l'agent répond.",
+   "Quand le PC ne suit plus, les animations ralentissent au lieu de bloquer la fenêtre.",
+   "Nyxs ne prépare plus la saisie rapide à chaque démarrage si vous n'utilisez pas son raccourci.",
+   "Sous Windows, un agent ne peut plus lancer une commande qui fermerait la fenêtre de Nyxs."
+  ],
+  "fixed": [
+   "Le raccourci de la saisie rapide fonctionne à chaque fois. Après une première utilisation dans la session, la fenêtre se cachait dès son ouverture.",
+   "L'arrière-plan animé d'une nouvelle session revient quand le processus de la carte graphique redémarre, au lieu de rester vide."
+  ]
+ },
  "0.9.25": {
   "added": [
    "Nyxs Code et Nyxs Video sont désormais deux applications séparées, chacune avec son compte, ses modèles, ses réglages, son dossier et ses chats. Fermer l'une, ou y changer quoi que ce soit, ne touche jamais l'autre.",

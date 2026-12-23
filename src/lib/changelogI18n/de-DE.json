@@ -1,4 +1,18 @@
 {
+ "0.9.26": {
+  "improved": [
+   "Lange Chats öffnen sich schneller: Nyxs zeichnet zuerst, was auf den Bildschirm passt, und den Rest, während du nach oben scrollst. Auch der Start mit einem langen offenen Chat ist schneller.",
+   "Auf einem PC mit voll ausgelastetem Prozessor reagiert das Fenster weiter, statt sekundenlang einzufrieren.",
+   "Lange Chats brauchen weniger Speicher, und während der Agent antwortet, wird viel weniger auf die Festplatte geschrieben.",
+   "Kommt der PC nicht mehr hinterher, laufen die Animationen langsamer, statt das Fenster aufzuhalten.",
+   "Nyxs bereitet die Schnelleingabe nicht mehr bei jedem Start vor, wenn du ihr Tastenkürzel nicht nutzt.",
+   "Unter Windows kann ein Agent keinen Befehl mehr ausführen, der das Fenster von Nyxs selbst schließen würde."
+  ],
+  "fixed": [
+   "Das Tastenkürzel der Schnelleingabe funktioniert jedes Mal. Nach dem ersten Mal in einer Sitzung verschwand das Fenster gleich beim Öffnen wieder.",
+   "Der animierte Hintergrund einer neuen Sitzung kommt zurück, wenn der Prozess der Grafikkarte neu startet, statt leer zu bleiben."
+  ]
+ },
  "0.9.25": {
   "added": [
    "Nyxs Code und Nyxs Video sind jetzt zwei getrennte Apps, jede mit eigenem Konto, eigenen Modellen, Einstellungen, Ordner und Chats. Eine zu schließen oder etwas in ihr zu ändern, berührt die andere nie.",
