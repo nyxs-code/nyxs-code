@@ -1,6 +1,7 @@
 import { desktopOs } from "@/lib/desktopOs";
 import { APP_COMMAND } from "@/lib/commandOrigin";
 import { invoke } from "@/lib/ipc";
+import { forgetNpxOnly, runProjectTool, type NpmTool } from "@/lib/projectTool";
 import { isRemotePath, parseRemote } from "@/lib/remote";
 import { folderCodeTrusted, getMergedSettings } from "@/lib/settingsRuntime";
 
@@ -16,6 +17,8 @@ export interface DiagnosticRule {
   command: string;
   detect?: string;
   scope?: "all" | "file";
+  /** Nyxs' own rules only: the npm tool the command runs, started without npx when it can be. */
+  npm?: NpmTool;
 }
 
 interface DiagnosticsConfig {
@@ -33,12 +36,14 @@ const DEFAULT_RULES: DiagnosticRule[] = [
     match: "**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}",
     detect: ".eslintrc*,eslint.config.*",
     command: 'npx --no-install eslint "$FILE"',
+    npm: { package: "eslint", tool: "eslint" },
   },
   {
     match: "**/*.{ts,tsx,cts,mts}",
     detect: "tsconfig.json",
     command: "npx --no-install tsc --noEmit --pretty false",
     scope: "file",
+    npm: { package: "typescript", tool: "tsc" },
   },
   {
     match: "**/*.py",
@@ -125,6 +130,7 @@ export function clearDiagnosticsCache(): void {
   detectCache.clear();
   missingToolCache.clear();
   brokenCheckerCache.clear();
+  forgetNpxOnly();
 }
 
 function escapeRegex(s: string): string {
@@ -244,6 +250,9 @@ function runsPowerShell(workspace: string): boolean {
   return desktopOs() === "windows";
 }
 
+/** An environment variable as the workspace's shell reads it. */
+export const envRef = (workspace: string, name: string): string => (runsPowerShell(workspace) ? `\${env:${name}}` : `\${${name}}`);
+
 /** A rule's command with `$FILE` and `$FILE_ABS` turned into references to environment
  *  variables that hold those paths, and the variables to run it with. Written into the command
  *  line itself, a file named `a$(…).ts` would run that `…` in the shell. */
@@ -254,7 +263,7 @@ export function fileCommand(
   abs: string,
 ): { command: string; env: Record<string, string> | undefined } {
   if (!command.includes("$FILE")) return { command, env: undefined };
-  const ref = (name: string) => (runsPowerShell(workspace) ? `\${env:${name}}` : `\${${name}}`);
+  const ref = (name: string) => envRef(workspace, name);
   const out = command
     // Inside single quotes a variable isn't expanded in either shell.
     .replace(/'(\$FILE(?:_ABS)?)'/g, (_, placeholder: string) => `"${placeholder}"`)
@@ -309,6 +318,37 @@ export async function workspaceMatchesDetect(workspace: string, detect: string):
   return found;
 }
 
+/** The tool isn't there. */
+function toolIsMissing(res: RunResult): boolean {
+  const lower = `${res.stdout}\n${res.stderr}`.toLowerCase();
+  return res.code !== 0 && !res.stdout.trim() && MISSING_TOOL_SIGNATURES.some((sig) => lower.includes(sig));
+}
+
+/** The tool stopped on its own set-up, not on the project's code. */
+function checkerFailed(res: RunResult): boolean {
+  const lower = `${res.stdout}\n${res.stderr}`.toLowerCase();
+  return res.code !== 0 && CHECKER_FAILURE_SIGNATURES.some((sig) => lower.includes(sig));
+}
+
+/** How long a check of the whole project waits for the other edits of the same step. */
+const TOGETHER_MS = 40;
+/** Checks of a whole project about to start. */
+const starting = new Map<string, Promise<RunResult>>();
+
+/** One check for the edits that ask for it at once: it reads the whole project, so it says the same
+ *  to all of them. Only one that hasn't started is shared, as a running one may have read a file
+ *  before its edit. */
+function checkTogether(key: string, check: () => Promise<RunResult>): Promise<RunResult> {
+  const waiting = starting.get(key);
+  if (waiting) return waiting;
+  const run = new Promise((r) => setTimeout(r, TOGETHER_MS)).then(() => {
+    starting.delete(key);
+    return check();
+  });
+  starting.set(key, run);
+  return run;
+}
+
 export async function runDiagnosticsForFile(
   workspace: string,
   absPath: string,
@@ -339,27 +379,30 @@ export async function runDiagnosticsForFile(
     const missKey = `${workspace}::${rule.command}`;
 
     const { command, env } = fileCommand(rule.command, workspace, rel, absPath);
-
-    const res = await invoke<RunResult>("agent_run", {
-      command,
-      cwd: workspace,
-      timeoutMs: config.timeoutMs,
-      env,
-      origin: APP_COMMAND,
-    });
+    const { npm } = rule;
+    const check = () =>
+      runProjectTool({
+        workspace,
+        command,
+        env,
+        npm,
+        envRef: (name) => envRef(workspace, name),
+        run: (c) => invoke<RunResult>("agent_run", { command: c.command, cwd: workspace, timeoutMs: config.timeoutMs, env: c.env, origin: APP_COMMAND }),
+        worked: (r) => r.timed_out || !(toolIsMissing(r) || checkerFailed(r)),
+      });
+    // Without the file in the command, it checks the whole project.
+    const res = await (env ? check() : checkTogether(`${missKey}::${config.timeoutMs}`, check));
 
     if (res.timed_out) return null;
 
     const rawCombined = `${res.stdout}\n${res.stderr}`.trim();
 
-    const lower = rawCombined.toLowerCase();
-    const looksMissing = MISSING_TOOL_SIGNATURES.some((sig) => lower.includes(sig));
-    if (looksMissing && res.code !== 0 && !res.stdout.trim()) {
+    if (toolIsMissing(res)) {
       missingToolCache.add(missKey);
       return null;
     }
 
-    if (res.code !== 0 && CHECKER_FAILURE_SIGNATURES.some((sig) => lower.includes(sig))) {
+    if (checkerFailed(res)) {
       brokenCheckerCache.add(missKey);
       return null;
     }

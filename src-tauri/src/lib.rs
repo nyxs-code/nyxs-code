@@ -242,6 +242,7 @@ pub fn run() {
             agent::agent_edit_diff,
             agent::agent_path_exists,
             agent::agent_path_kinds,
+            agent::agent_local_tool,
             agent::agent_file_mtime,
             agent::agent_file_stamps,
             agent::agent_write_file,

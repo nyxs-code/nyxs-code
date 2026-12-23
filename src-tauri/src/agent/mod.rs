@@ -98,6 +98,7 @@ mod fuzzy_edit;
 #[cfg(windows)]
 mod job;
 mod line_diff;
+mod local_tool;
 mod page_text;
 mod plugin_files;
 mod scope;
@@ -177,6 +178,7 @@ pub use command_gate::*;
 pub use file_history::*;
 pub use files::*;
 pub use line_diff::*;
+pub use local_tool::*;
 pub use managed_dirs::*;
 pub use mcp_bridge::*;
 pub use memories::*;

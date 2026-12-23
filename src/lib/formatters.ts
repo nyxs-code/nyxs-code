@@ -1,6 +1,7 @@
 import { invoke } from "@/lib/ipc";
 import { APP_COMMAND } from "@/lib/commandOrigin";
-import { fileCommand, matchGlob, relativeTo, workspaceMatchesDetect } from "@/lib/diagnostics";
+import { envRef, fileCommand, matchGlob, relativeTo, workspaceMatchesDetect } from "@/lib/diagnostics";
+import { runProjectTool, type NpmTool } from "@/lib/projectTool";
 import { folderCodeTrusted, getMergedSettings } from "@/lib/settingsRuntime";
 
 export interface FormatterRule {
@@ -8,6 +9,8 @@ export interface FormatterRule {
   match: string;
   detect?: string;
   command: string;
+  /** Nyxs' own rules only: the npm tool the command runs, started without npx when it can be. */
+  npm?: NpmTool;
 }
 
 export const BUILTIN_FORMATTERS: FormatterRule[] = [
@@ -16,12 +19,14 @@ export const BUILTIN_FORMATTERS: FormatterRule[] = [
     match: "**/*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}",
     detect: "biome.json,biome.jsonc",
     command: "npx --no-install biome format --write $FILE",
+    npm: { package: "@biomejs/biome", tool: "biome" },
   },
   {
     name: "prettier",
     match: "**/*.{js,jsx,ts,tsx,mjs,cjs,css,scss,less,json,md,mdx,html,vue,svelte,yaml,yml}",
     detect: ".prettierrc,.prettierrc.*,prettier.config.*",
     command: "npx --no-install prettier --write $FILE",
+    npm: { package: "prettier", tool: "prettier" },
   },
   { name: "ruff", match: "**/*.py", detect: "ruff.toml,.ruff.toml", command: "ruff format $FILE" },
   { name: "black", match: "**/*.py", detect: "pyproject.toml", command: "black -q $FILE" },
@@ -38,7 +43,7 @@ interface FormatConfig {
 function readConfig(raw: unknown): FormatConfig {
   const r = (raw ?? {}) as { enabled?: unknown; rules?: unknown; timeoutMs?: unknown };
   const rules = Array.isArray(r.rules)
-    ? (r.rules as Partial<FormatterRule>[]).filter((x): x is FormatterRule => !!x?.match && !!x?.command).map((x) => ({ ...x, name: x.name ?? x.command.split(/\s+/)[0] }))
+    ? (r.rules as Partial<FormatterRule>[]).filter((x): x is FormatterRule => !!x?.match && !!x?.command).map((x) => ({ ...x, npm: undefined, name: x.name ?? x.command.split(/\s+/)[0] }))
     : [];
   return {
     enabled: r.enabled === true,
@@ -68,12 +73,14 @@ export async function formatAfterEdit(workspace: string, absPath: string): Promi
     const { command, env } = fileCommand(rule.command, workspace, rel, absPath);
     try {
       const before = await invoke<number | null>("agent_file_mtime", { path: absPath });
-      const res = await invoke<{ code: number; timed_out: boolean }>("agent_run", {
+      const res = await runProjectTool({
+        workspace,
         command,
-        cwd: workspace,
-        timeoutMs: config.timeoutMs,
         env,
-        origin: APP_COMMAND,
+        npm: rule.npm,
+        envRef: (name) => envRef(workspace, name),
+        run: (c) => invoke<{ code: number; timed_out: boolean }>("agent_run", { command: c.command, cwd: workspace, timeoutMs: config.timeoutMs, env: c.env, origin: APP_COMMAND }),
+        worked: (r) => r.timed_out || r.code === 0,
       });
       if (res.timed_out || res.code !== 0) {
         failing.add(key);

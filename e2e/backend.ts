@@ -358,6 +358,10 @@ const handlers: Record<string, Handler> = {
   // No projects or artifacts saved: the stores read an empty list, not a warning.
   nyxs_project_hubs_list: () => ({ hubs: [], setAside: [] }),
   nyxs_artifacts_list: () => [],
+  nyxs_artifact_folders_read: () => "[]",
+  // One just made: its first version, and a design with nothing on it yet.
+  nyxs_artifact_write: () => 1,
+  nyxs_artifact_design_read: () => "",
 
   // The sessions in the cloud: this PC's copies, and the folder's remote (a test leaves what it has
   // in `e2e:cloudStart`, and why a push fails in `e2e:pushFails`).
