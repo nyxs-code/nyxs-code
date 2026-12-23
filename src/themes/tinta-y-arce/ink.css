@@ -102,7 +102,7 @@
 }
 
 /* Only one layer moves. In a conversation, clip each bank to its actual margin. */
-#root:has(.mod-chat-veil) .ink-landscape > .ink-leaves { display: none; }
+#root:has(.mod-chat-veil:not([data-off])) .ink-landscape > .ink-leaves { display: none; }
 /* The leaves themselves are drawn in its shadow root, by leaves.css (InkLeaves.tsx). */
 .ink-leaves {
   position: relative;

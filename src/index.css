@@ -889,6 +889,13 @@ input::-ms-clear {
   z-index: -2;
   display: block;
   pointer-events: none;
+  transition: opacity 0.2s, visibility 0.2s;
+}
+/* A chat left with no messages: the picture shows whole until the next one (ChatPane). */
+.mod-glass .mod-chat-veil[data-off] {
+  opacity: 0;
+  visibility: hidden;
+  transition-duration: 0.5s;
 }
 .mod-glass .mod-chat-veil::before,
 .mod-glass .mod-chat-veil::after {

@@ -89,7 +89,7 @@
   }
 }
 
-#root:has(.mod-chat-veil) .night-scene > .night-particles { display: none; }
+#root:has(.mod-chat-veil:not([data-off])) .night-scene > .night-particles { display: none; }
 /* The particles themselves are drawn in its shadow root, by particles.css (NightParticles.tsx). */
 .night-particles {
   position: absolute;

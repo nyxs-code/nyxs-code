@@ -13,6 +13,8 @@ import { messagesToShowFor, useChatScroll } from "@/lib/useChatScroll";
 import { useMascotMood } from "@/lib/mascotMood";
 import { useVoiceCall } from "@/lib/claudeVoice/call";
 import { useJsonStable } from "@/lib/stableProps";
+import { CLEARED_NOTICE_MS } from "@/lib/clearedChats";
+import { useLasted } from "@/lib/useLasted";
 import { SESSION_DRAG_TYPE } from "@/lib/useSplitView";
 import { useTranslations } from "@/lib/i18n";
 import { chatColumnMeasure } from "@/lib/appearance";
@@ -116,6 +118,10 @@ export function ChatPane({
   const inCloud = isCloudPath(chat.workspace);
   const away = useLocalAway(chat.id, chat.cloudLink);
   const onlyRead = readOnly ?? (away ? <LocalAway id={chat.id} link={chat.cloudLink} /> : undefined);
+  // Nothing to read over the theme's picture: the veil leaves with the notice of the clear. Not at
+  // once, as a chat being read from disk has no messages for a moment either.
+  const empty = !chat.messages.length && !streaming && !compacting && !inCloud && chat.projectRole !== "coordinator";
+  const unveiled = useLasted(empty ? chat.id : null, CLEARED_NOTICE_MS);
   const planReady = prompts.planReady && chat.messages.some((m) => m.role === "assistant" && m.content.includes("⟦PLAN⟧"));
   // A card asks the user over the composer: the mascot stands on it, not over its buttons.
   const asking = focused && (planReady || pending.length > 0 || !!question);
@@ -166,8 +172,8 @@ export function ChatPane({
           the picture: a veil behind the conversation's column keeps it readable (index.css). Split
           panes are already frosted as panels. */}
       {!split && (
-        <div aria-hidden className="mod-chat-veil" style={{ "--chat-column": chatColumnMeasure(transcript.widthClass) } as CSSProperties}>
-          {Particles && <Particles />}
+        <div aria-hidden className="mod-chat-veil" data-off={unveiled || undefined} style={{ "--chat-column": chatColumnMeasure(transcript.widthClass) } as CSSProperties}>
+          {Particles && !unveiled && <Particles />}
         </div>
       )}
       {split && (

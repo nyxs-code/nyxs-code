@@ -142,7 +142,7 @@ export function ChatTranscript({
           <CommandRunContext.Provider value={runEnv}>
             <div className={cn(widthClass, "mx-auto")}>
               {chat.projectRole === "coordinator" && messages.length <= visibleCount && <CoordinatorWelcome />}
-              {!messages.length && onUndoClear && <ClearedNotice chatId={chat.id} workspace={chat.workspace} onUndo={onUndoClear} />}
+              {!messages.length && onUndoClear && <ClearedNotice key={chat.id} chatId={chat.id} workspace={chat.workspace} onUndo={onUndoClear} />}
               {messages.length > visibleCount && (
                 <div className="flex justify-center mb-2">
                   <button

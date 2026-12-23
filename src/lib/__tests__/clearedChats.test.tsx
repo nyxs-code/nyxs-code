@@ -24,7 +24,7 @@ vi.mock("@/lib/ipc", () => ({
 }));
 vi.mock("@/lib/claudeCode", () => ({ closeClaudeCodeChat: (id: string, replies: unknown[]) => void disk.ended.push([id, String(replies.length)]) }));
 
-const { __forgetClearHistories, carryClearHistory, clearChat, stepClear } = await import("@/lib/clearedChats");
+const { CLEARED_NOTICE_MS, __forgetClearHistories, carryClearHistory, clearChat, stepClear } = await import("@/lib/clearedChats");
 const { ClearedNotice } = await import("@/components/message/ClearedNotice");
 const { getLanguage, getTranslations } = await import("@/lib/i18n");
 const tr = getTranslations(getLanguage()).chatUi;
@@ -149,5 +149,28 @@ describe("undoing /clear", () => {
     await act(async () => void render(<ClearedNotice chatId="c1" workspace="/ws" onUndo={onUndo} />));
     fireEvent.click(screen.getByRole("button", { name: tr.undoClear }));
     expect(onUndo).toHaveBeenCalledOnce();
+  });
+
+  it("takes the notice away after a while, but not from under the pointer", async () => {
+    const c = setup();
+    await c.clear();
+    vi.useFakeTimers();
+    try {
+      await act(async () => void render(<ClearedNotice chatId="c1" workspace="/ws" onUndo={vi.fn()} />));
+      const notice = screen.getByText(tr.conversationCleared).parentElement!;
+      const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+      wait(CLEARED_NOTICE_MS - 1);
+      fireEvent.pointerEnter(notice);
+      wait(CLEARED_NOTICE_MS * 2);
+      expect(notice.hasAttribute("inert")).toBe(false);
+      fireEvent.pointerLeave(notice);
+      wait(CLEARED_NOTICE_MS - 1);
+      expect(notice.hasAttribute("inert")).toBe(false);
+      wait(1);
+      expect(notice.hasAttribute("inert")).toBe(true);
+      expect(notice.className).toContain("invisible");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

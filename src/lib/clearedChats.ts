@@ -26,6 +26,9 @@ type PatchChat = (chatId: string, patch: Partial<Chat>) => void;
 /** Conversations kept per chat: the oldest ones go. */
 const MAX_KEPT = 10;
 
+/** How long an emptied chat keeps its notice and the veil behind its column. */
+export const CLEARED_NOTICE_MS = 10_000;
+
 const EMPTY: ClearHistory = { past: [], future: [] };
 const histories = new Map<string, ClearHistory>();
 const loading = new Map<string, Promise<ClearHistory>>();
