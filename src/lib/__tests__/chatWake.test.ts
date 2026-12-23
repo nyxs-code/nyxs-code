@@ -91,6 +91,20 @@ describe("wakeClaudeCodeChat", () => {
     expect(chats()[1].messages).toEqual([]);
   });
 
+  // A chat out of memory was saved with that reply alone, over its whole transcript.
+  it("reads a chat that's out of memory back before its turn starts", async () => {
+    const order: string[] = [];
+    const { env } = setup([{ id: "k", title: "K", model: "cc:sonnet", messages: [] }], {
+      ensureHydrated: async (id) => {
+        await new Promise((r) => setTimeout(r, 5));
+        order.push(`read ${id}`);
+      },
+      streamTurn: vi.fn(async () => void order.push("turn")),
+    });
+    expect(wakeClaudeCodeChat("sess-9", { chatKey: "k", resumed: false }, env)).toBe(true);
+    await vi.waitFor(() => expect(order).toEqual(["read k", "turn"]));
+  });
+
   it("prefers the chat named by the turn, and says no when it is busy or not Claude Code", () => {
     const named = setup([{ id: "k", title: "K", model: "cc:sonnet", messages: [] }]);
     expect(wakeClaudeCodeChat("sess-9", { chatKey: "k", resumed: false }, named.env)).toBe(true);

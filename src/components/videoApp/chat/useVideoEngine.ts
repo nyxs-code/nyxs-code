@@ -352,7 +352,7 @@ export function useVideoEngine() {
   }, [actions, liveChatsRef]);
 
   useClaudeCodeWakes({ latestWake: actions, chatsReady, liveChatsRef, isAllowed });
-  useSessionAutosave({ ready: chatsReady, chats, activeId, restorableMsgIds, withFileHistory, onSaved: nothing });
+  useSessionAutosave({ ready: chatsReady, chats, activeId, restorableMsgIds, withFileHistory, hydratedRef, ensureHydrated, onSaved: nothing });
   useEffect(() => preloadAgent(), []);
 
   // What a notification's button does, on the chat it came from.

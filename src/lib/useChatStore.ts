@@ -67,6 +67,14 @@ interface SavedChat {
 
 const NO_REPLIES: LiveMessages = new Map();
 
+/** A chat's messages read from disk, with the ones it got here before they were in memory. */
+function withAddedHere(saved: ChatMessage[], here: ChatMessage[]): ChatMessage[] {
+  if (!here.length) return saved;
+  const own = new Map(here.map((m) => [m.id, m]));
+  const known = new Set(saved.map((m) => m.id));
+  return [...saved.map((m) => own.get(m.id) ?? m), ...here.filter((m) => !known.has(m.id))];
+}
+
 /** A ref whose `current` is the chats with the replies being written folded in: what async code
  *  and stable callbacks read. Setting it sets the chats underneath. */
 function liveChatsHolder(): RefObject<Chat[]> {
@@ -255,18 +263,18 @@ export function useChatStore() {
         if (failed) return [];
         if (fileHistory) adoptFileHistory(id, fileHistory);
         const current = liveChatsRef.current.find((c) => c.id === id);
-        const shown = current && { ...current, messages, fileHistory };
+        const shown = current && { ...current, messages: withAddedHere(messages, current.messages), fileHistory };
         const workspace = current?.workspace;
         // Saved only if the comparison below finds something to save.
-        if (shown && workspace) markChatAsOnDisk(shown);
+        if (shown && workspace && !current.messages.length) markChatAsOnDisk(shown);
         setSyncedTranscript(id, synced);
-        setChats((prev) => prev.map((c) => (c.id !== id ? c : c === current && shown ? shown : { ...c, messages, fileHistory })));
+        setChats((prev) => prev.map((c) => (c.id !== id ? c : c === current && shown ? shown : { ...c, messages: withAddedHere(messages, c.messages), fileHistory })));
         // Async code that awaited this reads the live list next, before React commits: it must
         // see the messages, or a message added now replaces the whole transcript.
         liveChatsRef.current = liveChatsRef.current.map((c) => (c.id === id && shown ? shown : c));
         hydratedRef.current.add(id);
         onShown?.();
-        return workspace ? pull(id, workspace).then(messagesNow) : messages;
+        return workspace ? pull(id, workspace).then(messagesNow) : messagesNow();
       })
       .finally(() => {
         hydratingRef.current.delete(id);

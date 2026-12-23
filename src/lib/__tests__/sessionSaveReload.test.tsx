@@ -52,7 +52,7 @@ async function start() {
   const onSaved = () => {};
   const hook = renderHook(() => {
     const store = useChatStore();
-    useSessionAutosave({ ready: store.chatsReady, chats: store.chats, activeId: store.activeId, restorableMsgIds: store.restorableMsgIds, withFileHistory: store.withFileHistory, onSaved });
+    useSessionAutosave({ ready: store.chatsReady, chats: store.chats, activeId: store.activeId, restorableMsgIds: store.restorableMsgIds, withFileHistory: store.withFileHistory, hydratedRef: store.hydratedRef, ensureHydrated: store.ensureHydrated, onSaved });
     return store;
   });
   await wait(50);

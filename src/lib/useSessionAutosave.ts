@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Chat } from "@/lib/chatStore";
 import { onBeforeClose } from "@/lib/beforeClose";
 import { saveSession, sessionWritesDone } from "@/lib/sessionStorage";
@@ -46,6 +46,8 @@ export function useSessionAutosave({
   activeId,
   restorableMsgIds,
   withFileHistory,
+  hydratedRef,
+  ensureHydrated,
   onSaved,
 }: {
   ready: boolean;
@@ -54,6 +56,11 @@ export function useSessionAutosave({
   /** A new restore point changes what's saved with the open chat. */
   restorableMsgIds: Set<string>;
   withFileHistory: (cs: Chat[]) => Chat[];
+  /** The chats whose messages are in memory. One that isn't there but has messages got them while it
+   *  was out of memory: saved like that, they would replace its whole transcript. */
+  hydratedRef: RefObject<Set<string>>;
+  /** Reads a chat's messages back, keeping the ones it got meanwhile. */
+  ensureHydrated: (id: string) => Promise<unknown>;
   onSaved: () => void;
 }) {
   const waitingRef = useRef<Map<string, Waiting>>(new Map());
@@ -75,7 +82,7 @@ export function useSessionAutosave({
     waitingRef.current.delete(id);
     // As it is now: deleted, or taken out of memory, there's nothing to save.
     const live = now.find((c) => c.id === id);
-    if (!live?.workspace || !live.messages.length || partlyLoaded.has(id)) return;
+    if (!live?.workspace || !live.messages.length || partlyLoaded.has(id) || !hydratedRef.current.has(id)) return;
     const sent = { chat: live, restorable };
     sentRef.current.set(id, sent);
     // Here, not on every chunk of a reply: it serializes the whole file history.
@@ -100,7 +107,7 @@ export function useSessionAutosave({
     if (sentRef.current.get(id) !== sent || waitingRef.current.has(id)) return;
     sentRef.current.delete(id);
     waitingRef.current.set(id, { since: Date.now(), timer: setTimeout(() => void saveRef.current(id), RETRY_MS) });
-  }, []);
+  }, [hydratedRef]);
   useEffect(() => {
     saveRef.current = save;
   }, [save]);
@@ -116,6 +123,11 @@ export function useSessionAutosave({
         waitingRef.current.delete(c.id);
         continue;
       }
+      // Saved once they're all in: that changes the chat, and brings it here again.
+      if (!hydratedRef.current.has(c.id)) {
+        void ensureHydrated(c.id);
+        continue;
+      }
       if (sent?.chat === c && (c.id !== activeId || sent.restorable === restorableMsgIds)) continue;
       if (waiting) clearTimeout(waiting.timer);
       const since = waiting?.since ?? now;
@@ -127,7 +139,7 @@ export function useSessionAutosave({
       const wait = Math.max(0, growing ? longest : Math.min(SAVE_DELAY_MS, longest));
       waitingRef.current.set(c.id, { since, timer: setTimeout(() => void save(c.id), wait) });
     }
-  }, [ready, chats, activeId, restorableMsgIds, save]);
+  }, [ready, chats, activeId, restorableMsgIds, save, hydratedRef, ensureHydrated]);
 
   useEffect(() => {
     const waiting = waitingRef.current;

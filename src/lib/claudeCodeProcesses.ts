@@ -202,7 +202,9 @@ export function onClaudeCodeWake(listener: WakeListener): () => void {
   };
 }
 
-const WAKE_ATTACH_MS = 5000;
+/** Longer than loading a chat that's out of memory takes, with its machine off (useChatStore's
+ *  PULL_WAIT_MS): let go of before, the reply would be lost. */
+const WAKE_ATTACH_MS = 15_000;
 export const INBOX_SETTLE_MS = 20_000;
 const RESUME_ATTACH_MS = 60_000;
 

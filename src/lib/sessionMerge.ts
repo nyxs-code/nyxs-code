@@ -92,6 +92,15 @@ function summaryFor(messages: ChatMessage[], chats: Chat[]): Pick<Chat, "summary
   return best ?? (chats.some((c) => c.summary) ? { summary: "", compactedUpTo: 0 } : {});
 }
 
+/** A transcript that a reply replaced whole: up to v0.9.27, one Claude Code started by itself in a
+ *  chat that was out of memory was saved as if it were all the conversation. It starts with that
+ *  reply, and shares nothing with the copy kept here. */
+const lostItsStart = (local: ChatMessage[], saved: ChatMessage[]): boolean => {
+  if (saved[0]?.role !== "assistant" || !saved[0].responseMessages) return false;
+  const here = new Set(local.map((m) => m.id));
+  return !saved.some((m) => here.has(m.id));
+};
+
 /**
  * One chat out of this PC's copy and the session's saved transcript, which another PC (or another
  * Nyxs) may have gone on with. `base` is the conversation both came from (`conversationSig`), when
@@ -105,7 +114,7 @@ export function mergeSessionCopies(local: Chat, saved: Chat, base: string | unde
   const localSig = conversationSig(local.messages);
   const savedSig = conversationSig(saved.messages);
   if (localSig === savedSig || savedSig === base) return local;
-  if (!local.messages.length || localSig === base) {
+  if (!local.messages.length || (localSig === base && !lostItsStart(local.messages, saved.messages))) {
     const { id: _id, workspace: _ws, title, fileHistory, ...rest } = saved;
     return { ...local, ...rest, title: title || local.title, fileHistory: fileHistory ?? local.fileHistory };
   }

@@ -19,10 +19,13 @@ const chatWith = (content: string): Chat => ({
 function setup() {
   const onSaved = vi.fn();
   const restorableMsgIds = new Set<string>();
+  // Every chat is in memory unless a test takes it out.
+  const hydratedRef = { current: new Set(["s1", "s2", "s3"]) };
+  const ensureHydrated = vi.fn(async () => {});
   const hook = renderHook(({ chat, others = [] }: { chat: Chat; others?: Chat[] }) =>
-    useSessionAutosave({ ready: true, chats: [chat, ...others], activeId: chat.id, restorableMsgIds, withFileHistory: (cs) => cs, onSaved }),
+    useSessionAutosave({ ready: true, chats: [chat, ...others], activeId: chat.id, restorableMsgIds, withFileHistory: (cs) => cs, hydratedRef, ensureHydrated, onSaved }),
   { initialProps: { chat: chatWith("") } as { chat: Chat; others?: Chat[] } });
-  return { ...hook, onSaved };
+  return { ...hook, onSaved, hydratedRef, ensureHydrated };
 }
 
 afterEach(() => {

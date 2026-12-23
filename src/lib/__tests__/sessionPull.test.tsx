@@ -78,7 +78,7 @@ function open() {
   const onSaved = () => {};
   return renderHook(() => {
     const store = useChatStore();
-    useSessionAutosave({ ready: store.chatsReady, chats: store.chats, activeId: store.activeId, restorableMsgIds: store.restorableMsgIds, withFileHistory: store.withFileHistory, onSaved });
+    useSessionAutosave({ ready: store.chatsReady, chats: store.chats, activeId: store.activeId, restorableMsgIds: store.restorableMsgIds, withFileHistory: store.withFileHistory, hydratedRef: store.hydratedRef, ensureHydrated: store.ensureHydrated, onSaved });
     return store;
   });
 }
@@ -283,6 +283,38 @@ describe("a session another PC went on with", () => {
       expect(saved.synced).toMatchObject({ len: disk.transcript!.length, mtime: disk.mtime });
     }, { timeout: 6000 });
   }, 10_000);
+});
+
+describe("a message that reaches a chat out of memory", () => {
+  it("goes after its conversation, never in its place", async () => {
+    saveHere([A, B], [A, B]);
+    const { result: r } = open();
+    await waitFor(() => expect(r.current.chatsReady).toBe(true));
+    expect(r.current.hydratedRef.current.has("s1")).toBe(false);
+    add(r, C);
+    await waitFor(() => expect(disk.writes).toBe(1), { timeout: 5000 });
+    expect(shown(r)).toEqual(["a", "b", "c"]);
+    expect(idsIn(disk.transcript)).toEqual(["a", "b", "c"]);
+  });
+
+  it("isn't saved over a conversation that can't be read", async () => {
+    disk.chat = "{broken";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result: r } = open();
+    await waitFor(() => expect(r.current.chatsReady).toBe(true));
+    add(r, C);
+    await pause(1500);
+    expect(idsIn(disk.transcript)).toEqual(["a", "b"]);
+  });
+
+  it("gets back what an earlier version saved that way over its transcript", async () => {
+    saveHere([A, B], [A, B]);
+    saveThere(JSON.stringify({ id: "r", role: "assistant", content: "done", createdAt: 9, responseMessages: [] }));
+    const r = await openChat();
+    await pause(1100);
+    expect(shown(r)).toEqual(["a", "b", "r"]);
+    expect(idsIn(disk.transcript)).toEqual(["a", "b", "r"]);
+  });
 });
 
 describe("a session brought to memory for a message from another one", () => {

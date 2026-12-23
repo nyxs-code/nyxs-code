@@ -66,8 +66,9 @@ export async function wakeChatForShells(chatId: string, shells: FinishedShell[],
 /** When a background task wakes Claude Code after a turn has ended, its new turn shows as a
  *  reply in the chat that owns the session. A turn that was
  *  running when the app's page reloaded comes back the same way (`resumed`): Claude Code kept
- *  working, and its reply is rebuilt from the start in place of the one cut short. Returns
- *  whether a chat took the turn. */
+ *  working, and its reply is rebuilt from the start in place of the one cut short. The chat may be
+ *  out of memory by then (useChatStore lets go of those not opened lately): it's read back first, or
+ *  the reply would stand in for its whole conversation. Returns whether a chat took the turn. */
 export function wakeClaudeCodeChat(sessionId: string, opts: { chatKey?: string; resumed: boolean }, env: WakeEnv): boolean {
   const chats = env.liveChats();
   const chat =
@@ -77,8 +78,8 @@ export function wakeClaudeCodeChat(sessionId: string, opts: { chatKey?: string; 
   const modelId = chat.model && getModel(chat.model, env.settings)?.provider === "claude-code" ? chat.model : env.effectiveModel;
   if (getModel(modelId, env.settings)?.provider !== "claude-code") return false;
   void (async () => {
+    await env.ensureHydrated(chat.id);
     if (opts.resumed) {
-      await env.ensureHydrated(chat.id);
       env.setChats((prev) => prev.map((c) => (c.id === chat.id ? { ...c, messages: dropInterruptedReply(c.messages) } : c)));
     }
     await env.streamTurn({ chatId: chat.id, modelId, history: [], thinking: false, ...turnDirs(chat, env.workspace), attachSession: sessionId });

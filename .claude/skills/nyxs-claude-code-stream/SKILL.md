@@ -106,6 +106,9 @@ The processes go on in Rust; the page's memory doesn't. What brings each thing b
   reload: it's replayed too, or its reply is lost.
 - A wake turn's reply comes right after another reply, with no user message between:
   `dropInterruptedReply` stops at the last reply that ended whole (it has `responseMessages`).
+- The chat it wakes may be **out of memory** (`useChatStore` empties those not opened lately):
+  `wakeClaudeCodeChat` awaits `ensureHydrated` before the turn, and `useSessionAutosave` never saves a
+  chat that isn't in `hydratedRef`. Without both, the reply was saved over the whole transcript.
 - Replays repeat what is already there: tasks go by id, a restored sub-agent's steps by content.
 - Closing a process's input doesn't cut its background command at once (the CLI waits for it, up to
   a limit of its own), but the page no longer follows it and the next message starts another process.
