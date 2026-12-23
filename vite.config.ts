@@ -39,7 +39,10 @@ function devCspPlugin(): Plugin {
         // server serves the player, without the app's policy (which lets nothing frame it).
         if (req.url?.startsWith("/dev/video-player-stub.html")) return next();
         const csp = devContentSecurityPolicy(server.config.server.port ?? 1420);
-        if (csp) res.setHeader("Content-Security-Policy", csp);
+        // The model's scripts run in QuickJS, which is WebAssembly, in a Worker of its own: a worker
+        // has its own policy, and in the app its file comes without one. The page's stays as it is.
+        const worker = req.url?.startsWith("/src/lib/codemode/sandbox.worker.ts");
+        if (csp) res.setHeader("Content-Security-Policy", worker ? csp.replace("script-src ", "script-src 'wasm-unsafe-eval' ") : csp);
         next();
       });
     },
@@ -143,6 +146,32 @@ function katexFontsPlugin(): Plugin {
   };
 }
 
+/**
+ * The app's stylesheet after the splash instead of in the head, where Vite puts it. A stylesheet in
+ * the head holds back the first paint of the whole page: right after the PC starts, with the disk
+ * busy, the window stayed empty for two seconds although the splash's paper needs none of it. In the
+ * body it only holds back what comes after it, and the app's scripts still wait for it.
+ */
+function splashFirstPlugin(): Plugin {
+  return {
+    name: "nyxs-splash-first",
+    apply: "build",
+    transformIndexHtml: {
+      // Once Vite has added its tags.
+      order: "post",
+      handler(html) {
+        if (!html.includes('id="nyxs-splash"')) return html;
+        const head = html.slice(0, html.indexOf("</head>"));
+        const sheets = head.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/g) ?? [];
+        const root = '<div id="root">';
+        if (html.indexOf(root) < html.indexOf('id="nyxs-splash"')) throw new Error("index.html: #root must come after #nyxs-splash");
+        const rest = sheets.reduce((text, sheet) => text.replace(sheet, ""), html);
+        return rest.replace(root, () => `${sheets.join("\n    ")}\n    ${root}`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   // The React Compiler memoizes components and hooks in the build, so a streaming tick only
   // re-renders what its data reaches. Opt a file out with "use no memo" if it misbehaves.
@@ -159,6 +188,7 @@ export default defineConfig({
     tailwindcss(),
     pageScriptPlugin(),
     katexFontsPlugin(),
+    splashFirstPlugin(),
     devCspPlugin(),
     devResiliencePlugin(),
   ],

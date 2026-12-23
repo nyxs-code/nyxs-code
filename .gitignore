@@ -60,5 +60,6 @@ src-tauri/*.key
 # Playwright (npm run test:e2e)
 test-results
 playwright-report
+.vitest/
 __pycache__/
 dev/.shader-stills/

@@ -17,6 +17,7 @@ import { needsOnboarding, setOnboardingCheck } from "./lib/onboarding";
 import { invoke } from "@/lib/ipc";
 import { installAppBasics, loadNotificationPrefs, startAccount } from "./lib/appStart";
 import { splashGone } from "./lib/splash";
+import { logStartupSteps, startupStep } from "./lib/startupSteps";
 import { getCurrentUserId } from "./lib/auth";
 import type { HeadlessArgs } from "./headless";
 import { preloadAgent } from "./lib/agentLoader";
@@ -51,7 +52,7 @@ function mount(): void {
 
 (async () => {
   // Only the language shown is loaded; everything drawn reads it synchronously.
-  const language = loadLanguage(getLanguage());
+  const language = startupStep("language", loadLanguage(getLanguage()));
   // Asked now, answered by the time the rest is ready.
   const headlessArgs = invoke<HeadlessArgs | null>("nyxs_headless_args").catch(() => null);
   const { account, keys } = startAccount();
@@ -75,6 +76,7 @@ function mount(): void {
   }
   mount();
   playSplash();
+  logStartupSteps();
   preloadAgent();
   preloadSettings();
   installWhatsAppAutoStart();

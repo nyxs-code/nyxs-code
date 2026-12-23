@@ -11,6 +11,7 @@ import { installNativeContextMenuGuard } from "@/lib/nativeContextMenu";
 import { refreshNotificationPrefs } from "@/lib/notificationPrefs";
 import { installPagePointer } from "@/lib/pagePointer";
 import { hydrateProviderKeys } from "@/lib/settings";
+import { startupStep } from "@/lib/startupSteps";
 import { initTheme, restorePersistedTheme } from "@/lib/theme";
 
 // What Nyxs Code (main.tsx) and Nyxs Video (videoApp.tsx) both do as they start. Each runs it on
@@ -64,7 +65,10 @@ export function startAccount(): AccountStart {
     .catch((err) => {
       console.error("Couldn't load the API keys from the keychain", err);
     });
-  return { account, keys };
+  // Only noted for the log: nothing waits for the notes.
+  void startupStep("session", token);
+  void startupStep("migrations", migrated);
+  return { account: startupStep("account", account), keys: startupStep("keys", keys) };
 }
 
 /** The account's notification settings, once its data is in place. Nothing drawn at start needs

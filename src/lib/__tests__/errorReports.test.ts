@@ -114,7 +114,7 @@ describe("what leaves the computer", () => {
 });
 
 describe("a freeze's cause", () => {
-  const frame = (over: Partial<LongFrame>): LongFrame => ({ startTime: 0, duration: 2_000, blockingDuration: 1_950, ...over });
+  const frame = (over: Partial<LongFrame>): LongFrame => ({ startTime: 60_000, duration: 2_000, blockingDuration: 1_950, ...over });
   const url = "http://tauri.localhost/assets/nativeContextMenu-BNBkalF3.js";
 
   it("is the script that took most of the frame, the same in every version", async () => {
@@ -128,6 +128,19 @@ describe("a freeze's cause", () => {
     const { freezeCause } = await start(true);
     expect(freezeCause(frame({ blockingDuration: 0, scripts: [{ duration: 8, sourceFunctionName: "tick" }] }))).toBe("render");
     expect(freezeCause(frame({}))).toBe("unknown");
+  });
+
+  it("is the start-up's when nothing had been painted yet, unless a script explains it", async () => {
+    const { freezeCause, freezeIsOurs } = await start(true);
+    // The one users sent: a PC just turned on, 2 s until the first paint.
+    const first = frame({ startTime: 0, duration: 1_958, blockingDuration: 248, scripts: [{ duration: 218, invoker: "splash-mode.js" }, { duration: 129, invoker: "main.js" }] });
+    expect(freezeCause(first)).toBe("startup:first-paint");
+    expect(freezeCause({ ...first, startTime: 60_000 })).toBe("render");
+    expect(freezeCause(frame({ startTime: 0, scripts: [{ duration: 1_900, sourceFunctionName: "loadChats", sourceURL: url }] }))).toBe("script:loadChats (nativeContextMenu)");
+    // Told or not as any other wait to be drawn.
+    expect(freezeIsOurs("startup:first-paint", null, true)).toBe(true);
+    expect(freezeIsOurs("startup:first-paint", null, false)).toBe(false);
+    expect(freezeIsOurs("startup:first-paint", { cpu: 100, memory: 70, own: 3, work: [] }, true)).toBe(false);
   });
 
   it("is what the page waited for when it hardly ran, not the code it was at", async () => {
@@ -235,7 +248,7 @@ describe("sending", () => {
       clues: { task: "open-browser-page", mainCpu: 3, stack: ["ntdll!NtWaitForSingleObject", "app+0x1a2b"], seen: [4, 6], trail: [{ what: "preview_open", ago: 40, times: 1 }] },
     }];
     fake.onFault!();
-    fake.severe!({ startTime: 0, duration: 5_144.4, blockingDuration: 0, renderStart: 5_100 }, "[ui-block] 5144 ms frame", null, false, true);
+    fake.severe!({ startTime: 60_000, duration: 5_144.4, blockingDuration: 0, renderStart: 65_100 }, "[ui-block] 5144 ms frame", null, false, true);
     fake.severe!({ startTime: 0, duration: 11_720, blockingDuration: 0 }, "[ui-block] 11720 ms frame", null, true, false);
     await pass(5_000);
     const now = { os: "Windows 11 Pro", uptime: expect.any(Number) as number };
@@ -285,7 +298,7 @@ describe("sending", () => {
       { kind: "freeze", cause: "main-thread", message: "[native-block] ran", duration: 2_000, load: ours, clues, version: "0.9.7" },
     ];
     await start();
-    const waiting = { startTime: 0, duration: 3_000, blockingDuration: 0, renderStart: 2_990 };
+    const waiting = { startTime: 60_000, duration: 3_000, blockingDuration: 0, renderStart: 62_990 };
     fake.severe!(waiting, "[ui-block] behind", null, false, false);
     fake.severe!(waiting, "[ui-block] PC saturated", others, false, true);
     fake.severe!(waiting, "[ui-block] slow to draw", ours, false, true);

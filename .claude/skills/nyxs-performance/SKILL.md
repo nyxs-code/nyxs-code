@@ -34,6 +34,7 @@ back to a "Done" area only with a new measurement that says it is slow again.
 | Commands on the main thread | The log, path permissions, the MCP bridge and preview sites left it | `logs_export.rs`, `agent/scope.rs`, `agent/mcp_bridge.rs` |
 | A page that can't keep up | The animations and a reply's text come half or a quarter as often, looking the same | `pace.ts` |
 | Startup and bundle | Agent, video tools, languages, motion and changelog load apart; secrets in one read | `main.tsx`, `startupImports.test.ts` |
+| The window's first paint | The app's stylesheet comes after the splash, not in the head, where it held the paper back 1.5 s when slow | `splashFirstPlugin` (`vite.config.ts`), `splashFirst.test.ts` |
 | Dialogs and views | Open with a click without React's 300 ms wait | `lazyRetry.ts` |
 | Git bar, branches, archive, push | Fewer git runs; `.git` read directly where its files tell | `git_refs.rs`, `gitState.ts` |
 | Diffs | Bounded line diff; edit cards and rewind counts compared in Rust | `lineDiff.ts`, `agent/line_diff.rs` |
@@ -42,6 +43,13 @@ back to a "Done" area only with a new measurement that says it is slow again.
 | Rewind preview | One git run per 100 files, compared in Rust (200 files: 5,431 -> 344 ms) | `agent_shadow_compare` |
 | Projects at start | Two calls, instead of one plus four per project | `nyxs_project_hubs_contents` |
 | Reading and editing a file | The file's time comes with the read or the write, not in a call of its own (and nobody's change fits in between) | `agent/files.rs` (`Written`, `known_mtime`) |
+| Checks and formatters after an edit | `node` runs the project's own ESLint, tsc, Prettier or Biome; `npx` took 0.4-0.6 s to find the same file. Rust answers only when npx would run that very copy (one version, no `workspaces` above it, no `.npmrc` that changes how it runs), and what fails is run again through npx. Edits of one step share one `tsc` (2026-12-23) | `local_tool.rs`, `projectTool.ts`, `checkTogether` in `diagnostics.ts` |
+| The new session's background | Gives its WebGL context back when it leaves the page: after 5 to 15 visits the GPU process held 80-130 MB more, now 25-80 | `backgrounds-glyph.tsx` |
+| Images of the chats | The ones nobody shows are kept up to 64 MB; every one seen stayed until Nyxs closed | `useImageSource.ts` |
+| Cloud: an open session | Its pictures are asked for once (over 60 MB of them it downloaded them in a loop), its copy saved every 60 s while it works, the list every 15 s, and a row or its summary is made again only when it changes | `cloudSessions.ts`, `useCloudApp.ts` |
+| Cloud: the computer's side | The tools that are done of a reply being written are cleaned of secrets once: 80 with 30 KB each took 26 ms of every 50, now 0.2. All of it is cleaned again when the reply ends or the secrets change | `sessionEvents.ts` |
+| Mods | App listens to the look and the commands, not to every notice; a mod at work in another session doesn't draw this one; a mod or a shader that fails lets go of its thread or the graphics card | `useMods.ts`, `mods/host.ts`, `ShaderLayer.tsx` |
+| The room | A step of any session doesn't look for the mentions of all its messages again | `RoomText.tsx`, `RoomView.tsx` |
 | Paths named in a reply | All of a reply's asked for in one call | `filePaths.ts`, `agent_path_kinds` |
 | Where a branch's PR is | One git run for the settings, not six or seven (189 -> 31 ms of process time) | `prLookup` in `prArchive.ts` |
 | Each folder's `origin` | Read from `.git/config` in one call; git only for an address it doesn't recognise | `gitRemotes.ts`, `git_remote_urls` |
@@ -80,6 +88,12 @@ back to a "Done" area only with a new measurement that says it is slow again.
 
 - **`git ls-files --modified` to see whether anything changed** (2026-12-18): as slow as the whole
   snapshot (117 of 125 ms), since it looks at the files one by one. `git status` does it in parallel.
+- **`git add` of only what `status` listed**, for the snapshot after a command that changed files (2026-12-23): the same tree, but
+  43 to 25 ms with 3,800 files and 57 to 32 with 40,000. Too little for the code a revert depends on.
+- **Joining the start-up's calls in one** (2026-12-23): a call takes about 1 ms and most go at once. The app with clean data is ready to
+  type in 0.55-0.75 s; the user's took 2.4 s once and about 1 s on a reload. The `[startup] before drawing` line of the log now says what
+  was waited for: read it before touching anything.
+- **Comparing shared artifacts in Rust:** 0.24 ms in the page with 200 artboards.
 - **`git status` over the files left out as too large:** git would read them whole each time, as
   the index only has a placeholder. They are excluded by path.
 - **Truncate and append to save a transcript's tail:** a power cut in between loses messages.
@@ -106,20 +120,19 @@ Found by reading the code on 2026-12-18. Not measured unless a number is given.
   for each start-up script. Giving the page the controller already made off the thread
   (`SetParentWindow`) leaves 39 ms, or 0.7 s with the CPU capped (2026-12-19), but wry has no way in
   for it: it needs a patched copy.
-- **The window's memory:** 217 MB just opened, 735-813 MB after 25-38 minutes of use (2026-12-17).
-  Nobody knows yet what grows.
-- **Hooks run one after another** (`hooks.ts`, `runHooks`), each a process. At once would be faster,
-  but a user may rely on the order (format, then lint): ask before changing it.
+- **The window's memory isn't a leak** (2026-12-23, six long replies, sessions, scrolling and four terminals in the native app): the
+  pages go from 166 to 739 MB and the GPU process to 354; at rest and with the rubbish collected, 271 and 205. The browser collects
+  late. Minimized or in the tray it's asked for little memory already (`webview_idle.rs`). In the user's window the GPU process went
+  from 1,077 to 884 MB on its own. Don't measure with `timeout` in Git Bash: ending the test kills WebView2 and looks like a crash.
+- **Hooks run one after another** (`hooks.ts`, `runHooks`), each a process of 9 to 28 ms. At once would save tens of ms, but a user
+  may rely on the order (format, then lint): ask before changing it.
 - **The first save of a chat just opened** still sends it whole (30 ms for 8 MB, more on a slow PC).
 - **`validatePlugin` and `modsIn` (`mods/io.ts`) read file by file:** `nyxs_read_texts` fits. They
   run when a plugin is installed or mods are in development, so little is gained.
-- **Formatting after an edit** (`formatters.ts`) makes four calls and starts `npx` for each file.
-- **The snapshot after a command that did change files** still takes three git runs (about 107 ms).
 - **The message list isn't virtualized** while reading far up.
 - **A theme's particles** still cost the compositor (126-148 % of a core in the GPU process).
-- **Areas no pass has looked at:** artifacts and the Design editor, cloud sessions
-  (`src/lib/cloud/`), mods (`src/lib/mods/`), the plugin catalogue, the room, connectors and MCP
-  calls, `acpProcesses.ts`, music.
+- **Areas no pass has looked at:** the Design editor, the plugin catalogue, connectors and MCP calls, `acpProcesses.ts`, music.
+  `room.rs`, `keySync.ts` and `crossings.ts` were read and are fine.
 
 ## How to measure
 
@@ -132,6 +145,8 @@ Found by reading the code on 2026-12-18. Not measured unless a number is given.
   some 30 characters. Take the junction out before deleting the folder.
 - **`the page ran N% of it`** in a report: under 25 it was waiting (for memory from the disk, or a core), and
   the code named is only where it was. Those are grouped as `page-waiting`.
+- **`startup:first-paint`** in a report: the frame before the page had painted anything, not a freeze in use. Its line says
+  when the page, the JS and the CSS had loaded and how long after signing in to the PC Nyxs opened.
 - **A slow PC:** CDP's `Emulation.setCPUThrottlingRate` at 14 on the e2e build gives the freezes of a two-core
   one. Don't wait with Playwright's locators while measuring: they take more than the app.
 - **Startup:** the `[startup] … ready to type N ms` line of the same log.

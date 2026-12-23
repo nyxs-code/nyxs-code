@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { BackendError, invoke } from "@/lib/ipc";
-import { fileOf, onSevereBlock, type LongFrame, type PcLoad } from "@/lib/perfWatch";
+import { beforeFirstPaint, fileOf, onSevereBlock, type LongFrame, type PcLoad } from "@/lib/perfWatch";
 import { appOfReport, recentTrail, reportContext, watchUiSteps, type ReportContext, type TrailStep } from "@/lib/reportContext";
 
 /**
@@ -128,6 +128,10 @@ function pageWait(load: PcLoad | null | undefined): string | null {
   return (load.cpu ?? 0) >= PC_BUSY ? "page-waiting:cpu" : "page-waiting";
 }
 
+/** A wait to be drawn before the page had painted anything: the start-up's, mostly with the PC just
+ *  on and its disk busy. Apart from `render`, which is a freeze of an app in use. */
+const FIRST_PAINT = "startup:first-paint";
+
 /** What a frame's freeze is down to: the script that took most of it, or the wait to be drawn.
  *  `load`: how busy the PC and this page were, once known. */
 export function freezeCause(f: LongFrame, load?: PcLoad | null): string {
@@ -147,7 +151,8 @@ export function freezeCause(f: LongFrame, load?: PcLoad | null): string {
     const file = bundleOf(top.sourceURL);
     return `script:${name}${file && !name.includes(file) ? ` (${file})` : ""}`;
   }
-  return drawing ? "render" : "unknown";
+  if (!drawing) return "unknown";
+  return beforeFirstPaint(f) ? FIRST_PAINT : "render";
 }
 
 /** Other programs had the PC: its CPU saturated, and Nyxs (with what it started) under half of it. */
@@ -160,7 +165,7 @@ export function othersSaturated(load: PcLoad | null | undefined): boolean {
  *  was behind others (the system draws those when it can) or other programs had the PC: most of the
  *  open problems were those, and they hid the app's own. */
 export function freezeIsOurs(cause: string, load: PcLoad | null | undefined, front: boolean): boolean {
-  if (cause !== "render") return true;
+  if (cause !== "render" && cause !== FIRST_PAINT) return true;
   return front && !othersSaturated(load);
 }
 

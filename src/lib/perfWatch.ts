@@ -80,6 +80,55 @@ export function describeLongFrame(f: LongFrame): string {
   return `[ui-block] ${Math.round(f.duration)} ms frame${blocking} at ${sec(f.startTime)}${wait}${parts.length ? `: ${parts.join("; ")}` : ""}`;
 }
 
+/** When the page was first painted, on its own clock. */
+const firstPaintAt = () => performance.getEntriesByName?.("first-paint")[0]?.startTime;
+
+/** Whether nothing of the page had been painted yet when the frame began: it's the start-up's (or a
+ *  reload's), with the page still loading, not a freeze of an app in use. */
+export function beforeFirstPaint(f: LongFrame, paintedAt = firstPaintAt()): boolean {
+  // Not known yet: a frame from the page's very start can't have had a paint before it.
+  return f.startTime < (paintedAt ?? 1);
+}
+
+/** When what the first paint may wait for had loaded, in ms since the page began to open. */
+export interface FirstPaintLoads {
+  page?: number;
+  js?: number;
+  css?: number;
+}
+
+type Loaded = Pick<PerformanceResourceTiming, "name" | "startTime" | "responseEnd">;
+
+/** The page's own script and stylesheet are the first of each asked for: the rest load later. */
+export function firstPaintLoads(resources: Loaded[], page?: number): FirstPaintLoads {
+  const first = (ext: string) =>
+    resources
+      .filter((r) => r.name.includes("/assets/") && fileOf(r.name).endsWith(ext) && r.responseEnd > 0)
+      .sort((a, b) => a.startTime - b.startTime)[0]?.responseEnd;
+  return { page: page || undefined, js: first(".js"), css: first(".css") };
+}
+
+/** `, before the first paint (page loaded at 12 ms, JS at 640 ms, CSS at 1540 ms; Nyxs opened 22 s
+ *  after signing in)`. `signedIn`: ms from signing in to the PC to Nyxs' start, where it's known. */
+export function describeFirstPaint(l: FirstPaintLoads, signedIn?: number | null): string {
+  const loads = ([["page", l.page], ["JS", l.js], ["CSS", l.css]] as const)
+    .filter(([, at]) => at != null)
+    .map(([what, at], i) => `${what} ${i ? "" : "loaded "}at ${Math.round(at!)} ms`)
+    .join(", ");
+  const opened = signedIn == null ? "" : `Nyxs opened ${Math.round(signedIn / 1000)} s after signing in`;
+  const all = [loads, opened].filter(Boolean).join("; ");
+  return `, before the first paint${all ? ` (${all})` : ""}`;
+}
+
+/** What the log adds to a frame of the start-up. */
+async function firstPaintNote(): Promise<string> {
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  const loads = firstPaintLoads(performance.getEntriesByType("resource") as PerformanceResourceTiming[], nav?.responseEnd);
+  // A reload has nothing to do with when the PC started.
+  const marks = isReload() ? null : await invoke<StartupClock>("nyxs_startup_marks").catch(() => null);
+  return describeFirstPaint(loads, marks?.signedInMs);
+}
+
 /** Long frames to `log`, at most one line every `LOG_EVERY_MS`; the ones in between are counted
  *  into the next line. A severe one doesn't wait for its turn: counted into another's line, its
  *  time and cause were lost. Returns what takes each frame the browser reports. */
@@ -205,10 +254,11 @@ function watchLongFrames(): void {
     const hidden = document.hidden;
     const front = document.hasFocus();
     const seen = hidden ? ", window hidden" : front ? "" : ", window not in front";
-    void asked.then((load) => {
+    void asked.then(async (load) => {
       const busy = describeLoad(load);
+      const start = beforeFirstPaint(f) ? await firstPaintNote() : "";
       const shaders = !!shaderBuildBehind(f);
-      const whole = `${line}${shaders ? ", building a video scene's shaders" : ""}${seen}${busy ? ` [${busy}]` : ""}`;
+      const whole = `${line}${start}${shaders ? ", building a video scene's shaders" : ""}${seen}${busy ? ` [${busy}]` : ""}`;
       warn(whole);
       if (!hidden) severeBlock?.(f, whole, load, shaders, front);
     });
@@ -240,6 +290,14 @@ export interface StartupMarks {
   mount: number;
   sidebar: number;
   ready: number;
+}
+
+/** The app's own clock (`startup.rs`). */
+interface StartupClock {
+  sinceStartMs: number;
+  setupMs: number;
+  /** From signing in to the PC to the app's start; null where the system can't tell. */
+  signedInMs?: number | null;
 }
 
 let startup: StartupMarks | null = null;
@@ -308,7 +366,7 @@ function watchStartup(): void {
       info(describeReload({ mount: seen.mount!, sidebar: seen.sidebar!, ready: seen.ready! }, cause));
       return;
     }
-    void invoke<{ sinceStartMs: number; setupMs: number }>("nyxs_startup_marks")
+    void invoke<StartupClock>("nyxs_startup_marks")
       .then((r) => {
         // The page's clock starts when its document did: line it up with the process's.
         const offset = r.sinceStartMs - performance.now();

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { blockCause, describeLoad, describeLongFrame, describeReload, describeStartup, longFrameLogger, noteShaderBuild, noteUiBlock, recentBlocks, recentUiBlocks, shaderBuildBehind, type LongFrame } from "@/lib/perfWatch";
+import { beforeFirstPaint, blockCause, describeFirstPaint, describeLoad, describeLongFrame, describeReload, describeStartup, firstPaintLoads, longFrameLogger, noteShaderBuild, noteUiBlock, recentBlocks, recentUiBlocks, shaderBuildBehind, type LongFrame } from "@/lib/perfWatch";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ipc", () => ({ invoke }));
@@ -59,6 +59,27 @@ describe("frames that block the interface", () => {
     );
     expect(describeLongFrame({ startTime: 1_000, duration: 2_001, blockingDuration: 0, renderStart: 0 })).not.toContain("waited");
     expect(describeLongFrame({ ...frame(2_001), renderStart: 14_000 })).not.toContain("waited");
+  });
+
+  it("are the start-up's while nothing has been painted", () => {
+    expect(beforeFirstPaint(frame(1_958, 0), 1_970)).toBe(true);
+    expect(beforeFirstPaint(frame(1_958, 0), undefined)).toBe(true);
+    expect(beforeFirstPaint(frame(300, 2_000), 1_970)).toBe(false);
+    expect(beforeFirstPaint(frame(300), undefined)).toBe(false);
+  });
+
+  it("say, in the start-up, when what the first paint waits for had loaded", () => {
+    const got = (name: string, startTime: number, responseEnd: number) => ({ name: `http://tauri.localhost/${name}`, startTime, responseEnd });
+    const loads = firstPaintLoads(
+      [got("splash-mode.js", 5, 200), got("assets/late-abc.css", 3_000, 3_100), got("assets/main-abc.js", 9, 640.4), got("assets/app-abc.css", 10, 1_540), got("assets/ui-abc.js", 9.5, 700)],
+      12,
+    );
+    expect(loads).toEqual({ page: 12, js: 640.4, css: 1_540 });
+    expect(describeFirstPaint(loads, 22_300)).toBe(
+      ", before the first paint (page loaded at 12 ms, JS at 640 ms, CSS at 1540 ms; Nyxs opened 22 s after signing in)",
+    );
+    expect(describeFirstPaint({ css: 90 }, null)).toBe(", before the first paint (CSS loaded at 90 ms)");
+    expect(describeFirstPaint(firstPaintLoads([]))).toBe(", before the first paint");
   });
 
   it("say how busy the PC was", () => {
