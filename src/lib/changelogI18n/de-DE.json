@@ -1,4 +1,27 @@
 {
+ "0.9.25": {
+  "added": [
+   "Nyxs Code und Nyxs Video sind jetzt zwei getrennte Apps, jede mit eigenem Konto, eigenen Modellen, Einstellungen, Ordner und Chats. Eine zu schließen oder etwas in ihr zu ändern, berührt die andere nie.",
+   "Nyxs Video läuft für sich, ohne dass Nyxs Code offen ist. Beim ersten Öffnen kopiert es, was du dort hattest (Konto, Einstellungen und Video-Chats), danach wird nichts mehr geteilt.",
+   "Der Windows-Installer fragt, welche App du willst, Nyxs Code, Nyxs Video oder beide, und spricht die zehn Sprachen von Nyxs. Unter macOS und Linux fragt eine neue Installation beim ersten Öffnen. Die andere kannst du später hinzufügen, ganz ohne Download.",
+   "Wenn ein Befehl einen Fehler ausgibt und dann nur noch wartet, merkt Nyxs das in etwa zehn Sekunden, verschiebt ihn in den Hintergrund, ohne ihn zu stoppen, und sagt dem Agenten warum. So hängt er nicht mehr, bis seine Zeit abläuft. Mit Claude Code und mit dem eigenen Agenten von Nyxs.",
+   "Der Agent von Nyxs Video schneidet, ohne nach Erlaubnis zu fragen. Ändern kannst du das unter Einstellungen › Editor.",
+   "Der Chat von Nyxs Video schlägt im Nachrichtenfeld vor, worum du als Nächstes bitten könntest.",
+   "Figuren in 3D-Szenen können auf dem Boden sitzen, und der Agent wird gewarnt, wenn eine mit den Beinen im Boden steckt."
+  ],
+  "improved": [
+   "Die Seitenleiste von Nyxs Video ist breiter, und du kannst ihre Größe am Rand ziehen.",
+   "Einstellungen, Neuigkeiten und Update-Karte von Nyxs Video drehen sich nur noch um Videos, und es hat jetzt eigene Einstellungen für Benachrichtigungen und Diktat.",
+   "Das erste Bild einer vollen 3D-Szene wird um ein Mehrfaches schneller gezeichnet.",
+   "Sketchfab-Modelle werden mit dem API-Token deines eigenen Kontos geladen, einmal in den Einstellungen von Nyxs Video hinterlegt, statt über eine Anmeldung im Browser.",
+   "Videos werden jetzt nur noch in Nyxs Video bearbeitet. Nyxs Code behält die Schaltfläche, die es öffnet, und das Bearbeiten in Video unter Dateien.",
+   "Der Anmeldebildschirm spricht die Sprache deines Computers statt Englisch."
+  ],
+  "fixed": [
+   "Der Agent von Nyxs Video öffnet keinen Browser mehr, um etwas nachzusehen: Er sucht im Web, ohne einen zu zeigen.",
+   "Ein Doppelklick auf den Rand der Seitenleiste stellt ihre Breite wieder her."
+  ]
+ },
  "0.9.24": {
   "added": [
    "Claude Opus 5.6 und Sonnet 5.6, mit deinem Anthropic-Schlüssel oder über Claude Code.",

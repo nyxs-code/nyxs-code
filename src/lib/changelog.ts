@@ -9,9 +9,394 @@ export interface ChangelogEntry {
   /** The slides of the card that offers this version, with their demos (skill
    *  `nyxs-update-card`). Plain JSON-like literal: `scripts/release-notes.mjs` evaluates it. */
   card?: UpdateCardSpec;
+  /** Which lines are about videos, by their place in each list: all that Nyxs Video's What's new
+   *  shows, and what Nyxs Code's leaves out. A version without it has nothing for Nyxs Video. */
+  video?: { added?: number[]; improved?: number[]; fixed?: number[] };
+  /** Nyxs Video's own card, about videos only and without the mascot. */
+  videoCard?: UpdateCardSpec;
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    "version": "0.9.25",
+    "date": "December 22, 2026",
+    "added": [
+      "Nyxs Code and Nyxs Video are now two separate apps, each with its own account, models, settings, folder and chats. Closing one, or changing anything in it, never touches the other.",
+      "Nyxs Video works on its own, without Nyxs Code open. The first time it opens it copies what you had there (your account, settings and video chats), and from then on nothing is shared.",
+      "The Windows installer asks which app you want, Nyxs Code, Nyxs Video or both, and speaks Nyxs' ten languages. On macOS and Linux, a new install asks the first time it opens. You can add the other one later, with nothing to download.",
+      "When a command prints an error and then only waits, Nyxs notices in about ten seconds, moves it to the background without stopping it and tells the agent why, so it no longer sits there until its time runs out. With Claude Code and with Nyxs' own agent.",
+      "Nyxs Video's agent edits without stopping to ask for permission. You can change it in Settings › Editor.",
+      "Nyxs Video's chat suggests what to ask next, in the message box.",
+      "Characters in 3D scenes can sit on the ground, and the agent is warned when one ends up with its legs under the floor."
+    ],
+    "improved": [
+      "Nyxs Video's sidebar is wider and you can drag its edge to resize it.",
+      "Nyxs Video's Settings, What's new and update card are only about videos, and it now has its own notifications and dictation settings.",
+      "The first picture of a crowded 3D scene is drawn several times faster.",
+      "Sketchfab models are downloaded with your own account's API token, added once in Nyxs Video's Settings, instead of signing in through a browser.",
+      "Videos are now edited only in Nyxs Video. Nyxs Code keeps the button that opens it and Edit in Video in Files.",
+      "The sign-in screen speaks your computer's language, instead of English."
+    ],
+    "fixed": [
+      "Nyxs Video's agent no longer opens a browser to look something up: it searches the web without showing one.",
+      "Double-clicking the sidebar's edge brings its width back again."
+    ],
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Two separate apps",
+            "es-ES": "Dos aplicaciones aparte",
+            "fr-FR": "Deux apps séparées",
+            "de-DE": "Zwei getrennte Apps",
+            "it-IT": "Due app separate",
+            "pt-BR": "Dois apps separados",
+            "id-ID": "Dua aplikasi terpisah",
+            "ja-JP": "2 つの独立したアプリ",
+            "ko-KR": "따로 쓰는 두 앱",
+            "hi-IN": "दो अलग ऐप"
+          },
+          "desc": {
+            "en-US": "Nyxs Code and Nyxs Video, each with its own account, settings and chats.",
+            "es-ES": "Nyxs Code y Nyxs Video, cada una con su cuenta, sus ajustes y sus chats.",
+            "fr-FR": "Nyxs Code et Nyxs Video, chacune avec son compte, ses réglages et ses chats.",
+            "de-DE": "Nyxs Code und Nyxs Video, je mit eigenem Konto, Einstellungen und Chats.",
+            "it-IT": "Nyxs Code e Nyxs Video, ognuna con account, impostazioni e chat proprie.",
+            "pt-BR": "Nyxs Code e Nyxs Video, cada um com sua conta, ajustes e conversas.",
+            "id-ID": "Nyxs Code dan Nyxs Video, masing-masing dengan akun, setelan, dan obrolannya.",
+            "ja-JP": "Nyxs Code と Nyxs Video。アカウントも設定もチャットも別々です。",
+            "ko-KR": "Nyxs Code와 Nyxs Video가 계정, 설정, 대화를 각각 따로 씁니다.",
+            "hi-IN": "Nyxs Code और Nyxs Video, दोनों का अपना खाता, सेटिंग और चैट।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Nyxs Code",
+                  "es-ES": "Nyxs Code",
+                  "fr-FR": "Nyxs Code",
+                  "de-DE": "Nyxs Code",
+                  "it-IT": "Nyxs Code",
+                  "pt-BR": "Nyxs Code",
+                  "id-ID": "Nyxs Code",
+                  "ja-JP": "Nyxs Code",
+                  "ko-KR": "Nyxs Code",
+                  "hi-IN": "Nyxs Code"
+                }
+              },
+              {
+                "pose": "wave",
+                "label": {
+                  "en-US": "Nyxs Video",
+                  "es-ES": "Nyxs Video",
+                  "fr-FR": "Nyxs Video",
+                  "de-DE": "Nyxs Video",
+                  "it-IT": "Nyxs Video",
+                  "pt-BR": "Nyxs Video",
+                  "id-ID": "Nyxs Video",
+                  "ja-JP": "Nyxs Video",
+                  "ko-KR": "Nyxs Video",
+                  "hi-IN": "Nyxs Video"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "No more dead waits",
+            "es-ES": "Se acabó esperar en vano",
+            "fr-FR": "Fini d'attendre pour rien",
+            "de-DE": "Kein leeres Warten mehr",
+            "it-IT": "Basta attese a vuoto",
+            "pt-BR": "Chega de esperar à toa",
+            "id-ID": "Tak lagi menunggu sia-sia",
+            "ja-JP": "無駄な待ち時間なし",
+            "ko-KR": "헛된 기다림은 그만",
+            "hi-IN": "बेकार इंतज़ार खत्म"
+          },
+          "desc": {
+            "en-US": "A command that fails and just waits is spotted, and the agent is told.",
+            "es-ES": "Si un comando falla y se queda esperando, Nyxs lo nota y avisa al agente.",
+            "fr-FR": "Une commande en échec qui attend est repérée, et l'agent est prévenu.",
+            "de-DE": "Hängt ein Befehl nach einem Fehler, merkt Nyxs es und sagt es dem Agenten.",
+            "it-IT": "Se un comando fallisce e resta in attesa, Nyxs lo nota e avvisa l'agente.",
+            "pt-BR": "Se um comando falha e fica esperando, o Nyxs percebe e avisa o agente.",
+            "id-ID": "Perintah yang gagal lalu hanya menunggu akan terdeteksi, dan agen diberi tahu.",
+            "ja-JP": "失敗したまま待つコマンドを見つけて、エージェントに知らせます。",
+            "ko-KR": "실패하고 기다리기만 하는 명령을 찾아 에이전트에 알립니다.",
+            "hi-IN": "कमांड विफल होकर रुकी रहे तो Nyxs पहचानकर एजेंट को बताता है।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "cmd",
+                "text": "docker compose up"
+              },
+              {
+                "kind": "out",
+                "text": "Error: cannot connect"
+              },
+              {
+                "kind": "add",
+                "text": "moved to the background"
+              },
+              {
+                "kind": "ok",
+                "text": "agent told in 10 s"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "ほかにも",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "2 more things in this version.",
+            "es-ES": "2 cosas más en esta versión.",
+            "fr-FR": "2 autres choses dans cette version.",
+            "de-DE": "2 weitere Dinge in dieser Version.",
+            "it-IT": "Altre 2 cose in questa versione.",
+            "pt-BR": "Mais 2 coisas nesta versão.",
+            "id-ID": "2 hal lain di versi ini.",
+            "ja-JP": "このバージョンの変更があと 2 件。",
+            "ko-KR": "이 버전의 변경 사항 2개 더.",
+            "hi-IN": "इस संस्करण में 2 और चीज़ें।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "new",
+                "text": {
+                  "en-US": "The installer asks which app you want.",
+                  "es-ES": "El instalador pregunta qué aplicación quieres.",
+                  "fr-FR": "L'installateur demande quelle app vous voulez.",
+                  "de-DE": "Der Installer fragt, welche App du willst.",
+                  "it-IT": "L'installer chiede quale app vuoi.",
+                  "pt-BR": "O instalador pergunta qual app você quer.",
+                  "id-ID": "Penginstal menanyakan aplikasi yang Anda mau.",
+                  "ja-JP": "インストーラーで使うアプリを選べます。",
+                  "ko-KR": "설치할 때 쓸 앱을 고를 수 있습니다.",
+                  "hi-IN": "इंस्टॉलर पूछता है कि कौन सा ऐप चाहिए।"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Sign-in speaks your computer's language.",
+                  "es-ES": "La entrada habla el idioma de tu equipo.",
+                  "fr-FR": "La connexion parle la langue de votre ordinateur.",
+                  "de-DE": "Die Anmeldung spricht die Sprache deines PCs.",
+                  "it-IT": "L'accesso parla la lingua del tuo computer.",
+                  "pt-BR": "O login fala o idioma do seu computador.",
+                  "id-ID": "Layar masuk memakai bahasa komputer Anda.",
+                  "ja-JP": "サインイン画面が PC の言語になります。",
+                  "ko-KR": "로그인 화면이 컴퓨터 언어로 나옵니다.",
+                  "hi-IN": "साइन-इन आपके कंप्यूटर की भाषा में।"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "video": {
+      "added": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "improved": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fixed": [
+        0
+      ]
+    },
+    "videoCard": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "An app of its own",
+            "es-ES": "Una aplicación propia",
+            "fr-FR": "Une app à part entière",
+            "de-DE": "Eine eigene App",
+            "it-IT": "Un'app tutta sua",
+            "pt-BR": "Um app próprio",
+            "id-ID": "Aplikasi tersendiri",
+            "ja-JP": "独立したアプリに",
+            "ko-KR": "독립된 앱",
+            "hi-IN": "अपना अलग ऐप"
+          },
+          "desc": {
+            "en-US": "Its own account, settings and chats. Nothing in Nyxs Code changes it.",
+            "es-ES": "Con su cuenta, sus ajustes y sus chats. Nada de Nyxs Code la cambia.",
+            "fr-FR": "Son compte, ses réglages, ses chats. Rien dans Nyxs Code ne la modifie.",
+            "de-DE": "Eigenes Konto, Einstellungen und Chats, unabhängig von Nyxs Code.",
+            "it-IT": "Account, impostazioni e chat proprie. Nulla in Nyxs Code la cambia.",
+            "pt-BR": "Conta, ajustes e conversas próprios. Nada no Nyxs Code a altera.",
+            "id-ID": "Akun, setelan, dan obrolan sendiri, lepas dari Nyxs Code.",
+            "ja-JP": "アカウントも設定もチャットも専用。Nyxs Code の影響を受けません。",
+            "ko-KR": "계정, 설정, 대화가 모두 따로. Nyxs Code의 영향을 받지 않습니다.",
+            "hi-IN": "अपना खाता, सेटिंग और चैट। Nyxs Code का कोई असर नहीं।"
+          },
+          "scene": {
+            "kind": "icon",
+            "icon": "layers"
+          }
+        },
+        {
+          "title": {
+            "en-US": "Edits without asking",
+            "es-ES": "Edita sin pedir permiso",
+            "fr-FR": "Il monte sans demander",
+            "de-DE": "Schneidet ohne Rückfragen",
+            "it-IT": "Monta senza chiedere",
+            "pt-BR": "Edita sem pedir licença",
+            "id-ID": "Mengedit tanpa bertanya",
+            "ja-JP": "確認なしで編集",
+            "ko-KR": "묻지 않고 편집",
+            "hi-IN": "बिना पूछे एडिट"
+          },
+          "desc": {
+            "en-US": "The agent does what you ask straight away. Change it in Settings.",
+            "es-ES": "El agente hace lo que pides al momento. Se cambia en Ajustes.",
+            "fr-FR": "L'agent fait ce que vous demandez aussitôt. À changer dans Réglages.",
+            "de-DE": "Der Agent macht sofort, was du sagst. Änderbar in den Einstellungen.",
+            "it-IT": "L'agente fa subito ciò che chiedi. Si cambia nelle Impostazioni.",
+            "pt-BR": "O agente faz na hora o que você pede. Dá para mudar nos Ajustes.",
+            "id-ID": "Agen langsung mengerjakan permintaan Anda. Ubah di Setelan.",
+            "ja-JP": "頼んだことをすぐ実行します。設定で変更できます。",
+            "ko-KR": "부탁한 일을 바로 합니다. 설정에서 바꿀 수 있습니다.",
+            "hi-IN": "एजेंट आपका कहा तुरंत करता है। सेटिंग में बदल सकते हैं।"
+          },
+          "scene": {
+            "kind": "timeline",
+            "ask": {
+              "en-US": "add calm music",
+              "es-ES": "ponle música tranquila",
+              "fr-FR": "ajoute une musique calme",
+              "de-DE": "ruhige Musik dazu",
+              "it-IT": "metti musica calma",
+              "pt-BR": "põe música calma",
+              "id-ID": "tambah musik tenang",
+              "ja-JP": "静かな音楽を入れて",
+              "ko-KR": "잔잔한 음악 넣어줘",
+              "hi-IN": "शांत संगीत जोड़ो"
+            },
+            "clips": [
+              {
+                "track": 0,
+                "from": 8,
+                "to": 46,
+                "look": "text"
+              },
+              {
+                "track": 1,
+                "from": 0,
+                "to": 40,
+                "look": "video"
+              },
+              {
+                "track": 1,
+                "from": 41,
+                "to": 100,
+                "look": "video"
+              },
+              {
+                "track": 2,
+                "from": 0,
+                "to": 100,
+                "look": "music",
+                "after": true
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "ほかにも",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "2 more things in this version.",
+            "es-ES": "2 cosas más en esta versión.",
+            "fr-FR": "2 autres choses dans cette version.",
+            "de-DE": "2 weitere Dinge in dieser Version.",
+            "it-IT": "Altre 2 cose in questa versione.",
+            "pt-BR": "Mais 2 coisas nesta versão.",
+            "id-ID": "2 hal lain di versi ini.",
+            "ja-JP": "このバージョンの変更があと 2 件。",
+            "ko-KR": "이 버전의 변경 사항 2개 더.",
+            "hi-IN": "इस संस्करण में 2 और चीज़ें।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "new",
+                "text": {
+                  "en-US": "3D characters can sit on the ground.",
+                  "es-ES": "Los personajes 3D se sientan en el suelo.",
+                  "fr-FR": "Les personnages 3D s'assoient par terre.",
+                  "de-DE": "3D-Figuren können auf dem Boden sitzen.",
+                  "it-IT": "I personaggi 3D si siedono per terra.",
+                  "pt-BR": "Os personagens 3D sentam no chão.",
+                  "id-ID": "Karakter 3D bisa duduk di tanah.",
+                  "ja-JP": "3D キャラクターが地面に座れます。",
+                  "ko-KR": "3D 캐릭터가 바닥에 앉을 수 있습니다.",
+                  "hi-IN": "3D पात्र ज़मीन पर बैठ सकते हैं।"
+                }
+              },
+              {
+                "tag": "improved",
+                "text": {
+                  "en-US": "Crowded 3D scenes draw much sooner.",
+                  "es-ES": "Las escenas 3D llenas se dibujan mucho antes.",
+                  "fr-FR": "Les scènes 3D chargées s'affichent bien plus tôt.",
+                  "de-DE": "Volle 3D-Szenen erscheinen viel früher.",
+                  "it-IT": "Le scene 3D affollate si disegnano molto prima.",
+                  "pt-BR": "Cenas 3D cheias aparecem bem antes.",
+                  "id-ID": "Adegan 3D ramai tampil jauh lebih cepat.",
+                  "ja-JP": "人の多い 3D シーンがずっと早く描かれます。",
+                  "ko-KR": "붐비는 3D 장면이 훨씬 빨리 그려집니다.",
+                  "hi-IN": "भरे 3D दृश्य बहुत जल्दी बनते हैं।"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
   {
     "version": "0.9.24",
     "date": "December 22, 2026",
@@ -597,6 +982,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.9.22",
     "date": "December 21, 2026",
+    "video": { "added": [0, 1], "improved": [0, 1, 2, 3], "fixed": [0] },
     "added": [
       "A library of transitions in Nyxs Video's Transitions tab, by category and growing: each one downloads the first time you use it and looks the same in the exported video.",
       "Footsteps on every footfall, generated with no recording, for walks in 3D scenes."
@@ -832,6 +1218,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.9.21",
     "date": "December 21, 2026",
+    "video": { "added": [0, 1, 2, 3, 4, 6], "improved": [0, 1, 2], "fixed": [2, 3, 4, 5, 6, 7] },
     "added": [
       "Nyxs Video is now an app of its own in the same installer: open it from the clapperboard next to the music player, or from its own shortcut. The Video view left Nyxs.",
       "A new start in Nyxs Video, with a side menu, quick actions, templates, your library and your YouTube channel, and Settings of its own.",
@@ -1097,6 +1484,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.9.20",
     "date": "December 20, 2026",
+    "video": { "added": [0, 1, 2, 3, 4, 5, 6, 7, 8], "improved": [0, 1, 2, 3], "fixed": [0, 1, 2, 3, 4] },
     "added": [
       "Make vertical shorts out of a long video. Nyxs transcribes up to 3 hours, your model picks the best moments, and each one you choose comes with captions and follows the face on screen.",
       "Remove the background of people in a video or a photo without a green screen: leave it empty, blurred, or with a color or a picture. You can also put a text between the person and the background.",
@@ -3670,6 +4058,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.9.8",
     "date": "December 16, 2026",
+    "video": { "improved": [3] },
     "added": [
       "Nyxs is available for Linux again: an AppImage that updates itself, and a .deb package.",
       "A turn can now run up to 250 steps, so long tasks finish instead of stopping halfway."
@@ -5085,6 +5474,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.9.1",
     "date": "December 14, 2026",
+    "video": { "fixed": [6] },
     "added": [
       "Replies can draw charts, diagrams, formulas, step-by-step guides and comparisons in the chat.",
       "Ask about the weather, places or a trip and the reply comes with cards: the forecast, a map with photos of each place, or a plan by days. Recipes, quizzes, study cards, drafts and translations have theirs too.",
@@ -5395,6 +5785,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.9.0",
     "date": "December 13, 2026",
+    "video": { "added": [0], "improved": [0], "fixed": [5] },
     "added": [
       "3D scenes in your videos play smoothly. Nyxs draws them in the background, starting with the shot under the playhead, and shows those pictures while the video plays; paused, you see the real scene. Change a shot and only what changed is drawn again.",
       "If a side panel fails, only that panel shows it, with a button to try again. The chat and the rest of the app go on.",
@@ -5963,6 +6354,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.8.101",
     "date": "December 12, 2026",
+    "video": { "improved": [1, 2] },
     "added": [
       "Every agent now keeps the same notes about your project. Built-in models, Codex, Grok, Cursor and the others read and save the ones Claude Code already kept.",
       "When an agent saves, changes or removes a note, the chat shows it on one line, where you can open the note or undo the change.",
@@ -6200,6 +6592,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.8.100",
     "date": "December 12, 2026",
+    "video": { "added": [0], "improved": [0], "fixed": [0, 1] },
     "added": [
       "Renders shows when a video is still getting ready, such as while the graphics card is being prepared, and for how long, instead of a count stuck at 0."
     ],
@@ -7630,6 +8023,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "0.8.93",
     "date": "December 10, 2026",
+    "video": { "improved": [6] },
     "added": [
       "Settings are grouped like Claude's desktop app: Account, Providers and Usage; Appearance, Your Nyxs, Capabilities, Notifications and Privacy; Plugins and Code; and Desktop app.",
       "Choose a pixel avatar or upload a photo for your profile in Settings › Account; it's saved on your account and shows in the sidebar too.",
@@ -8311,6 +8705,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.88",
     date: "December 9, 2026",
+    video: { improved: [0, 1, 2], fixed: [0, 1] },
     improved: [
       "The video player plays realistic 3D scenes much more smoothly, and a cut to a new shot shows it at once.",
       "Editing a scene updates it in the player without reloading the page.",
@@ -8324,6 +8719,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.87",
     date: "December 9, 2026",
+    video: { added: [0, 1, 2, 3], improved: [0, 1] },
     added: [
       "Videos can be made in a realistic 3D world: a photographed sky that follows the time of day, real textures, scanned trees and plants, real cars, buses and trucks, dogs, cats and birds, food, crops, and effects like fire, smoke and fireworks, while your characters stay drawn in 3D.",
       "A shared library keeps every 3D model, texture and sky once for all your projects; the video agent searches it first, then Poly Haven and Sketchfab, and keeps what it downloads for the next video.",
@@ -8872,6 +9268,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.82",
     date: "December 7, 2026",
+    video: { added: [0, 1, 2, 3, 4, 5, 6], improved: [0, 1] },
     added: [
       "The video editor has a library: sounds and music, 26 camera moves, 32 transitions, 30 animated titles, 24 caption styles and 12 colour looks, each tried on the card before it's added.",
       "Speed curves: a clip can speed up and slow down inside itself, drawn in the inspector.",
@@ -9179,6 +9576,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.80",
     date: "December 6, 2026",
+    video: { improved: [3] },
     added: [
       "Crop images and videos on a design's canvas: double-click or Crop, drag to frame, zoom with the wheel; videos play on a loop, with Play/Pause and a cover image from the toolbar.",
       "Export a design's artboards from the artifact's menu as PNG, PDF or the whole project (.zip), choosing which artboards go in.",
@@ -9625,6 +10023,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.78",
     date: "December 5, 2026",
+    video: { improved: [0] },
     added: [
       "Projects are rebuilt like Claude's: a page of project cards with Pinned and Recents, search and sort, and each project's ⋯ menu on its card, in its header and in the sidebar.",
       "Give each project an icon and a color from Claude's 105 icons, picked for you from the name as you type it.",
@@ -9846,6 +10245,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.77",
     date: "December 4, 2026",
+    video: { improved: [2] },
     improved: [
       "Agents now always answer in the language of your latest message, also in their progress updates partway through long tasks and in their reasoning, and switch as soon as you do.",
       "The sessions and project threads an agent opens or messages are written in your language, so you can follow them when you open them.",
@@ -9991,6 +10391,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.76",
     date: "December 4, 2026",
+    video: { added: [0, 1, 2, 3, 4, 5, 6], improved: [0, 1] },
     added: [
       "Real sound effects: the agent records each one once with your ElevenLabs key and keeps it in your sound library, so every video reuses it. It can also record a sound the list doesn't have, from a description.",
       "ElevenLabs voices take their own settings: stability, similarity, style and effects like an old radio or a phone, for the narrator or for each character.",
@@ -10173,6 +10574,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.75",
     date: "December 3, 2026",
+    video: { added: [0, 1, 2], improved: [0, 1, 2], fixed: [0, 1, 2, 3, 4] },
     added: [
       "The agent checks its videos by itself: it draws every frame once and finds heads and hands cut by the edge, captions over a face, arms that jump, feet that slide, characters that appear or vanish, black or frozen frames, and sound that rises at the end.",
       "A second look: a model of yours that takes video watches the draft moving and says what looks wrong. You name the model, and the draft is sent to its company.",
@@ -10337,6 +10739,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.74",
     date: "December 3, 2026",
+    video: { added: [0, 1, 2, 3, 4], improved: [0] },
     added: [
       "Animated shorts in the Video view: ask the agent for one and it makes it with 3D characters and places drawn with ink outlines and long shadows, from the idea and its sources to the script, the voice, the captions and the sound.",
       "Voices for your videos: a free English voice that runs on your computer, or ElevenLabs and Cartesia with your own key, in Settings > Voice. A paid voice says what it costs and waits for your OK.",
@@ -12840,6 +13243,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.58",
     date: "November 15, 2026",
+    video: { fixed: [0] },
     added: [
       "The account menu has a Learn more submenu with the docs, quickstart, keyboard shortcuts, blog and GitHub, opened in your language.",
     ],
@@ -12977,6 +13381,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.57",
     date: "November 14, 2026",
+    video: { fixed: [0] },
     added: [
       "Nyxs is open source under the MIT license: the code, the issues and the releases are at github.com/nyxs-code/nyxs-code.",
       "Each session in Recents has a menu: pin it, mark it unread, group it in sections, move it to another project, copy it as Markdown or for another model, schedule a task from it, or select several to archive or delete.",
@@ -13639,6 +14044,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.46",
     date: "November 6, 2026",
+    video: { added: [0, 1, 2], improved: [0, 1, 2], fixed: [0, 1] },
     added: [
       "The agent can drive the video editor live, the way it drives the browser: it opens projects, edits clips, checks frames and renders while you watch, and every change can be undone.",
       "Claude Code and other CLI agents can now use the video editor too, so they make and change videos in far fewer steps.",
@@ -13679,6 +14085,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.8.44",
     date: "November 5, 2026",
+    video: { added: [0, 1, 2, 3, 4] },
     added: [
       "A new Video view lets you make and edit videos inside Nyxs, with a live player, a multi-track timeline, an inspector and a media bin.",
       "Open a video file you already have, or an existing Remotion project, and edit it: trim, split, change speed, detach the audio, freeze a frame or remove silences.",

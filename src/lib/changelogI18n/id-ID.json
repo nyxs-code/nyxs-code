@@ -1,4 +1,27 @@
 {
+ "0.9.25": {
+  "added": [
+   "Nyxs Code dan Nyxs Video kini menjadi dua aplikasi terpisah, masing-masing dengan akun, model, setelan, folder, dan obrolannya sendiri. Menutup salah satunya, atau mengubah apa pun di dalamnya, tidak pernah memengaruhi yang lain.",
+   "Nyxs Video berjalan sendiri tanpa perlu membuka Nyxs Code. Saat pertama dibuka, aplikasi ini menyalin yang Anda punya di sana (akun, setelan, dan obrolan video), lalu setelah itu tidak ada lagi yang dibagikan.",
+   "Penginstal Windows menanyakan aplikasi yang Anda mau, Nyxs Code, Nyxs Video, atau keduanya, dan tersedia dalam sepuluh bahasa Nyxs. Di macOS dan Linux, instalasi baru menanyakannya saat pertama dibuka. Yang lain bisa ditambahkan nanti tanpa mengunduh apa pun.",
+   "Saat sebuah perintah menampilkan kesalahan lalu hanya menunggu, Nyxs menyadarinya dalam sekitar sepuluh detik, memindahkannya ke latar belakang tanpa menghentikannya, dan memberi tahu agen alasannya, jadi perintah itu tidak lagi diam sampai waktunya habis. Dengan Claude Code dan agen Nyxs sendiri.",
+   "Agen Nyxs Video mengedit tanpa berhenti untuk meminta izin. Anda bisa mengubahnya di Setelan › Editor.",
+   "Obrolan Nyxs Video menyarankan permintaan berikutnya di kotak pesan.",
+   "Karakter di adegan 3D bisa duduk di tanah, dan agen diperingatkan jika ada yang kakinya berada di bawah lantai."
+  ],
+  "improved": [
+   "Bilah samping Nyxs Video lebih lebar dan tepinya bisa diseret untuk mengubah ukurannya.",
+   "Setelan, Yang baru, dan kartu pembaruan Nyxs Video hanya berisi soal video, dan kini aplikasi ini punya setelan notifikasi dan dikte sendiri.",
+   "Gambar pertama dari adegan 3D yang ramai digambar beberapa kali lebih cepat.",
+   "Model Sketchfab diunduh dengan token API akun Anda sendiri, yang ditambahkan sekali di Setelan Nyxs Video, bukan dengan masuk lewat browser.",
+   "Video kini hanya diedit di Nyxs Video. Nyxs Code tetap memiliki tombol yang membukanya dan opsi edit di Video pada File.",
+   "Layar masuk memakai bahasa komputer Anda, bukan bahasa Inggris."
+  ],
+  "fixed": [
+   "Agen Nyxs Video tidak lagi membuka browser untuk mencari sesuatu: pencarian web dilakukan tanpa menampilkannya.",
+   "Mengeklik dua kali tepi bilah samping kembali memulihkan lebarnya."
+  ]
+ },
  "0.9.24": {
   "added": [
    "Claude Opus 5.6 dan Sonnet 5.6, dengan kunci Anthropic Anda atau lewat Claude Code.",

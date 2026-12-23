@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Nyxs",
-  "version": "0.9.24",
+  "version": "0.9.25",
   "identifier": "com.nyxs.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -80,9 +80,26 @@
             "$HOME/.nyxs/**/*.wav",
             "$HOME/.nyxs/**/*.ogg",
             "$HOME/.nyxs/**/*.m4a",
-            "$HOME/.nyxs/**/*.flac"
+            "$HOME/.nyxs/**/*.flac",
+            "$HOME/.nyxs-video/**/*.png",
+            "$HOME/.nyxs-video/**/*.jpg",
+            "$HOME/.nyxs-video/**/*.jpeg",
+            "$HOME/.nyxs-video/**/*.webp",
+            "$HOME/.nyxs-video/**/*.gif",
+            "$HOME/.nyxs-video/**/*.avif",
+            "$HOME/.nyxs-video/**/*.bmp",
+            "$HOME/.nyxs-video/**/*.svg",
+            "$HOME/.nyxs-video/**/*.mp4",
+            "$HOME/.nyxs-video/**/*.webm",
+            "$HOME/.nyxs-video/**/*.mov",
+            "$HOME/.nyxs-video/**/*.m4v",
+            "$HOME/.nyxs-video/**/*.mp3",
+            "$HOME/.nyxs-video/**/*.wav",
+            "$HOME/.nyxs-video/**/*.ogg",
+            "$HOME/.nyxs-video/**/*.m4a",
+            "$HOME/.nyxs-video/**/*.flac"
           ],
-          "deny": ["$HOME/.nyxs/agent-accounts/**", "$HOME/.nyxs/mcp-bridge*", "$HOME/.claude/**", "$HOME/.ssh/**"]
+          "deny": ["$HOME/.nyxs/agent-accounts/**", "$HOME/.nyxs/mcp-bridge*", "$HOME/.nyxs/run/**", "$HOME/.nyxs-video/mcp-bridge*", "$HOME/.claude/**", "$HOME/.ssh/**"]
         }
       }
     }
@@ -103,6 +120,11 @@
     "windows": {
       "nsis": {
         "installerHooks": "./windows/installer-hooks.nsh",
+        "languages": ["English", "Spanish", "French", "German", "Italian", "PortugueseBR", "Indonesian", "Japanese", "Korean", "Hindi"],
+        "customLanguageFiles": {
+          "Indonesian": "./windows/languages/Indonesian.nsh",
+          "Hindi": "./windows/languages/Hindi.nsh"
+        },
         "installerIcon": "icons/icon.ico",
         "sidebarImage": "./installer/sidebar.bmp",
         "headerImage": "./installer/header.bmp"

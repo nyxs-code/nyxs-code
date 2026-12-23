@@ -1,4 +1,27 @@
 {
+ "0.9.25": {
+  "added": [
+   "Nyxs Code et Nyxs Video sont désormais deux applications séparées, chacune avec son compte, ses modèles, ses réglages, son dossier et ses chats. Fermer l'une, ou y changer quoi que ce soit, ne touche jamais l'autre.",
+   "Nyxs Video fonctionne seule, sans Nyxs Code ouverte. À sa première ouverture, elle copie ce que vous y aviez (votre compte, vos réglages et vos chats vidéo), puis plus rien n'est partagé.",
+   "L'installateur Windows demande quelle application vous voulez, Nyxs Code, Nyxs Video ou les deux, et parle les dix langues de Nyxs. Sur macOS et Linux, une nouvelle installation le demande à la première ouverture. Vous pouvez ajouter l'autre plus tard, sans rien télécharger.",
+   "Quand une commande affiche une erreur puis ne fait qu'attendre, Nyxs le remarque en une dizaine de secondes, la passe en arrière-plan sans l'arrêter et explique pourquoi à l'agent : elle ne reste plus là jusqu'à épuiser son temps. Avec Claude Code et avec l'agent de Nyxs.",
+   "L'agent de Nyxs Video monte sans s'arrêter pour demander l'autorisation. Vous pouvez le changer dans Réglages › Éditeur.",
+   "Le chat de Nyxs Video suggère quoi demander ensuite, dans la zone de message.",
+   "Les personnages des scènes 3D peuvent s'asseoir par terre, et l'agent est prévenu quand l'un d'eux a les jambes sous le sol."
+  ],
+  "improved": [
+   "La barre latérale de Nyxs Video est plus large et vous pouvez faire glisser son bord pour la redimensionner.",
+   "Les réglages, les nouveautés et la carte de mise à jour de Nyxs Video ne parlent que de vidéo, et elle a désormais ses propres réglages de notifications et de dictée.",
+   "La première image d'une scène 3D très peuplée se dessine plusieurs fois plus vite.",
+   "Les modèles Sketchfab se téléchargent avec le jeton d'API de votre compte, ajouté une fois dans les Réglages de Nyxs Video, au lieu de se connecter dans un navigateur.",
+   "Les vidéos se montent désormais uniquement dans Nyxs Video. Nyxs Code garde le bouton qui l'ouvre et l'option de modification dans Video, dans Fichiers.",
+   "L'écran de connexion parle la langue de votre ordinateur, au lieu de l'anglais."
+  ],
+  "fixed": [
+   "L'agent de Nyxs Video n'ouvre plus de navigateur pour chercher quelque chose : il consulte le web sans en afficher.",
+   "Double-cliquer sur le bord de la barre latérale lui rend de nouveau sa largeur."
+  ]
+ },
  "0.9.24": {
   "added": [
    "Claude Opus 5.6 et Sonnet 5.6, avec votre clé Anthropic ou via Claude Code.",

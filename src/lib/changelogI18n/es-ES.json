@@ -1,4 +1,27 @@
 {
+ "0.9.25": {
+  "added": [
+   "Nyxs Code y Nyxs Video son ahora dos aplicaciones separadas, cada una con su cuenta, sus modelos, sus ajustes, su carpeta y sus chats. Cerrar una, o cambiar algo en ella, nunca toca la otra.",
+   "Nyxs Video funciona por su cuenta, sin Nyxs Code abierto. La primera vez que se abre copia lo que tenías allí (tu cuenta, tus ajustes y tus chats de vídeo), y desde entonces no comparten nada.",
+   "El instalador de Windows pregunta qué aplicación quieres, Nyxs Code, Nyxs Video o las dos, y habla los diez idiomas de Nyxs. En macOS y Linux, una instalación nueva lo pregunta la primera vez que se abre. Puedes añadir la otra después, sin descargar nada.",
+   "Cuando un comando da un error y luego solo espera, Nyxs lo nota en unos diez segundos, lo pasa a segundo plano sin detenerlo y le dice al agente por qué, así que ya no se queda ahí hasta agotar su tiempo. Con Claude Code y con el agente propio de Nyxs.",
+   "El agente de Nyxs Video edita sin pararse a pedir permiso. Puedes cambiarlo en Ajustes › Editor.",
+   "El chat de Nyxs Video sugiere qué pedir a continuación, en el cuadro de mensaje.",
+   "Los personajes de las escenas 3D pueden sentarse en el suelo, y el agente recibe un aviso cuando uno queda con las piernas bajo el suelo."
+  ],
+  "improved": [
+   "La barra lateral de Nyxs Video es más ancha y puedes arrastrar su borde para cambiarla de tamaño.",
+   "Los ajustes, las novedades y la tarjeta de actualización de Nyxs Video son solo de vídeo, y ahora tiene sus propios ajustes de notificaciones y dictado.",
+   "La primera imagen de una escena 3D con mucha gente se dibuja varias veces más rápido.",
+   "Los modelos de Sketchfab se descargan con el token de API de tu propia cuenta, que añades una vez en los Ajustes de Nyxs Video, en vez de iniciar sesión en un navegador.",
+   "Los vídeos se editan ahora solo en Nyxs Video. Nyxs Code conserva el botón que la abre y Editar en Video en Archivos.",
+   "La pantalla de inicio de sesión habla el idioma de tu equipo, en vez de inglés."
+  ],
+  "fixed": [
+   "El agente de Nyxs Video ya no abre un navegador para consultar algo: busca en la web sin mostrar ninguno.",
+   "Hacer doble clic en el borde de la barra lateral vuelve a devolverle su ancho."
+  ]
+ },
  "0.9.24": {
   "added": [
    "Claude Opus 5.6 y Sonnet 5.6, con tu clave de Anthropic o a través de Claude Code.",
