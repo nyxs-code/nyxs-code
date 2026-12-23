@@ -142,6 +142,8 @@ test("the cloud computer in each of its states", async ({ page, app }) => {
 test("the account's other computers", async ({ page, app }) => {
   test.setTimeout(120_000);
   const pane = await open(page, app, server, "Trabajo");
+  // This one first: the account's first computer needs no approval, and any other does.
+  await expect.poll(() => server.devices.find((d) => d.name === "Trabajo")?.status, { timeout: 30_000 }).toBe("approved");
   // Another two sign in: one waits, the other has everything.
   server.add("Casa", "approved", { platform: "macos", location: "Miami, Florida, US" });
   server.add("Portátil", "pending", { platform: "linux", location: "Madrid, Madrid, ES" });

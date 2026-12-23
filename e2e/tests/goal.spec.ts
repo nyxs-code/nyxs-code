@@ -19,7 +19,8 @@ test("/goal keeps the agent working until the check finds the goal met", async (
   // Each check is one line in the chat; its reason opens under it.
   await expect(page.getByText("Goal not yet met… continuing")).toBeVisible();
   await page.getByRole("button", { name: "Show the reason" }).first().click();
-  await expect(page.getByText("The greeting still says hello.")).toBeVisible();
+  // Exact: for a moment the goal's card says it too, after "Last check:".
+  await expect(page.getByText("The greeting still says hello.", { exact: true })).toBeVisible();
   await expect(card.getByText("Goal achieved")).toBeVisible();
   await expect(card.getByText(/2 turns/)).toBeVisible();
   await expect(page.getByText(/^\(.*2 turns.*\)$/)).toBeVisible();
