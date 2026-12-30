@@ -213,6 +213,12 @@ pub fn session_worktree_remove(
             ));
         }
     }
+    // Only when it will go: git keeps one with uncommitted work unless it's forced.
+    if force.unwrap_or(false)
+        || git(Path::new(&path), &["status", "--porcelain"]).is_ok_and(|s| s.is_empty())
+    {
+        crate::pty::close_in(Path::new(&path));
+    }
     // A clean one is kept for the next session (`pool_worktree`); its branch stays either way.
     if Path::new(&path).exists() && pool_worktree(ws, Path::new(&path)) {
         let _ = git(ws, &["worktree", "prune"]);

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -48,6 +49,8 @@ struct PtySession {
     /// program runs) would wait there and freeze the window.
     input: std::sync::mpsc::Sender<Input>,
     output: Arc<Mutex<Output>>,
+    /// The folder it opened in, on this computer.
+    folder: Option<PathBuf>,
 }
 
 fn lock(output: &Mutex<Output>) -> std::sync::MutexGuard<'_, Output> {
@@ -114,11 +117,12 @@ pub(crate) fn open(
     on_output: OutputChannel,
 ) -> Result<String, String> {
     let remote = cwd.as_deref().and_then(crate::remote::parse);
+    let folder = cwd.as_ref().filter(|_| remote.is_none()).map(PathBuf::from);
     let (reader, feed, shell) = match &remote {
         Some(r) if crate::remote::is_cloud(&r.host) => open_cloud(r, rows, cols)?,
         _ => open_local(cwd, remote.as_ref(), rows, cols)?,
     };
-    Ok(run(reader, feed, shell, on_output))
+    Ok(run(reader, feed, shell, on_output, folder))
 }
 
 fn open_cloud(r: &crate::remote::RemotePath, rows: u16, cols: u16) -> Result<Opened, String> {
@@ -222,6 +226,7 @@ fn run(
     mut feed: Feed,
     shell: Shell,
     on_output: OutputChannel,
+    folder: Option<PathBuf>,
 ) -> String {
     let (input, inputs) = std::sync::mpsc::channel::<Input>();
     std::thread::spawn(move || {
@@ -243,6 +248,7 @@ fn run(
             shell,
             input,
             output: output.clone(),
+            folder,
         },
     );
 
@@ -440,6 +446,38 @@ fn kill_session(sess: &mut PtySession) {
     let _ = child.kill();
 }
 
+/// Ends the terminals opened in `dir`, which is about to be removed: Windows doesn't remove a folder
+/// some program works in. Answers how many there were.
+pub(crate) fn close_in(dir: &Path) -> usize {
+    let plain = |p: &Path| {
+        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        PathBuf::from(if cfg!(windows) {
+            p.to_string_lossy().to_lowercase()
+        } else {
+            p.to_string_lossy().into_owned()
+        })
+    };
+    let dir = plain(dir);
+    let there: Vec<PtySession> = {
+        let mut all = sessions().lock().unwrap_or_else(|e| e.into_inner());
+        let ids: Vec<String> = all
+            .iter()
+            .filter(|(_, s)| {
+                s.folder
+                    .as_deref()
+                    .is_some_and(|f| plain(f).starts_with(&dir))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.iter().filter_map(|id| all.remove(id)).collect()
+    };
+    let count = there.len();
+    for mut session in there {
+        kill_session(&mut session);
+    }
+    count
+}
+
 pub fn term_shutdown_all() {
     let drained: Vec<PtySession> = match sessions().lock() {
         Ok(mut map) => map.drain().map(|(_, s)| s).collect(),
@@ -538,7 +576,32 @@ fn child_process_name(parent: u32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::child_process_name;
+    use super::{child_process_name, close_in, open, sessions, Channel};
+
+    #[test]
+    fn the_terminals_of_a_folder_that_goes_are_closed_and_no_other() {
+        let base = std::env::temp_dir().join(format!("nyxs-pty-close-{}", std::process::id()));
+        let (gone, kept) = (base.join("gone"), base.join("gone-not"));
+        std::fs::create_dir_all(gone.join("src")).unwrap();
+        std::fs::create_dir_all(&kept).unwrap();
+        let start = |dir: std::path::PathBuf| {
+            let dir = dir.to_string_lossy().into_owned();
+            open(Some(dir), 24, 80, Channel::new(|_| Ok(()))).unwrap()
+        };
+        let inside = start(gone.join("src"));
+        let beside = start(kept.clone());
+        assert_eq!(close_in(&gone), 1);
+        let open_now = |id: &str| sessions().lock().unwrap().contains_key(id);
+        assert!(!open_now(&inside) && open_now(&beside));
+        // Windows lets the folder go once the shell in it has ended.
+        let started = std::time::Instant::now();
+        while std::fs::remove_dir_all(&gone).is_err() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(20));
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert_eq!(close_in(&kept), 1);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     // A shell of its own stands in for the terminal's: the test binary's own children include
     // whatever tests running in parallel have started.
