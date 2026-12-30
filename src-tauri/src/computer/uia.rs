@@ -29,8 +29,10 @@ pub struct Bounds {
 
 impl Bounds {
     pub fn center(&self) -> Option<(i32, i32)> {
-        (self.right > self.left && self.bottom > self.top)
-            .then(|| ((self.left + self.right) / 2, (self.top + self.bottom) / 2))
+        if self.right <= self.left || self.bottom <= self.top {
+            return None;
+        }
+        Some(((self.left + self.right) / 2, (self.top + self.bottom) / 2))
     }
 }
 

@@ -25,7 +25,9 @@ RUN curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable \
+# Changes every week, or Docker would give the layer it kept, with the Rust of the first build.
+ARG WEEK=0
+RUN echo "week $WEEK" && curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable \
       --component clippy --component rustfmt
 
 WORKDIR /work

@@ -44,7 +44,7 @@ pub fn since_last() -> Option<f64> {
                 std::ptr::null_mut(),
                 &mut value,
             ) == 0)
-            .then(|| value.Anonymous.doubleValue * PAGE / 1e6)
+            .then_some(value.Anonymous.doubleValue * PAGE / 1e6)
     }
 }
 

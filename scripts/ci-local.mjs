@@ -196,7 +196,7 @@ function linuxImage() {
   const week = Math.floor(Date.now() / (7 * 86_400_000));
   const tag = `nyxs-ci-linux:${createHash("sha1").update(readFileSync(dockerfile)).update(node).update(String(week)).digest("hex").slice(0, 12)}`;
   if (spawnSync("docker", ["image", "inspect", tag], { stdio: "ignore", shell: win }).status !== 0) {
-    step("Build the Linux image (once a week)", "docker", ["build", "-t", tag, "--build-arg", `NODE_VERSION=${node}`, path.dirname(dockerfile)], repo, true);
+    step("Build the Linux image (once a week)", "docker", ["build", "-t", tag, "--build-arg", `NODE_VERSION=${node}`, "--build-arg", `WEEK=${week}`, path.dirname(dockerfile)], repo, true);
   }
   return tag;
 }

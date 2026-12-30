@@ -125,7 +125,7 @@ fn span_of(clip: &Value, fps: f64) -> Option<Span> {
             .sum(),
         None => frames * num("playbackRate").unwrap_or(1.0),
     };
-    (fps > 0.0).then(|| [start / fps, (start + used) / fps])
+    (fps > 0.0).then_some([start / fps, (start + used) / fps])
 }
 
 /// `speedAtFrame` in timelineSchema.ts.
