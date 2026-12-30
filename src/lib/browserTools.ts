@@ -123,8 +123,11 @@ async function capture(
   const bounds = page.bounds();
   if (!bounds || bounds.width < 2 || bounds.height < 2) throw new Error("The built-in browser isn't on screen.");
   const shot = await page.capture(bounds, max, crop);
-  return { page, shot, bounds };
+  return { page, shot, bounds: page.headless ? { x: 0, y: 0, width: shot.sourceWidth, height: shot.sourceHeight } : bounds };
 }
+
+/** Where a picture is, for the agent to show it to a user who can't see the browser. */
+const savedAt = ({ path }: JpegShot): string => (path ? ` Saved at ${path}: to show it to the user, write ![what it shows](${path}) in your reply.` : "");
 
 const MAX_BATCH = 20;
 
@@ -370,8 +373,8 @@ export const BROWSER_TOOLS: BrowserToolDef[] = [
       const url = page.info().url;
       return {
         text:
-          `Screenshot of ${url || "the built-in browser"} (${jpeg.width}x${jpeg.height}; click_at and zoom take this image's pixels). ` +
-          "It is taken from the screen, so a window covering Nyxs would show in it.",
+          `Screenshot of ${url || "the built-in browser"} (${jpeg.width}x${jpeg.height}; click_at and zoom take this image's pixels).` +
+          (page.headless ? savedAt(jpeg) : " It is taken from the screen, so a window covering Nyxs would show in it."),
         image: { data: jpeg.data, mediaType: "image/jpeg" },
       };
     },
@@ -405,7 +408,7 @@ export const BROWSER_TOOLS: BrowserToolDef[] = [
       });
       const r = [x, y, width, height].map((v) => Math.round(Number(v)));
       return {
-        text: `Close-up of the screenshot region (${r[0]}, ${r[1]}) ${r[2]}x${r[3]}, at ${jpeg.width}x${jpeg.height}. click_at still takes the full screenshot's pixels.`,
+        text: `Close-up of the screenshot region (${r[0]}, ${r[1]}) ${r[2]}x${r[3]}, at ${jpeg.width}x${jpeg.height}. click_at still takes the full screenshot's pixels.${savedAt(jpeg)}`,
         image: { data: jpeg.data, mediaType: "image/jpeg" },
       };
     },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { invoke } from "@/lib/ipc";
 import { reloadPreviewWebview, PREVIEW_ORIGIN, previewMessageTarget, previewSite, type Bounds } from "@/lib/previewWebview";
 import type { PasswordState } from "@/lib/browserPasswords";
-import { registerPreviewTab, setPreviewFront, type JpegShot, type PreviewController, type PreviewPageInfo } from "@/lib/previewControl";
+import { registerPreviewTab, setPreviewFront, siteLoadedText, type JpegShot, type PreviewController, type PreviewPageInfo } from "@/lib/previewControl";
 import type { LoadTarget } from "./usePageAddress";
 
 /** The preview's address with any site's port, wherever it shows in a page's text. */
@@ -128,10 +128,6 @@ export function usePreviewController({
       }
       return null;
     };
-    const siteLoadedText = (s: SiteStatus | null, asked: string) =>
-      s
-        ? `Loaded ${s.url}${s.title ? ` ("${s.title}")` : ""}. Use snapshot to read it and click/fill/press_key to use it.`
-        : `Opened ${asked}, but the page didn't finish loading within 20 s. Take a snapshot to see what it shows.`;
     const sameAddress = (a: string, b: string) => {
       const norm = (v: string) => {
         try { return new URL(/^[a-z]+:\/\//i.test(v) ? v : `https://${v}`).href; } catch { return v; }

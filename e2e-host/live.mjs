@@ -27,7 +27,7 @@ const settings = {
     custom: { baseUrl: "http://127.0.0.1:9901/v1", models: [{ id: "custom:fake", apiModel: "fake", name: "Fake", description: "", provider: "custom", contextWindow: 200000 }], enabled: ["custom:fake"] },
     "claude-code": { enabled: ["claude-code:claude-haiku-4-5"] },
   },
-  nyxs: { env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9902", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" } },
+  nyxs: { env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9902", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ENABLE_TOOL_SEARCH: "false" } },
   language: "en",
 };
 
@@ -286,12 +286,25 @@ const tests = {
     assert.equal(status("c1").status, "done");
     const { tools, system, messages: got } = lastSeen().anthropic;
     assert.match(JSON.stringify([system, got]), /cloud computer/, "Claude Code knows where it is");
-    assert.ok(!tools.some((t) => /create_session|room_post|nyxs-browser|create_artifact/.test(t)), tools.join(" "));
+    assert.ok(!tools.some((t) => /create_session|room_post|create_artifact/.test(t)), tools.join(" "));
     message("c1", "WRITE the file", "claude-code:claude-haiku-4-5");
     await sleep(500);
     await until("the second", ended("c1"), 90_000);
     console.log("  ", JSON.stringify(messages("c1").at(-1).toolData ?? {}).slice(0, 400));
     assert.ok(Object.values(messages("c1").at(-1).toolData ?? {}).some((x) => x.name === "Write" && x.diff?.length));
+  },
+  async browser() {
+    // Claude Code reaches it as an MCP server, and the picture it takes gets to the user.
+    message("n1", "BROWSE the shop", "claude-code:claude-haiku-4-5");
+    await until("the turn", ended("n1"), 90_000);
+    const { messages: got } = lastSeen().anthropic;
+    const said = JSON.stringify(got);
+    assert.match(said, /Loaded http:\/\/localhost:8130\//, said.slice(-1500));
+    assert.match(said, /Hello Ana/);
+    assert.match(said, /"media_type":"image\/jpeg"/, "it never saw the page");
+    const [[ref, file]] = Object.entries(messages("n1").at(-1).cloudFiles);
+    console.log("  ", ref, JSON.stringify(file));
+    assert.equal(files[`n1/${file.fid}`].data.length, file.size);
   },
   async codex() {
     sh("mkdir -p ~/.codex && printf '[model_providers.nyxs]\\nbase_url = \"http://127.0.0.1:9904/v1\"\\n' > ~/.codex/config.toml");

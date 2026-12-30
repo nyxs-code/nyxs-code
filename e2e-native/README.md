@@ -65,6 +65,15 @@ stops it for good, kills the app and checks that the next start tells of it. Abo
 its WebView2 profile and checks that pressing dictation asks the user again. The question is WebView2's
 own window, which WebDriver can't press, so answering it is checked by hand.
 
+## The agent's browser
+
+`node e2e-native/browser.ts [--no-build]` (Windows): opens a page with a frame of another site in the
+built-in browser and uses it as the agent's tools do (read, type, click, console, requests, code, a
+profile, another screen), through WebView2's DevTools protocol. Run it after a change to
+`src-tauri/src/preview_*.rs`: the Rust tests only cover their logic. The same code drives the browser of
+a cloud computer, which has its own test in Rust (`headless_browser`, ignored elsewhere) and in
+nyxs-backend (`cloud-runner/pc/test/nyxs.test.mjs`).
+
 ## Scheduled tasks and saves
 
 `node e2e-native/routines.ts [--no-build] [--only <text>]`: a run given to a page that reloads

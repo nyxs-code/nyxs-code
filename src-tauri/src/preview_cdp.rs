@@ -1,4 +1,5 @@
-//! The DevTools protocol of a website's webview in the built-in browser (WebView2 only).
+//! The DevTools protocol of a website's webview in the built-in browser (WebView2 only), and what
+//! is common to every browser driven through it (headless_browser has the other one).
 //!
 //! Two things go through it. The agent's actions are dispatched as real input
 //! (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`, `Input.insertText`), so the page gets
@@ -14,9 +15,9 @@
 //! runs no code of the page beyond what the browser runs anyway, and it hands over the messages
 //! logged before it was on as well. Objects arrive as text ("[object Object]").
 
-// The input translation and the request tracking are plain logic, tested on every OS, but only
-// WebView2 calls them.
-#![cfg_attr(not(windows), allow(dead_code))]
+// The input translation and the request tracking are plain logic, tested on every OS, but macOS has
+// no browser with the protocol.
+#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -330,6 +331,12 @@ impl NetState {
         self.recent.iter().cloned().collect()
     }
 
+    /// Something of the browser's own to tell with the page's console.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn note(&mut self, text: &str) {
+        self.on_console(&json!({ "source": "console-api", "level": "info", "text": text }));
+    }
+
     pub fn take_console(&mut self) -> Vec<Value> {
         std::mem::take(&mut self.console).into()
     }
@@ -380,21 +387,11 @@ pub fn forget(label: &str) {
 /// Whether the webview's actions and requests go through the DevTools protocol.
 pub const AVAILABLE: bool = cfg!(windows);
 
-/// Calls one DevTools method in the webview and waits for its answer.
+/// Calls one DevTools method in a webview and waits for its answer, in the target attached as
+/// `session` (a frame of another site, see preview_devtools.rs); an empty session is the webview's
+/// page. `Page::call_in` is what the tools use.
 #[cfg(windows)]
-pub fn call(
-    wv: &tauri::Webview,
-    method: &str,
-    params: &Value,
-    timeout: std::time::Duration,
-) -> Result<Value, String> {
-    call_in(wv, "", method, params, timeout)
-}
-
-/// `call`, in the target attached as `session` (a frame of another site, see
-/// preview_devtools.rs); an empty session is the webview's page.
-#[cfg(windows)]
-pub fn call_in(
+pub fn call_webview(
     wv: &tauri::Webview,
     session: &str,
     method: &str,

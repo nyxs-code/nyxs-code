@@ -1,4 +1,5 @@
-//! The built-in browser's DevTools tools that reach past the page's own bridge (WebView2 only):
+//! The built-in browser's DevTools tools that reach past the page's own bridge (in WebView2, and in
+//! the browser with no window of a cloud computer, headless_browser):
 //! `profile`, a CPU profile of the page or of one of its frames, and `eval` and `console_logs`
 //! inside an embedded page of another origin (`frame`).
 //!
@@ -18,14 +19,16 @@
 //! no `Runtime.enable`. The profile is the `Profiler` domain's, summed up by preview_profile.rs;
 //! while it records, the page's frames are timed with requestAnimationFrame.
 
-// The session tree is plain logic, tested on every OS, but only WebView2 fills it.
-#![cfg_attr(not(windows), allow(dead_code))]
+// The session tree is plain logic, tested on every OS, but macOS has no browser that fills it.
+#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{json, Value};
+
+use crate::preview_page::Page;
 
 /// Where the DevTools protocol isn't (WebKit on macOS and Linux), these tools say so.
 #[cfg(not(windows))]
@@ -46,6 +49,7 @@ struct Session {
 struct Tree {
     sessions: Vec<Session>,
     /// Whether the events are listened to and the page's session asked to attach.
+    #[cfg_attr(not(windows), allow(dead_code))]
     watched: bool,
     /// Per origin of a frame in the page's own process, the last of the page's console
     /// messages (`seq`) its `console_logs` cleared.
@@ -136,6 +140,29 @@ fn on_console(tree: &mut Tree, session: &str, params: &Value) {
         s.console.pop_front();
     }
     s.console.push_back(json!({ "level": level, "text": text }));
+}
+
+/// Takes in one event of the page `label`, or of the frame of it attached as `session` (empty for
+/// the page). A new frame's session is returned: the frames inside it are its own to attach.
+pub fn on_event(label: &str, session: &str, name: &str, params: &Value) -> Option<String> {
+    with_tree(label, |t| match name {
+        "Target.attachedToTarget" => on_attached(t, session, params),
+        "Target.detachedFromTarget" => {
+            on_detached(t, params);
+            None
+        }
+        // The page's own console is preview_cdp.rs's.
+        "Console.messageAdded" if !session.is_empty() => {
+            on_console(t, session, params);
+            None
+        }
+        _ => None,
+    })
+}
+
+/// The parameters of `Target.setAutoAttach`, for a page and for each of its frames.
+pub fn auto_attach() -> Value {
+    json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true })
 }
 
 /// The sessions inside `root` ("" for all of them), outermost first.
@@ -306,25 +333,14 @@ pub fn run(
     args: &Value,
     timeout: Duration,
 ) -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        win::run(app, scope, cmd, args, timeout)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, scope, cmd, args, timeout);
-        Err(UNAVAILABLE.into())
-    }
+    tools::run(app, scope, cmd, args, timeout)
 }
 
-/// The webview `scope`'s page is in, with the DevTools sessions to read it in: the page's own
-/// first ("" for a tab's), then every frame of another site under it. Windows only.
+/// The page `scope` is in, with the DevTools sessions to read it in: the page's own first ("" for a
+/// tab's), then every frame of another site under it.
 #[cfg(windows)]
-pub fn page_sessions(
-    app: &tauri::AppHandle,
-    scope: &Scope,
-) -> Result<(tauri::Webview, Vec<String>), String> {
-    win::page_sessions(app, scope)
+pub fn page_sessions(app: &tauri::AppHandle, scope: &Scope) -> Result<(Page, Vec<String>), String> {
+    tools::page_sessions(app, scope)
 }
 
 /// `run` for the local page at the preview site `site`, shown in the app's own webview.
@@ -344,25 +360,44 @@ pub async fn preview_local_devtools(
     .map_err(|e| e.to_string())?
 }
 
-#[cfg(windows)]
-mod win {
+mod tools {
     use super::*;
-    use crate::preview_cdp::call_in;
-    use std::time::Instant;
     use tauri::Manager;
 
     const SHORT: Duration = Duration::from_secs(5);
 
+    /// Has the page's frames attached. The browser with no window attaches to them by itself as they
+    /// come.
+    fn attach(page: &Page) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        if matches!(page, Page::Headless(_)) {
+            return Ok(());
+        }
+        #[cfg(windows)]
+        {
+            let Page::Webview(wv) = page;
+            attach_webview(wv)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = page;
+            Err(UNAVAILABLE.into())
+        }
+    }
+
     /// Listens to the webview's attach, detach and console events (once) and asks its page's
     /// session to attach to its frames. Waits until the frames the page has are attached, the
     /// ones inside them too, or a moment has passed.
-    fn attach(wv: &tauri::Webview) -> Result<(), String> {
+    #[cfg(windows)]
+    fn attach_webview(wv: &tauri::Webview) -> Result<(), String> {
+        use crate::preview_cdp::call_webview;
+        use std::time::Instant;
         let label = wv.label().to_string();
         if with_tree(&label, |t| std::mem::replace(&mut t.watched, true)) {
             return Ok(());
         }
         listen(wv);
-        let asked = call_in(wv, "", "Target.setAutoAttach", &auto_attach(), SHORT);
+        let asked = call_webview(wv, "", "Target.setAutoAttach", &auto_attach(), SHORT);
         if let Err(e) = asked {
             with_tree(&label, |t| t.watched = false);
             return Err(format!(
@@ -382,10 +417,7 @@ mod win {
         Ok(())
     }
 
-    fn auto_attach() -> Value {
-        json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true })
-    }
-
+    #[cfg(windows)]
     fn listen(wv: &tauri::Webview) {
         use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_11;
         use webview2_com::{
@@ -413,10 +445,6 @@ mod win {
                         move |sender, args| {
                             let Some(args) = args else { return Ok(()) };
                             let session = crate::preview_cdp::event_session(&args);
-                            // The page's own console is preview_cdp.rs's.
-                            if name == "Console.messageAdded" && session.is_empty() {
-                                return Ok(());
-                            }
                             let mut raw = windows_core::PWSTR::null();
                             if args.ParameterObjectAsJson(&mut raw).is_err() {
                                 return Ok(());
@@ -426,17 +454,7 @@ mod win {
                             else {
                                 return Ok(());
                             };
-                            let attached = with_tree(&label, |t| match name {
-                                "Target.attachedToTarget" => on_attached(t, &session, &params),
-                                "Target.detachedFromTarget" => {
-                                    on_detached(t, &params);
-                                    None
-                                }
-                                _ => {
-                                    on_console(t, &session, &params);
-                                    None
-                                }
-                            });
+                            let attached = on_event(&label, &session, name, &params);
                             // The frames inside a frame are its session's to attach.
                             if let (Some(child), Some(core)) = (attached, sender) {
                                 if let Ok(core) = core.cast::<ICoreWebView2_11>() {
@@ -462,14 +480,13 @@ mod win {
 
     /// Runs `js` in a session's page and returns its value (`await`ed with `wait`).
     fn evaluate(
-        wv: &tauri::Webview,
+        target: &Page,
         session: &str,
         js: &str,
         wait: bool,
         timeout: Duration,
     ) -> Result<Value, String> {
-        let out = call_in(
-            wv,
+        let out = target.call_in(
             session,
             "Runtime.evaluate",
             &json!({ "expression": js, "returnByValue": true, "awaitPromise": wait }),
@@ -487,14 +504,18 @@ mod win {
 
     /// The frames under `root` ("" for all), each with its current address. A frame that
     /// doesn't answer is left out (it is going away).
-    fn frames(wv: &tauri::Webview, root: &str) -> Vec<(String, String)> {
-        let label = wv.label().to_string();
+    fn frames(target: &Page, root: &str) -> Vec<(String, String)> {
+        let label = target.label().to_string();
         let list = with_tree(&label, |t| inside(&t.sessions, root));
         let mut out = Vec::new();
         for s in list {
-            let Ok(Value::String(url)) =
-                evaluate(wv, &s.id, "location.href", false, Duration::from_secs(2))
-            else {
+            let Ok(Value::String(url)) = evaluate(
+                target,
+                &s.id,
+                "location.href",
+                false,
+                Duration::from_secs(2),
+            ) else {
                 continue;
             };
             with_tree(&label, |t| {
@@ -507,50 +528,48 @@ mod win {
         out
     }
 
-    /// The webview a scope's page is in, its page's session ("" for the webview's own), and its
-    /// address.
-    fn page_of(
-        app: &tauri::AppHandle,
-        scope: &Scope,
-    ) -> Result<(tauri::Webview, String, String), String> {
+    /// The page a scope is in, the session of the scope's own page ("" when it is that one), and
+    /// its address.
+    fn page_of(app: &tauri::AppHandle, scope: &Scope) -> Result<(Page, String, String), String> {
         match scope {
             Scope::Tab(tab) => {
-                let wv = crate::preview_webview::find(app, tab)
-                    .ok_or("This tab has no website open.")?;
-                let url = evaluate(&wv, "", "location.href", false, SHORT)?
+                let target = Page::open(app, tab)?;
+                attach(&target)?;
+                let url = evaluate(&target, "", "location.href", false, SHORT)?
                     .as_str()
                     .unwrap_or("")
                     .to_string();
-                attach(&wv)?;
-                Ok((wv, String::new(), url))
+                Ok((target, String::new(), url))
             }
             Scope::Local(site) => {
-                let wv = app
+                let target = app
                     .get_webview("main")
+                    .map(Page::Webview)
                     .ok_or("The app's window isn't open.")?;
-                attach(&wv)?;
+                attach(&target)?;
                 // The app's other iframes (chat visuals, artifacts) are of other sites: only
                 // the preview site's own page counts. The newest, if two tabs show the same one.
-                let page = frames(&wv, "")
+                let page = frames(&target, "")
                     .into_iter()
                     .rev()
                     .find(|(_, url)| on_site(url, site))
                     .ok_or("The local page doesn't run apart from the app, so the browser can't reach it on its own. Reload it and try again.")?;
-                Ok((wv, page.0, page.1))
+                Ok((target, page.0, page.1))
             }
         }
     }
 
+    #[cfg(windows)]
     pub fn page_sessions(
         app: &tauri::AppHandle,
         scope: &Scope,
-    ) -> Result<(tauri::Webview, Vec<String>), String> {
-        let (wv, page, _) = page_of(app, scope)?;
-        let label = wv.label().to_string();
+    ) -> Result<(Page, Vec<String>), String> {
+        let (target, page, _) = page_of(app, scope)?;
+        let label = target.label().to_string();
         let under = with_tree(&label, |t| inside(&t.sessions, &page));
         let mut sessions = vec![page];
         sessions.extend(under.into_iter().map(|s| s.id));
-        Ok((wv, sessions))
+        Ok((target, sessions))
     }
 
     /// An embedded page the agent named.
@@ -559,36 +578,31 @@ mod win {
         /// Its DevTools session when it runs apart from the page (another site); None when it
         /// shares the page's process, and so its thread.
         session: Option<String>,
-        /// Its id among WebView2's frames (websites' tabs), to run scripts in it.
-        wv2: Option<u32>,
+        /// Its id among the frames of a website's tab (`Page::frames`), to run scripts in it.
+        id: Option<u32>,
     }
 
     /// The frame `wanted` names under the page: part of its address, or a frame ref of a
     /// website's snapshot ("f3", "f3:e12").
-    fn frame_of(
-        scope: &Scope,
-        wv: &tauri::Webview,
-        page: &str,
-        wanted: &str,
-    ) -> Result<Frame, String> {
-        let apart = frames(wv, page);
+    fn frame_of(scope: &Scope, target: &Page, page: &str, wanted: &str) -> Result<Frame, String> {
+        let apart = frames(target, page);
         let Scope::Tab(_) = scope else {
             let (id, url) = pick(&apart, wanted)?;
             return Ok(Frame {
                 url,
                 session: Some(id),
-                wv2: None,
+                id: None,
             });
         };
-        // A website's frames are all in WebView2's list, those of its own site (in its process)
+        // A website's frames are all in the browser's list, those of its own site (in its process)
         // too; the ones apart also have a session.
-        let all = crate::preview_frames::frame_urls(wv);
+        let all = crate::preview_frames::frame_urls(target);
         if all.is_empty() && !apart.is_empty() {
             let (id, url) = pick(&apart, wanted)?;
             return Ok(Frame {
                 url,
                 session: Some(id),
-                wv2: None,
+                id: None,
             });
         }
         let (id, url) = match crate::preview_frames::split_ref(&format!("{}:e0", wanted.trim())).0 {
@@ -603,7 +617,7 @@ mod win {
         Ok(Frame {
             url,
             session,
-            wv2: Some(id),
+            id: Some(id),
         })
     }
 
@@ -614,23 +628,23 @@ mod win {
         args: &Value,
         timeout: Duration,
     ) -> Result<String, String> {
-        let (wv, page, page_url) = page_of(app, &scope)?;
+        let (target, page, page_url) = page_of(app, &scope)?;
         let frame = match args["frame"].as_str().filter(|f| !f.trim().is_empty()) {
-            Some(w) => Some(frame_of(&scope, &wv, &page, w)?),
+            Some(w) => Some(frame_of(&scope, &target, &page, w)?),
             None => None,
         };
         let code = args["expression"].as_str().unwrap_or("");
         match (cmd, &frame) {
-            // In a website's frame scripts go in through WebView2, as the frame's bridge does.
-            ("eval", Some(Frame { wv2: Some(id), .. })) => {
+            // In a website's frame scripts go in as the frame's bridge does.
+            ("eval", Some(Frame { id: Some(id), .. })) => {
                 let Scope::Tab(tab) = &scope else {
                     return Err("That embedded page can't be reached.".into());
                 };
-                let target = crate::preview_frames::Target::Frame(*id);
+                let frame = crate::preview_frames::Target::Frame(*id);
                 let out = crate::preview_webview::run_in(
                     app,
                     tab,
-                    target,
+                    frame,
                     "eval",
                     &json!({ "expression": code }),
                     timeout,
@@ -645,15 +659,15 @@ mod win {
                 Some(Frame {
                     session: Some(s), ..
                 }),
-            ) => eval(&wv, s, code, timeout),
-            ("eval", None) => eval(&wv, &page, code, timeout),
+            ) => eval(&target, s, code, timeout),
+            ("eval", None) => eval(&target, &page, code, timeout),
             (
                 "console",
                 Some(Frame {
                     session: Some(s), ..
                 }),
-            ) => console(&wv, s, args),
-            ("console", Some(f)) => same_process(&wv, f, args),
+            ) => console(&target, s, args),
+            ("console", Some(f)) => same_process(&target, f, args),
             ("profile", _) => {
                 let (session, what) = match &frame {
                     None => (page.clone(), format!("the page {page_url}")),
@@ -664,7 +678,7 @@ mod win {
                     ),
                 };
                 let seconds = args["seconds"].as_f64().unwrap_or(5.0).clamp(1.0, 30.0);
-                profile(&wv, &session, &what, Duration::from_secs_f64(seconds))
+                profile(&target, &session, &what, Duration::from_secs_f64(seconds))
             }
             _ => Err(
                 "That embedded page can't be reached. Take a new snapshot and try again.".into(),
@@ -674,9 +688,9 @@ mod win {
 
     /// `console_logs` of a frame in the page's own process: the page's console messages that a
     /// script of the frame's origin logged.
-    fn same_process(wv: &tauri::Webview, frame: &Frame, args: &Value) -> Result<String, String> {
+    fn same_process(target: &Page, frame: &Frame, args: &Value) -> Result<String, String> {
         let o = origin(&frame.url).ok_or("That embedded page has no origin of its own: its messages are in the page's console_logs.")?;
-        let label = wv.label().to_string();
+        let label = target.label().to_string();
         let recent = crate::preview_cdp::with_net(&label, |n| n.recent_console());
         let after = with_tree(&label, |t| t.cleared.get(&o).copied().unwrap_or(0));
         let mut log = same_process_console(&recent, &o, after);
@@ -692,28 +706,23 @@ mod win {
         Ok(format!("{text}\n\n(This embedded page shares the page's process, so its messages are told apart by the address of the script that logged them: one from code with no file of its own, such as eval's, shows only in the page's console_logs.)"))
     }
 
-    fn eval(
-        wv: &tauri::Webview,
-        session: &str,
-        code: &str,
-        timeout: Duration,
-    ) -> Result<String, String> {
+    fn eval(target: &Page, session: &str, code: &str, timeout: Duration) -> Result<String, String> {
         let [expr, statements] = eval_bodies(code);
-        let body = if evaluate(wv, session, &probe_js(&expr), false, SHORT).is_ok() {
+        let body = if evaluate(target, session, &probe_js(&expr), false, SHORT).is_ok() {
             expr
-        } else if let Err(e) = evaluate(wv, session, &probe_js(&statements), false, SHORT) {
+        } else if let Err(e) = evaluate(target, session, &probe_js(&statements), false, SHORT) {
             return Err(format!("The code didn't run: it has a syntax error ({e})."));
         } else {
             statements
         };
-        match evaluate(wv, session, &run_js(&body), true, timeout)? {
+        match evaluate(target, session, &run_js(&body), true, timeout)? {
             Value::String(s) => Ok(s),
             other => Ok(other.to_string()),
         }
     }
 
-    fn console(wv: &tauri::Webview, session: &str, args: &Value) -> Result<String, String> {
-        let label = wv.label().to_string();
+    fn console(target: &Page, session: &str, args: &Value) -> Result<String, String> {
+        let label = target.label().to_string();
         let first = with_tree(&label, |t| {
             t.sessions
                 .iter_mut()
@@ -722,7 +731,7 @@ mod win {
         })
         .ok_or("That embedded page went away. Try again.")?;
         if first {
-            if let Err(e) = call_in(wv, session, "Console.enable", &json!({}), SHORT) {
+            if let Err(e) = target.call_in(session, "Console.enable", &json!({}), SHORT) {
                 with_tree(&label, |t| {
                     if let Some(s) = t.sessions.iter_mut().find(|s| s.id == session) {
                         s.console_on = false;
@@ -748,12 +757,12 @@ mod win {
     }
 
     fn profile(
-        wv: &tauri::Webview,
+        target: &Page,
         session: &str,
         what: &str,
         length: Duration,
     ) -> Result<String, String> {
-        let call = |m: &str, p: Value| call_in(wv, session, m, &p, SHORT);
+        let call = |m: &str, p: Value| target.call_in(session, m, &p, SHORT);
         call("Profiler.enable", json!({}))?;
         let _ = call("Profiler.setSamplingInterval", json!({ "interval": 500 }));
         if let Err(e) = call("Profiler.start", json!({})) {
@@ -768,14 +777,13 @@ mod win {
                 .unwrap_or(0)
         );
         let (start_frames, stop_frames) = frames_js(&key);
-        let timing = evaluate(wv, session, &start_frames, false, SHORT).is_ok();
+        let timing = evaluate(target, session, &start_frames, false, SHORT).is_ok();
         std::thread::sleep(length);
         let frames = timing
-            .then(|| evaluate(wv, session, &stop_frames, false, SHORT).ok())
+            .then(|| evaluate(target, session, &stop_frames, false, SHORT).ok())
             .flatten()
             .and_then(|v| frame_times(&v));
-        let stopped = call_in(
-            wv,
+        let stopped = target.call_in(
             session,
             "Profiler.stop",
             &json!({}),

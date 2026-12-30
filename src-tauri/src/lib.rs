@@ -27,6 +27,7 @@ mod first_copy;
 mod fswatch;
 mod git_refs;
 mod headless;
+mod headless_browser;
 mod history_index;
 mod host;
 mod identifier;
@@ -48,6 +49,7 @@ mod preview_cdp;
 mod preview_devtools;
 mod preview_frames;
 mod preview_memory;
+mod preview_page;
 mod preview_passwords;
 mod preview_profile;
 mod preview_tools;
@@ -328,6 +330,9 @@ pub fn run() {
             preview_webview::preview_pick,
             preview_webview::preview_agent_run,
             preview_devtools::preview_local_devtools,
+            headless_browser::headless_browser_open,
+            headless_browser::headless_browser_shot,
+            headless_browser::headless_browser_close,
             preview_passwords::preview_passwords,
             keep_awake::keep_awake_set,
             keep_awake::keep_awake_get,

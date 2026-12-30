@@ -29,15 +29,15 @@ import { settingsFor, updateSettingsForSource, type NyxsSettings } from "@/lib/s
 import { matchBuiltinPromptCommand, resolvePromptCommand, withLanguageNote } from "@/lib/slashCommand";
 import { generateChatTitle } from "@/lib/titles";
 import { removeSessionWorktree } from "@/lib/worktree";
+import { BROWSER_NOTE, closeBrowser, offerBrowsers } from "./browser";
 import type { Host } from "./host";
 import type { MessageFile, SessionStart, UserMessage } from "./protocol";
 import { placeFor } from "./repo";
 import type { HandedOff, HostApp, Prepared } from "./session";
 
-/** What there is no screen, speaker or desktop for; and the semantic index, whose model would take
+/** What there is no speaker or desktop for; and the semantic index, whose model would take
  *  memory that the computer doesn't have to spare. */
 const NOT_HERE: NyxsSettings = {
-  allowPreview: false,
   allowComputerUse: false,
   allowMusic: false,
   allowWhatsApp: false,
@@ -50,7 +50,8 @@ const NOT_HERE: NyxsSettings = {
 const PLACE_NOTE = `# Where you are: the user's cloud computer
 This session runs in the cloud, in a Linux container that is the user's own, not on their PC. They read and write to you from any of their devices, and it goes on with their PC off.
 - You can't reach the user's PC: not its files, its programs, its local servers or its screen. What you need from there they have to push or attach.
-- These features of Nyxs don't exist here, whatever else in this prompt mentions them: the built-in browser and the preview panel, control of the desktop, music, artifacts, WhatsApp, the semantic code index, and the user's other sessions (you can't create, read or message them, nor propose one). Don't try them and don't promise them. If the user asks for one, say in a line that cloud sessions don't have it yet and offer what you can do here.
+- These features of Nyxs don't exist here, whatever else in this prompt mentions them: the preview panel, control of the desktop, music, artifacts, WhatsApp, the semantic code index, and the user's other sessions (you can't create, read or message them, nor propose one). Don't try them and don't promise them. If the user asks for one, say in a line that cloud sessions don't have it yet and offer what you can do here.
+${BROWSER_NOTE}
 - To show the user something you made, write an image into the project and show it with Markdown (\`![what it is](path)\`): it reaches their devices. A server you start listens in this container: its localhost address doesn't open on their device.
 - Only what is under /home/nyxs lasts, and there is no root: install tools with \`npm i -g\`, \`pipx\`, \`cargo install\` or as a binary in ~/.local/bin.
 - What it has is what \`nproc\`, \`free -h\` and \`df -h ~\` say: share out builds and tests by that. The uptime is the server's, which other computers share.
@@ -143,6 +144,7 @@ export function createHostApp(log: (line: string) => void): { app: HostApp; atta
     save: (workspace, chat) => saveSession(workspace, chat, Date.now()),
     async remove(place, chat, session) {
       closeClaudeCodeChat(session, (chat?.messages ?? []).map((m) => m.responseMessages));
+      closeBrowser(session);
       if (!place) return;
       await deleteSession(place.workspace, session);
       // Its branch stays, and so does a worktree with work that isn't committed.
@@ -150,6 +152,7 @@ export function createHostApp(log: (line: string) => void): { app: HostApp; atta
     },
     async quiet(chat, session) {
       stopDetachedAgents(session);
+      closeBrowser(session);
       closeClaudeCodeChat(session, chat.messages.map((m) => m.responseMessages));
       await Promise.all(waker.running(session).map(({ id }) => invoke("agent_bg_kill", { id }).catch(() => undefined)));
     },
@@ -192,6 +195,10 @@ export function createHostApp(log: (line: string) => void): { app: HostApp; atta
     host = to;
     codexRunsInCloud(true, PLACE_NOTE);
     setPlaceNote(PLACE_NOTE);
+    offerBrowsers((id) => {
+      const place = sessionOf(id)?.place;
+      return place?.worktree?.path ?? place?.workspace ?? null;
+    });
     setMessageWaitingProbe((id) => sessionOf(id)?.hasWaiting ?? false);
     void listen<{ id: string; status: string; code: number | null }>("bg-shell-exit", ({ payload: p }) => void waker.exited(p.id, p.status, p.code));
     void listen<{ id: string; line: string }>("bg-shell-output", ({ payload: p }) => waker.output(p.id, p.line));

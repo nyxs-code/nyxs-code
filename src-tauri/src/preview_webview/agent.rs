@@ -5,40 +5,31 @@ use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
-use super::pages::find;
+use crate::preview_page::Page;
 
 /// The bridge that lets the agent read and drive a page (see agent/preview_agent.js). Local
 /// pages get it from the preview proxy; external sites from the webview's start-up script.
-pub(super) const AGENT_JS: &str = include_str!("../agent/preview_agent.js");
+pub(crate) const AGENT_JS: &str = include_str!("../agent/preview_agent.js");
 
-/// Runs `js` in a tab's external page and returns its value. WebView2 answers "null" when the
-/// script throws (a syntax error included).
+/// Runs `js` in a tab's website and returns its value: null when the script throws (a syntax error
+/// included).
 pub(crate) fn eval_in(
     app: &AppHandle,
     tab: &str,
     js: String,
     wait: Duration,
 ) -> Result<serde_json::Value, String> {
-    let wv = find(app, tab).ok_or("This tab has no website open.")?;
-    let _awake = crate::preview_memory::in_use(&wv);
-    let (tx, rx) = std::sync::mpsc::channel();
-    wv.eval_with_callback(js, move |out| {
-        let _ = tx.send(out);
-    })
-    .map_err(|e| e.to_string())?;
-    let raw = rx
-        .recv_timeout(wait)
-        .map_err(|_| "The page didn't answer.".to_string())?;
-    Ok(serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null))
+    Page::open(app, tab)?.eval(js, wait)
 }
 
 /// `call`, with the bridge installed first if this page doesn't have it yet (a webview made
-/// before the bridge existed).
-fn with_bridge(call: &str) -> String {
-    format!("(function(){{if(typeof window.__nyxsAgentRun!=='function'){{{AGENT_JS}\n}}return {call};}})()")
+/// before the bridge existed, a window the page opened that was read before its start-up script).
+/// `native` as in the start-up script.
+fn with_bridge(call: &str, native: bool) -> String {
+    format!("(function(){{if(typeof window.__nyxsAgentRun!=='function'){{window.__nyxsNative={native};{AGENT_JS}\n}}return {call};}})()")
 }
 
-const STATUS_JS: &str = "({doc: window.__nyxsDoc || null, url: location.href, state: document.readyState, title: document.title, icon: window.__nyxsIcon ?? null})";
+pub(crate) const STATUS_JS: &str = "({doc: window.__nyxsDoc || null, url: location.href, state: document.readyState, title: document.title, icon: window.__nyxsIcon ?? null})";
 
 /// Where a tab's website is: its document id (new on every load), address, load state, title
 /// and icon (null until the bridge has read it).
@@ -72,7 +63,7 @@ pub async fn preview_pick(
         "unmeasure" => "window.__nyxsPickAlt(false)".into(),
         _ => return Err(format!("Unknown picker action {action}")),
     };
-    let js = with_bridge(&call);
+    let js = with_bridge(&call, crate::preview_cdp::AVAILABLE);
     tauri::async_runtime::spawn_blocking(move || eval_in(&app, &tab, js, Duration::from_secs(5)))
         .await
         .map_err(|e| e.to_string())?
@@ -101,7 +92,7 @@ fn run_agent(
     args: &serde_json::Value,
     timeout: Duration,
 ) -> Result<String, String> {
-    let _awake = find(app, tab).map(|wv| crate::preview_memory::in_use(&wv));
+    let _awake = Page::open(app, tab).ok().map(|page| page.in_use());
     // A profile, and eval or the console of a frame, go through the DevTools protocol.
     if crate::preview_devtools::handles(cmd, args) {
         let scope = crate::preview_devtools::Scope::Tab(tab.to_string());
@@ -115,7 +106,6 @@ fn run_agent(
     // A ref of an embedded page of another site ("f12:e5") runs the command in that frame.
     let (target, args) = crate::preview_frames::route(args)?;
     // The page's snapshot and find take in what its frames of other sites have.
-    #[cfg(windows)]
     if target == Target::Page
         && matches!(cmd, "snapshot" | "find")
         && args.get("ref").is_none()
@@ -175,16 +165,7 @@ pub(crate) fn eval_target(
 ) -> Result<serde_json::Value, String> {
     match target {
         crate::preview_frames::Target::Page => eval_in(app, tab, js, wait),
-        #[cfg(windows)]
-        crate::preview_frames::Target::Frame(id) => {
-            let wv = find(app, tab).ok_or("This tab has no website open.")?;
-            crate::preview_frames::eval_in_frame(&wv, id, js, wait)
-        }
-        #[cfg(not(windows))]
-        crate::preview_frames::Target::Frame(_) => {
-            let _ = (js, wait);
-            Err("Embedded pages of other sites are only read on Windows.".into())
-        }
+        crate::preview_frames::Target::Frame(id) => Page::open(app, tab)?.eval_frame(id, js, wait),
     }
 }
 
@@ -206,6 +187,8 @@ pub(crate) fn run_in(
     };
     let short = Duration::from_secs(5);
     let obj = bridge_obj(target);
+    let page = Page::open(app, tab)?;
+    let (label, devtools) = (page.label().to_string(), page.has_devtools());
     let has = |func: &str| format!("({obj} && typeof {obj}.{func}==='function')");
     // The page normally has the bridge from its start-up script, so the call goes alone; only a
     // page without it gets the whole bridge sent along. A frame gets it the first time.
@@ -214,7 +197,7 @@ pub(crate) fn run_in(
         match eval_target(app, tab, target, direct, short)?.as_str() {
             Some("missing") => {
                 let install = match target {
-                    Target::Page => with_bridge(&call),
+                    Target::Page => with_bridge(&call, devtools),
                     Target::Frame(_) => format!(
                         "(function(){{if(!{}){{window.__nyxsFrame={};{AGENT_JS}\n}}return {call};}})()",
                         has("__nyxsAgentRun"),
@@ -229,14 +212,11 @@ pub(crate) fn run_in(
     // Where actions go through the DevTools protocol, the bridge asks for real input and hears
     // about the page's requests and console from here (see preview_cdp.rs): what started since
     // this command and is still running, for its wait, and what it hasn't been told of.
-    let label = find(app, tab)
-        .map(|wv| wv.label().to_string())
-        .unwrap_or_default();
     let since = Instant::now();
     let mut grant = InputGrant::for_command(cmd, args);
     let host = || match target {
-        Target::Page => host_state(&label, since),
-        Target::Frame(frame) => frame_host(&label, frame),
+        Target::Page => host_state(&label, devtools, since),
+        Target::Frame(frame) => frame_host(&label, devtools, frame),
     };
     let ok = if cmd == "eval" {
         // The code goes in this script itself, not through eval(), so the site's CSP allows it.
@@ -319,7 +299,12 @@ pub(crate) fn run_in(
                     return Ok(format!("Done. The embedded page navigated to {url}.").into());
                 }
                 let url = wait_loaded(app, tab, deadline).unwrap_or(url);
-                return Ok(format!("Done. The page navigated to {url}.").into());
+                let popup = if Page::open(app, tab).is_ok_and(|p| p.opened_by_page()) {
+                    NEW_TAB_NOTE
+                } else {
+                    ""
+                };
+                return Ok(format!("Done. The page navigated to {url}.{popup}").into());
             }
             if v.get("pending").is_none() && v.is_object() {
                 if v.get("ok").and_then(|o| o.as_bool()) == Some(true) {
@@ -339,6 +324,9 @@ pub(crate) fn run_in(
         }
     }
 }
+
+/// Said when the page a command left is still there, under the one it opened.
+const NEW_TAB_NOTE: &str = " It is a new tab that the page opened, and the one you work in until it closes (window.close() in eval closes it): then you are back in the page that opened it.";
 
 /// One real input a command does.
 #[derive(Debug, PartialEq)]
@@ -418,10 +406,9 @@ impl InputGrant {
 /// What a frame's bridge is told with each call: it may ask for real clicks once Nyxs knows
 /// where its `<iframe>` is, never for keys (see preview_frames.rs). The page's requests and
 /// console are the page's, not the frame's.
-fn frame_host(label: &str, frame: u32) -> String {
+fn frame_host(label: &str, devtools: bool, frame: u32) -> String {
     serde_json::json!({
-        "trusted": crate::preview_cdp::AVAILABLE
-            && crate::preview_frames::place_of(label, frame).is_some(),
+        "trusted": devtools && crate::preview_frames::place_of(label, frame).is_some(),
         "keys": false,
         "inflight": 0,
         "net": [],
@@ -482,12 +469,12 @@ fn frame_input(
 }
 
 /// What the page's bridge is told with each call (see `run_in`).
-fn host_state(label: &str, since: Instant) -> String {
+fn host_state(label: &str, devtools: bool, since: Instant) -> String {
     let (inflight, net, console) = crate::preview_cdp::with_net(label, |n| {
         (n.running_since(since), n.take_failures(), n.take_console())
     });
     serde_json::json!({
-        "trusted": crate::preview_cdp::AVAILABLE,
+        "trusted": devtools,
         "inflight": inflight,
         "net": net,
         "console": console,
@@ -497,23 +484,15 @@ fn host_state(label: &str, since: Instant) -> String {
 
 /// Dispatches one input the bridge asked for as real input (see `preview_cdp::input_calls`).
 fn dispatch_input(app: &AppHandle, tab: &str, input: &serde_json::Value) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let wv = find(app, tab).ok_or("This tab has no website open.")?;
-        for (method, params) in crate::preview_cdp::input_calls(input)? {
-            crate::preview_cdp::call(&wv, method, &params, Duration::from_secs(5))?;
-        }
-        Ok(())
+    let page = Page::open(app, tab)?;
+    for (method, params) in crate::preview_cdp::input_calls(input)? {
+        page.call(method, &params, Duration::from_secs(5))?;
     }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, tab, input);
-        Err("Real input needs WebView2.".into())
-    }
+    Ok(())
 }
 
 /// Waits for the tab's new document to finish loading and returns its address.
-fn wait_loaded(app: &AppHandle, tab: &str, deadline: Instant) -> Option<String> {
+pub(crate) fn wait_loaded(app: &AppHandle, tab: &str, deadline: Instant) -> Option<String> {
     loop {
         if let Ok(v) = eval_in(app, tab, STATUS_JS.into(), Duration::from_secs(5)) {
             if v["state"] == "complete" {

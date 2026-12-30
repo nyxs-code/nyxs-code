@@ -89,7 +89,7 @@ describe("a turn's settings", () => {
     expect(settings.anthropic.apiKey).toBe("sk-1");
     await app.settings(start, "anthropic:claude-x");
     expect(fake.written).toHaveLength(1);
-    expect(fake.written[0]).toEqual(["user", expect.objectContaining({ permissions: { deny: ["Bash(rm:*)"] }, allowPreview: false, allowComputerUse: false, rag: { enabled: false } })]);
+    expect(fake.written[0]).toEqual(["user", expect.objectContaining({ permissions: { deny: ["Bash(rm:*)"] }, allowPreview: true, allowComputerUse: false, rag: { enabled: false } })]);
     expect(JSON.stringify(localStorage)).not.toContain("sk-1");
   });
 

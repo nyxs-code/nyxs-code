@@ -1,20 +1,19 @@
 //! The browser tools that act on a website's browser rather than its page, through the DevTools
-//! protocol (WebView2): `network`, the page's requests with what a response brought back, and
+//! protocol: `network`, the page's requests with what a response brought back, and
 //! `viewport`, the size and kind of screen the page is laid out for. Local pages, and websites
 //! where there's no DevTools protocol, get both from the page's bridge and the Preview panel.
 
-// The request log is plain logic, tested on every OS, but only WebView2 feeds it.
-#![cfg_attr(not(windows), allow(dead_code))]
+// The request log is plain logic, tested on every OS, but macOS has no browser that feeds it.
+#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Instant;
 
 use serde::Deserialize;
-// `json!` builds DevTools requests, which only WebView2 takes (and the tests' events).
-#[cfg(any(windows, test))]
-use serde_json::json;
-use serde_json::Value;
+use serde_json::{json, Value};
+
+use crate::preview_page::Page;
 
 /// Requests kept per tab, oldest dropped first.
 const MAX_REQUESTS: usize = 300;
@@ -133,7 +132,7 @@ fn cut(s: &str, max: usize) -> String {
 }
 
 /// Takes in one `Network.*` event of the tab `label`, as the browser sent it.
-fn on_event(label: &str, name: &str, json: &str, now: Instant) {
+pub fn on_event(label: &str, name: &str, json: &str, now: Instant) {
     match name {
         "Network.requestWillBeSent" => {
             let Ok(e) = serde_json::from_str::<WillBeSent>(json) else {
@@ -294,16 +293,15 @@ fn is_text(mime: &str) -> bool {
 }
 
 /// The tab's request `id` with the body its response brought, read from the browser.
-#[cfg(windows)]
-fn detail(wv: &tauri::Webview, id: &str) -> Result<String, String> {
-    let head = with_log(wv.label(), |log| {
+fn detail(page: &Page, id: &str) -> Result<String, String> {
+    let head = with_log(page.label(), |log| {
         log.get(id).map(|r| {
             let mut h = line(r)
                 .trim_start_matches("- ")
                 .replacen(&format!("id {}: ", r.id), "", 1);
             // A sign-in's body carries the password: it never goes to the agent.
             if let Some(p) = &r.post {
-                let p = crate::preview_passwords::hide_sent(wv.label(), p);
+                let p = crate::preview_passwords::hide_sent(page.label(), p);
                 h.push_str(&format!("\n\nRequest body:\n{p}"));
             }
             (h, r.mime.clone(), r.status.is_some() && r.error.is_none())
@@ -317,8 +315,7 @@ fn detail(wv: &tauri::Webview, id: &str) -> Result<String, String> {
     if !answered {
         return Ok(format!("{head}\n\nIt has no response body."));
     }
-    let got = crate::preview_cdp::call(
-        wv,
+    let got = page.call(
         "Network.getResponseBody",
         &json!({ "requestId": id }),
         std::time::Duration::from_secs(10),
@@ -353,14 +350,12 @@ fn detail(wv: &tauri::Webview, id: &str) -> Result<String, String> {
 
 /// Lays the page out as on a screen `width`×`height` (mobile: touch and the mobile viewport
 /// rules), or back as the panel is with `reset`.
-#[cfg(windows)]
-fn viewport(wv: &tauri::Webview, args: &Value) -> Result<String, String> {
+fn viewport(page: &Page, args: &Value) -> Result<String, String> {
     use std::time::Duration;
     let t = Duration::from_secs(5);
     if args["reset"].as_bool() == Some(true) {
-        crate::preview_cdp::call(wv, "Emulation.clearDeviceMetricsOverride", &json!({}), t)?;
-        let _ = crate::preview_cdp::call(
-            wv,
+        page.call("Emulation.clearDeviceMetricsOverride", &json!({}), t)?;
+        let _ = page.call(
             "Emulation.setTouchEmulationEnabled",
             &json!({ "enabled": false }),
             t,
@@ -377,14 +372,12 @@ fn viewport(wv: &tauri::Webview, args: &Value) -> Result<String, String> {
         return Err("Pass a width and height between 100 and 4000 pixels.".into());
     };
     let mobile = args["mobile"].as_bool().unwrap_or(false);
-    crate::preview_cdp::call(
-        wv,
+    page.call(
         "Emulation.setDeviceMetricsOverride",
         &json!({ "width": width, "height": height, "deviceScaleFactor": 0, "mobile": mobile }),
         t,
     )?;
-    let _ = crate::preview_cdp::call(
-        wv,
+    let _ = page.call(
         "Emulation.setTouchEmulationEnabled",
         &json!({ "enabled": mobile, "maxTouchPoints": if mobile { 5 } else { 1 } }),
         t,
@@ -403,32 +396,28 @@ pub fn run(
     cmd: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
-    if !matches!(cmd, "network" | "viewport") || !crate::preview_cdp::AVAILABLE {
+    if !matches!(cmd, "network" | "viewport") {
         return None;
     }
-    #[cfg(windows)]
-    {
-        let Some(wv) = crate::preview_webview::find(app, tab) else {
-            return Some(Err("This tab has no website open.".into()));
-        };
-        Some(if cmd == "viewport" {
-            viewport(&wv, args)
-        } else if let Some(id) = args["id"].as_str().filter(|s| !s.is_empty()) {
-            detail(&wv, id)
-        } else {
-            let limit = args["limit"].as_u64().unwrap_or(30).clamp(1, 200) as usize;
-            Ok(list(
-                wv.label(),
-                args["filter"].as_str().unwrap_or(""),
-                limit,
-            ))
-        })
+    let page = match Page::open(app, tab) {
+        Ok(page) => page,
+        Err(e) => return Some(Err(e)),
+    };
+    if !page.has_devtools() {
+        return None;
     }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, tab, args);
-        None
-    }
+    Some(if cmd == "viewport" {
+        viewport(&page, args)
+    } else if let Some(id) = args["id"].as_str().filter(|s| !s.is_empty()) {
+        detail(&page, id)
+    } else {
+        let limit = args["limit"].as_u64().unwrap_or(30).clamp(1, 200) as usize;
+        Ok(list(
+            page.label(),
+            args["filter"].as_str().unwrap_or(""),
+            limit,
+        ))
+    })
 }
 
 /// Follows the website's requests for `network`. `preview_cdp::watch_network` turns the

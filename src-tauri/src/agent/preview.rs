@@ -909,7 +909,7 @@ fn inject_preview(page: &[u8]) -> (Vec<u8>, String) {
     (out, ct.to_string())
 }
 
-type PreviewResponse = tauri::http::Response<std::borrow::Cow<'static, [u8]>>;
+pub(crate) type PreviewResponse = tauri::http::Response<std::borrow::Cow<'static, [u8]>>;
 
 /// No `Access-Control-Allow-Origin`: only a page of the same site may read what its site serves.
 fn plain_response(status: u16, ct: &str, body: Vec<u8>) -> PreviewResponse {
@@ -1016,15 +1016,23 @@ pub async fn proxy_preview(
         return make(status, kind, body);
     }
 
-    // The site is the one on the page's port, so a tab in the background still reaches its own.
-    // The port-less address serves no folder: any page could guess it.
-    let port = request.uri().port_u16();
-    let site = port.and_then(|p| sites().by_port.get(&p).cloned());
     let range = request
         .headers()
         .get("range")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
+    serve_site(request.uri().port_u16(), path, range).await
+}
+
+/// The file at `path` of the site on `port`. The site is the one on the page's port, so a tab in the
+/// background still reaches its own. The port-less address serves no folder: any page could guess it.
+pub(crate) async fn serve_site(
+    port: Option<u16>,
+    path: String,
+    range: Option<String>,
+) -> PreviewResponse {
+    let make = plain_response;
+    let site = port.and_then(|p| sites().by_port.get(&p).cloned());
     match site {
         // Reading the file: off the proxy's own thread.
         Some(Site::Root(root)) => {

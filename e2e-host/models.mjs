@@ -19,6 +19,31 @@ const words = (n) => Array.from({ length: n }, (_, i) => `word${i} `);
 const PICTURES =
   "import os,zlib,struct;c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d));p=lambda n,w:open(n,'wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,w,8,2,0,0,0))+c(b'IDAT',zlib.compress(b''.join(b'\\0'+os.urandom(w*3) for _ in range(w)),1))+c(b'IEND',b''));p('small.png',20);p('big.png',2200)";
 
+/** A page with a form, a module, a request that fails and something in the console, and its server. */
+const SITE = `mkdir -p site && cat > site/index.html <<'E'
+<!doctype html><meta charset="utf-8"><title>Shop</title><body style="margin:0;font:16px Arial;background:#e8f0ff">
+<h1>Shop 🦝 日本</h1><label>Name <input id="name"></label> <button id="go" onclick="out.textContent = 'Hello ' + document.getElementById('name').value; console.log('greeted'); fetch('/api/none')">Greet</button><p id="out" role="status"></p>
+<script type="module" src="./app.js"></script>
+E
+echo "document.body.append(Object.assign(document.createElement('p'), { textContent: 'module loaded' }))" > site/app.js
+(cd site && nohup python3 -m http.server 8130 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 1; curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8130/`;
+
+/** Using the browser: a step for each answer it has had. */
+function browse(claude, results) {
+  const browser = (name, input = {}) => ({ tool: [claude ? `mcp__nyxs-browser__${name}` : `Browser${name.replace(/(^|_)(.)/g, (_, _u, c) => c.toUpperCase())}`, input] });
+  const steps = [
+    { tool: ["Bash", { command: SITE, description: "start the site" }] },
+    browser("navigate", { url: "localhost:8130" }),
+    browser("batch", { actions: [{ tool: "fill", input: { selector: "#name", value: "Ana" } }, { tool: "click", input: { selector: "#go" } }] }),
+    browser("console_logs"),
+    browser("network"),
+    browser("screenshot"),
+    browser("navigate", { url: "site/index.html" }),
+  ];
+  const shot = /!\[what it shows\]\((\S+?)\)/.exec(results.map((m) => flat(m.content)).join("\n"))?.[1];
+  return steps[results.length] ?? { text: [`It works: ![the shop](${shot})`] };
+}
+
 /** What to do for a conversation: text, or a tool call. */
 function plan(messages) {
   const last = messages.at(-1);
@@ -31,6 +56,9 @@ function plan(messages) {
   if (said.includes("WRITE") && !result) return { tool: plan.claude ? ["Write", { file_path: "hello.txt", content: "hello from the cloud\n" }] : ["Bash", { command: "echo hello from the cloud > hello.txt", description: "write it" }] };
   if (said.includes("ENV") && !result) return { tool: ["Bash", { command: "env | sort; git config user.email", description: "print the environment" }] };
   if (said.includes("SLEEP") && !result) return { tool: ["Bash", { command: "python3 -c 'import time;time.sleep(60)'", description: "wait" }] };
+  // A picture a tool brought comes in a message of its own, as if the user had sent it.
+  const browsing = messages.findLastIndex((m) => m.role === "user" && !isResult(m) && clean(m).includes("BROWSE"));
+  if (browsing >= 0) return browse(plan.claude, messages.slice(browsing).filter(isResult));
   if (said.includes("PICTURE")) {
     if (!result) return { tool: ["Bash", { command: `python3 -c "${PICTURES}"`, description: "draw" }] };
     return { text: ["Small ![small](small.png) ", "big ![big](big.png) ", "none ![none](none.png)"], pace: 300 };

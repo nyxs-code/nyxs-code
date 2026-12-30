@@ -1,8 +1,10 @@
-//! Embedded pages of other sites in a website's webview (WebView2 only): payment fields, video
+//! Embedded pages of other sites in a website the agent reads (in WebView2, or in the browser with
+//! no window of a cloud computer, headless_browser): payment fields, video
 //! players, captchas, which the page's own bridge can't read (the browser keeps their documents
 //! from it).
 //!
-//! Nyxs reaches each such frame straight from the browser: WebView2 tells it about every frame
+//! Nyxs reaches each such frame straight from the browser (`Page::frames`, `Page::eval_frame`), here
+//! as WebView2 does it, and the other one with its DevTools protocol: WebView2 tells it about every frame
 //! (`FrameCreated`, and `ChildFrameCreated` for the ones inside them) and runs scripts in one
 //! (`ICoreWebView2Frame2::ExecuteScript`), answering to Nyxs alone. No message goes between the
 //! page and the frame, so the page around a frame can neither ask its bridge for anything nor
@@ -18,14 +20,16 @@
 //! typed text and keys never do, since they go to whatever has the focus when they arrive, which
 //! that page could take: in a frame the bridge types with its own events.
 
-// The matching and merging are plain logic, tested on every OS, but only WebView2 calls them.
-#![cfg_attr(not(windows), allow(dead_code))]
+// The matching and merging are plain logic, tested on every OS, but macOS has no browser with them.
+#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
+
+use crate::preview_page::Page;
 
 /// Where a bridge command runs: the tab's page, or one of its frames by WebView2's id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -416,7 +420,6 @@ const MAX_DEPTH: usize = 3;
 
 /// The page's snapshot or find with what its frames of other sites have, or None when it has
 /// none (the page's own answer is then the whole answer).
-#[cfg(windows)]
 pub fn read_with_frames(
     app: &tauri::AppHandle,
     tab: &str,
@@ -425,15 +428,16 @@ pub fn read_with_frames(
     timeout: std::time::Duration,
 ) -> Result<Option<String>, String> {
     use std::time::Duration;
-    let Some(wv) = crate::preview_webview::find(app, tab) else {
+    let Ok(page) = Page::open(app, tab) else {
         return Ok(None);
     };
-    let listed = registry::list(&wv);
+    let listed = page.frames();
     if listed.is_empty() {
         return Ok(None);
     }
     let short = Duration::from_secs(3);
-    let page_url = crate::preview_webview::eval_in(app, tab, "location.href".into(), short)?
+    let page_url = page
+        .eval("location.href".into(), short)?
         .as_str()
         .unwrap_or("")
         .to_string();
@@ -443,10 +447,10 @@ pub fn read_with_frames(
         let probes: Vec<_> = listed
             .into_iter()
             .map(|(id, parent, name)| {
-                let wv = &wv;
+                let page = &page;
                 scope.spawn(move || {
                     // One that doesn't answer (still loading, or gone) is left out.
-                    let v = registry::eval(wv, id, PROBE_JS.into(), short).ok()?;
+                    let v = page.eval_frame(id, PROBE_JS.into(), short).ok()?;
                     Some(FrameInfo {
                         id,
                         parent,
@@ -470,7 +474,7 @@ pub fn read_with_frames(
     let reader = Reader {
         app,
         tab,
-        label: wv.label().to_string(),
+        label: page.label().to_string(),
         infos: &infos,
         readers: &readers,
         args,
@@ -488,16 +492,15 @@ pub fn read_with_frames(
 
 /// Every frame of the webview with its address, all asked at once; one that doesn't answer
 /// (still loading, or gone) is left out.
-#[cfg(windows)]
-pub fn frame_urls(wv: &tauri::Webview) -> Vec<(u32, String)> {
+pub fn frame_urls(page: &Page) -> Vec<(u32, String)> {
     let short = std::time::Duration::from_secs(3);
-    let listed = registry::list(wv);
+    let listed = page.frames();
     std::thread::scope(|scope| {
         let probes: Vec<_> = listed
             .into_iter()
             .map(|(id, _, _)| {
                 scope.spawn(move || {
-                    let v = registry::eval(wv, id, "location.href".into(), short).ok()?;
+                    let v = page.eval_frame(id, "location.href".into(), short).ok()?;
                     Some((id, v.as_str()?.to_string()))
                 })
             })
@@ -510,7 +513,6 @@ pub fn frame_urls(wv: &tauri::Webview) -> Vec<(u32, String)> {
 }
 
 /// One snapshot or find going through the page and its frames.
-#[cfg(windows)]
 struct Reader<'a> {
     app: &'a tauri::AppHandle,
     tab: &'a str,
@@ -522,7 +524,6 @@ struct Reader<'a> {
     frame_timeout: std::time::Duration,
 }
 
-#[cfg(windows)]
 impl Reader<'_> {
     /// The frames of other sites `at`'s bridge lists.
     fn frames_in(&self, at: Target) -> Vec<FrameInfo> {
@@ -604,12 +605,12 @@ impl Reader<'_> {
 }
 
 #[cfg(windows)]
-pub use registry::{eval as eval_in_frame, forget, watch};
+pub use registry::{forget, watch};
 
 /// The frames WebView2 reported, kept on the thread that runs the webview (its COM objects live
 /// there; `with_webview` and the event handlers both run on it).
 #[cfg(windows)]
-mod registry {
+pub mod registry {
     use std::cell::RefCell;
     use std::time::Duration;
 

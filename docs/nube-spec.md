@@ -42,11 +42,40 @@ App (Casa) ────┼─ HTTPS/SSE ─ server-rs ─┼─ ordenador de la 
      Corre los turnos (el bucle de los modelos integrados y las CLI de agentes) y manda sus
      eventos por el enlace. Parte de lo que hace hoy `nyxs --job` (`src/cloudWorker.ts`), pero
      por sesión y de larga vida, no por turno.
+   - **Chromium sin ventana** (`chromium-headless-shell`), el navegador de los agentes: ver
+     «El navegador del agente».
 
 El contenedor no expone puertos. Al arrancar abre un **WebSocket saliente** a
 `wss://api.nyxs.dev/api/cloud/link` con un token propio del ordenador. Por ese enlace pasan los
 eventos de las sesiones, los mensajes del usuario y el protocolo del ayudante (archivos, terminal,
 git, LSP, túneles de la vista previa).
+
+## El navegador del agente
+
+El agente de una sesión abre y prueba webs con las mismas herramientas que en la app
+(`src/lib/browserTools.ts`), que no ve nadie: el usuario ve lo que el agente le enseña.
+
+- **Una sola versión de cada herramienta.** Los comandos de la vista previa (`preview_webview/agent.rs`,
+  `preview_tools.rs`, `preview_devtools.rs`, `preview_frames.rs`) y el puente de la página
+  (`preview_agent.js`) trabajan sobre una `Page` (`preview_page.rs`): el webview de una pestaña o una
+  página de este Chromium. `src-tauri/src/headless_browser/` solo tiene lo que en la app hace la
+  ventana (abrir, fotografiar, cerrar) y `src/host/browser.ts` se lo ofrece a las herramientas.
+- **El proceso.** Uno para todas las sesiones, por tuberías (`--remote-debugging-pipe`): no abre
+  ningún puerto y termina con Nyxs. Arranca con la primera página y se cierra con la última pestaña;
+  una sin usar se cierra a los 15 minutos.
+- **Cada sesión tiene sus cookies y su almacenamiento**, en memoria: no llegan a otra ni al disco, y se
+  van con su navegador.
+- **Sin el aislamiento propio de Chromium**, que necesita espacios de nombres de usuario y el
+  contenedor no los da: el aislamiento es el del contenedor, igual que para las órdenes del agente.
+- **Las capturas** se guardan además en `/tmp/nyxs-screenshots/<sesión>` (las 30 últimas) y la
+  herramienta dice la ruta: puesta como imagen en la respuesta, llega a los equipos del usuario como
+  cualquier otra (`src/host/pictures.ts`).
+- **Las páginas HTML del proyecto** se abren sin servidor en `http://nyxspreview.localhost:<puerto>`, que
+  Nyxs contesta dentro del propio navegador (`Fetch.requestPaused`) con lo mismo que en la app.
+- Los diálogos (`alert`, `confirm`, `prompt`) se aceptan solos y quedan en la consola; las descargas se
+  rechazan. Una ventana que abre la página pasa a ser la de la pestaña hasta que se cierra.
+- La imagen crece unos 320 MB (con fuentes para Arial, emojis y chino, japonés y coreano). Abierto ocupa
+  unos 140 MB, y de 185 a 290 MB con webs reales (medido el 2026-12-30).
 
 ## El ordenador de una cuenta
 

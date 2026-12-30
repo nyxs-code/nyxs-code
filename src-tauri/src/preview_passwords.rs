@@ -256,19 +256,12 @@ fn state(
 #[cfg(windows)]
 fn read(app: &tauri::AppHandle, scope: crate::preview_devtools::Scope) -> Option<Vec<String>> {
     use std::time::Duration;
-    let (wv, sessions) = crate::preview_devtools::page_sessions(app, &scope).ok()?;
+    let (page, sessions) = crate::preview_devtools::page_sessions(app, &scope).ok()?;
     let wait = Duration::from_secs(5);
     let mut found = Vec::new();
     for (i, session) in sessions.into_iter().enumerate() {
-        let _ = crate::preview_cdp::call_in(
-            &wv,
-            &session,
-            "DOMSnapshot.enable",
-            &serde_json::json!({}),
-            wait,
-        );
-        let snap = crate::preview_cdp::call_in(
-            &wv,
+        let _ = page.call_in(&session, "DOMSnapshot.enable", &serde_json::json!({}), wait);
+        let snap = page.call_in(
             &session,
             "DOMSnapshot.captureSnapshot",
             &serde_json::json!({ "computedStyles": [] }),
@@ -284,7 +277,7 @@ fn read(app: &tauri::AppHandle, scope: crate::preview_devtools::Scope) -> Option
     found.sort();
     found.dedup();
     if matches!(scope, crate::preview_devtools::Scope::Tab(_)) {
-        remember(wv.label(), &found);
+        remember(page.label(), &found);
     }
     Some(found)
 }

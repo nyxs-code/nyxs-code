@@ -25,11 +25,16 @@ export interface JpegShot {
   height: number;
   sourceWidth: number;
   sourceHeight: number;
+  /** Where it was saved too, when nobody sees the browser: the agent shows it in its reply. */
+  path?: string | null;
 }
 
 /** A tab of the built-in browser, as the agent's browser tools see it. */
 export interface PreviewController {
   info(): PreviewPageInfo;
+  /** It has no window (a cloud computer's, src/host/browser.ts): the user never sees it, and a
+   *  picture's source size is the page's, in CSS pixels. */
+  headless?: boolean;
   /** Opens an address and resolves once the page has loaded, with a short note. */
   navigate(url: string): Promise<string>;
   reload(): Promise<string>;
@@ -49,6 +54,13 @@ export interface PreviewController {
   /** How many passwords are filled in the page, read from the browser (never from the page), and
    *  `text` with them hidden (browserPasswords.ts). */
   passwords?(text?: string): Promise<PasswordState>;
+}
+
+/** What `navigate` answers of a website, for the agent. */
+export function siteLoadedText(page: { url: string; title: string } | null, asked: string): string {
+  return page
+    ? `Loaded ${page.url}${page.title ? ` ("${page.title}")` : ""}. Use snapshot to read it and click/fill/press_key to use it.`
+    : `Opened ${asked}, but the page didn't finish loading within 20 s. Take a snapshot to see what it shows.`;
 }
 
 /** What a chat's browser (PreviewView) lets the agent's tools do with its tabs. */
