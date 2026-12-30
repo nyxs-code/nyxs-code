@@ -1168,6 +1168,7 @@ mod live {
         let info = super::info(&host).expect("connect");
         let dir = format!("{}/nyxs-live-wt", info.home);
         let root = super::uri::uri(&host, &dir);
+        crate::agent::set_scope_roots_for_tests("remote-live-wt", std::slice::from_ref(&root));
         let sh = |cmd: String| {
             let r = super::procs::exec(
                 &host,
@@ -1363,6 +1364,43 @@ mod live {
         // One question per answer: the connection's other ssh runs (probe, copy, serve) used
         // the answer kept in memory.
         assert!(asked.len() <= 3, "{asked:?}");
+    }
+
+    /// Needs a host of its own whose key isn't known: `NYXS_REMOTE_UNKNOWN_HOST`, in the same
+    /// `ssh_config`, with an empty `UserKnownHostsFile`.
+    #[test]
+    #[ignore]
+    fn a_machine_never_seen_is_trusted_only_when_the_user_says_so() {
+        let Ok(host) = std::env::var("NYXS_REMOTE_UNKNOWN_HOST") else {
+            return;
+        };
+        type Dialed = Result<(), super::RemoteError>;
+        let connect = |answer: &'static str, dial: &dyn Fn() -> Dialed| {
+            let asked = Arc::new(Mutex::new(Vec::new()));
+            let log = asked.clone();
+            super::askpass::set_responder(Some(Box::new(move |r| {
+                log.lock().unwrap().push((r.prompt.clone(), r.kind));
+                Some(super::askpass::Answer {
+                    value: answer.into(),
+                    remember: false,
+                })
+            })));
+            let info = dial();
+            super::askpass::set_responder(None);
+            let asked = asked.lock().unwrap().clone();
+            println!("{answer}: {info:?}, asked: {asked:?}");
+            (info, asked)
+        };
+        let (refused, asked) = connect("no", &|| super::info(&host).map(|_| ()));
+        let why = refused.expect_err("connected without trust").message;
+        assert!(why.contains("wasn't trusted"), "{why}");
+        assert_eq!(asked[0].1, "hostKey");
+        assert!(asked[0].0.contains("SHA256:"), "{asked:?}");
+        // What the user's "Retry" does: a plain call gets the same error for a moment.
+        let (trusted, asked) = connect("yes", &|| super::reconnect(&host).map(|_| ()));
+        trusted.expect("connect once trusted");
+        // Trusted once, its other ssh runs don't ask again.
+        assert_eq!(asked.len(), 1, "{asked:?}");
     }
 
     #[test]

@@ -265,10 +265,11 @@ pub fn explain_failure(stderr: &str) -> Option<String> {
         || s.contains("network is unreachable")
     {
         Some("The machine didn't answer. Check that it is on and reachable (VPN or Tailscale up, if it needs one).".into())
-    } else if s.contains("host key verification failed")
-        || s.contains("remote host identification has changed")
-    {
+    } else if s.contains("remote host identification has changed") {
         Some("The machine's SSH key changed since the last connection. If you expected it, remove its line from ~/.ssh/known_hosts and connect again.".into())
+    } else if s.contains("host key verification failed") {
+        // Without the warning above, the key was new and the user didn't trust it.
+        Some("Nyxs didn't connect: the machine's key wasn't trusted. Connect again to see its fingerprint.".into())
     } else {
         None
     }
@@ -277,6 +278,16 @@ pub fn explain_failure(stderr: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_not_trusted_isnt_a_key_that_changed() {
+        let why = |err: &str| explain_failure(err).unwrap();
+        assert!(why("Host key verification failed.").contains("wasn't trusted"));
+        assert!(why(
+            "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\r\nHost key verification failed."
+        )
+        .contains("changed"));
+    }
 
     #[test]
     fn ports_split_off_the_host() {
