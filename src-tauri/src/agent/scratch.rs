@@ -158,16 +158,20 @@ fn clean_in(root: &Path, keep: Duration, discard: impl Fn(&Path) -> bool) {
         if has_sessions {
             continue;
         }
-        if older_than(&dir, UNUSED_KEEP) && fs::remove_dir(&dir).is_ok() {
-            continue;
-        }
         let marks: Vec<PathBuf> = fs::read_dir(data.join(super::sessions::DELETED_SESSIONS))
             .map(|m| m.flatten().map(|e| e.path()).collect())
             .unwrap_or_default();
+        // Its session can still come back, and it works here.
+        if marks.iter().any(|m| !older_than(m, keep)) {
+            continue;
+        }
+        if older_than(&dir, UNUSED_KEEP) && fs::remove_dir(&dir).is_ok() {
+            continue;
+        }
         if data.join(KEEP_MARK).exists() {
             continue;
         }
-        if !marks.is_empty() && marks.iter().all(|m| older_than(m, keep)) && !discard(&dir) {
+        if !marks.is_empty() && !discard(&dir) {
             log::info!("scratch: couldn't move {} to the trash", dir.display());
         }
     }

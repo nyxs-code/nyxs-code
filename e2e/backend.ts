@@ -48,6 +48,8 @@ export interface E2EState {
   /** sessionId → JSONL transcript lines. */
   transcripts: Map<string, string[]>;
   metas: Map<string, string>;
+  /** What each deleted session had, and when it was deleted. */
+  trash: Map<string, { lines: string[]; meta?: string; at: number }>;
   /** Session worktrees removed from Settings' cleanup. */
   removedWorktrees: Set<string>;
   /** Every command the page invoked, in order. */
@@ -452,9 +454,29 @@ const handlers: Record<string, Handler> = {
     meta: s.metas.get(String(sessionId)) ?? "",
   }),
   nyxs_session_delete: ({ sessionId }, s) => {
-    s.transcripts.delete(String(sessionId));
-    s.metas.delete(String(sessionId));
+    const id = String(sessionId);
+    const lines = s.transcripts.get(id);
+    if (lines) s.trash.set(id, { lines, meta: s.metas.get(id), at: Date.now() });
+    s.transcripts.delete(id);
+    s.metas.delete(id);
   },
+  nyxs_session_restore: ({ sessionId }, s) => {
+    const id = String(sessionId);
+    const kept = s.trash.get(id);
+    if (!kept) return false;
+    s.trash.delete(id);
+    s.transcripts.set(id, kept.lines);
+    if (kept.meta) s.metas.set(id, kept.meta);
+    return true;
+  },
+  nyxs_session_moved: ({ sessionId }, s) => void s.trash.delete(String(sessionId)),
+  nyxs_list_deleted_sessions: ({ workspace }, s) =>
+    [...s.trash]
+      .map(([id, kept]) => ({ id, ...kept, folder: sessionFolders.get(id) ?? norm(WORKSPACE) }))
+      .filter(({ folder }) => (workspace ? folder === norm(workspace) : folder.startsWith(SCRATCH)))
+      .map(({ id, lines, meta, at, folder }) => ({
+        id, workspace: folder, meta: meta ?? "", modifiedAt: at, messageCount: lines.length, gitBranch: null, deletedAt: at, goneAt: at + 7 * 86_400_000,
+      })),
   nyxs_list_sessions: ({ workspace }, s) => sessionRows(s, (folder) => norm(folder ?? WORKSPACE) === norm(workspace ?? WORKSPACE)),
   nyxs_scratch_new: () => `${SCRATCH}/scratch-2026-12-19-${String(++scratchFolders).padStart(6, "0")}`,
   nyxs_list_scratch_sessions: (_a, s) =>
@@ -716,6 +738,7 @@ export function createBackend(seed: Partial<E2ESeed>) {
     settings: new Map(),
     transcripts: new Map(),
     metas: new Map(),
+    trash: new Map(),
     calls: [],
     unknown: [],
     repo: fullSeed.repo ? { ...fullSeed.repo } : null,

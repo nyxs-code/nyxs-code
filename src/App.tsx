@@ -1093,7 +1093,7 @@ export default function App() {
           section={section} workspace={workspace} startChatWithPrompt={startChatWithPrompt} projectsApi={projectsApi} modelOptions={modelOptions}
           effectiveModel={effectiveModel} recentsSessions={recentsSessions} recentsArchived={recentsArchived} resumeSession={resumeSession}
           refreshSessions={refreshSessions} newSession={newSession} navToCode={navToCode} sidebarHandlers={sidebarHandlers}
-          artifactNav={artifactNav} runRoutine={runRoutine} streamingIds={streamingIds} blockedIds={blockedIds} t={t} tApp={tApp}
+          artifactNav={artifactNav} runRoutine={runRoutine} streamingIds={streamingIds} blockedIds={blockedIds} sessionActionsEnv={sessionActionsEnv} t={t} tApp={tApp}
         />
         {section === "code" && (cloudChat ? (
           <CloudChatPane

@@ -141,9 +141,10 @@ async function editSessionMeta(
   workspace: string,
   sessionId: string,
   change: (meta: SessionMeta | null) => SessionMeta | null,
+  beforeDelete = false,
 ): Promise<void> {
   for (let i = 0; i < META_TRIES; i++) {
-    if (!isTauri || deletedSessions.has(sessionId)) return;
+    if (!isTauri || (deletedSessions.has(sessionId) && !beforeDelete)) return;
     const read = await readSessionMetaChecked(workspace, sessionId, true);
     if (read.status === "unreadable") {
       console.warn(`[sessions] meta of ${sessionId} couldn't be read, not saving over it: ${read.error}`);
@@ -367,10 +368,13 @@ export async function pullSession(workspace: string | null, sessionId: string): 
   });
 }
 
+/** `beforeDelete`: asked for right before the session's delete, which waits behind it in the same
+ *  queue: written even though the session already counts as deleted, for its restore to have it. */
 export async function saveSession(
   workspace: string | null,
   asked: Chat,
   now: number,
+  beforeDelete = false,
 ): Promise<void> {
   if (!isTauri || !workspace || deletedSessions.has(asked.id)) return;
   const merges = sessionMerges(asked.id);
@@ -380,7 +384,7 @@ export async function saveSession(
   // The transcript is written under the lock too, so a delete queued behind it removes it and a
   // save queued behind a delete writes nothing.
   await withMetaLock(workspace, asked.id, async () => {
-    if (deletedSessions.has(asked.id)) return;
+    if (deletedSessions.has(asked.id) && !beforeDelete) return;
     const chat = await writeTranscript(workspace, asked, predates || wasReplaced(asked.messages) || sessionMerges(asked.id) !== merges);
     if (!chat) return;
     await editSessionMeta(workspace, chat.id, (existing) => ({
@@ -395,7 +399,7 @@ export async function saveSession(
       usageTotals: latestTotals(chat.usageTotals, readTotals(existing?.usageTotals)),
       // Never lost: a copy that hadn't seen it would go on with what goes on elsewhere.
       cloudLink: existing?.cloudLink || chat.cloudLink ? { ...chat.cloudLink, ...existing?.cloudLink } : undefined,
-    }));
+    }), beforeDelete);
   });
 }
 
@@ -885,6 +889,40 @@ export async function listSessionsByState(
   return { active: all.filter((s) => !s.archived), archived: all.filter((s) => s.archived) };
 }
 
+/** Deletes still writing: what lists the deleted sessions waits for them. */
+const deletesUnderWay = new Set<Promise<unknown>>();
+
+/** A deleted session that can still come back. */
+export interface DeletedSession extends SessionSummary {
+  workspace: string;
+  deletedAt: number;
+  /** When its files go for good. */
+  goneAt: number;
+}
+
+type RawDeleted = RawSummary & Pick<DeletedSession, "workspace" | "deletedAt" | "goneAt">;
+
+/** The sessions deleted in these folders, and those that started without one, that can still come
+ *  back: the last deleted first. Not a project's threads, which only their project shows. */
+export async function listDeletedSessions(workspaces: Iterable<string | null>): Promise<DeletedSession[]> {
+  if (!isTauri) return [];
+  await Promise.allSettled([...deletesUnderWay]);
+  const folders = Array.from(new Set(Array.from(workspaces).filter((w): w is string => !!w && !isScratchFolder(w))));
+  const lists = await Promise.all(
+    [...folders, null].map((workspace) => invoke<RawDeleted[] | null>("nyxs_list_deleted_sessions", { workspace }).catch(() => null)),
+  );
+  return lists
+    .flatMap((rows) => rows ?? [])
+    .map((r) => ({ ...summaryOf(r), workspace: r.workspace, deletedAt: r.deletedAt, goneAt: r.goneAt }))
+    .filter((s) => !s.projectId)
+    .sort((a, b) => b.deletedAt - a.deletedAt);
+}
+
+/** The session just deleted here goes on in another project, so it isn't among the deleted ones. */
+export async function markSessionMoved(workspace: string, sessionId: string): Promise<void> {
+  if (isTauri) await invoke("nyxs_session_moved", { workspace, sessionId });
+}
+
 export async function deleteSession(
   workspace: string | null,
   sessionId: string,
@@ -893,7 +931,9 @@ export async function deleteSession(
   ownWrites.delete(sessionId);
   metaHistories.delete(sessionId);
   if (!isTauri || !workspace) return;
-  await withMetaLock(workspace, sessionId, () => invoke("nyxs_session_delete", { workspace, sessionId }));
+  const deleting = withMetaLock(workspace, sessionId, () => invoke("nyxs_session_delete", { workspace, sessionId }));
+  deletesUnderWay.add(deleting);
+  await deleting.finally(() => deletesUnderWay.delete(deleting));
   refreshRoom(workspace);
 }
 

@@ -27,6 +27,14 @@ export function holdSessionSaves(sessionId: string): () => void {
   return () => partlyLoaded.delete(sessionId);
 }
 
+const beforeDelete = new Set<(id: string) => void>();
+
+/** Saves now what a session had waiting for its moment. Called right before its delete, which goes
+ *  behind it: without it, a reply that ended a second earlier was missing when the user undid it. */
+export function saveBeforeDelete(sessionId: string): void {
+  for (const fn of beforeDelete) fn(sessionId);
+}
+
 /** A save that failed (a full disk, a remote machine that's off) is tried again after this long. */
 const RETRY_MS = 10_000;
 
@@ -75,7 +83,7 @@ export function useSessionAutosave({
   });
 
   const saveRef = useRef<(id: string) => Promise<void>>(async () => {});
-  const save = useCallback(async (id: string): Promise<void> => {
+  const save = useCallback(async (id: string, last = false): Promise<void> => {
     const { chats: now, restorableMsgIds: restorable, withFileHistory: complete } = latestRef.current;
     const waiting = waitingRef.current.get(id);
     if (waiting) clearTimeout(waiting.timer);
@@ -92,13 +100,15 @@ export function useSessionAutosave({
     // shows up in Recents.
     const relist = !live.messages.some((m) => m.streaming) || !listedRef.current.has(id);
     listedRef.current.add(id);
-    const saved = await saveSession(live.workspace, chat, Date.now()).then(
+    const saved = await saveSession(live.workspace, chat, Date.now(), last).then(
       () => true,
       (e: unknown) => {
         console.warn(`[sessions] couldn't save ${id}, trying again:`, e);
         return false;
       },
     );
+    // Deleted by now: nothing to list, nor to try again.
+    if (last) return;
     if (saved) {
       if (relist) latestRef.current.onSaved();
       return;
@@ -147,8 +157,13 @@ export function useSessionAutosave({
       await Promise.all([...waiting.keys()].map((id) => save(id)));
       await sessionWritesDone();
     });
+    const saveLast = (id: string) => {
+      if (waiting.has(id)) void save(id, true);
+    };
+    beforeDelete.add(saveLast);
     return () => {
       off();
+      beforeDelete.delete(saveLast);
       for (const w of waiting.values()) clearTimeout(w.timer);
       waiting.clear();
     };

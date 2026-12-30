@@ -5386,6 +5386,11 @@ export interface Translations {
     cancel: string;
     deleteTitle: string;
     deleteMessage: string;
+    deleted: string;
+    emptyDeleted: string;
+    restore: string;
+    goneIn: string;
+    restoreFailed: string;
   };
   wrapUp: {
     title: string;

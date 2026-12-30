@@ -318,6 +318,20 @@ describe("a session deleted around a save", () => {
     expect(await w.storage.listSessions(WS)).toEqual([]);
   });
 
+  it("keeps what was saved right before its delete, for the user to bring back", async () => {
+    const w = await openWindow();
+    await w.add(said("m1"));
+    const go = disk.hold("nyxs_session_write_tail");
+    const last = w.storage.saveSession(WS, { ...w.chat, title: "Renamed", messages: [...w.chat.messages, said("r2", "the reply")] }, 5, true);
+    const deleting = w.storage.deleteSession(WS, ID);
+    go();
+    await Promise.all([last, deleting]);
+    expect(disk.text(ID)).toBeUndefined();
+    expect(await w.storage.restoreSession(WS, ID)).toBe(true);
+    expect(ids()).toEqual(["m1", "r2"]);
+    expect(JSON.parse(disk.metas.get(ID)!).title).toBe("Renamed");
+  });
+
   it("stays deleted when another window deleted it between the save's two files", async () => {
     const w = await openWindow();
     await w.add(said("m1"));

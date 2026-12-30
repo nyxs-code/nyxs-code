@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "Löschen",
     cancel: "Abbrechen",
     deleteTitle: "Diese Sitzung löschen?",
-    deleteMessage: "„{title}“ wird von diesem Computer gelöscht. Das lässt sich nicht rückgängig machen.",
+    deleteMessage: "„{title}“ wird von diesem Computer gelöscht. Du kannst sie 7 Tage lang im Tab „Gelöscht“ wiederherstellen.",
+    deleted: "Gelöscht",
+    emptyDeleted: "Keine gelöschten Sitzungen. Sie bleiben hier 7 Tage.",
+    restore: "Wiederherstellen",
+    goneIn: "Endgültig gelöscht {when}",
+    restoreFailed: "„{title}“ konnte nicht wiederhergestellt werden.",
   },
   wrapUp: {
     title: "Zug beendet",

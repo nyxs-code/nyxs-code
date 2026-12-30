@@ -5468,7 +5468,12 @@ const t: Translations = {
     delete: "Eliminar",
     cancel: "Cancelar",
     deleteTitle: "¿Eliminar esta sesión?",
-    deleteMessage: "«{title}» se borra de este equipo. No se puede deshacer.",
+    deleteMessage: "«{title}» se elimina de este equipo. Podrás restaurarla durante 7 días en la pestaña Eliminados.",
+    deleted: "Eliminados",
+    emptyDeleted: "No hay sesiones eliminadas. Se guardan aquí 7 días.",
+    restore: "Restaurar",
+    goneIn: "Se borra del todo {when}",
+    restoreFailed: "No se pudo restaurar «{title}».",
   },
   wrapUp: {
     title: "Turno terminado",

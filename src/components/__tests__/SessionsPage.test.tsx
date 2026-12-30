@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionsPage, type SessionsPageProps } from "@/components/SessionsPage";
-import type { SessionSummary } from "@/lib/sessionStorage";
+import type { DeletedSession, SessionSummary } from "@/lib/sessionStorage";
 import { getTranslations } from "@/lib/i18n";
 
 const t = getTranslations("en-US").sessionsPage;
@@ -11,7 +11,7 @@ afterEach(cleanup);
 const session = (id: string, title: string, minutesAgo: number, extra: Partial<SessionSummary> = {}): SessionSummary =>
   ({ id, title, createdAt: 0, modifiedAt: Date.now() - minutesAgo * 60_000, workspace: "C:/work/optimicer", ...extra }) as SessionSummary;
 
-function setup() {
+function setup(over: Partial<SessionsPageProps> = {}) {
   const props: SessionsPageProps = {
     sessions: [session("a", "Fix the login", 5), session("b", "Music engine", 90)],
     archived: [session("z", "Old spike", 3000, { archivedAt: Date.now() })],
@@ -26,6 +26,9 @@ function setup() {
     onArchiveMany: vi.fn(),
     onUnarchiveMany: vi.fn(),
     onDeleteMany: vi.fn(),
+    loadDeleted: vi.fn(async () => []),
+    onRestore: vi.fn(async () => true),
+    ...over,
   };
   render(<SessionsPage {...props} />);
   return props;
@@ -79,6 +82,27 @@ describe("the Sessions page", () => {
     expect(screen.queryByRole("menuitem", { name: new RegExp(t.fork) })).toBeNull();
     fireEvent.keyDown(document, { key: "f" });
     expect(onFork).not.toHaveBeenCalled();
+  });
+
+  it("lists the deleted sessions with when they go for good, and brings one back", async () => {
+    const deleted = (id: string, title: string, hoursLeft: number) =>
+      ({ ...session(id, title, 60), deletedAt: 0, goneAt: Date.now() + hoursLeft * 3_600_000 - 60_000 }) as DeletedSession;
+    const restores = [true, false];
+    const onRestore = vi.fn(async () => restores.shift()!);
+    setup({ loadDeleted: async () => [deleted("d", "Lost notes", 48), deleted("e", "Old draft", 3)], onRestore });
+    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: t.deleted })); });
+    const rows = () => screen.queryAllByRole("listitem").map((r) => r.textContent);
+    expect(rows()[0]).toContain(t.goneIn.replace("{when}", "in 2 days"));
+    expect(rows()[1]).toContain(t.goneIn.replace("{when}", "in 3 hours"));
+    expect(screen.queryByRole("button", { name: t.select })).toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: t.restore })[0]); });
+    expect(onRestore).toHaveBeenCalledWith(expect.objectContaining({ id: "d" }));
+    expect(rows()).toHaveLength(1);
+    // One that can't come back stays, and says so.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: t.restore })); });
+    expect(rows()[0]).toContain("Old draft");
+    expect(screen.getByRole("alert").textContent).toBe(t.restoreFailed.replace("{title}", "Old draft"));
   });
 
   it("unarchives from the Archived tab", () => {

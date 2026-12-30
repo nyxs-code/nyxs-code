@@ -1607,6 +1607,56 @@ mod list_tests {
     }
 
     #[test]
+    fn the_deleted_are_listed_while_they_can_come_back() {
+        std::env::set_var(
+            "NYXS_PROJECTS_ROOT",
+            std::env::temp_dir().join("nyxs-test-projects"),
+        );
+        let ws = format!(r"C:\nyxs-deleted-list-{}\App", std::process::id());
+        let listed = || -> Vec<(String, String)> {
+            nyxs_list_deleted_sessions(Some(ws.clone()))
+                .unwrap()
+                .into_iter()
+                .map(|d| (d.session.id, d.session.meta))
+                .collect()
+        };
+        assert!(listed().is_empty());
+        for id in ["first", "second", "moved", "alive"] {
+            nyxs_session_append(ws.clone(), id.into(), "{\"n\":1}".into()).unwrap();
+        }
+        let meta = "{\"title\":\"t\"}";
+        nyxs_session_write_meta(ws.clone(), "first".into(), meta.into(), None).unwrap();
+        nyxs_session_delete(ws.clone(), "first".into()).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        nyxs_session_delete(ws.clone(), "second".into()).unwrap();
+        // One that went on in another project isn't lost, so it isn't offered.
+        nyxs_session_delete(ws.clone(), "moved".into()).unwrap();
+        nyxs_session_moved(ws.clone(), "moved".into()).unwrap();
+        // Nor does saying it of one that is still here delete it.
+        nyxs_session_moved(ws.clone(), "alive".into()).unwrap();
+        assert!(!session_is_deleted(&ws, "alive"));
+        assert_eq!(
+            listed(),
+            vec![
+                ("second".into(), String::new()),
+                ("first".into(), meta.into())
+            ]
+        );
+        let kept = &nyxs_list_deleted_sessions(Some(ws.clone())).unwrap()[0];
+        assert_eq!(
+            kept.gone_at - kept.deleted_at,
+            TRASH_KEEP.as_millis() as f64
+        );
+        assert_eq!(kept.session.message_count, 1);
+        assert!(nyxs_session_restore(ws.clone(), "first".into()).unwrap());
+        assert_eq!(listed().len(), 1);
+        // Past its time it isn't offered, though nothing removed its files yet.
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(deleted_in(ws.clone(), Duration::ZERO).unwrap().is_empty());
+        let _ = fs::remove_dir_all(sessions_dir(&ws).unwrap());
+    }
+
+    #[test]
     fn what_clear_took_out_goes_and_comes_back_with_the_session() {
         std::env::set_var(
             "NYXS_PROJECTS_ROOT",
@@ -1957,6 +2007,101 @@ fn restore_session(workspace: &str, session_id: &str) -> Result<bool, String> {
         }
     }
     Ok(true)
+}
+
+/// What a mark holds when the session wasn't deleted by the user but went on somewhere else.
+const MOVED: &[u8] = b"moved";
+
+/// The session just deleted here goes on in another project: it isn't offered back.
+#[tauri::command(async)]
+pub fn nyxs_session_moved(workspace: String, session_id: String) -> Result<(), String> {
+    with_session(&workspace, &session_id, || {
+        let mark = deleted_mark(&workspace, &session_id)?;
+        if !vfs::exists(&mark) {
+            return Ok(());
+        }
+        vfs::write(&mark, MOVED).map_err(|e| format!("Couldn't note the session's move: {e}"))
+    })
+}
+
+/// A session the user deleted that can still come back (`nyxs_session_restore`).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedSession {
+    workspace: String,
+    #[serde(flatten)]
+    session: SessionSummary,
+    deleted_at: f64,
+    /// When its files go for good.
+    gone_at: f64,
+}
+
+/// The deleted sessions of a folder that can still come back, the last deleted first. Without a
+/// folder, those of the sessions that started without one.
+#[tauri::command(async)]
+pub fn nyxs_list_deleted_sessions(
+    workspace: Option<String>,
+) -> Result<Vec<DeletedSession>, String> {
+    let mut out = match workspace {
+        Some(ws) => deleted_in(ws, TRASH_KEEP)?,
+        None => super::scratch::folders()
+            .into_iter()
+            .filter_map(|ws| deleted_in(ws, TRASH_KEEP).ok())
+            .flatten()
+            .collect(),
+    };
+    out.sort_by(|a, b| b.deleted_at.total_cmp(&a.deleted_at));
+    Ok(out)
+}
+
+fn deleted_in(workspace: String, keep: Duration) -> Result<Vec<DeletedSession>, String> {
+    let dir = sessions_dir(&workspace)?;
+    let trash = vfs::join(&dir, TRASH);
+    let Ok(files) = vfs::read_dir(&trash) else {
+        return Ok(Vec::new());
+    };
+    let marks: HashMap<String, (u64, u64)> = vfs::read_dir(&vfs::join(&dir, DELETED_SESSIONS))
+        .map(|m| m.into_iter().map(|e| (e.name, (e.len, e.mtime))).collect())
+        .unwrap_or_default();
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let keep = keep.as_millis() as u64;
+    let mut out = Vec::new();
+    for file in &files {
+        let Some(id) = file.name.strip_suffix(".jsonl") else {
+            continue;
+        };
+        // The same date `purge_trash` goes by.
+        let (moved, deleted_at) = marks
+            .get(id)
+            .map_or((false, file.mtime), |&(len, mtime)| (len > 0, mtime));
+        if moved || deleted_at + keep <= now {
+            continue;
+        }
+        let meta_name = format!("{id}.meta.json");
+        let meta = files
+            .iter()
+            .find(|f| f.name == meta_name)
+            .map(|f| listed_meta(&vfs::join(&trash, &f.name), f.len, f.mtime))
+            .unwrap_or_default();
+        if super::video_sessions::left_to_video(&meta) {
+            continue;
+        }
+        out.push(DeletedSession {
+            workspace: workspace.clone(),
+            session: SessionSummary {
+                id: id.to_string(),
+                meta,
+                modified_at: file.mtime as f64,
+                message_count: message_count(&vfs::join(&trash, &file.name), file.len, file.mtime),
+                git_branch: None,
+            },
+            deleted_at: deleted_at as f64,
+            gone_at: (deleted_at + keep) as f64,
+        });
+    }
+    Ok(out)
 }
 
 #[derive(Serialize)]

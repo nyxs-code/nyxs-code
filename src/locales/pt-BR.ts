@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "Excluir",
     cancel: "Cancelar",
     deleteTitle: "Excluir esta sessão?",
-    deleteMessage: "“{title}” será excluída deste computador. Não dá para desfazer.",
+    deleteMessage: "“{title}” será excluída deste computador. Você poderá restaurá-la por 7 dias na aba Excluídas.",
+    deleted: "Excluídas",
+    emptyDeleted: "Nenhuma sessão excluída. Elas ficam aqui por 7 dias.",
+    restore: "Restaurar",
+    goneIn: "Apagada de vez {when}",
+    restoreFailed: "Não foi possível restaurar “{title}”.",
   },
   wrapUp: {
     title: "Turno concluído",

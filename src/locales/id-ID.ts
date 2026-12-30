@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "Hapus",
     cancel: "Batal",
     deleteTitle: "Hapus sesi ini?",
-    deleteMessage: "“{title}” akan dihapus dari komputer ini. Tindakan ini tidak bisa dibatalkan.",
+    deleteMessage: "“{title}” akan dihapus dari komputer ini. Anda bisa memulihkannya selama 7 hari di tab Dihapus.",
+    deleted: "Dihapus",
+    emptyDeleted: "Tidak ada sesi yang dihapus. Sesi disimpan di sini selama 7 hari.",
+    restore: "Pulihkan",
+    goneIn: "Hilang permanen {when}",
+    restoreFailed: "Tidak dapat memulihkan “{title}”.",
   },
   wrapUp: {
     title: "Giliran selesai",

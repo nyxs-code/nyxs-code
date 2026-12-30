@@ -6,7 +6,7 @@ import type { Chat } from "@/lib/chatStore";
 const saveSession = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("@/lib/sessionStorage", () => ({ saveSession: (...args: unknown[]) => saveSession(...args), sessionWritesDone: async () => {} }));
 
-const { markChatAsOnDisk, useSessionAutosave } = await import("@/lib/useSessionAutosave");
+const { markChatAsOnDisk, saveBeforeDelete, useSessionAutosave } = await import("@/lib/useSessionAutosave");
 const { finishBeforeClose } = await import("@/lib/beforeClose");
 
 const chatWith = (content: string): Chat => ({
@@ -40,6 +40,20 @@ describe("useSessionAutosave", () => {
     const { onSaved } = setup();
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(saveSession).toHaveBeenCalledOnce();
+    expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it("saves at once what waited when the session is about to be deleted, and nothing when it was saved", async () => {
+    vi.useFakeTimers();
+    const { rerender, onSaved } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    saveBeforeDelete("s1");
+    expect(saveSession).toHaveBeenCalledOnce();
+    rerender({ chat: chatWith("the reply") });
+    saveBeforeDelete("s1");
+    expect(saveSession).toHaveBeenLastCalledWith("E:/repo", chatWith("the reply"), expect.any(Number), true);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(saveSession).toHaveBeenCalledTimes(2);
     expect(onSaved).toHaveBeenCalledOnce();
   });
 

@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "삭제",
     cancel: "취소",
     deleteTitle: "이 세션을 삭제할까요?",
-    deleteMessage: "'{title}'이(가) 이 컴퓨터에서 삭제돼요. 되돌릴 수 없어요.",
+    deleteMessage: "'{title}'이(가) 이 컴퓨터에서 삭제돼요. 7일 동안 '삭제됨' 탭에서 복원할 수 있어요.",
+    deleted: "삭제됨",
+    emptyDeleted: "삭제한 세션이 없어요. 여기에 7일 동안 보관돼요.",
+    restore: "복원",
+    goneIn: "{when} 완전히 삭제",
+    restoreFailed: "'{title}'을(를) 복원하지 못했어요.",
   },
   wrapUp: {
     title: "턴 완료",

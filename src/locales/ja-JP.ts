@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "削除",
     cancel: "キャンセル",
     deleteTitle: "このセッションを削除しますか?",
-    deleteMessage: "「{title}」をこのコンピューターから削除します。元に戻せません。",
+    deleteMessage: "「{title}」をこのコンピューターから削除します。7 日間は「削除済み」タブから復元できます。",
+    deleted: "削除済み",
+    emptyDeleted: "削除したセッションはありません。ここに 7 日間保管されます。",
+    restore: "復元",
+    goneIn: "{when}に完全に削除",
+    restoreFailed: "「{title}」を復元できませんでした。",
   },
   wrapUp: {
     title: "ターン完了",

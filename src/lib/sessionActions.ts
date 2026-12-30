@@ -17,6 +17,7 @@ import { sessionHandoff, sessionMarkdown, type SessionCopy } from "@/lib/session
 import {
   canRewindSession,
   deleteSessionFamily,
+  markSessionMoved,
   readSession,
   restoreSession,
   rewindSessionFiles,
@@ -26,8 +27,10 @@ import {
   sessionRewindPoints,
   setSessionArchived,
   setSessionParent,
+  type DeletedSession,
   type SessionSummary,
 } from "@/lib/sessionStorage";
+import { saveBeforeDelete } from "@/lib/useSessionAutosave";
 import type { Translations } from "@/locales/types";
 import { deleteCloudCopies } from "@/lib/projects/cloudDelete";
 
@@ -158,6 +161,7 @@ export async function deleteSession(id: string, withNested: boolean, env: Sessio
     await env.confirm({ title: tp.cloudDeleteFailedTitle, message: tp.cloudDeleteFailed.replace("{error}", cloudFailed), confirmLabel: tp.ok });
     return null;
   }
+  for (const sid of removed) saveBeforeDelete(sid);
   // Started first: it marks the sessions deleted before it awaits anything, so the save a
   // stopped turn makes below writes nothing back.
   const deleting = deleteSessionFamily(id, withNested, env.sessions, env.workspace);
@@ -203,6 +207,18 @@ export async function deleteSession(id: string, withNested: boolean, env: Sessio
       env.refreshSessions();
     }
   };
+}
+
+/** Brings back a session from the deleted ones. False when its files are gone already. */
+export async function restoreDeleted(session: DeletedSession, env: Pick<SessionActionsEnv, "hydrated" | "refreshSessions">): Promise<boolean> {
+  try {
+    const back = await restoreSession(session.workspace, session.id);
+    // Opened again, it's read from disk.
+    if (back) env.hydrated.delete(session.id);
+    return back;
+  } finally {
+    env.refreshSessions();
+  }
 }
 
 /** Deletes the sessions the user chose, one after the other, and offers to undo it all at once.
@@ -281,6 +297,7 @@ export async function moveSession(id: string, to: string, env: SessionActionsEnv
   // What it made in a folder of its own stays there, though nothing is listed of it any more.
   if (isScratchFolder(from)) await invoke("nyxs_scratch_keep", { workspace: from });
   await deleteSession(id, false, env);
+  await markSessionMoved(from, id).catch((e) => console.warn("the moved session stays among the deleted ones", e));
   return { id: newId, workspace: to, wasActive };
 }
 

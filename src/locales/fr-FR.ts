@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "Supprimer",
     cancel: "Annuler",
     deleteTitle: "Supprimer cette session ?",
-    deleteMessage: "« {title} » sera supprimée de cet ordinateur. Action irréversible.",
+    deleteMessage: "« {title} » sera supprimée de cet ordinateur. Vous pourrez la restaurer pendant 7 jours dans l’onglet Supprimées.",
+    deleted: "Supprimées",
+    emptyDeleted: "Aucune session supprimée. Elles sont gardées ici 7 jours.",
+    restore: "Restaurer",
+    goneIn: "Effacée définitivement {when}",
+    restoreFailed: "Impossible de restaurer « {title} ».",
   },
   wrapUp: {
     title: "Tour terminé",

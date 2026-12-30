@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { SetStateAction } from "react";
 import type { ChatMessage } from "@/components/Message";
 import type { Chat } from "@/lib/chatStore";
-import type { SessionSummary } from "@/lib/sessionStorage";
+import type { DeletedSession, SessionSummary } from "@/lib/sessionStorage";
 import { getTranslations } from "@/lib/i18n";
 
 const fake = vi.hoisted(() => ({
@@ -51,6 +51,7 @@ vi.mock("@/lib/sessionStorage", () => ({
     fake.calls.push(`deleteFamily ${id}`);
     if (fake.failDelete) throw new Error("disk");
   },
+  markSessionMoved: async (ws: string, id: string) => { fake.calls.push(`moved ${ws} ${id}`); },
   restoreSession: async (ws: string, id: string) => { fake.calls.push(`restore ${ws} ${id}`); return fake.restores; },
   setSessionParent: async (ws: string, id: string, parent: string) => { fake.calls.push(`parent ${ws} ${id} ${parent}`); },
   readSession: async () => ({ fileHistory: { snapshots: [] } }),
@@ -317,6 +318,17 @@ describe("from a session's menu", () => {
     expect(moved!.id).not.toBe("a");
     expect(fake.calls.slice(0, 2)).toEqual([`save /new ${moved!.id}`, "deleteFamily a"]);
     expect(sessionMarks().pinned).toEqual([moved!.id]);
+    // It isn't lost, so the deleted ones don't offer it back.
+    expect(fake.calls.at(-1)).toBe("moved /other a");
+  });
+
+  it("brings a deleted session back, to be read from disk again", async () => {
+    const { env } = setup();
+    env.hydrated.add("gone");
+    expect(await actions.restoreDeleted({ id: "gone", workspace: "/ws" } as DeletedSession, env)).toBe(true);
+    expect(fake.calls).toEqual(["restore /ws gone"]);
+    expect(env.hydrated.has("gone")).toBe(false);
+    expect(env.refreshSessions).toHaveBeenCalledOnce();
   });
 
   it("doesn't move a session while it works, nor to its own project", async () => {

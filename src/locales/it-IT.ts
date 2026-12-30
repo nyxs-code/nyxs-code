@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "Elimina",
     cancel: "Annulla",
     deleteTitle: "Eliminare questa sessione?",
-    deleteMessage: "«{title}» verrà eliminata da questo computer. Non si può annullare.",
+    deleteMessage: "«{title}» verrà eliminata da questo computer. Potrai ripristinarla per 7 giorni nella scheda Eliminate.",
+    deleted: "Eliminate",
+    emptyDeleted: "Nessuna sessione eliminata. Restano qui per 7 giorni.",
+    restore: "Ripristina",
+    goneIn: "Eliminata per sempre {when}",
+    restoreFailed: "Impossibile ripristinare «{title}».",
   },
   wrapUp: {
     title: "Turno terminato",

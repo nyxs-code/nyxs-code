@@ -2,7 +2,8 @@ import { lazyDialog } from "@/lib/lazyRetry";
 import { sectionLabel } from "@/lib/sections";
 import { cloudSessions } from "@/lib/cloud/cloudAccount";
 import * as sessionActions from "@/lib/sessionActions";
-import type { SessionSummary } from "@/lib/sessionStorage";
+import { listDeletedSessions, type SessionSummary } from "@/lib/sessionStorage";
+import { loadRecentWorkspaces } from "@/lib/workspace";
 import type { AppScope } from "@/lib/app/appScope";
 
 const CustomizePanel = lazyDialog(() => import("@/components/CustomizePanel").then((m) => ({ default: m.CustomizePanel })));
@@ -14,8 +15,8 @@ const ProjectsPage = lazyDialog(() => import("@/components/projects/ProjectsPage
 /** The full page of a section other than the chats. */
 export function SectionPage({
   section, workspace, startChatWithPrompt, projectsApi, modelOptions, effectiveModel, recentsSessions, recentsArchived, resumeSession,
-  refreshSessions, newSession, navToCode, sidebarHandlers, artifactNav, runRoutine, streamingIds, blockedIds, t, tApp,
-}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newSession" | "navToCode" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "streamingIds" | "blockedIds" | "t" | "tApp">) {
+  refreshSessions, newSession, navToCode, sidebarHandlers, artifactNav, runRoutine, streamingIds, blockedIds, sessionActionsEnv, t, tApp,
+}: Pick<AppScope, "section" | "workspace" | "startChatWithPrompt" | "projectsApi" | "modelOptions" | "effectiveModel" | "recentsSessions" | "recentsArchived" | "resumeSession" | "refreshSessions" | "newSession" | "navToCode" | "sidebarHandlers" | "artifactNav" | "runRoutine" | "streamingIds" | "blockedIds" | "sessionActionsEnv" | "t" | "tApp">) {
   const unarchive = async (s: SessionSummary) => {
     if (s.cloud) cloudSessions().archive(s.id, false);
     else await sessionActions.unarchiveSession(s, { refreshSessions });
@@ -51,6 +52,8 @@ export function SectionPage({
           // One after the other, as archiving: each writes its session and lists them again.
           onUnarchiveMany={(list) => { void (async () => { for (const s of list) await unarchive(s); })(); }}
           onDeleteMany={sidebarHandlers.onDeleteSessions}
+          loadDeleted={() => listDeletedSessions([workspace, ...loadRecentWorkspaces()])}
+          onRestore={(s) => sessionActions.restoreDeleted(s, sessionActionsEnv())}
         />
       ) : section === "artifacts" ? (
         <ArtifactsPage

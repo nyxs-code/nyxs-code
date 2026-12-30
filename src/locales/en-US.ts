@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "Delete",
     cancel: "Cancel",
     deleteTitle: "Delete this session?",
-    deleteMessage: "“{title}” is deleted from this computer. This can't be undone.",
+    deleteMessage: "“{title}” is deleted from this computer. You can restore it for 7 days, in the Deleted tab.",
+    deleted: "Deleted",
+    emptyDeleted: "No deleted sessions. They're kept here for 7 days.",
+    restore: "Restore",
+    goneIn: "Gone for good {when}",
+    restoreFailed: "Couldn't restore “{title}”.",
   },
   wrapUp: {
     title: "Turn finished",

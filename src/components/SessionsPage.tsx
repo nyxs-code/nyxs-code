@@ -6,12 +6,13 @@ import { relativeTime, useMinuteClock } from "@/lib/time";
 import { workspaceName } from "@/lib/workspace";
 import { setUnread, useSessionMarks } from "@/lib/sessionMarks";
 import { stripKeyChars } from "@/lib/macKeyGuard";
-import type { SessionSummary } from "@/lib/sessionStorage";
+import type { DeletedSession, SessionSummary } from "@/lib/sessionStorage";
 import { PillTabs, SearchBox } from "@/components/customize/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DeletedSessions } from "@/components/DeletedSessions";
 import { SelectCheck } from "@/components/ui/select-check";
 
-type Tab = "active" | "archived";
+type Tab = "active" | "archived" | "deleted";
 type Action = "unread" | "rename" | "fork" | "select" | "archive" | "delete";
 
 /** The letter that runs each action while the row's menu is open. */
@@ -32,11 +33,14 @@ export interface SessionsPageProps {
   onArchiveMany: (ids: string[]) => void;
   onUnarchiveMany: (sessions: SessionSummary[]) => void;
   onDeleteMany: (ids: string[]) => void;
+  loadDeleted: () => Promise<DeletedSession[]>;
+  /** False when it couldn't come back. */
+  onRestore: (session: DeletedSession) => Promise<boolean>;
 }
 
 /**
  * Every session, active and archived, on one page ("View all" in
- * the sidebar's organize menu): two tabs, a search, New session, and a row per session with its
+ * the sidebar's organize menu), and the deleted ones that can still come back: a tab each, a search, New session, and a row per session with its
  * project and when it last moved; its menu marks it unread, renames, forks, archives or deletes it.
  * Selection mode picks several to archive, unarchive or delete at once.
  */
@@ -54,7 +58,8 @@ export function SessionsPage(props: SessionsPageProps) {
   const now = useMinuteClock();
   const locale = getLanguage();
 
-  const list = tab === "active" ? props.sessions : props.archived;
+  // The deleted ones have a list of their own (DeletedSessions).
+  const list = tab === "active" ? props.sessions : tab === "archived" ? props.archived : [];
   const q = query.trim().toLowerCase();
   const shown = (q ? list.filter((s) => `${s.title} ${s.workspace ?? ""}`.toLowerCase().includes(q)) : list)
     .slice()
@@ -125,6 +130,7 @@ export function SessionsPage(props: SessionsPageProps) {
             items={[
               { id: "active", label: t.active },
               { id: "archived", label: t.archived },
+              { id: "deleted", label: t.deleted },
             ]}
           />
           <div className="ml-auto flex items-center gap-1">
@@ -193,7 +199,9 @@ export function SessionsPage(props: SessionsPageProps) {
           </div>
         </div>
 
-        {shown.length === 0 ? (
+        {tab === "deleted" ? (
+          <DeletedSessions query={q} sessions={props.sessions} archived={props.archived} load={props.loadDeleted} onRestore={props.onRestore} />
+        ) : shown.length === 0 ? (
           <p className="py-12 text-center text-[13px] text-text-400">{q ? t.noMatches : tab === "active" ? t.emptyActive : t.emptyArchived}</p>
         ) : (
           <>

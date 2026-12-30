@@ -5434,7 +5434,12 @@ const t: Translations = {
     delete: "हटाएँ",
     cancel: "रद्द करें",
     deleteTitle: "यह सत्र हटाएँ?",
-    deleteMessage: "“{title}” इस कंप्यूटर से हट जाएगा। इसे वापस नहीं किया जा सकता।",
+    deleteMessage: "“{title}” इस कंप्यूटर से हट जाएगा। 7 दिन तक इसे “हटाए गए” टैब से वापस ला सकते हैं।",
+    deleted: "हटाए गए",
+    emptyDeleted: "कोई हटाया गया सेशन नहीं। वे यहाँ 7 दिन तक रहते हैं।",
+    restore: "वापस लाएँ",
+    goneIn: "{when} हमेशा के लिए हटेगा",
+    restoreFailed: "“{title}” को वापस नहीं लाया जा सका।",
   },
   wrapUp: {
     title: "टर्न पूरा हुआ",
