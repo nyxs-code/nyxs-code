@@ -3,7 +3,7 @@ import { Check, CloudUpload, TriangleAlert } from "lucide-react";
 import { MascotPerch } from "@/components/NyxsMascot";
 import { ProviderApiKeyModal } from "@/components/settings/ProviderApiKeyModal";
 import { Button } from "@/components/ui/button";
-import { setCarrying, useCarrying, type CloudPlace } from "@/lib/cloud/cloudPlace";
+import { setCarrying, useCarrying, type CloudPlace, type CloudStart } from "@/lib/cloud/cloudPlace";
 import { cloudSupport } from "@/lib/cloud/cloudCredentials";
 import { cloudHasGithub, shareKey } from "@/lib/cloud/keySync";
 import { lacksCredential, usePlaceNotes } from "@/lib/cloud/places";
@@ -12,6 +12,7 @@ import { useCloudSyncState } from "@/lib/cloud/useCloudSync";
 import { useTranslations } from "@/lib/i18n";
 import { getModel, PROVIDERS, type ProviderId } from "@/lib/models";
 import type { Settings } from "@/lib/settings";
+import { workspaceName } from "@/lib/workspace";
 import { CloudNotice } from "./CloudNotice";
 
 interface Props {
@@ -33,7 +34,6 @@ interface Props {
  *  and only if the user asked for it. */
 export function CloudStartNotices({ workspace, place, model, settings, setSettings, onConnectProvider, onAddGithubToken, children }: Props) {
   const { cloudSessions: t, cloud: tc } = useTranslations();
-  const carrying = useCarrying(workspace);
   const sync = useCloudSyncState();
   const [adding, setAdding] = useState<ProviderId | null>(null);
   const { start } = place;
@@ -42,12 +42,17 @@ export function CloudStartNotices({ workspace, place, model, settings, setSettin
   const name = provider ? PROVIDERS[provider].name : "";
   const notes = usePlaceNotes();
   const lacksKey = !!provider && lacksCredential(provider, settings, sync, notes);
-  const count = (one: string, many: string, n: number) => (n === 1 ? one : many.replace("{n}", String(n)));
 
   const github = !!start && isGithub(start.url);
   const noGithub = place.chosen && github && cloudHasGithub(sync) === false;
   const open = useRepoIsPublic(noGithub ? start!.url : null);
   const addToken = <Button onClick={() => onAddGithubToken(start?.url)}>{tc.addToken}</Button>;
+
+  // Each repository with changes that aren't there has its own, as they go along one by one.
+  const unsent = [
+    ...(start?.unsent && workspace ? [{ folder: workspace, start }] : []),
+    ...(place.more ?? []).flatMap(({ folder, start: own }) => (folder && own?.unsent ? [{ folder, start: own }] : [])),
+  ];
 
   /** One at a time: first what keeps the session from working there, then what it won't have. */
   const notice = (): ReactNode => {
@@ -57,31 +62,8 @@ export function CloudStartNotices({ workspace, place, model, settings, setSettin
       const add = () => (isApiKey(provider) ? setAdding(provider) : onConnectProvider(provider));
       return <CloudNotice icon={TriangleAlert} iconClass="text-warning" text={isApiKey(provider) ? t.noKey : t.agentNotInCloud} values={{ provider: name }} action={<Button onClick={add}>{isApiKey(provider) ? t.addKey : tc.connect}</Button>} />;
     }
-    // A folder of that computer is there already, with what it has.
-    if (!start) return null;
     if (noGithub && open === false) return <CloudNotice icon={TriangleAlert} iconClass="text-warning" text={t.githubPrivate} action={addToken} />;
-    if (start.unsent && carrying) {
-      return (
-        <CloudNotice
-          icon={Check}
-          iconClass="text-success"
-          text={count(t.carryingOne, t.carryingMany, start.unsent)}
-          values={{ branch: <code className="font-mono text-[12px] text-text-100">nyxs/wip-…</code> }}
-          after={start.secrets ? count(t.secretsOne, t.secretsMany, start.secrets) : undefined}
-          action={<Button variant="ghost" onClick={() => setCarrying(null)}>{t.undo}</Button>}
-        />
-      );
-    }
-    if (start.unsent) {
-      return (
-        <CloudNotice
-          icon={CloudUpload}
-          text={t.unsent.replace("{place}", github ? t.githubHere : t.remoteHere)}
-          values={{ files: count(t.unsentOne, t.unsentMany, start.unsent) }}
-          action={<Button onClick={() => setCarrying(workspace)}>{t.carry}</Button>}
-        />
-      );
-    }
+    if (unsent.length) return unsent.map((one) => <UnsentNotice key={one.folder} {...one} named={!!place.more?.length} />);
     return noGithub && open ? <CloudNotice icon={TriangleAlert} iconClass="text-warning" text={t.githubPublic} action={addToken} /> : null;
   };
   const shown = notice();
@@ -97,6 +79,27 @@ export function CloudStartNotices({ workspace, place, model, settings, setSettin
       {children(!!shown)}
       {adding && <AddKey key={adding} provider={adding} settings={settings} setSettings={setSettings} onClose={() => setAdding(null)} />}
     </>
+  );
+}
+
+/** What the cloud won't see of a folder, and whether it goes along. `named`: there are more. */
+function UnsentNotice({ folder, start, named }: { folder: string; start: CloudStart; named: boolean }) {
+  const t = useTranslations().cloudSessions;
+  const carrying = useCarrying(folder);
+  const count = (one: string, many: string, n: number) => (n === 1 ? one : many.replace("{n}", String(n)));
+  const text = carrying ? count(t.carryingOne, t.carryingMany, start.unsent) : t.unsent.replace("{place}", isGithub(start.url) ? t.githubHere : t.remoteHere);
+  const values = carrying
+    ? { branch: <code className="font-mono text-[12px] text-text-100">nyxs/wip-…</code> }
+    : { files: count(t.unsentOne, t.unsentMany, start.unsent) };
+  return (
+    <CloudNotice
+      icon={carrying ? Check : CloudUpload}
+      iconClass={carrying ? "text-success" : undefined}
+      text={named ? `{repo}: ${text}` : text}
+      values={{ ...values, repo: workspaceName(folder) }}
+      after={carrying && start.secrets ? count(t.secretsOne, t.secretsMany, start.secrets) : undefined}
+      action={<Button variant={carrying ? "ghost" : undefined} onClick={() => setCarrying(folder, !carrying)}>{carrying ? t.undo : t.carry}</Button>}
+    />
   );
 }
 

@@ -127,6 +127,7 @@ const sessionRows = (s: E2EState, from: (folder: string | undefined) => boolean)
 function isDir(state: E2EState, path: string): boolean {
   const p = norm(path);
   if (p === WORKSPACE || p.startsWith(`${SCRATCH}/`)) return true;
+  if (p in (JSON.parse(localStorage.getItem("e2e:cloudStarts") ?? "{}") as object)) return true;
   for (const f of state.files.keys()) if (f.startsWith(`${p}/`)) return true;
   return false;
 }
@@ -371,7 +372,11 @@ const handlers: Record<string, Handler> = {
   cloud_copies_read: ({ name }) => localStorage.getItem(`e2e:copy:${String(name)}`) ?? "",
   cloud_copies_write: ({ name, text }) => localStorage.setItem(`e2e:copy:${String(name)}`, String(text)),
   cloud_copies_remove: ({ name }) => localStorage.removeItem(`e2e:copy:${String(name)}`),
-  cloud_repo_start: () => JSON.parse(localStorage.getItem("e2e:cloudStart") ?? "null"),
+  // `e2e:cloudStarts` has the ones of other folders, by their path.
+  cloud_repo_start: ({ workspace }) => {
+    const others = JSON.parse(localStorage.getItem("e2e:cloudStarts") ?? "{}") as Record<string, unknown>;
+    return others[norm(workspace)] ?? JSON.parse(localStorage.getItem("e2e:cloudStart") ?? "null");
+  },
   cloud_repo_has_branch: () => true,
   // The files with keys in the commits that aren't pushed.
   cloud_repo_unsent_secrets: () => JSON.parse(localStorage.getItem("e2e:unsentKeys") ?? "[]"),
@@ -507,7 +512,10 @@ const handlers: Record<string, Handler> = {
   agent_read_model: ({ path }, s) => new TextEncoder().encode(readFile(s, path)).buffer,
   agent_path_kinds: ({ paths }, s) =>
     (paths as string[]).map((path) => (s.files.has(norm(path)) ? "file" : isDir(s, path) ? "dir" : "none")),
-  git_remote_urls: ({ folders }) => (folders as string[]).map(() => localStorage.getItem("e2e:origin")),
+  git_remote_urls: ({ folders }) => {
+    const others = JSON.parse(localStorage.getItem("e2e:cloudStarts") ?? "{}") as Record<string, { url: string }>;
+    return (folders as string[]).map((f) => others[norm(f)]?.url ?? localStorage.getItem("e2e:origin"));
+  },
   nyxs_read_texts: ({ paths }, s) => (paths as string[]).map((path) => s.files.get(norm(path)) ?? ""),
   nyxs_read_text: ({ path }, s) => s.files.get(norm(path)) ?? "",
   nyxs_markdown_files: ({ dirs }, s) =>

@@ -20,6 +20,7 @@ import { LockedMachineChip, WorkspaceChips } from "./chat-input/WorkspaceChips";
 import { SlashMenu, MentionMenu } from "./chat-input/SuggestionMenus";
 import { PlusMenu } from "./chat-input/PlusMenu";
 import { SessionFolderChips } from "./chat-input/SessionFolderChips";
+import { SessionRepos } from "./chat-input/SessionRepos";
 import { useFoldingLabels } from "./chat-input/foldLabels";
 import { MicButton } from "./chat-input/VoiceControls";
 import { VoiceCallButton } from "./chat-input/VoiceCallButton";
@@ -36,6 +37,7 @@ import { useComposerMentions } from "./chat-input/useComposerMentions";
 import { useComposerHistory } from "./chat-input/useComposerHistory";
 import { useSettings } from "@/lib/useSettings";
 import { useDictation } from "./chat-input/useDictation";
+import { isCloudSession } from "@/lib/cloud/cloudAccount";
 import type { CloudPlace } from "@/lib/cloud/cloudPlace";
 import { isCloudPath } from "@/lib/remote";
 import { livePreview } from "@/lib/attachmentPreviews";
@@ -489,7 +491,10 @@ export const ClaudeChatInput: React.FC<ClaudeChatInputProps> = ({
             <div ref={rowRef} className="flex items-center justify-between gap-1.5 mx-2 md:mx-0 px-1 pt-1.5 data-[wrap]:flex-wrap">
                 {videoChat ? <span /> : <div className="flex shrink-0 items-center gap-1 max-w-full [[data-wrap]>&]:shrink [[data-wrap]>&]:flex-wrap">
                     {lockWorkspace ? (
-                        <LockedMachineChip workspace={workspace} />
+                        <>
+                            <LockedMachineChip workspace={workspace} />
+                            {inCloud && !sideChat && isCloudSession(draftKey) && <SessionRepos id={draftKey} recentWorkspaces={recentWorkspaces} />}
+                        </>
                     ) : (
                         <WorkspaceChips
                             workspace={workspace}

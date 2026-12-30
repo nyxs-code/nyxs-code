@@ -322,7 +322,7 @@ export async function moveSession(id: string, to: string, env: SessionActionsEnv
   const chat = await chatOf(id, from, env);
   if (!chat) return null;
   const newId = newChatId(env.liveChats());
-  const moved: Chat = { ...chat, id: newId, workspace: to, worktree: undefined, fileHistory: undefined, parentId: undefined };
+  const moved: Chat = { ...chat, id: newId, workspace: to, worktree: undefined, repos: undefined, fileHistory: undefined, parentId: undefined };
   await saveSession(to, moved, Date.now());
   carryMarks(id, newId);
   await carryClearHistory({ id, workspace: from }, { id: newId, workspace: to });

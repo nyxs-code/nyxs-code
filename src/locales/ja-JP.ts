@@ -7254,6 +7254,12 @@ const t: Translations = {
     useRepo: "{repo} を使う",
     openCloudFolder: "クラウドのフォルダーを開く…",
     diskFull: "クラウドのコンピューターのディスクがいっぱいです。続けるには、このセッションのターミナルを開いて不要なものを削除してください。",
+    mainRepo: "メイン",
+    addNamed: "{name} を追加",
+    addRepository: "リポジトリを追加",
+    inThisSession: "このセッション",
+    addFromProjects: "プロジェクトから追加",
+    tooManyRepos: "1 つのセッションに追加できるリポジトリは {n} 個までです。",
   },
   videoApp: {
     title: "どんな動画を作りますか？",

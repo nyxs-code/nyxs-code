@@ -296,6 +296,56 @@ describe("a message and its turn", () => {
     expect(server.view("s1").status).toBe("done");
   });
 
+  it("gets a repository added in the middle with the next message, never inside the turn that runs", async () => {
+    const url = (name: string) => `https://github.com/acme/${name}`;
+    const folders: string[][] = [];
+    const texts: string[] = [];
+    const tries: string[][] = [];
+    let end = () => {};
+    model(async (o) => {
+      texts.push(JSON.stringify(o.history.at(-1)));
+      o.onChunk("ok");
+      if (texts.length === 1) await new Promise<void>((r) => (end = r));
+    });
+    const r = start({
+      app: {
+        folders: (_s, paths) => void folders.push(paths),
+        placeMore: async (session, wanted) => {
+          tries.push(wanted.map((w) => w.url));
+          const good = wanted.filter((w) => !w.url.endsWith("gone"));
+          return {
+            repos: good.map((w) => ({ url: w.url, workspace: "/home/nyxs/projects/api", path: `/home/nyxs/wt/api/${session}`, branch: "nyxs/s1" })),
+            failed: wanted.filter((w) => w.url.endsWith("gone")).map((w) => ({ url: w.url, why: "not found" })),
+          };
+        },
+      },
+    });
+    r.connect();
+    const at = (...repos: string[]) => ({ start: { title: "t", repo: { url: url("app") }, repos: repos.map((n) => ({ url: url(n) })) } });
+    server.say("s1", "m1", "one", at());
+    await until(() => texts.length === 1, "the turn");
+    server.say("s1", "m2", "two", at("api", "gone"));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(server.taken).not.toContain("m2");
+    end();
+    await until(quiet(server, r), "the next turn");
+    expect(tries).toEqual([[url("api"), url("gone")]]);
+    expect(folders).toEqual([[], ["/home/nyxs/wt/api/s1"]]);
+    expect(texts[1]).toContain("/home/nyxs/wt/api/s1");
+    expect(texts[1]).toContain("not found");
+    expect(server.view("s1").repos).toMatchObject([{ url: url("api"), branch: "nyxs/s1" }]);
+    // The one it couldn't have is tried again, and doesn't stop the turn. A computer that restarts
+    // knows the ones it has.
+    r.die();
+    const again = start({ app: { folders: (_s, paths) => void folders.push(paths), placeMore: async (_s, wanted) => (tries.push(wanted.map((w) => w.url)), { repos: [], failed: wanted.map((w) => ({ url: w.url, why: "x" })) }) } });
+    again.connect();
+    server.say("s1", "m3", "three", at("api", "gone"));
+    await until(quiet(server, again), "after the restart");
+    expect(tries.at(-1)).toEqual([url("gone")]);
+    expect(folders.at(-1)).toEqual(["/home/nyxs/wt/api/s1"]);
+    expect(server.view("s1").status).toBe("done");
+  });
+
   it("plan mode, from the session or for one message", async () => {
     const modes: boolean[] = [];
     model(async (o) => void modes.push(o.planMode));

@@ -2185,6 +2185,7 @@ const LISTED_FIELDS: &[&str] = &[
     "prBranch",
     "prPushed",
     "worktree",
+    "repos",
     "parentId",
     "wrapUp",
     "usageTotals",

@@ -8,7 +8,7 @@ import { missingKeyMessage, type AssistantTurn, type TurnEnv } from "@/lib/assis
 import type { BackgroundShellEvent } from "@/lib/backgroundWake";
 import { chatHistory } from "@/lib/chatHistory";
 import { INTERRUPTED_MARK, isEmptyReply, stripToolMarkers } from "@/lib/chatMessages";
-import type { Chat } from "@/lib/chatStore";
+import type { Chat, SessionRepo } from "@/lib/chatStore";
 import type { CompactWindow } from "@/lib/claudeCodeCompactWindow";
 import type { WakeEnv } from "@/lib/chatWake";
 import { claudeCodeSessionOf } from "@/lib/claudeCodeUsage";
@@ -18,6 +18,7 @@ import {
   emptyView,
   publicView,
   withoutSecrets,
+  type HandedRepo,
   type HostSession,
   type Redactor,
   type SessionContext,
@@ -39,6 +40,7 @@ import type { InboxMessage, TurnInbox } from "@/lib/turnInbox";
 import type { TurnSide } from "@/lib/useStreamingChats";
 import type { Channel } from "./channel";
 import { BROUGHT_FILE, keepHistory, prepareBrought, readBrought } from "./carry";
+import { repoKey } from "./repo";
 import { SessionJournal, type Base, type Brought, type Kept, type Place } from "./journal";
 import { Pictures, withoutFile } from "./pictures";
 import type { HandoffRequest, HostIO, ImportRequest, SessionStart, ToHost, UserMessage } from "./protocol";
@@ -66,13 +68,19 @@ export interface Prepared {
 /** Where the work went, or why it couldn't. */
 export type HandedOff =
   | { branch: string; sha: string; left: number }
-  | { error: "rejected" | "denied" | "offline" | "failed"; detail: string }
-  | { error: "secrets_committed"; files: string[]; total: number };
+  | { error: "rejected" | "denied" | "offline" | "failed"; detail: string; url?: string }
+  | { error: "secrets_committed"; files: string[]; total: number; url?: string };
+
+type Repos = NonNullable<SessionStart["repos"]>;
 
 /** What a session needs from Nyxs, swapped in tests. */
 export interface HostApp {
   /** Makes (or finds) the folder a session works in: its repository, and a worktree of its own. */
   place: (session: string, start: SessionStart, signal: AbortSignal) => Promise<Place>;
+  /** The same for its other repositories, with the ones that couldn't be had and why. */
+  placeMore: (session: string, wanted: Repos, start: SessionStart, signal: AbortSignal) => Promise<{ repos: SessionRepo[]; failed: { url: string; why: string }[] }>;
+  /** The folders its agent may work in besides its own. */
+  folders: (session: string, paths: string[]) => void;
   load: (workspace: string, session: string) => Promise<Chat | null>;
   save: (workspace: string, chat: Chat) => Promise<void>;
   remove: (place: Place | null, chat: Chat | null, session: string) => Promise<void>;
@@ -185,6 +193,9 @@ export class CloudSession {
   private unloadTimer: ReturnType<typeof setTimeout> | null = null;
   private pictures: Pictures;
   private placing: Promise<Place> | null = null;
+  private adding: Promise<SessionRepo[]> | null = null;
+  /** The other repositories that couldn't be had, by their key, and why. Each turn tries again. */
+  private lacking = new Map<string, string>();
   /** Its folder is being made before any turn asks for it. */
   private opening = false;
   /** The session was deleted. */
@@ -229,7 +240,7 @@ export class CloudSession {
 
   /** A turn, or work that goes on without one. */
   get busy(): boolean {
-    return this.running || !!this.placing || this.opening || !!this.importing || !!this.handing || this.deps.app.backgroundWork(this.id) > 0;
+    return this.running || !!this.placing || !!this.adding || this.opening || !!this.importing || !!this.handing || this.deps.app.backgroundWork(this.id) > 0;
   }
 
   get hasWaiting(): boolean {
@@ -476,6 +487,42 @@ export class CloudSession {
     return this.placing;
   }
 
+  /** The session's other repositories that have no folder here. */
+  private get missing(): Repos {
+    const have = new Set((this.place?.repos ?? []).map((r) => repoKey(r.url)));
+    return (this.start?.repos ?? []).filter((r) => !have.has(repoKey(r.url)));
+  }
+
+  /** Makes the folders of the repositories that were added, and answers which are new. As `placed`, it
+   *  goes on although its turn is stopped. */
+  private async placedMore(): Promise<SessionRepo[]> {
+    // Of a turn that was stopped: what it left out is tried again.
+    await this.adding?.catch(() => undefined);
+    const wanted = this.missing;
+    if (!wanted.length) return [];
+    this.adding = this.deps.app
+      .placeMore(this.id, wanted, this.start ?? {}, this.gone.signal)
+      .then(({ repos, failed }) => {
+        this.lacking = new Map(failed.map((f) => [repoKey(f.url), f.why]));
+        for (const f of failed) this.deps.io.log(`${this.id}: without ${f.url}: ${f.why}`);
+        const place = { ...this.place!, repos: [...(this.place!.repos ?? []), ...repos] };
+        if (this.deleted) {
+          void this.deps.app.remove(place, null, this.id).catch(() => undefined);
+          throw new Error("the session was deleted");
+        }
+        if (!repos.length) return repos;
+        this.place = place;
+        this.journal.note({ r: "place", place });
+        this.change((c) => ({ ...c, repos: place.repos }));
+        return repos;
+      })
+      .finally(() => {
+        this.adding = null;
+        this.deps.changed();
+      });
+    return this.adding;
+  }
+
   /**
    * One of the user's computers takes the session: what runs is stopped, and the work goes to its
    * branch in the remote. If that can't be, it says why and the session goes on here.
@@ -516,22 +563,38 @@ export class CloudSession {
     this.deps.changed();
   }
 
-  private async sendWork(allowSecrets: boolean): Promise<HandedOff | { history?: string }> {
+  private async sendWork(allowSecrets: boolean): Promise<HandedOff | { history?: string; repos?: HandedRepo[] }> {
     const { app, io, redactor } = this.deps;
     await app.quiet(this.chat!, this.id);
     let sent: HandedOff | null = null;
     if (this.start?.repo?.url || this.place?.worktree?.remote) {
       await this.deps.secrets(this.gone.signal);
       const place = await unlessAborted(this.placed(), this.gone.signal);
-      const title = this.chat!.title.split("\n")[0].slice(0, 60).trim();
-      sent = await app.handOff(place, place.worktree?.branch ?? this.start?.branch ?? `nyxs/${this.id}`, `WIP: ${title || "Nyxs session"}`, allowSecrets);
+      sent = await app.handOff(place, place.worktree?.branch ?? this.start?.branch ?? `nyxs/${this.id}`, this.wipTitle, allowSecrets);
       if ("error" in sent) return sent;
+    }
+    const others = this.place?.repos ?? [];
+    if (others.length && !sent) await this.deps.secrets(this.gone.signal);
+    const repos: HandedRepo[] = [];
+    let left = sent && "left" in sent ? sent.left : 0;
+    for (const { url, workspace, path, branch } of others) {
+      const place = { workspace, ...(branch ? { worktree: { path, branch } } : {}) };
+      const one = await app.handOff(place, branch ?? this.start?.branch ?? `nyxs/${this.id}`, this.wipTitle, allowSecrets);
+      if ("error" in one) return { ...one, url };
+      left += one.left;
+      repos.push({ url, branch: one.branch, sha: one.sha });
     }
     const history = await keepHistory(io, this.id, withoutSecrets(this.chat!, redactor())).catch((err) => {
       io.log(`${this.id}: the conversation goes without the model's copy: ${reason(err)}`);
       return null;
     });
-    return { ...sent, ...(history ? { history } : {}) };
+    return { ...sent, ...(repos.length ? { repos, left } : {}), ...(history ? { history } : {}) };
+  }
+
+  /** The commit with what the session leaves without one. */
+  private get wipTitle(): string {
+    const title = this.chat!.title.split("\n")[0].slice(0, 60).trim();
+    return `WIP: ${title || "Nyxs session"}`;
   }
 
   /** Messages that never got to the conversation go back to the server. */
@@ -586,6 +649,12 @@ export class CloudSession {
         await unlessAborted(this.placed(), turn.controller.signal);
         this.tell({ detail: undefined });
       }
+      let added: SessionRepo[] = [];
+      if (this.missing.length) {
+        this.tell({ detail: "cloning" });
+        added = await unlessAborted(this.placedMore(), turn.controller.signal);
+        this.tell({ detail: undefined });
+      }
       const { workspace, worktree } = this.place!;
       const effort = this.deps.app.effort(wanted.effort) ?? before.effort;
       this.change((c) => ({ ...c, workspace, worktree, model: modelId, ...(effort ? { effort } : {}) }));
@@ -601,7 +670,7 @@ export class CloudSession {
       turn.controller.signal.throwIfAborted();
 
       const { history, compaction } = chatHistory(before.messages, before.summary, before.compactedUpTo);
-      history.push({ role: "user", content: this.movedNote(before.messages) + prepared.modelText, images: prepared.modelImages });
+      history.push({ role: "user", content: this.movedNote(before.messages) + this.reposNote(added) + prepared.modelText, images: prepared.modelImages });
       const dirs = { workspace: worktree?.path ?? workspace, sessionWorkspace: workspace };
       await this.run(turn, { chatId: this.id, modelId, history, thinking: false, ...dirs, snapshotId: message.id, compaction }, settings);
     });
@@ -615,6 +684,17 @@ export class CloudSession {
     if (since.some((m) => m.role === "assistant") || !before.some((m) => m.id === brought.last)) return "";
     const folder = this.place!.worktree?.path ?? this.place!.workspace;
     return `<system-reminder>This conversation started on another computer of the user's${brought.from ? `, where the project was in ${brought.from}` : ""}. From now on it runs in the cloud and the project is in ${folder}: the paths the conversation mentions are there now, under the new folder. Files that git ignores didn't come along, and nothing that was running there runs here.</system-reminder>\n\n`;
+  }
+
+  /** For the turn that gets another repository, or can't. */
+  private reposNote(added: SessionRepo[]): string {
+    const lacking = this.missing.map((r) => `- ${r.url}: ${this.lacking.get(repoKey(r.url)) ?? "it isn't here yet"}`);
+    if (!added.length && !lacking.length) return "";
+    const here = added.map((r) => `- ${r.url}, in ${r.path}${r.branch ? `, on the branch ${r.branch}` : ""}`);
+    return `<system-reminder>${[
+      ...(here.length ? ["The user gave this session more repositories, which you may read, change and run commands in as your own:", ...here] : []),
+      ...(lacking.length ? ["These ones, which the user also asked for, couldn't be brought to this computer. Tell them, with the reason:", ...lacking] : []),
+    ].join("\n")}</system-reminder>\n\n`;
   }
 
   /** A turn that something in the background starts (a command that ended), if `start` streams one. */
@@ -754,6 +834,7 @@ export class CloudSession {
     const stop = () => controllers.get(this.id)?.abort();
     turn.controller.signal.addEventListener("abort", stop, { once: true });
     const env = this.env(turn, settings, controllers);
+    this.deps.app.folders(this.id, (this.place?.repos ?? []).map((r) => r.path));
     env.startStreaming = () => {
       if (turn.controller.signal.aborted) stop();
     };
@@ -832,6 +913,8 @@ export class CloudSession {
     return {
       take: () => {
         const out: InboxMessage[] = [];
+        // With a repository this turn doesn't have: it starts the next one, which gets it first.
+        if (this.missing.some((r) => !this.lacking.has(repoKey(r.url)))) return out;
         while (!this.paused && this.queue[0]?.ready) {
           const waiting = this.queue.shift()!;
           this.delivering.push(waiting);
@@ -933,7 +1016,7 @@ export class CloudSession {
   }
 
   private fresh(): Chat {
-    return { id: this.id, title: this.start?.title?.trim() || "", messages: [], workspace: this.place?.workspace, worktree: this.place?.worktree };
+    return { id: this.id, title: this.start?.title?.trim() || "", messages: [], workspace: this.place?.workspace, worktree: this.place?.worktree, repos: this.place?.repos };
   }
 
   /** `seen`: what the events say, when it isn't just the saved conversation. */

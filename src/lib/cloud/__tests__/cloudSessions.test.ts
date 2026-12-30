@@ -493,7 +493,7 @@ describe("a session that brings the user's changes", () => {
 
   it("shows at once, and is made once they are there", async () => {
     const p = pc("Casa");
-    let ready: (r: typeof repo) => void = () => {};
+    let ready: (r: { repo: typeof repo }) => void = () => {};
     const made = p.store.create(START, message("m1"), () => new Promise((r) => (ready = r)));
     p.store.watch("s1");
     await until(() => expect(p.store.getSession("s1")!.waiting).toMatchObject([{ id: "m1", preparing: true }]));
@@ -501,9 +501,19 @@ describe("a session that brings the user's changes", () => {
     await p.store.flush();
     expect(p.disk.files.has("pending")).toBe(false);
     expect(net.cloud.requests).not.toContain("POST /sessions");
-    ready(repo);
+    ready({ repo });
     await made;
     expect(net.cloud.sessions.get("s1")!.row.repo).toEqual(repo);
+  });
+
+  it("one more repository is known by every device, and wakes nobody", async () => {
+    const [home, work] = [pc("Casa"), pc("Trabajo")];
+    await home.store.create({ ...START, repo, repos: [{ url: "https://github.com/acme/api" }] }, message("m1"));
+    const { wakes } = net.cloud;
+    await home.store.addRepo("s1", { url: "https://github.com/acme/web" });
+    const urls = ["https://github.com/acme/api", "https://github.com/acme/web"];
+    for (const { store } of [home, work]) await until(() => expect(store.getList().rows[0]?.repos?.map((r) => r.url)).toEqual(urls));
+    expect(net.cloud.wakes).toBe(wakes);
   });
 
   it("gives back all that was written to it when they can't go", async () => {

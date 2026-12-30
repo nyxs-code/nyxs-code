@@ -31,7 +31,8 @@ const props = (send: Props["send"]): Props =>
     settings: loadSettings(),
     findOpen: false,
     onCloseFind: () => {},
-    topBar: undefined,
+    openReview: () => {},
+    createPr: () => {},
     transcript: {
       zoom: 1,
       widthClass: "max-w-3xl",

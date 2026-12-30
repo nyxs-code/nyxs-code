@@ -7,6 +7,7 @@ import { runGit } from "@/lib/gitErrors";
 import { invoke } from "@/lib/ipc";
 import { getModel } from "@/lib/models";
 import { isRemotePath } from "@/lib/remote";
+import { sessionFolders, setSessionFolders } from "@/lib/sessionFolders";
 import { newScratchFolder, scratchTaken } from "@/lib/scratch";
 import { chatOf, endChatAgent, type SessionActionsEnv } from "@/lib/sessionActions";
 import { carryMarks, setUnread } from "@/lib/sessionMarks";
@@ -16,12 +17,12 @@ import { createSessionWorktree, removeSessionWorktree } from "@/lib/worktree";
 import { followCrossings, holdSession, isHeld } from "./away";
 import { cloudSessions } from "./cloudAccount";
 import { cloudCopies } from "./cloudCopies";
-import type { CloudStart } from "./cloudPlace";
+import { MAX_REPOS, type CloudStart } from "./cloudPlace";
 import { cloudSessionSettings, lacksGithub, repoThere, unsentKeys, wipBranch, type CloudSendEnv } from "./cloudSend";
 import { crossingsApi, type CloudRepo } from "./cloudSessionsApi";
 import { crossingFailureText, keysQuestion, repoName } from "./cloudTexts";
 import { isGithub } from "./repoAccess";
-import { Crossings, type Brought, type CrossingsHere, type ReturnedMessage } from "./crossings";
+import { Crossings, type Brought, type CrossingsHere, type InRepo, type OutRepo, type ReturnedMessage } from "./crossings";
 import { deviceName } from "./deviceName";
 import { picturesOf, withPicturesHere } from "./historyPictures";
 import { cloudSyncState } from "./keySync";
@@ -140,6 +141,7 @@ async function arrived({ chat, images, from, messages, left, file: read }: Broug
   const own: Chat = { ...chat, messages: await withPicturesHere(chat.messages, images, file), cloudLink: { from } };
   const returned = await Promise.all(messages.map((m) => payloadOf(m, file)));
   await saveSession(own.workspace ?? null, own, Date.now());
+  if (own.repos?.length) setSessionFolders(own.id, own.repos.map((r) => r.path));
   // Saved: from here on nothing waits, so nothing can fail and be done twice.
   const { actions, open } = env();
   actions.hydrated.add(own.id);
@@ -181,10 +183,10 @@ const here: CrossingsHere = {
       return;
     }
     // Their keys would go to the remote: only if the user says so.
-    const { session, title, repo, workspace } = passage;
+    const { session, title, repo, workspace, more } = passage;
     void actions.confirm({ ...text, confirmLabel: actions.t.cloudSessions.bringAnyway, cancelLabel: actions.t.modals.cancel, focusCancel: true }).then((ok) => {
       const after = cloudSessions().getList().rows.find((r) => r.id === session)?.lastSeq ?? passage.after;
-      if (ok) void engine?.back({ id: uid(), session, title, repo, workspace, after, local: env().send.newId(), allowSecrets: true });
+      if (ok) void engine?.back({ id: uid(), session, title, repo, workspace, ...(more ? { more } : {}), after, local: env().send.newId(), allowSecrets: true });
     });
   },
 };
@@ -238,6 +240,17 @@ async function keysToGo(folder: string, start: CloudStart, seen: string[] = []):
   return (await confirm({ ...keysQuestion(files, start.url, t.cloudSessions), cancelLabel: t.modals.cancel })) ? files : null;
 }
 
+/** The other repositories a session of this PC works with: the folders it was given that have a remote. */
+async function othersOf(id: string, main: CloudStart): Promise<{ folder: string; start: CloudStart }[]> {
+  const seen = new Set([repoKey(main.url)]);
+  const read = await Promise.all(sessionFolders(id).map(async (folder) => ({ folder, start: await startOf(folder).catch(() => null) })));
+  return read.flatMap(({ folder, start }) => {
+    if (!start || seen.has(repoKey(start.url))) return [];
+    seen.add(repoKey(start.url));
+    return [{ folder, start }];
+  }).slice(0, MAX_REPOS - 1);
+}
+
 /** Goes on with a session of this PC in the cloud. */
 export async function continueInCloud(id: string): Promise<void> {
   if (asking.has(id)) return;
@@ -272,15 +285,20 @@ async function askToContinue(id: string): Promise<void> {
     return no(t.carryOther, said(e));
   }
   if (!start) return no(t.noRemote);
-  if (await lacksGithub(start.url)) return offerGithubToken({ title: t.toCloudFailed, message: `${t.githubPrivate} ${t.stillThere}` }, { ...actions, addGithubToken: env().addGithubToken }, start.url);
+  const others = await othersOf(id, start);
+  for (const { url } of [start, ...others.map((o) => o.start)]) {
+    if (await lacksGithub(url)) return offerGithubToken({ title: t.toCloudFailed, message: `${t.githubPrivate} ${t.stillThere}` }, { ...actions, addGithubToken: env().addGithubToken }, url);
+  }
+  const sum = (of: "unsent" | "secrets") => [start, ...others.map((o) => o.start)].reduce((n, s) => n + s[of], 0);
+  const [unsent, secrets] = [sum("unsent"), sum("secrets")];
 
   const count = (one: string, many: string, n: number) => (n === 1 ? one : many.replace("{n}", String(n)));
   const ok = await confirm({
     title: t.toCloudAsk,
     message: [
       t.toCloudDesc,
-      start.unsent ? count(t.toCloudOne, t.toCloudMany, start.unsent).replace("{branch}", "nyxs/wip-…") : "",
-      start.secrets ? count(t.secretsOne, t.secretsMany, start.secrets) : "",
+      unsent ? count(t.toCloudOne, t.toCloudMany, unsent).replace("{branch}", "nyxs/wip-…") : "",
+      secrets ? count(t.secretsOne, t.secretsMany, secrets) : "",
       actions.streaming(id) ? t.toCloudStops : "",
     ]
       .filter(Boolean)
@@ -291,6 +309,12 @@ async function askToContinue(id: string): Promise<void> {
   if (!ok || isHeld(id) || engine.of(id)) return;
   const seen = await keysToGo(folder, start).catch((e: unknown) => no(t.carryOther, said(e)).then(() => null));
   if (!seen) return;
+  const seenIn = new Map<string, string[]>();
+  for (const o of others) {
+    const files = await keysToGo(o.folder, o.start).catch((e: unknown) => no(t.carryOther, said(e)).then(() => null));
+    if (!files) return;
+    seenIn.set(o.folder, files);
+  }
 
   const release = holdSession(id);
   try {
@@ -305,6 +329,13 @@ async function askToContinue(id: string): Promise<void> {
     const from = (await startOf(folder)) ?? start;
     const keys = await keysToGo(folder, from, seen);
     if (!keys) return;
+    const goes: { folder: string; start: CloudStart; keys: string[] }[] = [];
+    for (const o of others) {
+      const now = (await startOf(o.folder)) ?? o.start;
+      const files = await keysToGo(o.folder, now, seenIn.get(o.folder));
+      if (!files) return;
+      goes.push({ folder: o.folder, start: now, keys: files });
+    }
     const { send } = env();
     const title = summary?.title || chat.title || "Nyxs";
     const branch = from.unsent > 0 ? wipBranch(title, uid().slice(0, 8)) : undefined;
@@ -316,9 +347,17 @@ async function askToContinue(id: string): Promise<void> {
       folder,
     );
     const repo: CloudRepo = branch ? { url: from.url } : await repoThere(folder, from);
+    const more: OutRepo[] = [];
+    const repos: CloudRepo[] = [];
+    for (const { folder: at, start: now, keys: files } of goes) {
+      const own = now.unsent > 0 ? wipBranch(title, uid().slice(0, 8)) : undefined;
+      if (own) letGo.set(own, files);
+      more.push({ url: now.url, workspace: at, ...(own ? { branch: own } : {}) });
+      repos.push(own ? { url: now.url } : await repoThere(at, now));
+    }
     const whole: Chat = { ...chat, title, workspace: home };
     const history = exportHistory(whole, await picturesOf(whole));
-    await engine.out({ id: send.newId(), local: id, workspace: folder, home, session: { title, settings, repo }, ...(branch ? { branch } : {}) }, history);
+    await engine.out({ id: send.newId(), local: id, workspace: folder, home, session: { title, settings, repo, ...(repos.length ? { repos } : {}) }, ...(branch ? { branch } : {}), ...(more.length ? { more } : {}) }, history);
   } catch (e) {
     await no(t.refusedOther.replace("{code}", "app"), said(e));
   } finally {
@@ -390,12 +429,19 @@ export async function bringHere(id: string): Promise<void> {
     const { actions } = env();
     const t = actions.t.cloudSessions;
     const repo = await repoOf(id, row.repo);
-    const ok = await actions.confirm({ title: t.bringAsk, message: repo ? t.bringDesc : t.bringNoRepo, confirmLabel: t.bring, cancelLabel: actions.t.modals.cancel });
+    const others = row.repos ?? [];
+    const ok = await actions.confirm({ title: t.bringAsk, message: repo || others.length ? t.bringDesc : t.bringNoRepo, confirmLabel: t.bring, cancelLabel: actions.t.modals.cancel });
     const at = ok && (await placeFor(repo));
     if (!at) return;
+    const more: InRepo[] = [];
+    for (const { url } of others) {
+      const there = await placeFor({ url });
+      if (!there) return;
+      more.push({ url, ...there });
+    }
     const now = cloudSessions().getList().rows.find((r) => r.id === id) ?? row;
     // Another try is another id: one that came to nothing is over for the server.
-    await engine.back({ id: uid(), session: id, title: now.title, repo, ...at, after: now.lastSeq, local: env().send.newId() });
+    await engine.back({ id: uid(), session: id, title: now.title, repo, ...at, ...(more.length ? { more } : {}), after: now.lastSeq, local: env().send.newId() });
   } finally {
     asking.delete(id);
   }

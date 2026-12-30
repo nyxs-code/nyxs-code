@@ -187,7 +187,7 @@ export interface AppScope {
   abortTurn: (chatId: string) => void;
   queue: ReturnType<typeof useMessageQueue<SendPayload>>;
   openReview: (path?: string) => void;
-  sendGitCommand: (command: "/create-pr") => undefined;
+  sendGitCommand: (command: "/create-pr", folder?: string) => undefined;
   wakeEnv: () => WakeEnv;
   latestWake: { resumeInterrupted: () => Promise<void>; wakeClaudeCode: (sessionId: string, opts: { chatKey?: string; resumed: boolean }) => boolean };
   handleSend: (payload: SendPayload, displayText?: string, chatId?: string | null) => Promise<void>;

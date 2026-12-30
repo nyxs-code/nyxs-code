@@ -622,7 +622,7 @@ export default function App() {
 
   useReviewSync(cloudChat ? null : activeId, workspace);
 
-  const { diffFocus, openReview, sendGitCommand } = useVisualPrompts({ openView, effectiveModel, busy, queue, handleSendRef, activeId, patchViews });
+  const { diffFocus, openReview, sendGitCommand } = useVisualPrompts({ repos: (activeChat ?? cloudChat)?.repos, workDir, openView, effectiveModel, busy, queue, handleSendRef, activeId, patchViews });
 
   useEffect(() => watchBackgroundShells({ abortControllers, wakeChatRef, backgroundWakerRef }), []);
 
@@ -1111,7 +1111,8 @@ export default function App() {
             input={paneInput}
             findOpen={findOpen}
             onCloseFind={h.closeFind}
-            topBar={undefined}
+            openReview={h.openReview}
+            createPr={h.createPr}
             settings={settings}
             openHere={broughtHere ? () => void resumeSession(broughtHere.id, broughtHere.workspace) : undefined}
           />

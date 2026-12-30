@@ -43,7 +43,7 @@ export function useChatHandlers({
     revert: revertTo,
     continueTurn: (chatId: string) => void continueCutTurn(chatId, wakeEnv()),
     openReview,
-    createPr: () => sendGitCommand("/create-pr"),
+    createPr: (folder?: string) => sendGitCommand("/create-pr", folder),
     recapInput: (chatId: string) => {
       const chat = liveChatsRef.current.find((c) => c.id === chatId);
       return chat ? { messages: chat.messages, modelId: chat.model ?? effectiveModel, settings } : null;

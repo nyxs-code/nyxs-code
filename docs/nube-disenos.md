@@ -87,6 +87,14 @@ de este PC (`CloudRepoSelector`):
   escribir la dirección de cualquier repositorio. Uno que no está en este PC parte de su rama por defecto.
 - **«Abrir una carpeta de la nube…»**, como hasta ahora.
 
+**Varios repositorios (aprobado el 2026-12-30).** Con uno elegido, las demás filas tienen un «+» al pasar el
+ratón, que lo añade sin cerrar el menú. El primero lleva «principal». Cada añadido sale como un chip con
+su × (`AddedChip`, el mismo de las carpetas añadidas). Pulsar la fila de otro lo hace el principal; si ya
+estaba añadido, se cambian el sitio. «Empezar desde cero» los quita todos. «Llevarlos también» sale una vez
+por cada uno con cambios sin subir, con su nombre delante. Con la sesión en marcha (`SessionRepos`), el botón
+del repositorio se queda junto a «Nube de Nyxs» y su menú, «En esta sesión» y «Añadir de tus proyectos»,
+añade otro; ahí no se quitan. Mientras se clona, su chip gira.
+
 Elegir la nube desde una carpeta sin repositorio remoto empieza desde cero, y la fila lo dice debajo.
 «Abre una carpeta para usarla.» ya no existe.
 

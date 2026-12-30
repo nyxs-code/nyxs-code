@@ -3,7 +3,7 @@ import { openSideChatFor } from "@/lib/sideChat";
 import { SKILL_FROM_SESSION_PROMPT } from "@/lib/skillFromSession";
 import { startRoutineDraft } from "@/lib/scheduledTasks";
 import { textPayload } from "@/lib/chatMessages";
-import { setCloudChosen, setCloudRepo } from "@/lib/cloud/cloudPlace";
+import { setAddedRepos, setCloudChosen, setCloudRepo } from "@/lib/cloud/cloudPlace";
 import { rememberNewSessionFolder } from "@/lib/newSessionFolder";
 import { sameFolder } from "@/lib/sameFolder";
 import * as sessionActions from "@/lib/sessionActions";
@@ -93,6 +93,8 @@ export function useSidebarHandlers({
         if (!ok) return;
         rememberNewSessionFolder(ws);
         setCloudRepo(repo ?? null);
+        // Of this project alone, whatever the last one was with.
+        setAddedRepos([]);
         // This PC has no folder of it.
         if (repo) setCloudChosen(true);
         showNewSession();

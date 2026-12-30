@@ -35,6 +35,8 @@ export function returnUnmade(messages: UnmadeMessage[]): void {
     const files = (message.files ?? []).map(({ data, ...f }) => ({ ...f, blob: new Blob([base64ToBytes(data) as BlobPart], { type: f.type }) }));
     returnToDraft(newSessionDraft(from.workspace), returnedPayload(message.text, files));
   }
-  const branches = new Map(messages.flatMap(({ from }) => (from.branch ? [[from.branch, from.workspace] as const] : [])));
-  for (const [branch, workspace] of branches) void invoke("cloud_repo_uncarry", { workspace, branch }).catch(() => undefined);
+  const branches = new Map(
+    messages.flatMap(({ from }) => [...(from.branch ? [{ workspace: from.workspace, branch: from.branch }] : []), ...(from.more ?? [])]).map((b) => [`${b.workspace}\n${b.branch}`, b] as const),
+  );
+  for (const { workspace, branch } of branches.values()) void invoke("cloud_repo_uncarry", { workspace, branch }).catch(() => undefined);
 }

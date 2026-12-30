@@ -13,7 +13,10 @@ const back = vi.hoisted(() => ({
   hasBranch: true,
   keys: [] as string[],
   user: {} as object,
+  apiUnsent: 0,
+  apiFails: false,
 }));
+const API = "/code/api";
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: (url: string, init: RequestInit) => back.cloud.fetch(url, init as never) }));
 vi.mock("@/lib/auth", async (load) => ({ ...(await load<object>()), getToken: async () => "tok", checkSession: async () => {}, isSessionEnded: () => false }));
 vi.mock("@/lib/gitErrors", () => ({ runGit: async (_cwd: string, args: string[]) => ({ code: 0, stdout: args.at(-1) === "user.name" ? "Ana\n" : "ana@acme.dev\n", stderr: "" }) }));
@@ -22,8 +25,8 @@ vi.mock("@/lib/ipc", async (load) => ({
   ...(await load<object>()),
   invoke: async (cmd: string, args: Record<string, unknown>) => {
     back.calls.push({ cmd, args });
-    if (cmd === "cloud_repo_start") return back.start;
-    if (cmd === "cloud_repo_carry") return back.carry();
+    if (cmd === "cloud_repo_start") return args.workspace === API ? { url: "https://github.com/acme/api", branch: "dev", unsent: back.apiUnsent, secrets: 0 } : back.start;
+    if (cmd === "cloud_repo_carry") return args.workspace === API && back.apiFails ? Promise.reject(new Error("denied")) : back.carry();
     if (cmd === "cloud_repo_has_branch") return back.hasBranch;
     if (cmd === "cloud_repo_unsent_secrets") return back.keys;
     return null;
@@ -33,7 +36,7 @@ const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v), removeItem: (k: string) => void storage.delete(k) });
 
 const { cloudMessage, sendToCloudSession, startInCloud, cloudSessionSettings, refusedInCloud, wipBranch } = await import("@/lib/cloud/cloudSend");
-const { setCloudChosen, setCloudRepo, setCarrying, isCarrying, resetCloudPlace } = await import("@/lib/cloud/cloudPlace");
+const { setAddedRepos, setCloudChosen, setCloudRepo, setCarrying, isCarrying, resetCloudPlace } = await import("@/lib/cloud/cloudPlace");
 const { CloudSessions } = await import("@/lib/cloud/cloudSessions");
 const { cloudSessionsApi } = await import("@/lib/cloud/cloudSessionsApi");
 const { cloudSessions, setCloudSessions, isCloudSession } = await import("@/lib/cloud/cloudAccount");
@@ -61,7 +64,10 @@ beforeEach(async () => {
   back.hasBranch = true;
   back.keys = [];
   back.user = {};
+  back.apiUnsent = 0;
+  back.apiFails = false;
   resetCloudPlace();
+  setAddedRepos([]);
   setCloudChosen(true);
   store = new CloudSessions({ api: cloudSessionsApi, copies: { list: async () => [], read: async () => "", write: async () => {}, remove: async () => {} }, device: () => "Casa" });
   setCloudSessions(store);
@@ -134,7 +140,7 @@ describe("starting a session in the cloud", () => {
     back.start!.unsent = 2;
     await startInCloud(payload("uno"), undefined, WS, { ...env, newId: () => "first" });
     expect(called("cloud_repo_carry")).toEqual([]);
-    setCarrying(WS);
+    setCarrying(WS, true);
     await startInCloud(payload("Añade el botón"), undefined, WS, env);
     const [{ branch }] = called("cloud_repo_carry") as { branch: string }[];
     expect(branch).toMatch(/^nyxs\/wip-anade-el-boton-[a-z0-9]{8}$/);
@@ -145,7 +151,7 @@ describe("starting a session in the cloud", () => {
 
   it("makes no session when the push fails: the message goes back and git's reason shows", async () => {
     back.start!.unsent = 2;
-    setCarrying(WS);
+    setCarrying(WS, true);
     back.carry = () => Promise.reject(new Error("remote: Permission to acme/app.git denied"));
     const p = payload("hola");
     await startInCloud(p, undefined, WS, env);
@@ -161,7 +167,7 @@ describe("starting a session in the cloud", () => {
   it("asks before the user's commits take files with keys to the repository", async () => {
     back.start!.unsent = 2;
     back.keys = ["config/prod.pem"];
-    setCarrying(WS);
+    setCarrying(WS, true);
     const p = payload("hola");
     await startInCloud(p, undefined, WS, { ...env, allowKeys: async () => false });
     expect(env.refill).toHaveBeenCalledWith(p, null);
@@ -174,7 +180,7 @@ describe("starting a session in the cloud", () => {
 
   it("takes its branch back when the server refuses the session", async () => {
     back.start!.unsent = 2;
-    setCarrying(WS);
+    setCarrying(WS, true);
     back.cloud.refuse.push({ match: /^POST/, answer: () => new Response(JSON.stringify({ error: "daily_limit", limit: 300 }), { status: 429 }) });
     await startInCloud(payload("hola"), undefined, WS, env);
     expect(env.failed).toHaveBeenCalledWith({ kind: "refused", code: "daily_limit", limit: 300 });
@@ -201,6 +207,36 @@ describe("starting a session in the cloud", () => {
     expect(await refusedInCloud("settings", WS, env)).toBe(false);
     setCloudChosen(false);
     expect(await refusedInCloud("goal", WS, env)).toBe(false);
+  });
+});
+
+describe("with several repositories", () => {
+  const WEB = "https://github.com/acme/web";
+  it("starts each one where it is, with the changes of the ones the user asked for", async () => {
+    // The main one, by another address, is there once.
+    setAddedRepos([{ url: "https://github.com/acme/api", folder: API }, { url: WEB }, { url: "git@github.com:acme/app.git" }]);
+    await startInCloud(payload("hola"), undefined, WS, { ...env, newId: () => "first" });
+    expect(back.cloud.sessions.get("first")!.row).toMatchObject({ repo: { url: "https://github.com/acme/app", branch: "main" }, repos: [{ url: "https://github.com/acme/api", branch: "dev" }, { url: WEB }] });
+    back.start!.unsent = 2;
+    back.apiUnsent = 1;
+    setCarrying(API, true);
+    await startInCloud(payload("hola"), undefined, WS, env);
+    const [gone] = called("cloud_repo_carry") as { workspace: string; branch: string }[];
+    expect(gone.workspace).toBe(API);
+    expect(back.cloud.sessions.get("new-one")!.row).toMatchObject({ repo: { branch: "main" }, repos: [{ url: "https://github.com/acme/api", branch: gone.branch }, { url: WEB }] });
+    expect(isCarrying(API)).toBe(false);
+  });
+
+  it("takes back the branch of one when another can't go", async () => {
+    setAddedRepos([{ url: "https://github.com/acme/api", folder: API }]);
+    back.start!.unsent = back.apiUnsent = 1;
+    back.apiFails = true;
+    for (const ws of [WS, API]) setCarrying(ws, true);
+    await startInCloud(payload("hola"), undefined, WS, env);
+    expect(env.failed).toHaveBeenCalledWith({ kind: "carry", message: "denied", url: "https://github.com/acme/api" });
+    expect(called("cloud_repo_uncarry").map((c) => c.workspace)).toEqual([WS]);
+    expect(back.cloud.sessions.size).toBe(0);
+    expect([isCarrying(WS), isCarrying(API)]).toEqual([true, true]);
   });
 });
 

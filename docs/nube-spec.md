@@ -330,7 +330,7 @@ Una trama de texto por mensaje JSON. `nyxs-cloud-pc.mjs` las pasa a líneas de l
 Del servidor al host:
 - `hello { protocol, account, acked: { <sesión>: n } }`: el host reenvía lo no confirmado.
 - `message { session, id, device, text, files, model, effort, mode, compactWindow, start }`: `start { title, repo,
-  branch, settings }` trae lo necesario para crear la sesión y va **siempre**; el host lo ignora si ya la
+  repos, branch, settings }` trae lo necesario para crear la sesión y va **siempre**; el host lo ignora si ya la
   tiene (puede haber perdido el disco). `mode` es `"plan"`, `"auto"` o `null`
   (`start.settings.permissionMode`). `compactWindow` es el tamaño al que compacta Claude Code desde ese
   mensaje: `"auto"`, de 100.000 a 1.000.000, o `null` (el último que llegó, o el de `start`). `files: [{ id, name, type, size }]`, sin los datos.
@@ -413,6 +413,21 @@ worktree con la rama `nyxs/<tema>-<id>`. Nyxs **no** hace push ni abre PR solo: 
 o el agente, como en local. Una carpeta sin remoto de git no puede ir a la nube. Una sesión puede
 empezar sin repositorio, en `~/projects/<tema>`, o desde uno que este PC no tiene, en su rama por defecto.
 
+**Varios repositorios.** `repo` es el principal: el agente arranca en su worktree. `repos` son los demás, hasta
+10 en total, cada uno `{url, branch?}`. Una app, un servidor o un host anteriores no lo conocen y siguen
+con `repo`; las sesiones de antes no tienen ninguno.
+- Cada uno se clona en `~/projects/<nombre>` y tiene su propio worktree, todos con la misma rama
+  (`nyxs/<tema>-<id>`). El agente los recibe como las carpetas añadidas de una sesión local
+  (`sessionFolders.ts`), y un `<system-reminder>` en el turno que los estrena dice dónde está cada uno.
+- `POST /sessions/:id/repos` añade uno a una sesión en marcha. No despierta el ordenador: llega con el
+  `start` del siguiente mensaje. Si hay un turno trabajando, ese mensaje no entra en él y empieza el
+  siguiente, que ya lo tiene. No se pueden quitar: pueden tener trabajo sin commit.
+- Uno que no se puede clonar no para el turno: el agente trabaja con los demás y dice cuál falta y por
+  qué. Se vuelve a intentar en cada turno.
+- La app los conoce por el campo `repos` del chat (evento `chat`): `{url, workspace, path, branch?}`.
+- Cada uno con cambios o con un PR abierto tiene su barra de Git (`SessionGitBars`), también en las sesiones
+  de la nube, y solo mientras el ordenador está despierto.
+
 Con una carpeta `cloud://` abierta en la app, la sesión empieza en esa carpeta, que el ordenador ya
 tiene. Va en `settings.folder`, como ruta absoluta (`/home/nyxs/projects/app`) y sin `repo`; el índice
 la repite en `folder`, y la app agrupa por ella en Recientes. No hace falta que tenga remoto:
@@ -429,20 +444,21 @@ sesión es único dentro de su cuenta.
 
 | Ruta | Cuerpo y respuesta |
 |---|---|
-| `POST /sessions` | `{id, title, repo?, settings, message}` → 201 `{session, message: <estado>}` |
+| `POST /sessions` | `{id, title, repo?, repos?, settings, message}` → 201 `{session, message: <estado>}` |
 | `GET /sessions` | → `{sessions: [sesión]}` |
 | `GET /sessions/:id` | → `{session, queue}` |
 | `PATCH /sessions/:id` | `{title?, archived?}` → `{session}` |
 | `DELETE /sessions/:id` | → `{ok}`. No despierta el ordenador: borra lo suyo la próxima vez |
 | `POST /sessions/:id/messages` | un mensaje → 201 `{message: <estado>}` |
 | `DELETE /sessions/:id/messages/:mid` | → 200 `{ok: true}`, 409 `already_taken`, o 202 `{withdrawing: true}` si el ordenador no contesta en 5 s: lo dirá `queue` |
+| `POST /sessions/:id/repos` | `{url, branch?}` → `{session}`. El que ya tiene no cambia nada; más de 10, 429 `too_many_repos` |
 | `POST /sessions/:id/stop` | `{device?}` → `{ok}`. Si no hay nada en marcha ni en espera, no hace nada |
 | `POST /sessions/:id/answer` | `{question, answers, device?}` → `{ok}`, 409 `already_answered` o `not_pending` |
 | `GET /sessions/:id/files/:fid` | el archivo, siempre como descarga |
 | `GET /sessions/:id/stream` | SSE de una sesión |
 | `GET /sessions/stream` | SSE de la cuenta |
 
-- **Una sesión**: `{id, title, status, detail, preview, model, repo, branch, folder, archived, readOnly,
+- **Una sesión**: `{id, title, status, detail, preview, model, repo, repos, branch, folder, archived, readOnly,
   lastDevice, questions, lastSeq, rev, createdAt, updatedAt}`. `questions` son los `id` sin contestar y `lastDevice`, el equipo del último mensaje o respuesta (o `null`). Sale `queued` mientras
   tenga mensajes sin tomar y no esté trabajando.
 - **Un mensaje**: `{id, text, files?, model?, effort?, mode?, device?}`. `model` es `{id, provider}`;
@@ -541,6 +557,11 @@ en el servidor ni en el host.
 - Los secretos no se suben: el mismo filtro que en «Llevarlos también», y el evento dice cuántos archivos
   se quedaron.
 - Una sesión sin repositorio trae solo la conversación, y la app lo dice antes.
+- Con varios, el evento lleva además `repos: [{url, branch, sha}]` y `left` los suma todos. La app pregunta
+  dónde está cada uno, abre un worktree en cada uno y los deja como carpetas de la sesión. Si uno no se
+  puede subir, el error dice cuál (`url`) y no se mueve nada.
+- **Al llevar** una sesión local, van también las carpetas que se le añadieron y tienen remoto, cada una con
+  sus cambios en su propia rama `nyxs/wip-…`.
 
 Las dos direcciones se pueden repetir (nube, PC, nube): cada vez nace una sesión nueva enlazada con la
 anterior (`handoffFrom`), y nunca hay dos vivas del mismo trabajo.
@@ -555,7 +576,7 @@ anterior (`handoffFrom`), y nunca hay dos vivas del mismo trabajo.
 | `DELETE /sessions/:id/handoff/:hid` | → `{ok, session}`: la app renuncia, y la sesión sigue en la nube en el acto |
 
 **Importar.** El cuerpo son dos partes seguidas, no un solo JSON: una primera línea con
-`{id, title, repo?, settings, device?, handoffFrom?, message?}` y un salto de línea, y detrás `history` tal
+`{id, title, repo?, repos?, settings, device?, handoffFrom?, message?}` y un salto de línea, y detrás `history` tal
 cual, hasta 50 MB. El servidor la guarda según llega, sin tenerla entera en memoria.
 - `handoffFrom` es la sesión de la que viene, `<id>@<id del equipo>`: dos equipos pueden tener una con el
   mismo nombre. Sale en el índice de la nueva.

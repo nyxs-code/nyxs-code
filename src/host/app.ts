@@ -24,6 +24,7 @@ import { setPlaceNote } from "@/lib/preflight";
 import { checkPermission, loadFileRules } from "@/lib/permissions";
 import { aloneBridge, setSessionBridge } from "@/lib/sessionBridge";
 import { deleteSession, readSession, saveSession } from "@/lib/sessionStorage";
+import { setSessionFolders } from "@/lib/sessionFolders";
 import { hasKey, loadSettings, saveSettings } from "@/lib/settings";
 import { settingsFor, updateSettingsForSource, type NyxsSettings } from "@/lib/settingsRuntime";
 import { matchBuiltinPromptCommand, resolvePromptCommand, withLanguageNote } from "@/lib/slashCommand";
@@ -32,7 +33,7 @@ import { removeSessionWorktree } from "@/lib/worktree";
 import { BROWSER_NOTE, closeBrowser, offerBrowsers } from "./browser";
 import type { Host } from "./host";
 import type { MessageFile, SessionStart, UserMessage } from "./protocol";
-import { placeFor } from "./repo";
+import { morePlaces, placeFor } from "./repo";
 import type { HandedOff, HostApp, Prepared } from "./session";
 
 /** What there is no speaker or desktop for; and the semantic index, whose model would take
@@ -56,7 +57,8 @@ ${BROWSER_NOTE}
 - Only what is under /home/nyxs lasts, and there is no root: install tools with \`npm i -g\`, \`pipx\`, \`cargo install\` or as a binary in ~/.local/bin.
 - What it has is what \`nproc\`, \`free -h\` and \`df -h ~\` say: share out builds and tests by that. The uptime is the server's, which other computers share.
 - The computer goes to sleep when no session is working, and what you leave running in the background ends then.
-- You work in a git worktree and a branch of this session's own. Nothing is pushed by itself: push or open a pull request when the user asks.`;
+- You work in a git worktree and a branch of this session's own. Nothing is pushed by itself: push or open a pull request when the user asks.
+- A session can work with several repositories. The others are among the folders the user gave it, each a worktree on a branch of the same name: commit, push and open pull requests in each one apart, from its own folder. The user adds one from the message box, and you get it with their next message.`;
 
 /** The user's message as the app would send it: `/` commands expanded, images and files attached. */
 export async function prepareMessage(message: UserMessage, workspace: string | null): Promise<Prepared> {
@@ -140,6 +142,8 @@ export function createHostApp(log: (line: string) => void): { app: HostApp; atta
 
   const app: HostApp = {
     place: (session, start, signal) => placeFor(session, start, signal),
+    placeMore: (session, wanted, start, signal) => morePlaces(session, wanted, start, signal),
+    folders: setSessionFolders,
     load: (workspace, session) => readSession(workspace, session),
     save: (workspace, chat) => saveSession(workspace, chat, Date.now()),
     async remove(place, chat, session) {
@@ -148,7 +152,11 @@ export function createHostApp(log: (line: string) => void): { app: HostApp; atta
       if (!place) return;
       await deleteSession(place.workspace, session);
       // Its branch stays, and so does a worktree with work that isn't committed.
-      if (place.worktree) await removeSessionWorktree(place.workspace, place.worktree.path);
+      const trees = [...(place.worktree ? [{ workspace: place.workspace, path: place.worktree.path }] : []), ...(place.repos ?? []).filter((r) => r.branch)];
+      const removed = await Promise.allSettled(trees.map(({ workspace, path }) => removeSessionWorktree(workspace, path)));
+      setSessionFolders(session, []);
+      const failed = removed.find((r) => r.status === "rejected");
+      if (failed) throw failed.reason;
     },
     async quiet(chat, session) {
       stopDetachedAgents(session);

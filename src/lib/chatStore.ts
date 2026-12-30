@@ -40,6 +40,9 @@ export interface Chat extends ProjectSessionFields {
    *  the agent, terminal, diff and PR bar use `path`, while the session stays listed (and
    *  saved) under its project, `workspace`. */
   worktree?: SessionWorktree;
+  /** The repositories it works with besides its own. The agent has them as folders of the session's
+   *  (sessionFolders.ts). */
+  repos?: SessionRepo[];
   /** The worktree the session will work in, made on its first write (a model Nyxs runs itself
    *  on a local folder): until then its turns run in `workspace` and only read it. */
   worktreePending?: PendingWorktree;
@@ -86,6 +89,17 @@ export interface SessionWorktree {
   remote?: string;
   /** And how many files without a commit came from that folder. */
   brought?: number;
+}
+
+/** Another repository a session works with, besides its own (`Chat.repos`). */
+export interface SessionRepo {
+  url: string;
+  /** Its project's folder. */
+  workspace: string;
+  /** Where the session works in it: a worktree of its own, or the folder when it has no commits. */
+  path: string;
+  /** The worktree's branch. */
+  branch?: string;
 }
 
 export interface PendingWorktree extends SessionWorktree {

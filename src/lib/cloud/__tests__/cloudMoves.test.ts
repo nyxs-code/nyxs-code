@@ -77,6 +77,7 @@ const { cloudSessionsApi } = await import("@/lib/cloud/cloudSessionsApi");
 const { setCloudSessions } = await import("@/lib/cloud/cloudAccount");
 const { loadDraft, saveDraft } = await import("@/components/ui/chat-input/storage");
 const { returnUnmade } = await import("@/lib/cloud/returned");
+const { sessionFolders, setSessionFolders } = await import("@/lib/sessionFolders");
 const { exportHistory } = await import("@/lib/cloud/sessionHistory");
 const { getTranslations } = await import("@/lib/i18n");
 
@@ -203,6 +204,20 @@ describe("continuing in the cloud", () => {
     expect(loadDraft("local-1")).toBeNull();
   });
 
+  it("takes along the folders it was given that have a repository, with their changes", async () => {
+    back.start[WS] = START;
+    back.start["/code/api"] = { ...START, url: "https://github.com/acme/api", unsent: 3 };
+    back.start["/code/app-copy"] = START;
+    setSessionFolders("local-1", ["/code/notes", "/code/api", "/code/app-copy"]);
+    await continueInCloud("local-1");
+    expect(app.asked[0].message).toContain("3 files");
+    await until(() => expect(app.activeId).toMatch(/^new-/));
+    const [kept] = back.cloud.sessions.values();
+    expect(kept.row).toMatchObject({ repo: { url: REPO, branch: "main" }, repos: [{ url: "https://github.com/acme/api", branch: expect.stringMatching(/^nyxs\/wip-el-login-/) }] });
+    expect(back.calls.filter((c) => c.cmd === "cloud_repo_carry").map((c) => c.args.workspace)).toEqual(["/code/api"]);
+    setSessionFolders("local-1", []);
+  });
+
   it("changes nothing when the user says no, or there is no remote", async () => {
     app.answers = [false];
     await continueInCloud("local-1");
@@ -289,6 +304,21 @@ describe("bringing to this computer", () => {
     await until(() => expect(back.cloud.sessions.get("s1")!.row).toMatchObject({ readOnly: "moved", archived: true }));
     await until(() => expect(app.asked.at(-1)).toMatchObject({ title: t.leftTitle, message: t.leftMany.replace("{n}", "2") }));
     expect(isAway("new-1", chat.cloudLink)).toBe(false);
+  });
+
+  it("comes with its other repositories, as folders of the session", async () => {
+    const api = "https://github.com/acme/api";
+    await store.create({ id: "s1", title: "El login", settings: {}, repo: { url: REPO }, repos: [{ url: api }] }, { id: "m1", text: "hola" });
+    back.cloud.take("s1", "m1");
+    await until(() => expect(store.getList().rows[0]?.rev).toBeGreaterThan(0));
+    app.folders.set("github.com/acme/api", "/code/api");
+    await bringHere("s1");
+    await hand({ repos: [{ url: api, branch: "nyxs/login", sha: "abc" }] });
+    await until(() => expect(back.saved.size).toBe(1));
+    const [[id, { chat }]] = back.saved as Map<string, { chat: Chat }>;
+    expect(chat.repos).toMatchObject([{ url: api, workspace: "/code/api", branch: "nyxs/login" }]);
+    expect(sessionFolders(id)).toEqual([chat.repos![0].path]);
+    expect(back.calls.filter((c) => c.cmd === "cloud_repo_bring").map((c) => c.args.workspace)).toEqual([WS, "/code/api"]);
   });
 
   it("asks where the repository is, and clones it or says that folder isn't it", async () => {

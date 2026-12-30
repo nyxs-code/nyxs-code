@@ -7254,6 +7254,12 @@ const t: Translations = {
     useRepo: "{repo} इस्तेमाल करें",
     openCloudFolder: "क्लाउड का फ़ोल्डर खोलें…",
     diskFull: "आपके क्लाउड कंप्यूटर की डिस्क भर गई है। जारी रखने के लिए इस सेशन का Terminal खोलें और जो ज़रूरी नहीं है उसे हटाएँ।",
+    mainRepo: "मुख्य",
+    addNamed: "{name} जोड़ें",
+    addRepository: "रिपॉज़िटरी जोड़ें",
+    inThisSession: "इस सत्र में",
+    addFromProjects: "अपने प्रोजेक्ट से जोड़ें",
+    tooManyRepos: "एक सत्र में अधिकतम {n} रिपॉज़िटरी हो सकती हैं।",
   },
   videoApp: {
     title: "आप कौन-सा वीडियो बनाना चाहते हैं?",

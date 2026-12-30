@@ -37,6 +37,8 @@ export const WorkspaceChips: React.FC<{
                 <CloudRepoSelector
                     workspace={workspace}
                     recentWorkspaces={recentWorkspaces}
+                    mainUrl={cloud.start?.url}
+                    more={cloud.more}
                     onSelect={onSelect}
                     onPickFolder={() => setPicker({ host: CLOUD_HOST, start: host === CLOUD_HOST ? (workspace ?? null) : null })}
                 />

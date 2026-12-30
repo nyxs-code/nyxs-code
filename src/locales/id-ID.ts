@@ -7254,6 +7254,12 @@ const t: Translations = {
     useRepo: "Gunakan {repo}",
     openCloudFolder: "Buka folder di cloud…",
     diskFull: "Disk komputer cloud Anda penuh. Buka Terminal sesi ini dan hapus yang tidak diperlukan untuk melanjutkan.",
+    mainRepo: "utama",
+    addNamed: "Tambahkan {name}",
+    addRepository: "Tambahkan repositori",
+    inThisSession: "Di sesi ini",
+    addFromProjects: "Tambahkan dari proyek Anda",
+    tooManyRepos: "Satu sesi bisa memiliki hingga {n} repositori.",
   },
   videoApp: {
     title: "Video apa yang ingin kamu buat?",

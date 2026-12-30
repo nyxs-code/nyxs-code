@@ -156,6 +156,38 @@ const tests = {
     assert.equal(sh(`git -C ${set.worktree.path} rev-parse --abbrev-ref HEAD`), "nyxs/write-1");
     assert.equal(sh("git -C ~/projects/remote status --porcelain"), "", "the main copy is untouched");
   },
+  async repos() {
+    // Two repositories, a third one added in the middle and one that isn't there; and all of them home.
+    sh(`rm -rf /tmp/m && mkdir -p /tmp/m && cd /tmp/m && for r in app api web; do git init -q --bare -b main $r.git && git clone -q $r.git w-$r 2>/dev/null && (cd w-$r && git config user.email a@b && git config user.name a && echo $r > name && git add name && git commit -qm one && git push -q origin main); done`);
+    const url = (name) => ({ url: `file:///tmp/m/${name}.git` });
+    const origin = (...repos) => ({ title: "Several", settings, repo: url("app"), repos: repos.map(url), branch: "nyxs/several-1" });
+    const shown = () => events.m1.filter((e) => e.kind === "chat").map((e) => e.data.set?.repos).filter(Boolean).at(-1) ?? [];
+    message("m1", "WRITE the file", "custom:fake", { start: origin("api") });
+    await until("the turn", ended("m1"));
+    assert.deepEqual(shown().map((r) => [r.url, r.branch]), [[url("api").url, "nyxs/several-1"]]);
+    assert.equal(sh(`cat ${shown()[0].path}/name; git -C ${shown()[0].path} rev-parse --abbrev-ref HEAD`), "api\nnyxs/several-1");
+    assert.ok(JSON.stringify(lastSeen().openai.messages).includes(shown()[0].path), "the agent knows its folder");
+
+    message("m1", "say something", "custom:fake", { start: origin("api", "web", "none") });
+    await until("the second", () => taken.includes(message.last) && ended("m1")());
+    console.log("  ", JSON.stringify(shown()));
+    assert.deepEqual(shown().map((r) => r.url), [url("api").url, url("web").url]);
+    assert.equal(status("m1").status, "done");
+    assert.match(JSON.stringify(lastSeen().openai.messages), /none\.git: Couldn't clone/, "and which one it couldn't have");
+
+    sh(`echo mine > ${shown()[0].path}/mine`);
+    say({ type: "handoff", session: "m1", id: "mo1", device: "Home" });
+    await until("the handoff", () => taken.includes("mo1"), 30_000);
+    const told = events.m1.filter((e) => e.kind === "handoff").at(-1).data;
+    console.log("  ", JSON.stringify(told));
+    assert.deepEqual(told.repos.map((r) => r.url), [url("api").url, url("web").url]);
+    for (const [name, r] of [["app", told], ["api", told.repos[0]], ["web", told.repos[1]]]) assert.equal(sh(`git -C /tmp/m/${name}.git rev-parse ${r.branch}`), r.sha);
+    assert.equal(sh(`git -C /tmp/m/api.git show ${told.repos[0].branch}:mine`), "mine");
+    const trees = shown().map((r) => r.path);
+    say({ type: "delete", session: "m1", id: "md1" });
+    await until("deleted", () => taken.includes("md1"), 30_000);
+    assert.equal(sh(`ls -d ${trees.join(" ")} 2>/dev/null || true`), "", "its worktrees go with it");
+  },
   async images() {
     message("i1", "PICTURE please", "custom:fake");
     await until("the turn", ended("i1"));

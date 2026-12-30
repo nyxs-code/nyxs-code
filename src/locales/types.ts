@@ -6933,6 +6933,12 @@ export interface Translations {
     useRepo: string;
     openCloudFolder: string;
     diskFull: string;
+    mainRepo: string;
+    addNamed: string;
+    addRepository: string;
+    inThisSession: string;
+    addFromProjects: string;
+    tooManyRepos: string;
   };
   videoApp: {
     title: string;

@@ -44,6 +44,9 @@ dialogs' hosts): check it there, not only in Nyxs Code. A piece that differs bet
 | A chat box | `ClaudeChatInput` (`claude-style-chat-input.tsx`) with its props (`sideChat`, `videoChat`) | another composer |
 | Attaching, pasting, dropping files | `useComposerAttachments`, `ComposerAttachments`, `FileDropOverlay` | own drop handlers |
 | A text box that grows | `useAutoHeight` | measuring `scrollHeight` |
+| Something added to a session, as a chip with its × (a folder, a repository) | `AddedChip` (`components/ui/chat-input/`) | another chip |
+| A menu that offers the user's repositories | `RepoMenu` and `Choice` (`RepoMenu.tsx`), with `repoOffer.ts` | another search over GitHub's |
+| The Git bar over a chat | `SessionGitBars`, which draws one per repository | `GitBar` alone |
 | Picking the model and effort | `ModelSelector` | another menu |
 | Messages, permissions, questions | `Message`, `TurnPrompts` | own bubbles or cards |
 | Following a conversation | `useChatScroll`, `ScrollToBottom` | own scroll logic |

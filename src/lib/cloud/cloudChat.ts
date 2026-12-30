@@ -15,7 +15,7 @@ const cloudUri = (path: string) => remoteUri(CLOUD_HOST, path);
 const folderOfRow = (row: CloudSessionRow | undefined) => (row?.folder?.startsWith("/") ? cloudUri(row.folder) : undefined);
 
 export function cloudChatOf({ id, view, row }: CloudOpenSession): Chat {
-  const { seq: _seq, status: _status, detail: _detail, preview: _preview, question: _question, side: _side, context: _context, worktree, ...shown } = view;
+  const { seq: _seq, status: _status, detail: _detail, preview: _preview, question: _question, side: _side, context: _context, worktree, repos, ...shown } = view;
   const at = worktree && cloudUri(worktree.path);
   return {
     ...shown,
@@ -25,6 +25,7 @@ export function cloudChatOf({ id, view, row }: CloudOpenSession): Chat {
     model: view.model ?? row?.model?.id,
     workspace: at ?? folderOfRow(row) ?? cloudUri(CLOUD_HOME),
     ...(at ? { worktree: { path: at, branch: worktree.branch } } : {}),
+    ...(repos?.length ? { repos: repos.map((r) => ({ ...r, workspace: cloudUri(r.workspace), path: cloudUri(r.path) })) } : {}),
   };
 }
 

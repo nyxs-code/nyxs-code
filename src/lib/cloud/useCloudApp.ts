@@ -22,7 +22,7 @@ import { repoKey } from "./repoKey";
 function shellKey(s: CloudOpenSession | null): string {
   if (!s) return "";
   const { view, row } = s;
-  return JSON.stringify([s.id, row?.title, view.messages.length, s.working, view.model, view.permissionMode, view.effort, view.worktree, view.plan]);
+  return JSON.stringify([s.id, row?.title, view.messages.length, s.working, view.model, view.permissionMode, view.effort, view.worktree, view.repos, view.plan]);
 }
 
 function useCloudShell(id: string | null): { chat: Chat; working: boolean } | null {

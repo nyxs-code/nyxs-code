@@ -18,10 +18,10 @@ async function shot(page: Page, name: string): Promise<void> {
 const START = { url: "https://github.com/acme/app", branch: "main", unsent: 3, secrets: 2 };
 
 /** Opens the app as `device`, in Spanish. */
-async function open(page: Page, app: (o?: AppOptions) => Promise<void>, server: CloudServer, device: string, opts: { theme?: "dark" | "light"; start?: object | null } = {}): Promise<void> {
+async function open(page: Page, app: (o?: AppOptions) => Promise<void>, server: CloudServer, device: string, opts: { theme?: "dark" | "light"; start?: object | null; repo?: AppOptions["repo"] } = {}): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 });
   await server.serve(page, device);
-  await app({ permissionMode: "acceptEdits" });
+  await app({ permissionMode: "acceptEdits", ...(opts.repo ? { repo: opts.repo } : {}) });
   await server.allow(page);
   await page.evaluate(
     ({ uid, theme, start }) => {
@@ -234,6 +234,90 @@ test("says what the cloud does without a repository, and what its model lacks", 
   await chooseCloud(page);
   await expect(page.getByText("no funciona en la nube. Elige otro modelo.", { exact: false })).toBeVisible();
   await shot(page, "2f-modelo-no-disponible");
+});
+
+test("works with several repositories, and gets another in the middle", async ({ page, app }) => {
+  test.setTimeout(120_000);
+  const repo = { branch: "nyxs/contrato-1a2b", prNumber: 0, ahead: 0, changes: { committed: [], uncommitted: [{ path: "src/contract.ts", added: 6, removed: 2 }] } };
+  await open(page, app, server, "Casa", { start: { ...START, secrets: 0 }, repo });
+  const API = "C:/e2e/api";
+  const WEB = "C:/e2e/web";
+  await page.addInitScript(
+    ({ uid, folders, starts, origin }) => {
+      localStorage.setItem(`optimicer.recentWorkspaces.v1::${uid}`, JSON.stringify(folders));
+      localStorage.setItem("e2e:cloudStarts", JSON.stringify(starts));
+      localStorage.setItem("e2e:origin", origin);
+    },
+    {
+      uid: USER.uid,
+      folders: ["C:/e2e/project", API, WEB],
+      starts: { [API]: { ...START, url: "https://github.com/acme/api", branch: "dev", unsent: 1, secrets: 0 }, [WEB]: { ...START, url: "https://github.com/acme/web", unsent: 0, secrets: 0 } },
+      origin: START.url,
+    },
+  );
+  await page.reload();
+  await chooseCloud(page);
+  const main = page.locator('[data-fold="folder"]');
+  await main.click();
+  const row = (name: string) => page.getByRole("menu").locator(".group", { hasText: `acme/${name}` });
+  await expect(row("api")).toBeVisible();
+  await row("api").hover();
+  await shot(page, "8a-mas-al-pasar");
+  await row("api").getByRole("button", { name: "Añadir api" }).click();
+  await expect(row("app")).toContainText("principal");
+  await row("api").hover();
+  await shot(page, "8b-dos-elegidos");
+  // The focus was in the button that went away.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator('[data-fold="added"]')).toHaveText("api");
+  await expect(page.getByRole("button", { name: "Llevarlos también" })).toHaveCount(2);
+  await shot(page, "8c-avisos");
+  await page.getByRole("status").filter({ hasText: "api:" }).getByRole("button", { name: "Llevarlos también" }).click();
+  await box(page).fill("Cambia el contrato y las dos partes");
+  await box(page).press("Enter");
+  await expect.poll(() => server.cloud.sessions.size).toBe(1);
+  const id = onlySession();
+  const kept = server.cloud.sessions.get(id)!;
+  expect(kept.row).toMatchObject({ repo: { url: START.url, branch: "main" }, repos: [{ url: "https://github.com/acme/api", branch: expect.stringMatching(/^nyxs\/wip-/) }] });
+  reply(id);
+  await expect(page.getByText("El token caducaba", { exact: false })).toBeVisible();
+
+  // Under way: its repositories stay by the box, and that menu adds another.
+  await main.click();
+  await expect(page.getByText("En esta sesión")).toBeVisible();
+  await row("web").hover();
+  await shot(page, "8d-a-mitad");
+  await row("web").getByRole("button", { name: "Añadir web" }).click();
+  await expect.poll(() => kept.row.repos?.map((r) => r.url)).toEqual(["https://github.com/acme/api", "https://github.com/acme/web"]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  // It closed the menu, and stopped nothing.
+  expect(server.cloud.asked(id, "stop")).toHaveLength(0);
+  await expect(page.locator('[data-fold="added"]')).toHaveText(["api", "web"]);
+  const at = (name: string) => ({ url: `https://github.com/acme/${name}`, workspace: `/home/nyxs/projects/${name}`, path: `/home/nyxs/wt/${name}`, branch: "nyxs/s" });
+  server.cloud.event(id, "chat", { set: { repos: [at("api")] } });
+  server.cloud.event(id, "status", { status: "working", detail: "cloning" });
+  await expect(page.locator("[data-fold-box] .animate-spin")).toHaveCount(1);
+  await shot(page, "8e-clonando");
+  server.cloud.event(id, "chat", { set: { repos: [at("api"), at("web")] } });
+  await expect(page.locator("[data-fold-box] .animate-spin")).toHaveCount(0);
+
+  // A Git bar for each, and each one's changes.
+  const pcIs = (state: string) => page.evaluate((s) => (window as unknown as { __E2E__: { cloudPc: (now: object) => Promise<void> } }).__E2E__.cloudPc({ state: s }), state);
+  await pcIs("connected");
+  server.cloud.event(id, "chat", { set: { worktree: { path: "/home/nyxs/wt/app", branch: "nyxs/s" } } });
+  const changes = page.getByRole("button", { name: "Ver cambios" });
+  await expect(changes).toHaveCount(3);
+  await shot(page, "8f-barras-de-git");
+  await changes.nth(1).click();
+  await expect(page.getByText("contract.ts").first()).toBeVisible();
+  await expect(page.locator("aside").getByText("api", { exact: true }).last()).toBeVisible();
+  await shot(page, "8g-cambios-de-api");
+  // Nothing is asked of a computer that sleeps.
+  await pcIs("asleep");
+  server.cloud.setMachine({ state: "asleep", waking: false, detail: null, progress: null });
+  await expect(changes).toHaveCount(0);
 });
 
 test("gives the message back when the changes can't go", async ({ page, app }) => {

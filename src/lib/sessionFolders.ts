@@ -75,6 +75,17 @@ export function removeSessionFolder(key: string, folder: string): void {
   save();
 }
 
+/** All of a session's folders at once, when it isn't the user who picks them: the other repositories of
+ *  one in the cloud. */
+export function setSessionFolders(key: string, folders: readonly string[]): void {
+  const current = sessionFolders(key);
+  if (current.length === folders.length && current.every((f, i) => f === folders[i])) return;
+  const m = load();
+  m.delete(key);
+  if (folders.length) m.set(key, Object.freeze([...folders]));
+  save();
+}
+
 /** A new session takes the folders added to its draft before its first message. */
 export function moveSessionFolders(from: string, to: string): void {
   const folders = sessionFolders(from);

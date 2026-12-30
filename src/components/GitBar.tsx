@@ -29,6 +29,7 @@ import { MergedPrCards } from "@/components/MergedPrCards";
 import { openExternalUrl } from "@/lib/openExternal";
 import { GitPushButton } from "@/components/GitPushButton";
 import { useDiffMode } from "@/lib/gitBase";
+import { repoKey } from "@/lib/cloud/repoKey";
 
 const POLL_MS = 15_000;
 const CI_POLL_MS = 15_000;
@@ -75,6 +76,13 @@ async function readSessionLinks(workspace: string | null, sessionId: string): Pr
     branch: st.legacyBranch && !isMergedPrLink(st.legacyBranch) ? st.legacyBranch : null,
     createdAt: st.createdAt,
   };
+}
+
+/** The ones of one repository; or, for the session's own, the ones that aren't of the others. */
+function linksOf(links: SessionLinks, repo: string | undefined, others: string[]): SessionLinks {
+  if (!repo && !others.length) return links;
+  const at = (pr: SessionPrLink) => `${pr.host}/${pr.repo}`.toLowerCase();
+  return { ...links, prs: links.prs.filter((pr) => (repo ? at(pr) === repo : !others.includes(at(pr)))), branch: repo ? null : links.branch };
 }
 
 const isOpenPr = (pr: BranchPrDetails | null): boolean => pr?.status === "open" || pr?.status === "draft";
@@ -158,8 +166,17 @@ export function GitBar({
   onCreatePr,
   sessionId,
   sessionWorkspace,
+  name,
+  repo,
+  others,
 }: {
   workspace: string | null;
+  /** In a session with several repositories, which has a bar for each: this one's name. */
+  name?: string;
+  /** The address of the one this bar is for, when it isn't the session's own; and the ones of the
+   *  others, for that one's bar. The session's pull requests are each shown in their own. */
+  repo?: string;
+  others?: readonly string[];
   /** The chat's session and the folder it is saved under, to show the PR it opened even when
    *  the folder is checked out on another branch. */
   sessionId?: string;
@@ -187,10 +204,15 @@ export function GitBar({
    *  the state re-renders so polling starts. */
   const linked = useRef<SessionLinks>(NO_LINKS);
   const [hasLinks, setHasLinks] = useState(false);
-  const linkTo = useCallback((links: SessionLinks) => {
-    linked.current = links;
-    setHasLinks(links.prs.length > 0 || !!links.branch);
-  }, []);
+  const othersKey = others?.map(repoKey).join("\n") ?? "";
+  const linkTo = useCallback(
+    (all: SessionLinks) => {
+      const links = linksOf(all, repo && repoKey(repo), othersKey ? othersKey.split("\n") : []);
+      linked.current = links;
+      setHasLinks(links.prs.length > 0 || !!links.branch);
+    },
+    [repo, othersKey],
+  );
 
   const load = useCallback(
     async (withPr: boolean) => {
@@ -372,7 +394,8 @@ export function GitBar({
     if (!cardScope || !mergedPr?.url || !mergedPr.mergedAt) return;
     addMergedPrCard(cardScope, { url: mergedPr.url, number: mergedPr.number, base: mergedPr.base, mergedAt: mergedPr.mergedAt });
   }, [cardScope, mergedPr]);
-  const cards = (
+  // The session's, once: over the bar of its own repository.
+  const cards = repo ? null : (
     <MergedPrCards cards={mergedCards} onDismiss={(urls) => { if (cardScope) dismissMergedPrCards(cardScope, urls); }} />
   );
 
@@ -402,6 +425,7 @@ export function GitBar({
       {/* No PR number in the bar: the session's row in the sidebar already shows it. */}
       {prOpen ? (
         <span className="flex min-w-0 items-center gap-1.5 text-text-200">
+          {name && <span className="shrink-0 text-text-400">{name}</span>}
           <GitPullRequest className={cn("h-4 w-4 shrink-0", prOpen.status === "draft" ? "text-text-400" : "text-green-600 dark:text-green-400")} />
           <span className="shrink-0">{prOpen.base || state.defaultBranch || "main"}</span>
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-text-400" />
@@ -409,12 +433,13 @@ export function GitBar({
         </span>
       ) : unreadPr ? (
         <span className="flex min-w-0 items-center gap-1.5 text-text-200">
+          {name && <span className="shrink-0 text-text-400">{name}</span>}
           <GitPullRequest className="h-4 w-4 shrink-0 text-text-400" />
           <span className="truncate text-text-400">{ghProblemText(unreadPr.problem, t)}</span>
         </span>
       ) : (
         <span className="flex min-w-0 items-center gap-3 text-text-400">
-          <span className="truncate">{baseName(workspace)}</span>
+          <span className="truncate">{name ?? baseName(workspace)}</span>
           <span className="truncate">{state.branch}</span>
         </span>
       )}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Cloud, Laptop, Loader2, Plus, Server, X } from "lucide-react";
 import { openSignIn } from "@/lib/auth";
-import { setCloudChosen, setCloudRepo, useCloudRepo, type CloudPlace } from "@/lib/cloud/cloudPlace";
+import { setAddedRepos, setCloudChosen, setCloudRepo, useCloudRepo, type CloudPlace } from "@/lib/cloud/cloudPlace";
 import { useTranslations } from "@/lib/i18n";
 import { isRemotePath, machineLabel, remoteHostOf, removeMachine, useMachineStatus, useSavedMachines } from "@/lib/remote";
 import { RemoteMachineDialog } from "./RemoteMachineDialog";
@@ -89,6 +89,7 @@ export const MachineSelector: React.FC<{
         if (cloud?.reason === "noRemote") {
             leftFolder.current = workspace ?? null;
             setCloudRepo(null);
+            setAddedRepos([]);
             onSelect?.(null);
         } else goLocal();
     };

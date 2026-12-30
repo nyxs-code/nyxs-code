@@ -7254,6 +7254,12 @@ const t: Translations = {
     useRepo: "{repo} 사용",
     openCloudFolder: "클라우드 폴더 열기…",
     diskFull: "클라우드 컴퓨터의 디스크가 가득 찼습니다. 계속하려면 이 세션의 터미널을 열어 필요 없는 것을 삭제하세요.",
+    mainRepo: "기본",
+    addNamed: "{name} 추가",
+    addRepository: "저장소 추가",
+    inThisSession: "이 세션",
+    addFromProjects: "내 프로젝트에서 추가",
+    tooManyRepos: "세션 하나에 저장소를 최대 {n}개까지 둘 수 있습니다.",
   },
   videoApp: {
     title: "어떤 영상을 만들고 싶나요?",

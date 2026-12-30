@@ -120,7 +120,11 @@ interface Outgoing {
 export interface UnmadeFrom {
   workspace: string;
   branch?: string;
+  /** The same of its other repositories. */
+  more?: { workspace: string; branch: string }[];
 }
+/** What is only known once everything is ready to go: where each repository starts. */
+export type StartRepos = Pick<NewCloudSession, "repo" | "repos">;
 /** A message for a session that was never made. */
 export interface UnmadeMessage {
   from: UnmadeFrom;
@@ -132,7 +136,7 @@ interface Sending extends Outgoing {
   from?: UnmadeFrom;
   /** What has to be done before it is sent, which says where the session starts. Until then it is kept
    *  on disk as unmade, to go back to its box: sent without it, it would be another session. */
-  prepare?: () => Promise<CloudRepo | undefined>;
+  prepare?: () => Promise<StartRepos | undefined>;
   inFlight?: boolean;
   /** Taken back while it was on its way. */
   withdrawn?: boolean;
@@ -344,6 +348,7 @@ export class CloudSessions {
         preview: null,
         model: message.model ?? null,
         repo: create.repo ?? null,
+        repos: create.repos ?? [],
         branch: null,
         folder: typeof create.settings.folder === "string" ? create.settings.folder : null,
         archived: false,
@@ -949,13 +954,19 @@ export class CloudSessions {
 
   /** Starts a session with its first message. Resolves when the server has it, or when it takes too
    *  long to know; rejects when it refused it, and then there is no such session. */
-  create(session: NewCloudSession, message: CloudMessage, prepare?: () => Promise<CloudRepo | undefined>, from?: UnmadeFrom): Promise<void> {
+  create(session: NewCloudSession, message: CloudMessage, prepare?: () => Promise<StartRepos | undefined>, from?: UnmadeFrom): Promise<void> {
     return this.push({ session: session.id, create: session, message, at: Date.now(), prepare, from });
   }
 
   /** Sends a message. Resolves as `create`; rejects when the server refused it. */
   send(session: string, message: CloudMessage): Promise<void> {
     return this.gone.has(session) ? Promise.reject(deleted()) : this.push({ session, message, at: Date.now() });
+  }
+
+  /** Gives a session one more repository. Rejects when the server didn't take it. */
+  async addRepo(session: string, repo: CloudRepo): Promise<void> {
+    this.takeRow((await this.api.addRepo(session, repo)).session);
+    this.changed(session);
   }
 
   /** Tries again one that was refused. */
@@ -1050,8 +1061,8 @@ export class CloudSessions {
       this.changed(one.session);
     };
     try {
-      const repo = await prepare();
-      one.create = { ...one.create!, ...(repo ? { repo } : {}) };
+      const repos = await prepare();
+      one.create = { ...one.create!, ...repos };
     } catch (e) {
       const { settle } = one;
       drop(e);

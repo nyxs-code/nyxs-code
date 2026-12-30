@@ -1,7 +1,8 @@
-// Where a cloud session works: its repository, cloned once per computer in `~/projects/<name>`, and a
-// worktree of its own. Nothing here pushes or opens pull requests: that is the user's or the agent's.
+// Where a cloud session works: its repositories, cloned once per computer in `~/projects/<name>`, and a
+// worktree of its own in each. Nothing here pushes or opens pull requests: that is the user's or the agent's.
 import { CloudGitError, GIT_AUTH, tauriExec, type CloudExec, type ExecResult } from "@/cloudWorkerGit";
 import { invoke } from "@/lib/ipc";
+import type { SessionRepo } from "@/lib/chatStore";
 import { createSessionWorktree } from "@/lib/worktree";
 import { allowWorkspaceAccess } from "@/lib/workspace";
 import type { Place } from "./journal";
@@ -145,7 +146,6 @@ async function folderPlace(session: string, folder: string, start: SessionStart,
 }
 
 export async function placeFor(session: string, start: SessionStart, signal: AbortSignal, deps: RepoDeps = tauriRepoDeps): Promise<Place> {
-  const { exec } = deps;
   if (!start.repo?.url) {
     const folder = start.settings?.folder;
     if (typeof folder === "string" && folder) return folderPlace(session, folder, start, deps);
@@ -153,7 +153,37 @@ export async function placeFor(session: string, start: SessionStart, signal: Abo
     await deps.allow(workspace);
     return { workspace };
   }
-  const { url, branch: wanted } = start.repo;
+  return repoPlace(session, start.repo, start, signal, deps);
+}
+
+/** The other repositories the session works with. One that can't be had doesn't keep the session from
+ *  working in the rest: it is left out, with why. */
+export async function morePlaces(
+  session: string,
+  wanted: NonNullable<SessionStart["repos"]>,
+  start: SessionStart,
+  signal: AbortSignal,
+  deps: RepoDeps = tauriRepoDeps,
+): Promise<{ repos: SessionRepo[]; failed: { url: string; why: string }[] }> {
+  const repos: SessionRepo[] = [];
+  const failed: { url: string; why: string }[] = [];
+  // One after another: a session has only one folder to clone into.
+  for (const repo of wanted) {
+    signal.throwIfAborted();
+    try {
+      const { workspace, worktree } = await repoPlace(session, repo, start, signal, deps);
+      repos.push({ url: repo.url, workspace, path: worktree?.path ?? workspace, ...(worktree ? { branch: worktree.branch } : {}) });
+    } catch (err) {
+      signal.throwIfAborted();
+      failed.push({ url: repo.url, why: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return { repos, failed };
+}
+
+async function repoPlace(session: string, repo: NonNullable<SessionStart["repo"]>, start: SessionStart, signal: AbortSignal, deps: RepoDeps): Promise<Place> {
+  const { exec } = deps;
+  const { url, branch: wanted } = repo;
   const workspace = await inLine(repoKey(url), () => cloned(session, url, deps, signal));
   await deps.allow(workspace);
   await author(workspace, start, exec);

@@ -7288,6 +7288,12 @@ const t: Translations = {
     useRepo: "Usar {repo}",
     openCloudFolder: "Abrir una carpeta de la nube…",
     diskFull: "El disco de tu ordenador en la nube está lleno. Abre el Terminal de esta sesión y borra lo que no necesites para seguir.",
+    mainRepo: "principal",
+    addNamed: "Añadir {name}",
+    addRepository: "Añadir repositorio",
+    inThisSession: "En esta sesión",
+    addFromProjects: "Añadir de tus proyectos",
+    tooManyRepos: "Una sesión admite hasta {n} repositorios.",
   },
   videoApp: {
     title: "¿Qué vídeo quieres hacer?",

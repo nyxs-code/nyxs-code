@@ -36,6 +36,8 @@ class Pc {
   /** The ones that were in the cloud before this PC asked. */
   already: string[] = [];
   trees = new Set<string>();
+  /** And the pushes of one folder alone. */
+  pushFailsIn: string | null = null;
   pushFails: string | null = null;
   fetchFails: string | null = null;
   /** The disk is full: the next ones of these fail. */
@@ -66,15 +68,16 @@ class Pc {
     },
     device: () => "Casa",
     deviceId: () => "pc-1",
-    carry: async (_ws, branch) => {
+    carry: async (ws, branch) => {
+      if (this.pushFailsIn === ws) throw new Error("denied");
       if (this.holdPush) await new Promise<void>((r) => (this.pushing = r));
       if (this.pushFails) throw new Error(this.pushFails);
       this.carried.push(branch);
     },
     uncarry: async (_ws, branch) => void this.uncarried.push(branch),
-    place: async ({ session, branch }) => {
+    place: async ({ workspace, session, branch }) => {
       if (this.fetchFails) throw new Error(this.fetchFails);
-      const path = `/wt/${session}`;
+      const path = workspace === "/code/app" ? `/wt/${session}` : `/wt${workspace}/${session}`;
       this.trees.add(path);
       return { path, branch };
     },
@@ -248,6 +251,63 @@ describe("continuing in the cloud", () => {
     await until(() => pc.rested());
     expect(pc.moved.get("local-1")).toBe("cloud-1");
     expect(aliveThere()).toEqual(["cloud-1"]);
+  });
+});
+
+describe("a session with several repositories", () => {
+  const [APP, API, WEB] = ["app", "api", "web"].map((name) => `https://github.com/acme/${name}`);
+  const out = () =>
+    pc.crossings.out(
+      {
+        id: "cloud-1", local: "local-1", workspace: "/code/app", home: "/code/app", branch: "nyxs/wip-x",
+        session: { title: "El login", settings: {}, repo: { url: APP }, repos: [{ url: API }, { url: WEB, branch: "main" }] },
+        more: [{ url: API, workspace: "/code/api", branch: "nyxs/wip-y" }, { url: WEB, workspace: "/code/web" }],
+      },
+      HISTORY,
+    );
+
+  it("goes with the changes of each in a branch of its own", async () => {
+    await out();
+    await until(() => expect(pc.moved.get("local-1")).toBe("cloud-1"));
+    expect(net.cloud.sessions.get("cloud-1")!.row).toMatchObject({ repo: { url: APP, branch: "nyxs/wip-x" }, repos: [{ url: API, branch: "nyxs/wip-y" }, { url: WEB, branch: "main" }] });
+    expect(pc.carried).toEqual(["nyxs/wip-x", "nyxs/wip-y"]);
+    await until(() => pc.rested());
+  });
+
+  it("takes back the ones that went when another can't", async () => {
+    pc.pushFailsIn = "/code/api";
+    await out();
+    await until(() => expect(pc.failures).toMatchObject([{ code: "push", url: API }]));
+    expect(pc.uncarried).toEqual(["nyxs/wip-x"]);
+    expect(net.cloud.requests).toEqual([]);
+    pc.rested();
+  });
+
+  const back = () =>
+    pc.crossings.back({ id: "h1", session: "cloud-1", title: "El login", repo: { url: APP }, workspace: "/code/app", more: [{ url: API, workspace: "", cloneIn: "/other" }], after: 0, local: "local-2" });
+  const HANDED = { branch: "nyxs/s", sha: "abc", left: 0, history: HISTORY, repos: [{ url: `${API}.git`, branch: "nyxs/s", sha: "def" }] };
+
+  it("comes back with a worktree in each, cloning what isn't here", async () => {
+    await out();
+    await until(() => pc.rested());
+    await back();
+    await until(() => expect(net.cloud.sessions.get("cloud-1")!.row.handoff).toBeTruthy());
+    expect(pc.clones).toEqual([API]);
+    net.cloud.handed("cloud-1", HANDED);
+    await until(() => expect(pc.brought).toHaveLength(1));
+    expect(pc.brought[0].chat).toMatchObject({ worktree: { path: "/wt/local-2" }, repos: [{ workspace: "/other/app", path: "/wt/other/app/local-2", branch: "nyxs/s" }] });
+    expect(pc.trees.size).toBe(2);
+    await until(() => pc.rested());
+  });
+
+  it("names the repository the cloud couldn't push, and leaves nothing here", async () => {
+    await out();
+    await until(() => pc.rested());
+    await back();
+    await until(() => expect(net.cloud.sessions.get("cloud-1")!.row.handoff).toBeTruthy());
+    net.cloud.handed("cloud-1", { error: "denied", detail: "403", url: API });
+    await until(() => expect(pc.failures).toMatchObject([{ kind: "in", code: "denied", url: API }]));
+    expect([pc.trees.size, aliveThere()]).toEqual([0, ["cloud-1"]]);
   });
 });
 

@@ -392,6 +392,27 @@ describe("a session that goes to a computer of the user's", () => {
     expect(server.view("s1")).toMatchObject({ status: "done", preview: "Here." });
   });
 
+  it("sends the work of each of its repositories, or says which one couldn't go", async () => {
+    let denied = true;
+    const r = start({
+      app: {
+        handOff: async (place, branch) =>
+          denied && place.workspace.endsWith("api") ? { error: "denied", detail: "403" } : { branch, sha: (place.workspace.endsWith("api") ? "d" : "c").repeat(40), left: 1 },
+      },
+    });
+    r.connect();
+    const api = "https://github.com/acme/api";
+    server.say("s1", "m1", "Work", { start: { title: "First words", settings: {}, ...repo, repos: [{ url: api }] } });
+    await until(quiet(server, r), "the turn");
+    take("h1");
+    await until(quiet(server, r), "the first try");
+    expect(server.view("s1").handoff).toEqual({ id: "h1", error: "denied", detail: "403", url: api });
+    denied = false;
+    take("h2");
+    await until(quiet(server, r), "the second");
+    expect(server.view("s1").handoff).toMatchObject({ sha: "c".repeat(40), left: 2, repos: [{ url: api, branch: "nyxs/s1", sha: "d".repeat(40) }] });
+  });
+
   it("a push that can't be says why and leaves the session as it was", async () => {
     let says: "rejected" | "denied" | "offline" | null = "rejected";
     const r = start({ app: { handOff: async (_f, branch) => (says ? { error: says, detail: "because" } : { branch, sha: "c".repeat(40), left: 0 }) } });

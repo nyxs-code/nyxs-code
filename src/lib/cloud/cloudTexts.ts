@@ -1,5 +1,6 @@
 import { PROVIDERS } from "@/lib/models";
 import type { Translations } from "@/locales/types";
+import { MAX_REPOS } from "./cloudPlace";
 import type { CloudSendFailure } from "./cloudSend";
 import type { CloudOpenSession } from "./cloudSessions";
 import type { Crossing, CrossingFailure } from "./crossings";
@@ -28,6 +29,8 @@ export function refusalText(code: string, t: Texts, limit?: number): string {
     case "cloud_disabled":
     case "not_allowed":
       return t.notForYou;
+    case "too_many_repos":
+      return t.tooManyRepos.replace("{n}", String(limit ?? MAX_REPOS));
     case "read_only":
       return t.wiped;
     case "github_private":

@@ -230,6 +230,11 @@ export function startHost(disk: Disk, server: FakeServer, { step = () => {}, app
   const saves: Chat[] = [];
   const app: HostApp = {
     place: async (session) => ({ workspace: "/home/nyxs/projects/app", worktree: { path: `/home/nyxs/wt/${session}`, branch: `nyxs/${session}` } }),
+    placeMore: async (session, wanted) => ({
+      repos: wanted.map(({ url }) => ({ url, workspace: `/home/nyxs/projects/${url.split("/").at(-1)}`, path: `/home/nyxs/wt/${url.split("/").at(-1)}/${session}`, branch: `nyxs/${session}` })),
+      failed: [],
+    }),
+    folders: () => {},
     load: async (_ws, session) => {
       const text = disk.chats.get(session);
       return text ? (JSON.parse(text) as Chat) : null;

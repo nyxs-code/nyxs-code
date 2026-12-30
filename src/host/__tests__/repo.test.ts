@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { CloudExec } from "@/cloudWorkerGit";
-import { folderName, placeFor, repoKey, type RepoDeps } from "../repo";
+import { folderName, morePlaces, placeFor, repoKey, type RepoDeps } from "../repo";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "nyxs-host-repo-"));
 const remotes = path.join(root, "remotes");
@@ -44,7 +44,7 @@ const deps = (): RepoDeps => ({
     return dir;
   },
   worktree: async (ws, session, branch, base) => {
-    const dir = path.join(root, "worktrees", path.basename(projects), session);
+    const dir = path.join(root, "worktrees", path.basename(projects), path.basename(ws), session);
     await git(ws, "worktree", "add", "--no-track", "-b", branch, dir, base);
     return { path: dir, branch };
   },
@@ -171,6 +171,18 @@ describe("a session's folder", () => {
     expect(fs.existsSync(plain.workspace)).toBe(true);
     const empty = await place("s2", { repo: { url: await remote("acme/empty", "") } });
     expect(empty).toEqual({ workspace: path.join(projects, "empty") });
+  });
+
+  it("the other repositories: a worktree in each on the same branch, without the ones that can't be had", async () => {
+    const lib = await remote("acme/more", "m.txt");
+    const start = { repo: { url: app }, repos: [{ url: lib }], branch: "nyxs/both-s1" };
+    const own = await place("s1", start);
+    const { repos, failed } = await morePlaces("s1", [{ url: address("acme/none") }, { url: lib }], start, new AbortController().signal, deps());
+    expect(failed).toEqual([{ url: address("acme/none"), why: expect.stringContaining("Couldn't clone") }]);
+    expect(repos).toMatchObject([{ url: lib, workspace: path.join(projects, "more"), branch: "nyxs/both-s1" }]);
+    expect(repos[0].path).not.toBe(own.worktree!.path);
+    expect(fs.existsSync(path.join(repos[0].path, "m.txt"))).toBe(true);
+    expect(await git(repos[0].path, "rev-parse", "--abbrev-ref", "HEAD")).toBe("nyxs/both-s1");
   });
 
   it("says why it couldn't", async () => {

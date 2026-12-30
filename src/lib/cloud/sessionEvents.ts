@@ -40,11 +40,19 @@ export type CloudFile = { fid: string; name: string; mime: string; size: number 
  * with the whole conversation (sessionHistory.ts), when it isn't too large.
  */
 export type SessionHandoff =
-  | { id: string; branch?: string; sha?: string; left?: number; history?: string }
-  | { id: string; error: "rejected" | "denied" | "offline" | "failed"; detail?: string }
+  | { id: string; branch?: string; sha?: string; left?: number; history?: string; repos?: HandedRepo[] }
+  /** `url`: of the repository that couldn't be, when it isn't the session's own. */
+  | { id: string; error: "rejected" | "denied" | "offline" | "failed"; detail?: string; url?: string }
   /** The agent committed files that look like they hold keys (`files` has the first of `total`):
    *  nothing is sent until it is asked for again with `allowSecrets`. */
-  | { id: string; error: "secrets_committed"; files: string[]; total: number };
+  | { id: string; error: "secrets_committed"; files: string[]; total: number; url?: string };
+
+/** Where the work in one of the session's other repositories went. */
+export interface HandedRepo {
+  url: string;
+  branch: string;
+  sha: string;
+}
 
 /** What fills the conversation's context. Only its computer can measure it: Claude Code runs there. */
 export interface SessionContext {
@@ -66,6 +74,7 @@ const CHAT_FIELDS = [
   "usageTotals",
   "goal",
   "worktree",
+  "repos",
   "model",
   "effort",
   "permissionMode",

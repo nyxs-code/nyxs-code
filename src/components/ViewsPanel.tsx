@@ -17,6 +17,7 @@ import { PanelBar, type BarTab } from "./panel/PanelBar";
 import { PanelActionsSlot } from "./panel/panelSlot";
 import { PanelLauncher } from "./panel/ViewList";
 import { VIEW_ICONS, viewLabel } from "./panel/viewItems";
+import { useDiffRepo } from "@/lib/diffRepo";
 
 // Loaded the first time they open, not at start-up (the terminal brings xterm, Files the 3D
 // viewer). Changes stays in the main bundle: it must open at once.
@@ -97,6 +98,7 @@ const nothing = () => {};
 function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onCloseView, onPrepareView, onMinimizeView, onRequestClosed, started = false, plan, workspace, previews, activePreviewSlot, diffFocus, onRequestDevServer, onAddServer, onPickElement, onAttachImage, chatId, onMaximizedChange, sideChat }: ViewsPanelProps) {
   const t = useTranslations();
   const panelVisual = usePanelVisual();
+  const diffRepo = useDiffRepo(workspace);
   const asideRef = useRef<HTMLElement>(null);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   // The width the user chose, which a window too small for it doesn't change: it comes back once
@@ -338,7 +340,7 @@ function ViewsPanelView({ open, views, front: asked, onOpenView = nothing, onClo
       case "background":
         return <BackgroundTasksView sessionId={chatId} workspace={workspace} />;
       case "diff":
-        return <DiffPanel workspace={workspace} focus={diffFocus} />;
+        return <DiffPanel workspace={diffRepo?.dir ?? workspace} repo={diffRepo?.name} focus={diffFocus} />;
       case "plan":
         return <PlanView plan={plan} />;
       case "sidechat":

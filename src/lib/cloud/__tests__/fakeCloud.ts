@@ -145,7 +145,7 @@ export class FakeCloud {
   }
 
   /** The computer's word about a handoff. */
-  handed(session: string, data: { branch?: string; sha?: string; left?: number; history?: string; error?: string; detail?: string; files?: string[]; total?: number }): void {
+  handed(session: string, data: { branch?: string; sha?: string; left?: number; history?: string; error?: string; detail?: string; files?: string[]; total?: number; url?: string; repos?: { url: string; branch: string; sha: string }[] }): void {
     const kept = this.sessions.get(session)!;
     const { handoff } = kept.row;
     if (!handoff) return;
@@ -181,6 +181,14 @@ export class FakeCloud {
       return file ? new Response(new Blob([file.data], { type: file.type }), { headers: { "Content-Type": file.type } }) : fail(404, "not_found");
     }
     if (what === "handoff") return this.handoff(kept, method, which, body);
+    if (what === "repos") {
+      const has = [kept.row.repo, ...(kept.row.repos ?? [])].some((r) => r?.url === body.url);
+      if (!has) {
+        kept.row.repos = [...(kept.row.repos ?? []), body as unknown as CloudRepo];
+        this.touch(kept, false);
+      }
+      return json(200, { session: this.rowOf(kept) });
+    }
     if (what === "messages" && method === "POST" && kept.row.handoff) return fail(409, "handing_off", { device: kept.row.handoff.device });
     if (what === "messages" && method === "POST" && kept.row.readOnly) return fail(409, "read_only");
     if (what === "messages" && method === "POST") return this.put(kept, body);
@@ -228,6 +236,7 @@ export class FakeCloud {
         preview: null,
         model: null,
         repo: (body.repo as CloudRepo) ?? null,
+        repos: (body.repos as CloudRepo[]) ?? [],
         branch: body.repo ? `nyxs/${id}` : null,
         archived: false,
         questions: [],

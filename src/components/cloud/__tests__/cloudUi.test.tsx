@@ -22,18 +22,19 @@ vi.mock("@tauri-apps/plugin-http", () => ({
 vi.mock("@/lib/auth", async (load) => ({ ...(await load<object>()), getToken: async () => "tok", checkSession: async () => {}, isSessionEnded: () => back.ended }));
 vi.mock("@/lib/ipc", async (load) => ({
   ...(await load<object>()),
-  invoke: async (cmd: string) => (cmd === "cloud_repo_start" ? back.start : cmd === "worktree_supported" ? true : cmd === "git_remote_urls" ? ["https://github.com/acme/app"] : null),
+  invoke: async (cmd: string, args: { workspace?: string; folders?: string[] }) => (cmd === "cloud_repo_start" ? back.start && (args.workspace === "/code/api" ? { ...back.start, url: "https://github.com/acme/api" } : back.start) : cmd === "worktree_supported" ? true : cmd === "git_remote_urls" ? args.folders!.map((f) => `https://github.com/acme/${f.split("/").at(-1)}`) : null),
 }));
 vi.mock("@/lib/cloud/useCloudSync", () => ({ useCloudSyncState: () => ({ items: back.items, ledger: { pending: {} } }) }));
 vi.mock("@/lib/cloud/deviceName", async (load) => ({ ...(await load<object>()), deviceName: () => "Casa", useDeviceName: () => "Casa" }));
 vi.mock("@/lib/fsWatch", async (load) => ({ ...(await load<object>()), subscribeSourceChange: () => () => {} }));
 
 const { WorkspaceChips, LockedMachineChip } = await import("@/components/ui/chat-input/WorkspaceChips");
+const { SessionRepos } = await import("@/components/ui/chat-input/SessionRepos");
 const { SessionMenu } = await import("@/components/sidebar/SessionMenu");
 const { CloudStartNotices } = await import("@/components/cloud/CloudStartNotices");
 const { CloudTail } = await import("@/components/cloud/CloudTail");
 const { CloudPresence } = await import("@/components/cloud/CloudPresence");
-const { resetCloudPlace, useCloudPlace, isCarrying } = await import("@/lib/cloud/cloudPlace");
+const { resetCloudPlace, setAddedRepos, useCloudPlace, isCarrying } = await import("@/lib/cloud/cloudPlace");
 const { CloudSessions } = await import("@/lib/cloud/cloudSessions");
 const { cloudSessionsApi } = await import("@/lib/cloud/cloudSessionsApi");
 const { setCloudSessions } = await import("@/lib/cloud/cloudAccount");
@@ -76,11 +77,11 @@ afterEach(() => {
   setCloudSessions(null);
 });
 
-function NewSession({ workspace = WS as string | null, model = "anthropic:claude-sonnet-5-5", onSelect = (_path: string | null) => {} }) {
+function NewSession({ workspace = WS as string | null, model = "anthropic:claude-sonnet-5-5", onSelect = (_path: string | null) => {}, recent = [WS] }) {
   const place = useCloudPlace(workspace);
   return (
     <CloudStartNotices workspace={workspace} place={place} model={model} settings={settings} setSettings={() => {}} onConnectProvider={() => {}} onAddGithubToken={addToken}>
-      {() => <WorkspaceChips workspace={workspace} recentWorkspaces={[WS]} onSelect={onSelect} cloud={place} />}
+      {() => <WorkspaceChips workspace={workspace} recentWorkspaces={recent} onSelect={onSelect} cloud={place} />}
     </CloudStartNotices>
   );
 }
@@ -110,18 +111,21 @@ describe("choosing the cloud for a new session", () => {
   });
 
   /** The box with a folder that changes as the user picks, as the app's. */
-  function Picking({ from }: { from: string | null }) {
+  function Picking({ from, recent }: { from: string | null; recent?: string[] }) {
     const [workspace, setWorkspace] = useState(from);
-    return <NewSession workspace={workspace} onSelect={setWorkspace} />;
+    return <NewSession workspace={workspace} onSelect={setWorkspace} {...(recent ? { recent } : {})} />;
   }
 
   it("starts from scratch from a folder without a remote, and comes back to it", async () => {
     back.start = null;
+    // Of the session before: it isn't from scratch with them.
+    setAddedRepos([{ url: "https://github.com/acme/web" }]);
     const user = userEvent.setup();
     render(<Picking from={WS} />);
     await offered();
     await openMenu(user);
     await user.click(await screen.findByText(t.startsFromScratch));
+    expect(screen.queryByText("web")).toBeNull();
     expect(await screen.findByRole("button", { name: tr.chatInput.startFromScratch })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "app" })).toBeNull();
     await openMenu(user, new RegExp(t.name));
@@ -157,6 +161,49 @@ describe("choosing the cloud for a new session", () => {
     resetCloudPlace();
     render(<Picking from={null} />);
     expect(await screen.findByRole("button", { name: "api" })).toBeTruthy();
+  });
+
+  it("adds other repositories, makes one of them the main one and takes them away", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Picking from={WS} recent={[WS, "/code/api"]} />);
+    await offered();
+    await openMenu(user);
+    await user.click(screen.getByRole("button", { name: t.name }));
+    await user.click(await screen.findByRole("button", { name: "app" }));
+    const add = t.addNamed.replace("{name}", "api");
+    expect(screen.queryByRole("button", { name: t.addNamed.replace("{name}", "app") })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: add }));
+    // The menu stays, to add more.
+    expect(screen.getByRole("menuitemcheckbox", { name: /acme\/api/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemradio", { name: /acme\/app/ }).textContent).toContain(t.mainRepo);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: t.carry })).toHaveLength(2));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: /acme\/api/ }));
+    expect(await screen.findByRole("button", { name: "api" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: tr.chatInput.removeFolder.replace("{name}", "app") })).toBeTruthy();
+    unmount();
+    resetCloudPlace();
+    render(<Picking from="/code/api" recent={[WS, "/code/api"]} />);
+    await user.click(await screen.findByRole("button", { name: tr.chatInput.removeFolder.replace("{name}", "app") }));
+    expect(screen.queryByText("app")).toBeNull();
+  });
+
+  it("adds one to a session under way, and shows the ones it has", async () => {
+    const user = userEvent.setup();
+    await offeredHere();
+    await store.create({ id: "s1", title: "x", settings: {}, repo: { url: "https://github.com/acme/app" } }, { id: "m1", text: "hola" });
+    render(<SessionRepos id="s1" recentWorkspaces={[WS, "/code/api"]} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "app" }).hasAttribute("disabled")).toBe(false));
+    await user.click(screen.getByRole("button", { name: "app" }));
+    expect(screen.getByRole("menuitemcheckbox", { name: /acme\/app/ }).textContent).toContain(t.mainRepo);
+    await user.click(await screen.findByRole("button", { name: t.addNamed.replace("{name}", "api") }));
+    await waitFor(() => expect(back.cloud.sessions.get("s1")!.row.repos).toEqual([{ url: "https://github.com/acme/api" }]));
+    await waitFor(() => expect(screen.getByRole("menuitemcheckbox", { name: /acme\/api/ }).getAttribute("aria-checked")).toBe("true"));
+    // It may have the agent's work: it can't be taken away.
+    expect(screen.queryByRole("button", { name: tr.chatInput.removeFolder.replace("{name}", "api") })).toBeNull();
+    back.cloud.refuse.push({ match: /repos$/, answer: () => new Response(JSON.stringify({ error: "too_many_repos", limit: 10 }), { status: 429 }) });
+    await user.type(screen.getByRole("textbox", { name: tr.github.searchRepos }), "https://github.com/acme/web");
+    await user.keyboard("{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toBe(t.tooManyRepos.replace("{n}", "10"));
   });
 
   it("signs in from it when the session ended", async () => {

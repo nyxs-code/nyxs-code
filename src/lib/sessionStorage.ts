@@ -50,6 +50,7 @@ export interface SessionMeta extends ProjectSessionFields {
   model?: string;
   permissionMode?: Chat["permissionMode"];
   worktree?: Chat["worktree"];
+  repos?: Chat["repos"];
   worktreePending?: Chat["worktreePending"];
   environmentId?: string;
   parentId?: string;
@@ -92,6 +93,7 @@ export interface SessionSummary extends ProjectSessionFields {
   prBranch?: string;
   prPushed?: boolean;
   worktree?: Chat["worktree"];
+  repos?: Chat["repos"];
   /** The session that started this one (see Chat.parentId). */
   parentId?: string;
   wrapUp?: WrapUpStatus;
@@ -253,6 +255,7 @@ function metaFromChat(chat: Chat, createdAt: number, now: number): SessionMeta {
     model: chat.model,
     permissionMode: chat.permissionMode,
     worktree: chat.worktree,
+    repos: chat.repos,
     worktreePending: chat.worktree ? undefined : chat.worktreePending,
     environmentId: chat.environmentId,
     parentId: chat.parentId,
@@ -690,6 +693,7 @@ async function loadSession(
     model: m?.model,
     permissionMode: m?.permissionMode,
     worktree: m?.worktree,
+    repos: m?.repos,
     worktreePending: m?.worktree ? undefined : m?.worktreePending,
     environmentId: m?.environmentId,
     parentId: m?.parentId,
@@ -809,6 +813,7 @@ function summaryOf(s: RawSummary): SessionSummary {
   let prPushed = false;
   let archivedAt: number | undefined;
   let worktree: Chat["worktree"];
+  let repos: Chat["repos"];
   let parentId: string | undefined;
   let wrapUp: WrapUpStatus | undefined;
   let usageTotals: TokenTotals | undefined;
@@ -826,6 +831,7 @@ function summaryOf(s: RawSummary): SessionSummary {
       prPushed = m.prPushed === true;
       archivedAt = m.archivedAt;
       worktree = m.worktree;
+      repos = Array.isArray(m.repos) && m.repos.length ? m.repos : undefined;
       parentId = m.parentId;
       wrapUp = wrapUpStatusOf(m.wrapUp);
       usageTotals = readTotals(m.usageTotals);
@@ -849,6 +855,7 @@ function summaryOf(s: RawSummary): SessionSummary {
     prPushed,
     archivedAt,
     worktree,
+    ...(repos ? { repos } : {}),
     parentId,
     wrapUp,
     ...(usageTotals ? { usageTotals } : {}),

@@ -20,6 +20,8 @@ export interface CloudSessionRow {
   preview: string | null;
   model: CloudModel | null;
   repo: CloudRepo | null;
+  /** The others it works with. Missing from a server of before them. */
+  repos?: CloudRepo[];
   branch: string | null;
   /** The folder of its computer it was started in, when it wasn't from a repository. */
   folder?: string | null;
@@ -102,6 +104,8 @@ export interface NewCloudSession {
   id: string;
   title: string;
   repo?: CloudRepo;
+  /** The others it works with. */
+  repos?: CloudRepo[];
   /** Without any key (cloudSessionSettings.ts). */
   settings: Record<string, unknown>;
 }
@@ -118,6 +122,8 @@ export interface CloudSessionsApi {
   stop: (session: string, device: string) => Promise<void>;
   answer: (session: string, question: string, answers: AskAnswer[], device: string) => Promise<void>;
   patch: (session: string, patch: { title?: string; archived?: boolean }) => Promise<{ session: CloudSessionRow }>;
+  /** Gives it one more repository, which its computer gets with the next message. */
+  addRepo: (session: string, repo: CloudRepo) => Promise<{ session: CloudSessionRow }>;
   remove: (session: string) => Promise<void>;
   file: (session: string, file: string) => Promise<Blob>;
   /** One connection: `onFrames` until it ends. Rejects when it can't be opened. */
@@ -187,6 +193,7 @@ export const cloudSessionsApi: CloudSessionsApi = {
   stop: (session, device) => call(`${at(session)}/stop`, { method: "POST", body: { device } }),
   answer: (session, question, answers, device) => call(`${at(session)}/answer`, { method: "POST", body: { question, answers, device } }),
   patch: (session, patch) => call(at(session), { method: "PATCH", body: patch }),
+  addRepo: (session, repo) => call(`${at(session)}/repos`, { method: "POST", body: { ...repo } }),
   remove: (session) => call(at(session), { method: "DELETE" }),
   file: async (session, file) => (await raw(`${at(session)}/files/${encodeURIComponent(file)}`, new AbortController().signal)).blob(),
   stream,

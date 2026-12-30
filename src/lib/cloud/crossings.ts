@@ -1,9 +1,10 @@
-import type { Chat } from "@/lib/chatStore";
+import type { Chat, SessionRepo } from "@/lib/chatStore";
 import { CloudError } from "./cloudApi";
 import type { CloudCopies } from "./cloudCopies";
 import { isGone, isRefusal } from "./cloudSessions";
 import type { CloudMessage, CloudRepo, CloudSessionRow, NewCloudSession } from "./cloudSessionsApi";
-import { applyEvent, emptyView, type SessionView, type StoredEvent } from "./sessionEvents";
+import { repoKey } from "./repoKey";
+import { applyEvent, emptyView, type HandedRepo, type SessionView, type StoredEvent } from "./sessionEvents";
 import type { HistoryImage } from "./sessionHistory";
 import type { SseFrame } from "./sse";
 
@@ -21,6 +22,13 @@ import type { SseFrame } from "./sse";
 /** What the line of state says. */
 export type CrossingStep = "carrying" | "passing" | "cloning" | "saving" | "fetching";
 
+/** Another repository of a session that goes to the cloud; `branch`, when it has changes to take. */
+export interface OutRepo {
+  url: string;
+  workspace: string;
+  branch?: string;
+}
+
 interface OutPassage {
   kind: "out";
   /** The cloud session's id, if it comes to be. */
@@ -32,6 +40,8 @@ interface OutPassage {
   home: string;
   /** Where the user's changes went, to take it away if it comes to nothing. */
   branch?: string;
+  /** The same of the other repositories it works with. */
+  more?: OutRepo[];
   /** The first line of what is sent. Missing while the changes go: nothing was asked yet. */
   head?: NewCloudSession & { device: string; handoffFrom: string };
   /** The server has it, as this session: there is no way back, only this PC's part is left. */
@@ -47,6 +57,15 @@ export interface HandedOver {
   left?: number;
   /** The conversation with the model's own context; missing when it doesn't fit. */
   history?: string;
+  /** Where the work in its other repositories went. */
+  repos?: HandedRepo[];
+}
+
+/** This PC's folder of another repository of the session, or where to clone it. */
+export interface InRepo {
+  url: string;
+  workspace: string;
+  cloneIn?: string;
 }
 
 interface InPassage {
@@ -60,6 +79,8 @@ interface InPassage {
   workspace: string;
   /** The folder to clone the repository in: there is no `workspace` until then. */
   cloneIn?: string;
+  /** The same of its other repositories. */
+  more?: InRepo[];
   /** The user knows that its commits have files that look like they hold keys. */
   allowSecrets?: boolean;
   /** The session's last event when it was asked for: the answer comes after it. */
@@ -68,6 +89,8 @@ interface InPassage {
   local: string;
   handed?: HandedOver;
   worktree?: { path: string; branch: string };
+  /** The ones of the other repositories, as they are made. */
+  repos?: (SessionRepo & { branch: string; sha: string })[];
   /** Everything is here; what is left is the server's word. */
   ready?: boolean;
   /** The server said it's this PC's. With the messages the computer hadn't read. */
@@ -164,15 +187,21 @@ const codeOf = (e: unknown) => (e instanceof CloudError ? e.code : undefined);
 /** It isn't this PC's to take any more: it was let go, cancelled or taken by another. */
 const isLost = (e: unknown) => codeOf(e) === "moved_on" || codeOf(e) === "handing_off";
 
+/** A repository of it has to be cloned first. */
+const clones = (p: Pick<InPassage, "cloneIn" | "more">) => !!p.cloneIn || !!p.more?.some((r) => r.cloneIn);
+
 /** The app is leaving, or the user gave up. */
 class Stopped extends Error {}
 class Failed extends Error {
   readonly code: CrossingFailure["code"];
   readonly total?: number;
-  constructor(code: CrossingFailure["code"], detail: string, total?: number) {
+  /** The repository it was with. */
+  readonly url?: string;
+  constructor(code: CrossingFailure["code"], detail: string, total?: number, url?: string) {
     super(detail);
     this.code = code;
     this.total = total;
+    this.url = url;
   }
 }
 
@@ -182,6 +211,8 @@ interface Running {
   controller: AbortController;
   /** For one out that begins now: the session it makes and the whole conversation. */
   asked?: { session: NewCloudSession; history: string };
+  /** The branches of this PC that are pushed. */
+  carried?: { workspace: string; branch: string }[];
   /** It comes from the last time Nyxs was open. */
   resumed?: boolean;
   /** The session as the server answered it. */
@@ -276,18 +307,18 @@ export class Crossings {
   }
 
   /** Goes on with a local session in the cloud. `history`: its whole conversation. */
-  async out(p: { id: string; local: string; workspace: string; home: string; session: Omit<NewCloudSession, "id">; branch?: string }, history: string): Promise<void> {
+  async out(p: { id: string; local: string; workspace: string; home: string; session: Omit<NewCloudSession, "id">; branch?: string; more?: OutRepo[] }, history: string): Promise<void> {
     await this.start();
-    const { id, local, workspace, home, session, branch } = p;
+    const { id, local, workspace, home, session, branch, more } = p;
     if (this.of(local)) return;
     const asked = { session: { ...session, id }, history };
-    this.begin({ kind: "out", id, local, workspace, home, ...(branch ? { branch } : {}) }, branch ? "carrying" : "passing", asked);
+    this.begin({ kind: "out", id, local, workspace, home, ...(branch ? { branch } : {}), ...(more?.length ? { more } : {}) }, branch || more?.some((r) => r.branch) ? "carrying" : "passing", asked);
   }
 
   /** Brings a session of the cloud to this PC. */
-  async back(p: Omit<InPassage, "kind" | "handed" | "worktree" | "ready" | "mine" | "cancelled">): Promise<void> {
+  async back(p: Omit<InPassage, "kind" | "handed" | "worktree" | "repos" | "ready" | "mine" | "cancelled">): Promise<void> {
     await this.start();
-    if (!this.of(p.session)) this.begin({ kind: "in", ...p }, p.cloneIn ? "cloning" : "saving");
+    if (!this.of(p.session)) this.begin({ kind: "in", ...p }, clones(p) ? "cloning" : "saving");
   }
 
   /** Gives up, if the other side hasn't said it is done. */
@@ -315,7 +346,7 @@ export class Crossings {
     if (passage.cancelled || why) {
       // Its own signal: the passage's is the one that was cut.
       r.controller = new AbortController();
-      if (!(await this.undo(passage, r.controller.signal, why))) return;
+      if (!(await this.undo(r, r.controller.signal, why))) return;
     }
     this.running.delete(passage.id);
     await this.save().catch((e: unknown) => console.warn("[cloud] the end of a passage wasn't kept", e));
@@ -325,7 +356,7 @@ export class Crossings {
   }
 
   private failureOf({ passage, asked }: Running, e: unknown): CrossingFailure {
-    const url = passage.kind === "out" ? (passage.head ?? asked?.session)?.repo?.url : passage.repo?.url;
+    const url = e instanceof Failed && e.url ? e.url : passage.kind === "out" ? (passage.head ?? asked?.session)?.repo?.url : passage.repo?.url;
     const device = e instanceof CloudError && typeof e.data?.device === "string" ? e.data.device : undefined;
     const why = e instanceof Failed ? { code: e.code, detail: e.message, ...(e.total ? { total: e.total } : {}) } : { code: "refused" as const, detail: codeOf(e) ?? said(e) };
     return { kind: passage.kind, ...why, ...(url ? { url } : {}), ...(device ? { device } : {}) };
@@ -379,17 +410,25 @@ export class Crossings {
   private async prepared(r: Running, p: OutPassage, { session, history }: NonNullable<Running["asked"]>): Promise<NonNullable<OutPassage["head"]>> {
     const { signal } = r.controller;
     await this.save();
-    if (p.branch) {
+    r.carried = [];
+    for (const { workspace, branch, url } of [{ workspace: p.workspace, branch: p.branch, url: undefined }, ...(p.more ?? [])]) {
+      if (!branch) continue;
+      if (signal.aborted) throw new Stopped();
       try {
-        await this.here.carry(p.workspace, p.branch, session.title);
+        await this.here.carry(workspace, branch, session.title);
       } catch (e) {
-        throw new Failed("push", said(e));
+        throw new Failed("push", said(e), undefined, url);
       }
+      r.carried.push({ workspace, branch });
     }
     if (signal.aborted) throw new Stopped();
     await this.copies.write(textOf(p), history);
     const repo = session.repo && { ...session.repo, ...(p.branch ? { branch: p.branch } : {}) };
-    const head = { ...session, ...(repo ? { repo } : {}), device: this.here.device(), handoffFrom: `${p.local}_${this.here.deviceId()}`.slice(-80) };
+    const repos = session.repos?.map((one) => {
+      const branch = p.more?.find((m) => m.url === one.url)?.branch;
+      return branch ? { ...one, branch } : one;
+    });
+    const head = { ...session, ...(repo ? { repo } : {}), ...(repos ? { repos } : {}), device: this.here.device(), handoffFrom: `${p.local}_${this.here.deviceId()}`.slice(-80) };
     p.head = head;
     await this.save();
     return head;
@@ -413,12 +452,20 @@ export class Crossings {
   private async runIn(r: Running, p: InPassage): Promise<void> {
     const { signal } = r.controller;
     if (!p.mine && !p.ready) {
-      if (p.cloneIn && r.resumed) {
+      if (clones(p) && r.resumed) {
         // Closed while it was cloned: nobody was asked anything, and the session is there as it was.
         p.cancelled = true;
         return;
       }
-      if (p.cloneIn) await this.cloned(p, p.cloneIn, signal);
+      if (p.cloneIn) {
+        p.workspace = await this.cloned(p.repo?.url ?? "", p.cloneIn, signal);
+        delete p.cloneIn;
+      }
+      for (const one of p.more ?? []) {
+        if (!one.cloneIn) continue;
+        one.workspace = await this.cloned(one.url, one.cloneIn, signal);
+        delete one.cloneIn;
+      }
       this.step(r, "saving");
       await this.save();
       const ask = () => this.api.handoff(p.session, p.id, this.here.device(), p.allowSecrets);
@@ -454,7 +501,7 @@ export class Crossings {
     await this.until(async () => this.here.arrived({ ...(await this.conversation(p)), from: p.session, messages: mine, left: p.handed?.left ?? 0, file }), signal, () => false);
   }
 
-  private async cloned(p: InPassage, parent: string, signal: AbortSignal): Promise<void> {
+  private async cloned(url: string, parent: string, signal: AbortSignal): Promise<string> {
     // Git can't be stopped halfway: given up, the clone ends by itself and stays.
     const stopped = new Promise<never>((_, reject) => {
       const stop = () => reject(new Stopped());
@@ -462,17 +509,16 @@ export class Crossings {
       if (signal.aborted) stop();
     });
     try {
-      p.workspace = await Promise.race([this.here.clone(p.repo?.url ?? "", parent), stopped]);
+      return await Promise.race([this.here.clone(url, parent), stopped]);
     } catch (e) {
-      throw e instanceof Stopped ? e : new Failed("fetch", said(e));
+      throw e instanceof Stopped ? e : new Failed("fetch", said(e), undefined, url);
     }
-    delete p.cloneIn;
   }
 
   /** Waits for the computer to push what it has and say so. */
   private async handedOver(p: InPassage, signal: AbortSignal): Promise<HandedOver> {
     let after = p.after;
-    type Said = HandedOver & { error?: string; detail?: string; files?: string[]; total?: number };
+    type Said = HandedOver & { error?: string; detail?: string; files?: string[]; total?: number; url?: string };
     let found: Said | null = null;
     while (!found) {
       if (signal.aborted) throw new Stopped();
@@ -495,11 +541,11 @@ export class Crossings {
       signal.removeEventListener("abort", stop);
       if (!found) await wait(this.retry.min, signal);
     }
-    const { error, detail, branch, sha, left, history } = found as Said;
+    const { error, detail, branch, sha, left, history, repos, url } = found as Said;
     const { files = [], total } = found as Said;
-    if (error === "secrets_committed") throw new Failed("secrets", files.join("\n"), total);
-    if (error) throw new Failed(["rejected", "denied", "offline"].includes(error) ? (error as "rejected") : "failed", detail ?? error);
-    return { branch, sha, left, history };
+    if (error === "secrets_committed") throw new Failed("secrets", files.join("\n"), total, url);
+    if (error) throw new Failed(["rejected", "denied", "offline"].includes(error) ? (error as "rejected") : "failed", detail ?? error, undefined, url);
+    return { branch, sha, left, history, ...(repos ? { repos } : {}) };
   }
 
   /** Has everything here before the cloud's lets go. */
@@ -511,6 +557,17 @@ export class Crossings {
         p.worktree = await this.here.place({ workspace: p.workspace, url: p.repo.url, session: p.local, branch, sha });
       } catch (e) {
         throw new Failed("fetch", said(e));
+      }
+      await this.save();
+    }
+    for (const { url, branch: from, sha: at } of handed.repos ?? []) {
+      const one = p.more?.find((m) => repoKey(m.url) === repoKey(url));
+      if (!one || p.repos?.some((r) => r.url === url)) continue;
+      try {
+        const tree = await this.here.place({ workspace: one.workspace, url, session: p.local, branch: from, sha: at });
+        p.repos = [...(p.repos ?? []), { url, workspace: one.workspace, path: tree.path, branch: tree.branch, sha: at }];
+      } catch (e) {
+        throw new Failed("fetch", said(e), undefined, url);
       }
       await this.save();
     }
@@ -559,24 +616,26 @@ export class Crossings {
     const text = await this.copies.read(textOf(p));
     const { view } = JSON.parse(text) as { view?: SessionView };
     const { chat, images } = importHistory(view ? JSON.stringify({ v: 1, from: null, chat: view, images: {} }) : text);
-    return { images, chat: { ...chat, id: p.local, title: p.title || chat.title, workspace: p.workspace, ...(p.worktree ? { worktree: p.worktree } : {}) } };
+    return { images, chat: { ...chat, id: p.local, title: p.title || chat.title, workspace: p.workspace, ...(p.worktree ? { worktree: p.worktree } : {}), repos: p.repos?.map(({ sha: _sha, ...r }) => r) } };
   }
 
   // --- coming to nothing ------------------------------------------------------------------------------
 
   /** Leaves both sides as they were. False when the app leaves first: it goes on when it opens. */
-  private async undo(p: Passage, signal: AbortSignal, why: CrossingFailure | null): Promise<boolean> {
+  private async undo({ passage: p, carried }: Running, signal: AbortSignal, why: CrossingFailure | null): Promise<boolean> {
     try {
       if (p.kind === "out") {
         // Asked and not known: the cloud's is deleted if it is there, and only then this one goes on.
         if (p.head && !why) await this.until(() => this.api.remove(p.id), signal).catch((e: unknown) => this.answered(e));
-        if (p.branch && why?.code !== "push") await this.here.uncarry(p.workspace, p.branch).catch(() => undefined);
+        const all = [{ workspace: p.workspace, branch: p.branch }, ...(p.more ?? [])];
+        for (const { workspace, branch } of why?.code === "push" ? (carried ?? []) : all) if (branch) await this.here.uncarry(workspace, branch).catch(() => undefined);
         return true;
       }
       // Nobody was asked yet.
-      if (p.cloneIn) return true;
+      if (clones(p)) return true;
       await this.until(() => this.api.handoffCancel(p.session, p.id), signal).catch((e: unknown) => this.answered(e));
       if (p.worktree && p.handed?.sha) await this.here.unplace({ workspace: p.workspace, worktree: p.worktree, sha: p.handed.sha }).catch(() => undefined);
+      for (const { workspace, path, branch, sha } of p.repos ?? []) await this.here.unplace({ workspace, worktree: { path, branch }, sha }).catch(() => undefined);
       return true;
     } catch (e) {
       if (e instanceof Stopped) return false;

@@ -50,9 +50,12 @@ const HEADER_HEIGHT = 34;
 
 function DiffPanelView({
   workspace,
+  repo,
   focus,
 }: {
   workspace: string | null;
+  /** Its name, when it isn't the session's own repository. */
+  repo?: string;
   focus?: DiffFocus | null;
 }) {
   // Files the app changed (a tool's edit, a rewind): looked at again.
@@ -257,6 +260,7 @@ function DiffPanelView({
         </button>
         <div className="flex items-center gap-1.5 min-w-0 px-2 text-[13px] text-text-200">
           <GitBranch className="w-3.5 h-3.5 shrink-0 text-text-400" />
+          {repo && <span className="shrink-0 text-text-100">{repo}</span>}
           <span className="truncate">{branch || "—"}</span>
           {!baseRef && (
             <>

@@ -10,7 +10,10 @@ export const PROTOCOL = 1;
 export interface SessionStart {
   title?: string | null;
   repo?: { url: string; branch?: string | null } | null;
-  /** The branch of the session's worktree. */
+  /** The other repositories it works with. The user can add one at any moment: it comes with the next
+   *  message. */
+  repos?: { url: string; branch?: string | null }[] | null;
+  /** The branch of the session's worktrees. */
   branch?: string | null;
   /** The user's settings without any key: `{ providers, nyxs, permissionMode, language… }`. */
   settings?: {

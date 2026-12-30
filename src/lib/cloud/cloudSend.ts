@@ -21,11 +21,11 @@ import { clampTitle } from "@/lib/titles";
 import { cloudSessions, isCloudSession } from "./cloudAccount";
 import { CloudError } from "./cloudApi";
 import { cloudSupport, sanitizedCloudSettings } from "./cloudCredentials";
-import { cloudFileOf } from "./cloudSessions";
+import { cloudFileOf, type StartRepos } from "./cloudSessions";
 import { cloudHasGithub } from "./keySync";
 import { isGithub, repoIsPublic } from "./repoAccess";
 import type { CloudFile, CloudMessage, CloudModel, CloudRepo } from "./cloudSessionsApi";
-import { isCarrying, nextCloudStart, nextInCloud, setCarrying, type CloudStart } from "./cloudPlace";
+import { isCarrying, nextAddedStarts, nextCloudStart, nextInCloud, setCarrying, type CloudStart } from "./cloudPlace";
 
 // What the chat box sends, when it is for a session in the cloud: a new one, or the one on screen.
 // The message goes as the user wrote it: the computer there has the same Nyxs, which expands its
@@ -181,6 +181,39 @@ async function startRepo(workspace: string | null, start: CloudStart, carry: { b
   return repoThere(workspace, start);
 }
 
+/** A repository of the session that is about to start. */
+interface Starting {
+  /** This PC's folder of it. */
+  workspace: string | null;
+  start: CloudStart;
+  /** Its changes go along, in `branch` once it has a name. */
+  carry: boolean;
+  allowed: string[];
+  branch?: string;
+}
+
+/** Where each one starts, the one the session works in (`main`) first. If one can't go, the branches
+ *  that did are taken back. */
+async function startRepos(main: Starting | null, more: Starting[], title: string): Promise<StartRepos> {
+  const gone: Starting[] = [];
+  const repos: CloudRepo[] = [];
+  try {
+    for (const one of main ? [main, ...more] : more) {
+      repos.push(await startRepo(one.workspace, one.start, one.branch ? { branch: one.branch, allowed: one.allowed } : null, title));
+      gone.push(one);
+    }
+  } catch (e) {
+    uncarry(gone);
+    throw e;
+  }
+  const others = main ? repos.slice(1) : repos;
+  return { ...(main ? { repo: repos[0] } : {}), ...(others.length ? { repos: others } : {}) };
+}
+
+function uncarry(repos: Starting[]): void {
+  for (const { workspace, branch } of repos) if (branch) void invoke("cloud_repo_uncarry", { workspace, branch }).catch(() => undefined);
+}
+
 /** The files that may hold keys in the commits of the folder that aren't pushed: taking its changes
  *  along would push them. */
 export const unsentKeys = (workspace: string) => invoke<string[]>("cloud_repo_unsent_secrets", { workspace });
@@ -259,41 +292,45 @@ export async function startInCloud(payload: SendPayload, shown: string | undefin
   const model = modelOf(payload.model, env);
   const provider = model?.provider as ProviderId | undefined;
   if (provider && !cloudSupport(provider, env.settings).ok) return refuse({ kind: "model", provider });
-  if (start && (await lacksGithub(start.url))) return refuse({ kind: "refused", code: "github_private" });
-  const carry = !!start && !!workspace && isCarrying(workspace) && start.unsent > 0;
-  let allowed: string[] = [];
-  if (carry) {
+  const starting = (at: string | null, from: CloudStart): Starting => ({ workspace: at, start: from, carry: !!at && isCarrying(at) && from.unsent > 0, allowed: [] });
+  const main = start ? starting(workspace, start) : null;
+  const more = (await nextAddedStarts(start?.url)).map((r) => starting(r.workspace, r.start));
+  const all = main ? [main, ...more] : more;
+  for (const { start: from } of all) if (await lacksGithub(from.url)) return refuse({ kind: "refused", code: "github_private" });
+  const carried = all.filter((r) => r.carry);
+  for (const one of carried) {
     try {
-      allowed = await unsentKeys(workspace!);
+      one.allowed = await unsentKeys(one.workspace!);
     } catch (e) {
-      return refuse({ kind: "carry", message: e instanceof Error ? e.message : String(e), url: start.url });
+      return refuse({ kind: "carry", message: e instanceof Error ? e.message : String(e), url: one.start.url });
     }
-    if (allowed.length && !(await env.allowKeys(allowed, start.url))) {
+    if (one.allowed.length && !(await env.allowKeys(one.allowed, one.start.url))) {
       env.refill(payload, null);
       return true;
     }
   }
   const id = env.newId();
-  let branch: string | null = null;
   try {
     const message = await cloudMessage(payload, shown, env);
     if (!message) return true;
     const title = clampTitle(env.title?.trim() || payload.message.trim() || payload.files[0]?.file.name || "", 35) || "Nyxs";
-    branch = carry ? wipBranch(title, uid().slice(0, 8)) : null;
+    for (const one of carried) one.branch = wipBranch(title, uid().slice(0, 8));
     const settings = await cloudSessionSettings(env, model, workspace);
-    const made = start
-      ? sessions.create({ id, title, settings, repo: { url: start.url } }, message, () => startRepo(workspace, start, branch ? { branch, allowed } : null, title), { workspace: workspace ?? "", ...(branch ? { branch } : {}) })
-      : sessions.create({ id, title, settings: folder ? { ...settings, folder } : settings }, message);
+    const repos = more.map((r) => ({ url: r.start.url }));
+    const head = { id, title, settings: folder ? { ...settings, folder } : settings, ...(main ? { repo: { url: main.start.url } } : {}), ...(repos.length ? { repos } : {}) };
+    const branches = more.flatMap(({ workspace: at, branch }) => (at && branch ? [{ workspace: at, branch }] : []));
+    const from = { workspace: workspace ?? "", ...(main?.branch ? { branch: main.branch } : {}), ...(branches.length ? { more: branches } : {}) };
+    const made = all.length ? sessions.create(head, message, () => startRepos(main, more, title), from) : sessions.create(head, message);
     releasePreviews(payload.files);
     env.open(id);
     // For this session, not for the next one the user writes meanwhile.
-    if (carry) setCarrying(null);
+    for (const one of carried) setCarrying(one.workspace!, false);
     await made;
   } catch (e) {
     const why = failureOf(e);
-    // Nothing is left half done: the branch was only for this session.
-    if (branch && why.kind !== "carry") void invoke("cloud_repo_uncarry", { workspace, branch }).catch(() => undefined);
-    if (carry) setCarrying(workspace);
+    // Nothing is left half done: the branches were only for this session.
+    if (why.kind !== "carry") uncarry(carried);
+    for (const one of carried) setCarrying(one.workspace!, true);
     env.close(id);
     env.failed(why);
     env.refill(payload, null);

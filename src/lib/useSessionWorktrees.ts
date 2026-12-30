@@ -1,5 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
-import type { Chat } from "@/lib/chatStore";
+import type { Chat, SessionRepo } from "@/lib/chatStore";
 import type { SessionSummary } from "@/lib/sessionStorage";
 import { allowWorkspaceAccess } from "@/lib/workspace";
 import { createSessionWorktree, removeSessionWorktree } from "@/lib/worktree";
@@ -39,15 +39,28 @@ export function useSessionWorktrees({
     return () => { alive = false; };
   }, [id, root, branch, path, setChats]);
 
+  // The same for the other repositories it works with (one brought from the cloud).
+  const others = JSON.stringify((activeChat?.repos ?? []).filter((r) => r.branch));
+  useEffect(() => {
+    if (!id) return;
+    for (const r of JSON.parse(others) as SessionRepo[]) {
+      void createSessionWorktree(r.workspace, id, r.branch)
+        .then((wt) => allowWorkspaceAccess(wt.path))
+        .catch(() => undefined);
+    }
+  }, [id, others]);
+
   const cleaned = useRef(new Set<string>());
   useEffect(() => {
     const now = Date.now();
     for (const s of archivedSessions) {
-      const ws = s.workspace ?? workspace;
-      const wt = s.worktree?.path;
-      if (!ws || !wt || cleaned.current.has(wt) || !s.archivedAt || now - s.archivedAt < ARCHIVED_WORKTREE_TTL_MS) continue;
-      cleaned.current.add(wt);
-      void removeSessionWorktree(ws, wt, true).catch(() => undefined);
+      if (!s.archivedAt || now - s.archivedAt < ARCHIVED_WORKTREE_TTL_MS) continue;
+      const own = { workspace: s.workspace ?? workspace, path: s.worktree?.path };
+      for (const { workspace: ws, path: wt } of [own, ...(s.repos ?? []).filter((r) => r.branch)]) {
+        if (!ws || !wt || cleaned.current.has(wt)) continue;
+        cleaned.current.add(wt);
+        void removeSessionWorktree(ws, wt, true).catch(() => undefined);
+      }
     }
   }, [archivedSessions, workspace]);
 }

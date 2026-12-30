@@ -15,7 +15,7 @@
 // what the server has or ahead of it. The journal isn't: `base` plus its events is what everybody saw.
 import type { ChatMessage } from "@/components/Message";
 import type { CloudAttachment, SessionEvents, SessionHandoff, SessionQuestion, SessionStatus } from "@/lib/cloud/sessionEvents";
-import type { SessionWorktree } from "@/lib/chatStore";
+import type { SessionRepo, SessionWorktree } from "@/lib/chatStore";
 import type { Channel } from "./channel";
 import { bytesOf } from "./files";
 import type { FromHost, HostIO, SessionStart } from "./protocol";
@@ -24,6 +24,8 @@ export interface Place {
   /** The project's folder, under which the session is saved. */
   workspace: string;
   worktree?: SessionWorktree;
+  /** The other repositories it works with, each in a worktree of its own. */
+  repos?: SessionRepo[];
 }
 
 export interface Base {

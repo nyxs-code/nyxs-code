@@ -1,8 +1,9 @@
 import { useMemo } from "react";
-import { GitBar } from "@/components/GitBar";
+import { SessionGitBars } from "@/components/SessionGitBars";
 import { PlanLimitBar } from "@/components/PlanLimitBar";
 import { SessionRecap } from "@/components/SessionRecap";
 import { getModel } from "@/lib/models";
+import { workspaceName } from "@/lib/workspace";
 import type { Chat } from "@/lib/chatStore";
 import { GoalCard } from "@/components/goal/GoalCard";
 import { WrapUpTray } from "@/components/WrapUpTray";
@@ -22,6 +23,7 @@ interface PaneTopBar {
   started: boolean;
   gitDir: string | null;
   sessionWorkspace: string | null;
+  repos: NonNullable<Chat["repos"]>;
   /** The chat's last message, which its recap belongs to (SessionRecap). */
   lastId: string | null;
   /** The wrap-up its last reply ended with, and the tasks it proposed (WrapUpTray). */
@@ -43,6 +45,7 @@ export function usePaneTopBars({ activeId, usesClaudeCode, effectiveModel, setti
     started: c.messages.length > 0,
     gitDir: c.worktree?.path ?? workspace,
     sessionWorkspace: c.workspace ?? workspace,
+    repos: c.repos ?? [],
     lastId: c.messages[c.messages.length - 1]?.id ?? null,
     wrapUp: lastWrapUpOf(c.messages[c.messages.length - 1]) ?? null,
     proposals: proposalsOf(c.messages[c.messages.length - 1]),
@@ -66,14 +69,15 @@ export function usePaneTopBars({ activeId, usesClaudeCode, effectiveModel, setti
           />
         )}
         {b.started && (
-          <GitBar
-            key={`${b.gitDir ?? ""}\n${b.id}`}
-            workspace={b.gitDir}
+          <SessionGitBars
             sessionId={b.id}
+            dir={b.gitDir}
             sessionWorkspace={b.sessionWorkspace}
-            disabled={b.working}
-            onOpenChanges={() => h.openReview()}
-            onCreatePr={h.createPr}
+            name={workspaceName(b.sessionWorkspace ?? "")}
+            repos={b.repos}
+            working={b.working}
+            openReview={h.openReview}
+            createPr={h.createPr}
           />
         )}
       </>
