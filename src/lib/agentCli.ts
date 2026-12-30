@@ -1,5 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "@/lib/ipc";
+import { getLanguage, getTranslations } from "@/lib/i18n";
 import { LocalizedError } from "@/lib/localizedError";
 import type { ModelMessage } from "ai";
 import type { ModelInfo, ProviderId } from "./models";
@@ -140,7 +141,7 @@ function defaultModel(cli: AgentCliId): ModelInfo {
   return {
     id: `${PROVIDER_OF[cli]}:${AGENT_CLI_DEFAULT_MODEL}`,
     apiModel: AGENT_CLI_DEFAULT_MODEL,
-    name: `${LABELS[cli]} (predeterminado)`,
+    name: `${LABELS[cli]} (${getTranslations(getLanguage()).projects.settingsDialog.modelDefault})`,
     description: LABELS[cli],
     provider: PROVIDER_OF[cli],
   };
