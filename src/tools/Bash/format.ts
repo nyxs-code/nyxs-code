@@ -57,7 +57,7 @@ export interface BgOutputResult {
   memoryStop?: MemoryStop;
 }
 
-export const OMITTED_IN_RUST = "bytes de salida omitidos";
+export const OMITTED_IN_RUST = "bytes of output omitted";
 
 export function fullLogNote(name: string, text: string, kept: string, log: string | undefined): string {
   if (!log || (kept === text && !text.includes(OMITTED_IN_RUST))) return "";

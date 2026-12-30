@@ -656,7 +656,7 @@ pub fn agent_bg_kill(id: String) -> Result<String, String> {
         let mut child = arc.lock().unwrap_or_else(|e| e.into_inner());
         child.kill();
     }
-    Ok(format!("Shell {id} terminado."))
+    Ok(format!("Shell {id} stopped."))
 }
 
 pub fn bg_shutdown_all() {

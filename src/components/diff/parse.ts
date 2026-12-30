@@ -69,9 +69,10 @@ export function parsePatch(raw: string): Map<string, Pick<DiffFile, "hunks" | "b
   return out;
 }
 
-/** The line Rust puts where it left out the middle of a long output (`CaptureBuf::text`):
- *  a git run returns its first and last 256 KB. */
-const CUT_LINE = /\n… \[\d+ bytes de salida omitidos\] …\n/;
+/** The line Rust puts where it left out the middle of a long output: a git run returns its first
+ *  and last 256 KB. The app (`CaptureBuf::text`) and the remote helper (`remote/src/main.rs`) write
+ *  the same one. */
+const CUT_LINE = /\n… \[\d+ bytes of output omitted\] …\n/;
 
 /** A git output cut in the middle: what came before and after the cut. Null when it is whole. */
 export function splitCut(raw: string): { head: string; tail: string } | null {

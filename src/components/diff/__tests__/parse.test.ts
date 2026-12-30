@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseNumstat, parseWholeFiles } from "../parse";
 
-const cutLine = "\n… [123456 bytes de salida omitidos] …\n";
+const cutLine = "\n… [123456 bytes of output omitted] …\n";
 
 describe("parseNumstat", () => {
   it("names a renamed file by its new path and keeps the old one", () => {

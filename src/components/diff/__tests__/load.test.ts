@@ -72,7 +72,7 @@ function capped(out: Buffer): string {
   const keep = 256 * 1024;
   if (out.length <= 2 * keep) return out.toString("utf8");
   const omitted = out.length - 2 * keep;
-  return `${out.subarray(0, keep).toString("utf8")}\n… [${omitted} bytes de salida omitidos] …\n${out.subarray(out.length - keep).toString("utf8")}`;
+  return `${out.subarray(0, keep).toString("utf8")}\n… [${omitted} bytes of output omitted] …\n${out.subarray(out.length - keep).toString("utf8")}`;
 }
 
 vi.mock("@/lib/gitErrors", () => ({

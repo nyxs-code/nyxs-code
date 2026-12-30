@@ -76,7 +76,7 @@ impl CaptureBuf {
             return String::from_utf8_lossy(&all).into_owned();
         }
         format!(
-            "{}\n… [{} bytes de salida omitidos] …\n{}",
+            "{}\n… [{} bytes of output omitted] …\n{}",
             String::from_utf8_lossy(&self.head),
             self.omitted,
             String::from_utf8_lossy(&self.tail)

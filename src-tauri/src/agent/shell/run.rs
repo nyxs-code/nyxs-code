@@ -744,7 +744,7 @@ mod tests {
         assert_eq!(r.code, 0);
         assert!(r.stdout.contains("line 1 "));
         assert!(r.stdout.contains("line 30000 "));
-        assert!(r.stdout.contains("bytes de salida omitidos"));
+        assert!(r.stdout.contains("bytes of output omitted"));
     }
 
     #[test]
@@ -752,7 +752,7 @@ mod tests {
         let _hosts = HostUser::enter();
         let r =
             agent_run_blocking(FLOOD.into(), None, Some(60_000), None, None, Some(10_000)).unwrap();
-        assert!(r.stdout.contains("bytes de salida omitidos"));
+        assert!(r.stdout.contains("bytes of output omitted"));
         let path = r.stdout_log.expect("stdout log");
         let log = std::fs::read_to_string(&path).unwrap();
         let _ = std::fs::remove_file(&path);

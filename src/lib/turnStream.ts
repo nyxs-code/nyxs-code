@@ -169,10 +169,10 @@ export function compactToolError(raw: string): string {
   if (m) {
     const [, head, dump, reason] = m;
     const kb = (dump.length / 1024).toFixed(1);
-    return `${head} — ${reason.trim()} (entrada de ~${kb} KB omitida)`;
+    return `${head} — ${reason.trim()} (~${kb} KB of input omitted)`;
   }
   if (safe.length > MAX_TOOL_ERROR_CHARS) {
-    return `${safe.slice(0, MAX_TOOL_ERROR_CHARS)} … (+${safe.length - MAX_TOOL_ERROR_CHARS} caracteres omitidos)`;
+    return `${safe.slice(0, MAX_TOOL_ERROR_CHARS)} … (+${safe.length - MAX_TOOL_ERROR_CHARS} characters omitted)`;
   }
   return safe;
 }

@@ -184,7 +184,7 @@ describe("processTurnStream", () => {
     const end = /⟦TOOLEND⟧e1⟦SEP⟧err⟦SEP⟧([\s\S]*?)⟦\/TOOLEND⟧/.exec(out.text);
     expect(end).not.toBeNull();
     expect(end![1]).not.toMatch(/[⟦⟧]/);
-    expect(end![1]).toContain("caracteres omitidos");
+    expect(end![1]).toContain("characters omitted");
     expect(out.events).toContainEqual({ type: "tool.executed", tool: "Boom", ok: false });
   });
 
@@ -300,7 +300,7 @@ describe("compactToolError", () => {
     const raw = `Invalid input for tool Edit: Type validation failed: Value: ${"{".repeat(3000)}. Error message: file_path is required`;
     const out = compactToolError(raw);
     expect(out).toContain("file_path is required");
-    expect(out).toContain("KB omitida");
+    expect(out).toContain("KB of input omitted");
     expect(out.length).toBeLessThan(200);
   });
 });
