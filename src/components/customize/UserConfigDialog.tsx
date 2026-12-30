@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plug } from "lucide-react";
 import { SettingSelect } from "@/components/settings/SettingSelect";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { localizedError, useTranslations } from "@/lib/i18n";
 import type { PluginManifest } from "@/lib/plugins/schema";
 import { getPluginConfigForEdit, setPluginConfig, validateUserConfig } from "@/lib/plugins/userConfig";
+
+const field = "w-full rounded-[6px] border bg-bg-0 px-2.5 py-1.5 text-[13px] text-text-100 placeholder:text-text-500 focus:border-accent focus:outline-none";
 
 /** A plugin's own settings (an API key, a folder…), asked for when it is turned on or configured. */
 export function UserConfigDialog({
@@ -48,19 +50,19 @@ export function UserConfigDialog({
   };
 
   return (
-    <Dialog open onClose={onClose} stacked className="overflow-y-auto border-zinc-700 bg-zinc-900 p-5 text-zinc-100">
-      <DialogTitle className="mb-1 text-sm font-semibold text-zinc-100">
-        {t.configureTitle.replace("{name}", manifest.name)}
-      </DialogTitle>
-      <p className="mb-4 text-xs text-zinc-500">{t.configureNote}</p>
-      <div className="flex flex-col gap-3">
+    <Dialog open onClose={onClose} stacked className="max-w-lg">
+      <DialogHeader>
+        <Plug className="h-4 w-4 text-accent" />
+        <DialogTitle>{t.configureTitle.replace("{name}", manifest.name)}</DialogTitle>
+      </DialogHeader>
+      <div className="min-h-0 space-y-3 overflow-y-auto px-4 pb-2">
+        <p className="text-[12px] text-text-400">{t.configureNote}</p>
         {options.map(([key, opt]) => (
-          <label key={key} className="flex flex-col gap-1 text-xs">
-            <span className="font-medium text-zinc-300">
+          <label key={key} className="block">
+            <span className="mb-1 block text-[12.5px] text-text-300">
               {opt.title || key}
-              {opt.required && <span className="text-red-400"> *</span>}
+              {opt.required && <span className="text-red-500"> *</span>}
             </span>
-            {opt.description && <span className="text-zinc-500">{opt.description}</span>}
             {opt.type === "boolean" ? (
               <SettingSelect
                 ariaLabel={opt.title || key}
@@ -68,7 +70,7 @@ export function UserConfigDialog({
                 options={[{ id: "", label: "—" }, { id: "true", label: "true" }, { id: "false", label: "false" }]}
                 onChange={(id) => setValues((v) => ({ ...v, [key]: id }))}
                 align="left"
-                field="flex h-[34px] w-full items-center justify-between rounded-[6px] border border-zinc-700 bg-zinc-800 px-2 text-sm"
+                field={`${field} flex items-center justify-between border-bg-300`}
               />
             ) : (
               <input
@@ -76,32 +78,22 @@ export function UserConfigDialog({
                 value={values[key] ?? ""}
                 placeholder={opt.default !== undefined ? String(opt.default) : ""}
                 onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                className={`rounded-[6px] border bg-zinc-800 px-2 py-1.5 text-sm ${
-                  missing.includes(key) ? "border-red-500" : "border-zinc-700"
-                }`}
+                className={`${field} ${missing.includes(key) ? "border-red-500" : "border-bg-300"}`}
               />
             )}
+            {opt.description && <span className="mt-1 block text-[12px] text-text-400">{opt.description}</span>}
           </label>
         ))}
+        {missing.length > 0 && <p role="alert" className="text-[12px] text-red-500">{t.fillRequired}</p>}
+        {error && <p role="alert" className="text-[12px] text-red-500">{error}</p>}
       </div>
-      {missing.length > 0 && (
-        <p className="mt-3 text-xs text-red-400">{t.fillRequired}</p>
-      )}
-      {error && <p className="mt-3 text-xs text-red-400">{error}</p>}
-      <div className="mt-5 flex justify-end gap-2">
-        <Button variant="ghost" onClick={onClose} className="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100">
-          {t.cancel}
-        </Button>
-        <Button
-          variant="primary"
-          onClick={() => void save()}
-          disabled={saving}
-          className="bg-amber-500 text-zinc-900 hover:bg-amber-400 focus-visible:ring-amber-500"
-        >
+      <DialogFooter>
+        <Button variant="ghost" onClick={onClose}>{t.cancel}</Button>
+        <Button variant="primary" onClick={() => void save()} disabled={saving}>
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {t.save}
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }
