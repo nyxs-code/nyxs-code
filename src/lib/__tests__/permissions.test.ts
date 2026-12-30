@@ -166,6 +166,11 @@ describe("protected project config", () => {
     expect(isProtectedConfigPath("C:/Users/me/.nyxs/settings.json")).toBe(true);
     // Nyxs Video keeps its own: the agent must not give itself another permission mode there either.
     expect(isProtectedConfigPath("C:/Users/me/.nyxs-video/settings.json")).toBe(true);
+    // The same file for Windows.
+    for (const name of ["settings.json::$DATA", "settings.json.", "settings.local.json . "]) {
+      expect(isProtectedConfigPath(`E:\\app\\.nyxs\\${name}`), name).toBe(true);
+    }
+    expect(isProtectedConfigPath("E:/app/.nyxs./settings.json")).toBe(true);
     expect(isProtectedConfigPath("E:\\app\\settings.json")).toBe(false);
     expect(isProtectedConfigPath("E:\\app\\.nyxs\\preview.json")).toBe(false);
     expect(isProtectedConfigPath("E:\\app\\.nyxs\\settings.json.bak")).toBe(false);

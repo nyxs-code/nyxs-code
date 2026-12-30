@@ -308,8 +308,16 @@ fn confine_to(path: &str, scope: Option<&str>, allow_read_only: bool) -> Result<
 }
 
 pub(crate) fn is_protected_config(path: &Path) -> bool {
-    let lower =
-        |p: Option<&std::ffi::OsStr>| p.and_then(|n| n.to_str()).map(str::to_ascii_lowercase);
+    // Windows opens `settings.json.`, `settings.json ` and `settings.json::$DATA` as the same file.
+    let lower = |p: Option<&std::ffi::OsStr>| {
+        p.and_then(|n| n.to_str()).map(|n| {
+            n.split(':')
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches(['.', ' '])
+                .to_ascii_lowercase()
+        })
+    };
     let name = lower(path.file_name());
     let parent = lower(path.parent().and_then(Path::file_name));
     matches!(
@@ -1077,10 +1085,17 @@ mod tests {
             "/home/me/.nyxs/settings.json",
             "/home/me/.nyxs-video/settings.json",
             "/home/me/.NYXS-VIDEO/Settings.local.json",
+            // The same file for Windows.
+            "/home/me/.nyxs/settings.json::$DATA",
+            "/home/me/.nyxs/settings.local.json. .",
+            "/home/me/.nyxs./settings.json",
         ] {
             assert!(is_protected_config(Path::new(path)), "{path}");
         }
         assert!(!is_protected_config(Path::new("/home/me/x/settings.json")));
+        assert!(!is_protected_config(Path::new(
+            "/home/me/.nyxs/settings.json.bak"
+        )));
         let roots = default_shared_roots();
         assert!(roots.iter().any(|r| r.ends_with(".nyxs")));
         assert!(!roots.iter().any(|r| r.ends_with(".nyxs-video")));

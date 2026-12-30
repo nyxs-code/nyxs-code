@@ -65,7 +65,9 @@ export function isDestructiveMcpTool(toolName: string): boolean {
 }
 
 export function isProtectedConfigPath(path: string): boolean {
-  return PROTECTED_CONFIG_RE.test(path.trim().replace(/[\\/]+$/, ""));
+  // Windows opens `settings.json.`, `settings.json ` and `settings.json::$DATA` as the same file.
+  const plain = path.trim().split(/[\\/]+/).map((s) => s.replace(/(.):.*$/, (all, before: string) => (/^[a-z]:$/i.test(all) ? all : before)).replace(/[. ]+$/, "")).filter(Boolean);
+  return PROTECTED_CONFIG_RE.test(plain.join("/"));
 }
 
 export function isProtectedConfigTarget(toolName: string, input: unknown): boolean {
