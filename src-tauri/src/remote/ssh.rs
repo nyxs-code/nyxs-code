@@ -73,7 +73,13 @@ fn common_options(cmd: &mut Command, host: &str) {
             "BatchMode=yes"
         },
         "-o",
-        "StrictHostKeyChecking=accept-new",
+        // A machine's key is shown the first time. Without a way to ask it's taken, as refusing it
+        // would leave no way in; a key that changed is refused either way.
+        if asks {
+            "StrictHostKeyChecking=ask"
+        } else {
+            "StrictHostKeyChecking=accept-new"
+        },
         "-o",
         "ConnectTimeout=15",
         "-o",
@@ -127,7 +133,7 @@ pub fn terminal_argv(host: &str, path: &str, os: &str) -> Vec<String> {
         }
     }
     for o in [
-        "StrictHostKeyChecking=accept-new",
+        "StrictHostKeyChecking=ask",
         "ConnectTimeout=15",
         "ServerAliveInterval=15",
         "ServerAliveCountMax=4",

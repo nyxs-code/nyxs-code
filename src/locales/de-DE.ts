@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "Ordner auf {host} wählen…",
     newFolder: "Neuer Ordner",
     newFolderPlaceholder: "Ordnername",
+    hostKeyTitle: "Erste Verbindung mit {host}",
+    hostKeyBody: "Dieser Computer war noch nie damit verbunden. Prüfe, ob der Fingerabdruck des Schlüssels zum Rechner gehört, bevor du ihm vertraust: Danach wird nur noch gefragt, wenn er sich ändert.",
+    hostKeyTrust: "Vertrauen und verbinden",
   },
   videoPublish: {
     title: "Auf YouTube veröffentlichen",

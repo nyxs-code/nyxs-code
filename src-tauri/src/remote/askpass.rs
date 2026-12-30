@@ -36,7 +36,8 @@ pub struct AskpassRequest {
     pub host: String,
     /// What ssh printed: "dev@server's password:", "Enter passphrase for key '…':".
     pub prompt: String,
-    /// "password", "passphrase" or "confirm" (a yes/no question).
+    /// "password", "passphrase", "hostKey" (whether to trust a machine never seen, by its key's
+    /// fingerprint) or "confirm" (any other yes/no question).
     pub kind: &'static str,
     /// The previous answer to this same question was wrong.
     pub retry: bool,
@@ -199,7 +200,9 @@ fn handle(stream: TcpStream) {
 }
 
 fn kind_of(prompt: &str, confirm: bool) -> &'static str {
-    if confirm {
+    if prompt.starts_with("The authenticity of host") {
+        "hostKey"
+    } else if confirm {
         "confirm"
     } else if prompt.to_lowercase().contains("passphrase") {
         "passphrase"
@@ -237,7 +240,8 @@ fn resolve(host: &str, prompt: &str, confirm: bool, retry: bool) -> Option<Strin
     let kind = kind_of(prompt, confirm);
     let key = (host.to_string(), prompt.to_string());
     let account = keychain_account(host, prompt);
-    if kind != "confirm" {
+    let kept = matches!(kind, "password" | "passphrase");
+    if kept {
         if retry {
             state().kept.remove(&key);
             keychain_delete(&account);
@@ -261,7 +265,7 @@ fn resolve(host: &str, prompt: &str, confirm: bool, retry: bool) -> Option<Strin
         retry,
     };
     let answer = ask(&req)?;
-    if kind != "confirm" {
+    if kept {
         state()
             .kept
             .insert(key, (Instant::now(), answer.value.clone()));
@@ -402,6 +406,16 @@ mod tests {
         // A token Nyxs didn't give out gets nothing.
         assert_eq!(ask_as_ssh("made-up", prompt), None);
         assert_eq!(kind_of("Allow use of key id? (yes/no)", true), "confirm");
+
+        // Whether to trust a machine is never answered from memory.
+        let key = "The authenticity of host 'askpass-test-host (10.0.0.9)' can't be established.\nED25519 key fingerprint is SHA256:abc.\nAre you sure you want to continue connecting (yes/no/[fingerprint])?";
+        let before = asked.lock().unwrap().len();
+        for _ in 0..2 {
+            ask_as_ssh(&token_for(host), key);
+        }
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), before + 2);
+        assert_eq!(asked[before].1, "hostKey");
         set_responder(None);
     }
 }

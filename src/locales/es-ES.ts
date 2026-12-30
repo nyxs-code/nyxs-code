@@ -3470,6 +3470,9 @@ const t: Translations = {
     chooseFolder: "Elegir una carpeta en {host}…",
     newFolder: "Nueva carpeta",
     newFolderPlaceholder: "Nombre de la carpeta",
+    hostKeyTitle: "Primera conexión con {host}",
+    hostKeyBody: "Este equipo nunca se ha conectado a ella. Comprueba que la huella de su clave es la de la máquina antes de confiar: después no se vuelve a preguntar, salvo que cambie.",
+    hostKeyTrust: "Confiar y conectar",
   },
   videoPublish: {
     title: "Publicar en YouTube",

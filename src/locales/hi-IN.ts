@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "{host} पर फ़ोल्डर चुनें…",
     newFolder: "नया फ़ोल्डर",
     newFolderPlaceholder: "फ़ोल्डर का नाम",
+    hostKeyTitle: "{host} से पहला कनेक्शन",
+    hostKeyBody: "यह कंप्यूटर उससे पहले कभी नहीं जुड़ा। भरोसा करने से पहले देख लें कि कुंजी का फ़िंगरप्रिंट उसी मशीन का है: इसके बाद यह तभी पूछा जाएगा जब वह बदले।",
+    hostKeyTrust: "भरोसा करें और कनेक्ट करें",
   },
   videoPublish: {
     title: "YouTube पर प्रकाशित करें",

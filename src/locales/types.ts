@@ -3425,6 +3425,9 @@ export interface Translations {
     chooseFolder: string;
     newFolder: string;
     newFolderPlaceholder: string;
+    hostKeyTitle: string;
+    hostKeyBody: string;
+    hostKeyTrust: string;
   };
   videoPublish: {
     title: string;

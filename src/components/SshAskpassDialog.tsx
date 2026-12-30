@@ -12,7 +12,8 @@ export interface AskpassRequest {
   host: string;
   /** What ssh printed: "dev@server's password:". */
   prompt: string;
-  kind: "password" | "passphrase" | "confirm";
+  /** `hostKey`: whether to trust a machine never seen, by its key. */
+  kind: "password" | "passphrase" | "hostKey" | "confirm";
   /** The previous answer to this question was wrong. */
   retry: boolean;
 }
@@ -23,7 +24,7 @@ const answer = (id: number, value: string | null, remember = false) =>
   invoke("ssh_askpass_answer", { id, value, remember }).catch(() => undefined);
 
 /** Asks the user for what ssh needs to sign in to a remote machine: a password, a key's
- *  passphrase, or a yes/no question. One question at a time, in the order ssh asked them.
+ *  passphrase, whether to trust a machine it sees for the first time, or a yes/no question. One question at a time, in the order ssh asked them.
  *  What is typed goes only to ssh, unless "Remember" is ticked (then to the system keychain). */
 export function SshAskpassDialog() {
   const [queue, setQueue] = useState<AskpassRequest[]>([]);
@@ -54,6 +55,29 @@ function AskpassPanel({ request, onAnswer }: { request: AskpassRequest; onAnswer
   const [value, setValue] = useState("");
   const [remember, setRemember] = useState(false);
   const cancel = () => onAnswer(null);
+
+  if (request.kind === "hostKey") {
+    // "ED25519 key fingerprint is SHA256:…."
+    const [, type, fingerprint] = /(\S+) key fingerprint is (\S+?)\.?(?:\s|$)/.exec(request.prompt) ?? [];
+    return (
+      <Dialog open onClose={cancel} role="alertdialog" stacked className="max-w-lg" describedBy="askpass-question">
+        <DialogHeader close={false}>
+          <KeyRound className="h-4 w-4 text-accent" />
+          <DialogTitle>{t.hostKeyTitle.replace("{host}", request.host)}</DialogTitle>
+        </DialogHeader>
+        <div id="askpass-question" className="space-y-3 px-4 pb-2 text-[13px] text-text-200">
+          <p>{t.hostKeyBody}</p>
+          <p className="break-all rounded-[6px] border border-bg-300 bg-bg-0 px-2.5 py-2 font-mono text-[12px] text-text-100">
+            {fingerprint ? `${type} ${fingerprint}` : request.prompt}
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onAnswer("no")}>{t.cancel}</Button>
+          <Button variant="primary" onClick={() => onAnswer("yes")}>{t.hostKeyTrust}</Button>
+        </DialogFooter>
+      </Dialog>
+    );
+  }
 
   if (request.kind === "confirm") {
     return (

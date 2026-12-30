@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "Scegli una cartella su {host}…",
     newFolder: "Nuova cartella",
     newFolderPlaceholder: "Nome della cartella",
+    hostKeyTitle: "Prima connessione a {host}",
+    hostKeyBody: "Questo computer non si è mai connesso alla macchina. Controlla che l'impronta della chiave sia la sua prima di fidarti: poi non verrà più chiesto, a meno che non cambi.",
+    hostKeyTrust: "Fidati e connetti",
   },
   videoPublish: {
     title: "Pubblica su YouTube",

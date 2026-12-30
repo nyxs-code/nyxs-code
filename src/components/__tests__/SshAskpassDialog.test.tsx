@@ -56,6 +56,21 @@ describe("SshAskpassDialog", () => {
     expect(invoke).toHaveBeenCalledWith("ssh_askpass_answer", { id: 2, value: null, remember: false });
   });
 
+  it("shows a new machine's fingerprint and only trusts it when told", async () => {
+    render(<SshAskpassDialog />);
+    await act(async () => {});
+    const prompt = "The authenticity of host 'vps (10.0.0.9)' can't be established.\nED25519 key fingerprint is SHA256:AbC+/9.\nThis key is not known by any other names.\nAre you sure you want to continue connecting (yes/no/[fingerprint])?";
+    await ask({ id: 8, kind: "hostKey", prompt });
+    await ask({ id: 9, kind: "hostKey", prompt });
+    expect(screen.getByRole("alertdialog", { name: "First connection to vps" })).toBeTruthy();
+    expect(screen.getByText("ED25519 SHA256:AbC+/9")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Trust and connect" }));
+    expect(invoke).toHaveBeenCalledWith("ssh_askpass_answer", { id: 8, value: "yes", remember: false });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(invoke).toHaveBeenCalledWith("ssh_askpass_answer", { id: 9, value: "no", remember: false });
+  });
+
   it("answers a yes/no question, one question at a time", async () => {
     render(<SshAskpassDialog />);
     await act(async () => {});

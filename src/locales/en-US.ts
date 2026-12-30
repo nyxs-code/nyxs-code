@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "Choose a folder on {host}…",
     newFolder: "New folder",
     newFolderPlaceholder: "Folder name",
+    hostKeyTitle: "First connection to {host}",
+    hostKeyBody: "This computer has never connected to it. Check that its key's fingerprint is the machine's before trusting it: once you do, it isn't asked again unless it changes.",
+    hostKeyTrust: "Trust and connect",
   },
   videoPublish: {
     title: "Publish to YouTube",

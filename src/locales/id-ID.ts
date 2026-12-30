@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "Pilih folder di {host}…",
     newFolder: "Folder baru",
     newFolderPlaceholder: "Nama folder",
+    hostKeyTitle: "Koneksi pertama ke {host}",
+    hostKeyBody: "Komputer ini belum pernah terhubung ke sana. Periksa bahwa sidik jari kuncinya memang milik mesin itu sebelum memercayainya: setelah itu tidak ditanyakan lagi, kecuali berubah.",
+    hostKeyTrust: "Percayai dan hubungkan",
   },
   videoPublish: {
     title: "Publikasikan ke YouTube",

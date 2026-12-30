@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "{host}에서 폴더 선택…",
     newFolder: "새 폴더",
     newFolderPlaceholder: "폴더 이름",
+    hostKeyTitle: "{host}에 처음 연결",
+    hostKeyBody: "이 컴퓨터에서 처음 연결해요. 신뢰하기 전에 키의 지문이 해당 컴퓨터의 것인지 확인하세요. 바뀌지 않는 한 다시 묻지 않아요.",
+    hostKeyTrust: "신뢰하고 연결",
   },
   videoPublish: {
     title: "YouTube에 게시",

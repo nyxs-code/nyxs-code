@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "{host} のフォルダーを選択…",
     newFolder: "新しいフォルダー",
     newFolderPlaceholder: "フォルダー名",
+    hostKeyTitle: "{host} への初めての接続",
+    hostKeyBody: "このコンピューターから接続するのは初めてです。信頼する前に、鍵のフィンガープリントがそのマシンのものか確認してください。変わらない限り、次からは確認しません。",
+    hostKeyTrust: "信頼して接続",
   },
   videoPublish: {
     title: "YouTube に公開",

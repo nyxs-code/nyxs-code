@@ -3436,6 +3436,9 @@ const t: Translations = {
     chooseFolder: "Choisir un dossier sur {host}…",
     newFolder: "Nouveau dossier",
     newFolderPlaceholder: "Nom du dossier",
+    hostKeyTitle: "Première connexion à {host}",
+    hostKeyBody: "Cet ordinateur ne s'y est jamais connecté. Vérifiez que l'empreinte de sa clé est bien celle de la machine avant de lui faire confiance : elle ne sera redemandée que si elle change.",
+    hostKeyTrust: "Faire confiance et se connecter",
   },
   videoPublish: {
     title: "Publier sur YouTube",
