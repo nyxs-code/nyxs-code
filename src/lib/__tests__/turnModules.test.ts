@@ -9,7 +9,7 @@ vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
 const { invoke } = await import("@tauri-apps/api/core");
 const { deferTools } = await import("@/lib/turnTools");
-const { guardWithPreToolUse } = await import("@/lib/turnHooks");
+const { guardSubagentTools, guardWithPreToolUse } = await import("@/lib/turnHooks");
 const { buildTurnInjections } = await import("@/lib/turnInjections");
 const { TurnContext, createCompactor, dropOldest } = await import("@/lib/turnContext");
 const { getContinuationMessage } = await import("@/lib/compact");
@@ -141,6 +141,15 @@ describe("guardWithPreToolUse", () => {
     const tools: ToolSet = { Read: read };
     guardWithPreToolUse(tools, { has: () => false, fire: vi.fn() }, "ws");
     expect(tools.Read).toBe(read);
+  });
+
+  it("doesn't run a hook twice for a fork's MCP tools, which come from the turn with it", () => {
+    const mcp = plain("mcp");
+    const read = plain("read");
+    const tools: ToolSet = { mcp__db__query: mcp, Read: read };
+    guardSubagentTools(tools, { has: () => true, fire: vi.fn() }, "ws", false);
+    expect(tools.mcp__db__query).toBe(mcp);
+    expect(tools.Read).not.toBe(read);
   });
 });
 
@@ -727,6 +736,76 @@ describe("createSubagentRunner", () => {
     await run({ description: "gen", prompt: "generate the code", subagentType: "general-purpose", reflect: false });
     vi.mocked(invoke).mockReset().mockResolvedValue(null);
     expect(changes).toMatchObject([{ files: ["src/gen.ts"], before: "t0", after: "t1" }]);
+  });
+
+  it("runs the turn's hooks around a sub-agent's tools, and one can block them", async () => {
+    const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
+    let step = 0;
+    const model = new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: (step++ === 0
+            ? [
+                { type: "tool-call", toolCallId: "b1", toolName: "Bash", input: JSON.stringify({ command: "npm run codegen", description: "x" }) },
+                { type: "finish", finishReason: { unified: "tool-calls", raw: "tool-calls" }, usage },
+              ]
+            : [
+                { type: "text-start", id: "t" },
+                { type: "text-delta", id: "t", delta: "done" },
+                { type: "text-end", id: "t" },
+                { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
+              ]) as never,
+        }),
+      }),
+    });
+    let ran = 0;
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd !== "agent_run") return null;
+      ran++;
+      return { stdout: "ok", stderr: "", code: 0, timed_out: false };
+    });
+    let blocked = false;
+    const fired: string[] = [];
+    const hooks: TurnHooks = {
+      has: () => true,
+      fire: async (input, o) => {
+        fired.push(`${input.hook_event_name} ${input.tool_name}${o?.quiet ? " quiet" : ""}`);
+        return { context: [], blocking: blocked ? ["not here"] : [], blocked };
+      },
+    };
+    const run = createSubagentRunner({
+      isTauri: true,
+      workspace: "C:/ws",
+      model: sonnet as never,
+      languageModel: model,
+      settings: {} as never,
+      buildModel: () => model,
+      mainSystem: "parent system",
+      getMessages: () => [],
+      extraAgents: [],
+      toolSession: newToolSession(),
+      tools: {
+        planMode: false,
+        confirmBeforeWrite: false,
+        allowPdf: false,
+        allowImages: false,
+        nativeToolImages: true,
+        pathScope: { id: "ws", extraRoots: [] },
+        extract: async () => "",
+      },
+      compatMaxOutputTokens: 8_000,
+      isolateSubagents: false,
+      hooks,
+    });
+    const go = () => run({ description: "gen", prompt: "generate the code", subagentType: "general-purpose", reflect: false });
+    await go();
+    expect(ran).toBe(1);
+    expect(fired).toEqual(["PreToolUse Bash quiet", "PostToolUse Bash quiet"]);
+    blocked = true;
+    step = 0;
+    await go();
+    vi.mocked(invoke).mockReset().mockResolvedValue(null);
+    expect(ran).toBe(1);
   });
 
   it("gives a fresh sub-agent the project's instructions, the date and the user's language", async () => {

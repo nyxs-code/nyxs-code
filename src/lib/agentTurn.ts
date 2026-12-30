@@ -255,6 +255,7 @@ async function agentTurn(
           providerOptions: callOptions.providerOptions,
           maxOutputTokens: callOptions.maxOutputTokens,
         },
+      hooks,
       mark,
     },
     deps,

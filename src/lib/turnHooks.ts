@@ -20,7 +20,8 @@ export interface HookVerdict {
 
 export interface TurnHooks {
   has: (event: HookEvent) => boolean;
-  fire: (input: HookInput) => Promise<HookVerdict>;
+  /** `quiet`: the chat only shows the hooks that failed or blocked something. */
+  fire: (input: HookInput, opts?: { quiet?: boolean }) => Promise<HookVerdict>;
 }
 
 /** The user's hooks for one turn. Disabled outside Tauri, where they can't run. */
@@ -51,9 +52,11 @@ export function createTurnHooks(o: {
   };
   return {
     has: (event) => o.enabled && (config === null || hasHooks(config, event)),
-    fire: async (input) => {
+    fire: async (input, opts) => {
       if (!o.enabled) return { context: [], blocking: [], blocked: false };
-      const res = await runHooks(await ready, input, o.workspace, (h) => report(input.hook_event_name, h), o.signal);
+      const res = await runHooks(await ready, input, o.workspace, (h) => {
+        if (!opts?.quiet || h.outcome !== "success") report(input.hook_event_name, h);
+      }, o.signal);
       const context = res.outcomes
         .filter((h) => h.outcome === "success" && h.stdout.trim())
         .map((h) => h.stdout.trim());
@@ -64,24 +67,37 @@ export function createTurnHooks(o: {
 
 /** Runs PreToolUse hooks before every tool; a blocking hook stops the call. */
 export function guardWithPreToolUse(tools: ToolSet, hooks: TurnHooks, workspace?: string | null): void {
-  if (!hooks.has("PreToolUse")) return;
+  guard(tools, hooks, workspace, { quiet: false, post: false });
+}
+
+/** The same for a sub-agent's tools, with PostToolUse too: the turn fires its own as each result comes, and a
+ *  sub-agent's results don't go through it. `mcp`: whether the MCP tools need it; a fork's are the
+ *  parent's, which have it already. */
+export function guardSubagentTools(tools: ToolSet, hooks: TurnHooks, workspace: string, mcp: boolean): void {
+  const own = mcp ? tools : Object.fromEntries(Object.entries(tools).filter(([name]) => !name.startsWith("mcp__")));
+  guard(own, hooks, workspace, { quiet: true, post: true });
+  Object.assign(tools, own);
+}
+
+function guard(tools: ToolSet, hooks: TurnHooks, workspace: string | null | undefined, o: { quiet: boolean; post: boolean }): void {
+  const pre = hooks.has("PreToolUse");
+  const post = o.post && hooks.has("PostToolUse");
+  if (!pre && !post) return;
   for (const [name, t] of Object.entries(tools)) {
     const run = (t as { execute?: (input: unknown, opts: unknown) => unknown }).execute;
     if (!run) continue;
     tools[name] = {
       ...t,
       execute: async (input: unknown, opts: unknown) => {
-        const verdict = await hooks.fire({
-          hook_event_name: "PreToolUse",
-          cwd: workspace ?? undefined,
-          tool_name: name,
-          tool_input: input,
-        });
-        if (verdict.blocked) {
+        const call = { cwd: workspace ?? undefined, tool_name: name, tool_input: input };
+        const verdict = pre ? await hooks.fire({ hook_event_name: "PreToolUse", ...call }, { quiet: o.quiet }) : null;
+        if (verdict?.blocked) {
           const why = verdict.blocking.join("\n").trim() || "no reason given";
           return `Blocked by a PreToolUse hook — the tool did NOT run. Hook feedback:\n${why}`;
         }
-        return run(input, opts);
+        const output = await run(input, opts);
+        if (post) await hooks.fire({ hook_event_name: "PostToolUse", ...call, tool_response: output }, { quiet: o.quiet });
+        return output;
       },
     } as typeof t;
   }

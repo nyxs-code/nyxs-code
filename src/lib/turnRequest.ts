@@ -38,6 +38,7 @@ import { loadVideoTools } from "./videoToolCatalog";
 import { appHas, chatVisualsOn, toolScriptsOn, videoToolsOn } from "./agentFeatures";
 import { VISUALS_SKILL } from "./prompts/visualsSkill";
 import type { AgentTurnDeps, StreamChatOptions } from "./agentTurn";
+import type { TurnHooks } from "./turnHooks";
 
 /** What the request's prefix depends on: the options a turn is started with that change the
  *  system prompt or the tools. */
@@ -70,6 +71,8 @@ export type TurnRequestOptions = Pick<
   getMessages: () => ModelMessage[];
   /** The turn's last request, which a fork on the same model repeats to read its cache. */
   getParentRequest?: () => ParentRequest | null;
+  /** The turn's hooks, for its sub-agents' tools. */
+  hooks?: TurnHooks;
   mark?: (name: string) => void;
 };
 
@@ -330,6 +333,7 @@ For a multi-dimension code review, or whenever the user asks to "use Workflow", 
           appHas("workflow") && ((turnSettings as { worktree?: { isolateSubagents?: boolean } }).worktree?.isolateSubagents ?? false),
         onSubagentEdit: o.onSubagentEdit,
         onShellChange: o.onShellChange,
+        hooks: o.hooks,
         signal,
         chatId: sessionKey,
         googleData,
