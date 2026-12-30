@@ -4,7 +4,8 @@ on:
   # Agent skills, internal docs and top-level Markdown don't reach the build: a push that only
   # touches them shouldn't spend a full run. `*.md` matches the repository root only.
   push:
-    branches: ["**"]
+    # Dependabot's branches run once, as pull requests.
+    branches: ["**", "!dependabot/**"]
     tags-ignore: ["v*"]
     paths-ignore: [".claude/**", "docs/**", "*.md"]
   pull_request:

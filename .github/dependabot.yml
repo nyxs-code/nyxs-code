@@ -1,0 +1,13 @@
+# The actions of .github/workflows are pinned by commit: this proposes their new versions, all in one
+# pull request a month, as each one spends a CI run.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
