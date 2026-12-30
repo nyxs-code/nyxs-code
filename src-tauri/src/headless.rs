@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +17,8 @@ pub struct HeadlessArgs {
     pub permission_mode: Option<String>,
     /// `--max-steps`: the most model steps (tool rounds) the run may take, 1 to 1000.
     pub max_steps: Option<u32>,
+    /// `--timeout`: the most seconds the run may take (`DEFAULT_TIMEOUT` when it isn't given).
+    pub timeout: Option<u32>,
     /// `--save-session <file>`: where the run's transcript goes as JSON, for evals.
     pub save_session: Option<String>,
     /// `--job`: one turn of a cloud thread (see `CloudJob`); None for a plain headless run.
@@ -87,6 +91,10 @@ fn first_turn() -> u32 {
 
 /// The most steps `--max-steps` takes: past it a run is effectively unbounded anyway.
 const MAX_STEPS_LIMIT: u32 = 1000;
+/// The most seconds `--timeout` takes, and how long a run may last without it: nobody sees a run without
+/// a window that waits for a provider that never answers.
+const TIMEOUT_LIMIT: u32 = 7 * 86_400;
+const DEFAULT_TIMEOUT: u32 = 6 * 3600;
 /// Where a cloud thread's volume is mounted when `--work` doesn't say.
 const DEFAULT_WORK_DIR: &str = "/work";
 const WORK_ENV: &str = "NYXS_CLOUD_WORK";
@@ -120,6 +128,7 @@ fn parse_with(
     let mut model = None;
     let mut permission_mode = None;
     let mut max_steps = None;
+    let mut timeout = None;
     let mut save_session = None;
     let mut job: Option<String> = None;
     let mut work: Option<String> = None;
@@ -131,6 +140,7 @@ fn parse_with(
             model: None,
             permission_mode: None,
             max_steps: None,
+            timeout: None,
             save_session: None,
             job: None,
             job_error: None,
@@ -170,6 +180,12 @@ fn parse_with(
                 max_steps = value
                     .and_then(|v| v.trim().parse::<u32>().ok())
                     .filter(|n| (1..=MAX_STEPS_LIMIT).contains(n));
+                i += 1;
+            }
+            "--timeout" => {
+                timeout = value
+                    .and_then(|v| v.trim().parse::<u32>().ok())
+                    .filter(|n| (1..=TIMEOUT_LIMIT).contains(n));
                 i += 1;
             }
             "--save-session" => {
@@ -217,6 +233,7 @@ fn parse_with(
         model,
         permission_mode,
         max_steps,
+        timeout: Some(timeout.unwrap_or(DEFAULT_TIMEOUT)),
         save_session,
         job: None,
         job_error: None,
@@ -253,6 +270,8 @@ fn job_args(job: Result<CloudJob, String>, work: &str) -> HeadlessArgs {
                 .unwrap_or_else(|| "auto".into()),
         ),
         max_steps: job.as_ref().and_then(|j| j.max_steps),
+        // The runner that started the container keeps its time.
+        timeout: None,
         save_session: Some(session.to_string_lossy().into_owned()),
         job,
         job_error,
@@ -489,8 +508,43 @@ fn attach_console() {
 #[cfg(not(windows))]
 fn attach_console() {}
 
+/// The page asked for its arguments: it's up, and ends the run itself.
+static PAGE_UP: AtomicBool = AtomicBool::new(false);
+/// How long the page may take to come up. A slow computer with a cold disk takes a minute.
+const PAGE_WAIT: Duration = Duration::from_secs(180);
+/// How long after its time the page may take to stop the turn, save the session and leave.
+const PAGE_LEAVES: Duration = Duration::from_secs(60);
+
+/// Ends a run whose page can't: one that never came up, or that is still there well after its time.
+/// Not a host's, which lasts as long as its computer.
+pub fn watch(app: &tauri::AppHandle) {
+    let Some(args) = args().filter(|a| !a.host) else {
+        return;
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let give_up = |why: &str| {
+            nyxs_headless_write(format!("nyxs: {why}\n"), Some(true));
+            app.exit(1);
+            // The normal exit needs the main thread, which may be what is stuck.
+            std::thread::sleep(Duration::from_secs(10));
+            std::process::exit(1);
+        };
+        std::thread::sleep(PAGE_WAIT);
+        if !PAGE_UP.load(Ordering::Acquire) {
+            give_up("Nyxs didn't start");
+        }
+        if let Some(seconds) = args.timeout {
+            let whole = Duration::from_secs(seconds.into()) + PAGE_LEAVES;
+            std::thread::sleep(whole.saturating_sub(PAGE_WAIT));
+            give_up(&format!("the run didn't end after {seconds} s (--timeout)"));
+        }
+    });
+}
+
 #[tauri::command]
 pub fn nyxs_headless_args() -> Option<HeadlessArgs> {
+    PAGE_UP.store(true, Ordering::Release);
     args()
 }
 
@@ -601,6 +655,24 @@ mod tests {
             parse(&argv(&["nyxs", "-p", "x"]), "C:\\")
                 .unwrap()
                 .save_session,
+            None
+        );
+    }
+
+    #[test]
+    fn every_run_has_a_time_limit() {
+        let timeout = |more: &[&str]| {
+            let mut all = vec!["nyxs", "-p", "x"];
+            all.extend(more);
+            parse(&argv(&all), "C:\\").unwrap().timeout
+        };
+        assert_eq!(timeout(&["--timeout", "900"]), Some(900));
+        assert_eq!(timeout(&[]), Some(DEFAULT_TIMEOUT));
+        for bad in ["0", "-1", "soon", "99999999"] {
+            assert_eq!(timeout(&["--timeout", bad]), Some(DEFAULT_TIMEOUT), "{bad}");
+        }
+        assert_eq!(
+            parse(&argv(&["nyxs", "--host"]), "C:\\").unwrap().timeout,
             None
         );
     }

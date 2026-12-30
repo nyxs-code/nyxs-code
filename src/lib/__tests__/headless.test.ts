@@ -14,6 +14,7 @@ const settings = {
 vi.mock("@/lib/settings", async (orig) => ({ ...(await orig<object>()), loadSettings: () => settings, loadSelectedModel: () => null }));
 
 const { runHeadless, headlessCanUse } = await import("@/headless");
+const { endFailedHeadless } = await import("@/headlessFailure");
 const { runAgentTurn } = await import("@/lib/agentTurn");
 
 type Chunk = Record<string, unknown>;
@@ -144,6 +145,48 @@ describe("headless mode", () => {
     expect(out.exit).toBe(1);
     expect(JSON.parse(out.session!)).toMatchObject({ status: "error", error: "rate limited", result: null });
     expect(out.stdout).toContain('"type":"error"');
+  });
+
+  it("stops a run whose provider never answers at its --timeout, and says so", async () => {
+    vi.useFakeTimers();
+    const out = io();
+    const signals: AbortSignal[] = [];
+    // One that listens to the stop and one that doesn't: the run leaves that one behind.
+    for (const listens of [true, false]) {
+      out.exit = null;
+      const run = runHeadless(
+        { prompt: "hi", format: "json", cwd: "E:\\ws", model: MODEL_ID, timeout: 30, saveSession: "run.json" },
+        {
+          chat: (o) => new Promise((resolve) => {
+            signals.push(o.signal!);
+            if (listens) o.signal!.addEventListener("abort", () => resolve("half"));
+          }),
+          now: clock(),
+        },
+      );
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(out.exit).toBeNull();
+      await vi.advanceTimersByTimeAsync(listens ? 1_000 : 11_000);
+      await run;
+      expect(signals.at(-1)!.aborted).toBe(true);
+      expect(out.exit).toBe(1);
+      expect(JSON.parse(out.session!)).toMatchObject({ status: "error", error: "stopped after 30 s (--timeout)", result: null });
+    }
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("ends a run that failed before its turn, and leaves the app with a window alone", async () => {
+    const out = io();
+    const answer = invoke.getMockImplementation()!;
+    let args: unknown = { format: "text" };
+    invoke.mockImplementation(async (cmd: string, a: Record<string, unknown>) => (cmd === "nyxs_headless_args" ? args : answer(cmd, a)));
+    expect(await endFailedHeadless(new Error("no account"))).toBe(true);
+    expect(out).toMatchObject({ stderr: "nyxs: no account\n", exit: 1 });
+    args = null;
+    out.exit = null;
+    expect(await endFailedHeadless(new Error("no account"))).toBe(false);
+    expect(out.exit).toBeNull();
   });
 
   it("takes Claude Code but not the other agent CLIs", () => {

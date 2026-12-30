@@ -10,6 +10,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MotionFeatures } from "./components/MotionFeatures";
 import { OtherAppOffer } from "./components/OtherAppOffer";
 import { SessionNotice } from "./components/SessionNotice";
+import { endFailedHeadless } from "./headlessFailure";
 import { WorkGuard } from "./components/WorkGuard";
 import { MissedRoutines } from "./components/scheduled/MissedRoutines";
 import { OnboardingGate } from "./components/onboarding/OnboardingGate";
@@ -87,7 +88,9 @@ function mount(): void {
   // A typeof check: with `in`, TypeScript narrows `window` to never in the else branch.
   if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prewarmQuick, { timeout: 5000 });
   else window.setTimeout(prewarmQuick, 2000);
-})();
+})().catch(async (e: unknown) => {
+  if (!(await endFailedHeadless(e))) throw e;
+});
 
 /** A beat once the animation has ended, before the fade. */
 const SPLASH_HOLD_MS = 100;

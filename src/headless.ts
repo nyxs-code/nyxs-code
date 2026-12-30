@@ -9,6 +9,7 @@ import { isCloudPath } from "@/lib/remote";
 import { loadSelectedModel, loadSettings } from "@/lib/settings";
 import { getMergedSettings, setSettingsWorkspace } from "@/lib/settingsRuntime";
 import { runCloudTurn, type CloudJob } from "./cloudWorker";
+import { describeFailure } from "./headlessFailure";
 
 export interface HeadlessArgs {
   prompt: string;
@@ -18,6 +19,8 @@ export interface HeadlessArgs {
   permissionMode?: string | null;
   /** `--max-steps`: the most model steps the run may take. */
   maxSteps?: number | null;
+  /** `--timeout`, or its default: the most seconds the run may take. */
+  timeout?: number | null;
   /** `--save-session <file>`: write the run's transcript there (see HeadlessSession). */
   saveSession?: string | null;
   /** `--job`: one turn of a cloud thread (cloudWorker.ts); its run replaces this one. */
@@ -59,6 +62,9 @@ export interface HeadlessDeps {
   now: () => number;
 }
 
+/** How long a turn stopped for its time may take to end before the run leaves it behind. */
+const STOP_GRACE_MS = 10_000;
+
 const MODES: PermissionMode[] = ["ask", "acceptEdits", "plan", "auto", "skip"];
 
 export function stripStreamMarkers(text: string): string {
@@ -69,27 +75,6 @@ export function stripStreamMarkers(text: string): string {
     .replace(/⟦TODO⟧|⟦PLAN⟧/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-/** A failed run's reason. Not everything thrown is an Error: a provider's error payload printed as
- *  "[object Object]" told nothing. */
-export function describeFailure(err: unknown): string {
-  // An API error whose payload the SDK couldn't read has "[object Object]" as its message; what
-  // the provider said is in the response body.
-  const body = (err as { responseBody?: unknown } | null)?.responseBody;
-  const withBody = (message: string) =>
-    typeof body === "string" && body && !message.includes(body) ? `${message} (${body.slice(0, 500)})` : message;
-  if (err instanceof Error) return withBody(err.message);
-  if (err && typeof err === "object") {
-    const message = (err as { message?: unknown }).message;
-    if (typeof message === "string" && message) return message;
-    try {
-      return JSON.stringify(err);
-    } catch {
-      // A cyclic object: fall through to its tag.
-    }
-  }
-  return String(err);
 }
 
 export function headlessPermissionMode(value: string | null | undefined): PermissionMode {
@@ -164,8 +149,20 @@ export async function runHeadless(args: HeadlessArgs, deps: HeadlessDeps = { cha
   const seenTools = new Set<string>();
   let full = "";
   let failure: string | null = null;
+  // A provider that never answers left the process running for good, with nobody to see it.
+  const seconds = args.timeout && args.timeout > 0 ? args.timeout : null;
+  const stop = new AbortController();
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const overdue = new Promise<never>((_, reject) => {
+    if (!seconds) return;
+    const late = new Error(`stopped after ${seconds} s (--timeout)`);
+    timers.push(setTimeout(() => {
+      stop.abort(late);
+      timers.push(setTimeout(() => reject(late), STOP_GRACE_MS));
+    }, seconds * 1000));
+  });
   try {
-    full = await deps.chat({
+    const turn = deps.chat({
       modelId: model.id,
       history: [{ role: "user", content: args.prompt }],
       settings,
@@ -219,10 +216,16 @@ export async function runHeadless(args: HeadlessArgs, deps: HeadlessDeps = { cha
       askUser: async () => null,
       effort: "medium",
       sessionKey: `headless-${started}`,
+      signal: stop.signal,
       ...(maxSteps ? { maxSteps } : {}),
     });
+    full = await Promise.race([turn, overdue]);
+    // One that's stopped ends as if it were done, with what it had.
+    if (stop.signal.aborted) failure = describeFailure(stop.signal.reason);
   } catch (err) {
-    failure = describeFailure(err);
+    failure = describeFailure(stop.signal.aborted ? stop.signal.reason : err);
+  } finally {
+    timers.forEach(clearTimeout);
   }
 
   const text = failure === null ? stripStreamMarkers(full) : "";

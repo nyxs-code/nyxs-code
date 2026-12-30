@@ -158,7 +158,8 @@ Nyxs -p "fix the build" --format json --cwd <folder> --model <provider:model> --
 ```
 
 `--model` takes API models and Claude Code (`claude-code:<model>`). `--max-steps <n>` caps the
-steps (1–1000; for Claude Code, its `--max-turns`) and `--save-session <file>` writes the run as
+steps (1–1000; for Claude Code, its `--max-turns`), `--timeout <seconds>` its time (6 hours without
+it; a run that reaches it ends with an error and exit code 1) and `--save-session <file>` writes the run as
 JSON: events, messages with their tool calls, and the result. The format is `HeadlessSession`
 in [`src/headless.ts`](src/headless.ts), with an example in
 [`src/lib/__tests__/snapshots/headless-session.json`](src/lib/__tests__/snapshots/headless-session.json).

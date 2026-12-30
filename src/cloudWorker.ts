@@ -11,7 +11,8 @@ import { AGENT_CLI_CONNECTED } from "@/lib/agentCli";
 import { EFFORT_LEVELS, type EffortLevel } from "@/lib/effort";
 import { noteProjectRole } from "@/lib/projects/projectDirectory";
 import { setProjectHost, type ProjectHost } from "@/lib/projects/projectHost";
-import { describeFailure, headlessPermissionMode, stripStreamMarkers, type HeadlessArgs } from "./headless";
+import { headlessPermissionMode, stripStreamMarkers, type HeadlessArgs } from "./headless";
+import { describeFailure } from "./headlessFailure";
 import { prepareRepo, publishRepo, tauriExec, CloudGitError, type CloudExec, type PreparedRepo } from "./cloudWorkerGit";
 
 /** One turn of a cloud thread, as `headless.rs` parsed and checked it (`CloudJob`). */
