@@ -34,6 +34,7 @@ mod keep_awake;
 mod logs_export;
 mod lsp;
 mod main_priority;
+mod mcp_cancel;
 mod mcp_host;
 mod mic_permission;
 mod model_fetch;
@@ -634,6 +635,7 @@ pub fn run() {
             system_memory::system_memory_load,
             mcp_host::mcp_stdio_start,
             mcp_host::mcp_stdio_request,
+            mcp_cancel::mcp_cancel,
             mcp_host::mcp_stdio_stop,
             mcp_host::mcp_stdio_set_idle,
             connectors::mcp_http_connect,

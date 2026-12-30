@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use crate::agent::cli_process::{read_line_capped, spawn_contained, spawn_stdin_writer};
 use crate::agent::{apply_login_env, hide_console, kill_tree};
+use crate::mcp_cancel::{Call, LOOK_EVERY};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const START_TIMEOUT_MS: u64 = 60_000;
@@ -490,6 +491,7 @@ impl StdioServer {
         method: &str,
         params: Option<Value>,
         timeout: Duration,
+        call: &Call,
     ) -> Result<Value, String> {
         if self.phase() == Phase::Exited {
             return Err(self.exit_text("NOT_RUNNING"));
@@ -511,20 +513,32 @@ impl StdioServer {
             lock(&self.pending).remove(&id);
             return Err(e);
         }
-        match rx.recv_timeout(timeout) {
-            Ok(outcome) => outcome,
-            Err(RecvTimeoutError::Timeout) => {
-                lock(&self.pending).remove(&id);
-                let _ = self.notify(
-                    "notifications/cancelled",
-                    Some(json!({ "requestId": id, "reason": "timeout" })),
-                );
-                Err(format!(
-                    "TIMEOUT: \"{method}\" got no response after {} ms",
-                    timeout.as_millis()
-                ))
+        let give_up = |reason: &str| {
+            lock(&self.pending).remove(&id);
+            let _ = self.notify(
+                "notifications/cancelled",
+                Some(json!({ "requestId": id, "reason": reason })),
+            );
+        };
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match rx.recv_timeout(left.min(LOOK_EVERY)) {
+                Ok(outcome) => return outcome,
+                Err(RecvTimeoutError::Disconnected) => return Err(self.exit_text("EXITED")),
+                Err(RecvTimeoutError::Timeout) if call.is_cancelled() => {
+                    give_up("the user stopped it");
+                    return Err(format!("CANCELLED: \"{method}\" was stopped"));
+                }
+                Err(RecvTimeoutError::Timeout) if left <= LOOK_EVERY => {
+                    give_up("timeout");
+                    return Err(format!(
+                        "TIMEOUT: \"{method}\" got no response after {} ms",
+                        timeout.as_millis()
+                    ));
+                }
+                Err(RecvTimeoutError::Timeout) => {}
             }
-            Err(RecvTimeoutError::Disconnected) => Err(self.exit_text("EXITED")),
         }
     }
 
@@ -625,7 +639,7 @@ fn start_blocking(
         "clientInfo": { "name": "Nyxs", "version": env!("CARGO_PKG_VERSION") }
     });
     let handshake = server
-        .request("initialize", Some(params), timeout)
+        .request("initialize", Some(params), timeout, &Call::new(None))
         .and_then(|init| {
             server
                 .notify("notifications/initialized", None)
@@ -652,14 +666,16 @@ fn request_blocking(
     method: String,
     params: Option<Value>,
     timeout_ms: Option<u64>,
+    call: Option<String>,
 ) -> Result<Value, String> {
+    let call = Call::new(call);
     drop(lock(&gate(&id)));
     let server = lock(servers())
         .get(&id)
         .cloned()
         .ok_or_else(|| format!("NOT_RUNNING: the MCP server \"{id}\" isn't running"))?;
     let timeout = Duration::from_millis(timeout_ms.unwrap_or(REQUEST_TIMEOUT_MS));
-    server.request(&method, params, timeout)
+    server.request(&method, params, timeout, &call)
 }
 
 /// How often servers that stop when idle are looked at.
@@ -788,10 +804,13 @@ pub async fn mcp_stdio_request(
     method: String,
     params: Option<Value>,
     timeout_ms: Option<u64>,
+    call: Option<String>,
 ) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || request_blocking(id, method, params, timeout_ms))
-        .await
-        .map_err(|e| format!("Couldn't talk to the MCP server: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        request_blocking(id, method, params, timeout_ms, call)
+    })
+    .await
+    .map_err(|e| format!("Couldn't talk to the MCP server: {e}"))?
 }
 
 #[tauri::command]
@@ -836,6 +855,7 @@ mod tests {
             "tools/call".into(),
             Some(json!({ "name": tool, "arguments": { "text": "hello" } })),
             Some(timeout_ms),
+            None,
         )
     }
 
@@ -958,8 +978,8 @@ mod tests {
         let stopped = reap_idle(now_ms() + 61_000);
         assert!(stopped.contains(&idle.to_string()), "{stopped:?}");
         assert!(!stopped.contains(&keep.to_string()));
-        let err =
-            request_blocking(idle.into(), "tools/list".into(), None, Some(CALL_MS)).unwrap_err();
+        let err = request_blocking(idle.into(), "tools/list".into(), None, Some(CALL_MS), None)
+            .unwrap_err();
         assert!(err.starts_with("NOT_RUNNING"), "{err}");
         assert!(status_of(keep).is_some());
         stop_blocking(keep.into());
@@ -980,6 +1000,7 @@ mod tests {
             "tools/list".into(),
             Some(json!({})),
             Some(CALL_MS),
+            None,
         )
         .unwrap();
         let names: Vec<&str> = tools["tools"]
@@ -991,8 +1012,8 @@ mod tests {
         assert!(names.contains(&"echo"));
         assert_eq!(first_text(&call(id, "echo", CALL_MS).unwrap()), "hello");
         assert_eq!(first_text(&call(id, "env", CALL_MS).unwrap()), "s3cret");
-        let unknown =
-            request_blocking(id.into(), "bogus/method".into(), None, Some(CALL_MS)).unwrap_err();
+        let unknown = request_blocking(id.into(), "bogus/method".into(), None, Some(CALL_MS), None)
+            .unwrap_err();
         assert!(unknown.contains("-32601"), "{unknown}");
 
         assert!(wait_until(|| {
@@ -1002,7 +1023,8 @@ mod tests {
         }));
 
         assert!(stop_blocking(id.into()));
-        let err = request_blocking(id.into(), "tools/list".into(), None, Some(2_000)).unwrap_err();
+        let err =
+            request_blocking(id.into(), "tools/list".into(), None, Some(2_000), None).unwrap_err();
         assert!(err.starts_with("NOT_RUNNING"), "{err}");
     }
 
@@ -1027,6 +1049,33 @@ mod tests {
         start_blocking(id.into(), echo_config(), Some(START_MS), None).unwrap();
         let err = call(id, "hang", 300).unwrap_err();
         assert!(err.starts_with("TIMEOUT"), "{err}");
+        assert_eq!(first_text(&call(id, "echo", CALL_MS).unwrap()), "hello");
+        assert!(stop_blocking(id.into()));
+    }
+
+    #[test]
+    fn a_stopped_call_ends_at_once_and_the_server_is_told() {
+        let id = "test-mcp-cancel";
+        start_blocking(id.into(), echo_config(), Some(START_MS), None).unwrap();
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            crate::mcp_cancel::mcp_cancel("stdio-stop".into());
+        });
+        let started = Instant::now();
+        let err = request_blocking(
+            id.into(),
+            "tools/call".into(),
+            Some(json!({ "name": "hang", "arguments": {} })),
+            Some(CALL_MS),
+            Some("stdio-stop".into()),
+        )
+        .unwrap_err();
+        assert!(err.starts_with("CANCELLED"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(wait_until(|| status_of(id).is_some_and(|s| s
+            .stderr
+            .iter()
+            .any(|l| l.contains("cancelled: the user stopped it")))));
         assert_eq!(first_text(&call(id, "echo", CALL_MS).unwrap()), "hello");
         assert!(stop_blocking(id.into()));
     }
@@ -1097,6 +1146,7 @@ mod tests {
             "tools/list".into(),
             Some(json!({})),
             Some(30_000),
+            None,
         )
         .unwrap();
         let names: Vec<&str> = tools["tools"]
@@ -1112,6 +1162,7 @@ mod tests {
             "tools/call".into(),
             Some(json!({ "name": "list_directory", "arguments": { "path": dir } })),
             Some(30_000),
+            None,
         )
         .unwrap();
         assert!(first_text(&listing).contains("hello.txt"), "{listing}");

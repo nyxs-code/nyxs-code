@@ -4,13 +4,13 @@ import { accountKey } from "@/lib/accountScope";
 import { getLanguage } from "@/lib/i18n";
 import { SOURCE_PRECEDENCE, getPerSourceSnapshot, settingsSnapshotFor } from "@/lib/settingsRuntime";
 import { getCachedPluginComponents } from "@/lib/plugins/pluginLoader";
-import { isScriptCall } from "@/tools/scriptCall";
 import { rememberMcpAnnotations, rememberMcpServerSummary } from "@/lib/mcpAnnotations";
 import {
   answerInputRequests,
   isInputRequired,
   MCP_CALL,
-  type McpApprovalAsk,
+  mcpCallOptions,
+  type McpCallOptions,
 } from "@/lib/mcpElicitation";
 
 export type McpTransportKind = "http" | "stdio";
@@ -355,8 +355,30 @@ interface McpClient {
   /** Connects, and returns the server's own `instructions` if it has any. */
   initialize(): Promise<string | undefined>;
   listTools(): Promise<McpToolDef[]>;
-  /** `ask` shows the confirmations a server asks for before acting (see mcpElicitation.ts). */
-  callTool(name: string, args: unknown, ask?: McpApprovalAsk): Promise<unknown>;
+  /** `ask` shows the confirmations a server asks for before acting (see mcpElicitation.ts), and
+   *  `signal` stops the call, here and in the server. */
+  callTool(name: string, args: unknown, options?: Pick<McpCallOptions, "ask" | "signal">): Promise<unknown>;
+}
+
+/** Runs a request that `signal` can stop: `send` names it to Rust with `call`, which tells the server
+ *  (`mcp_cancel`). It ends here at once, without waiting for either. */
+async function stoppable<T>(invokeImpl: InvokeImpl, signal: AbortSignal | undefined, send: (call?: string) => Promise<T>): Promise<T> {
+  if (!signal) return send();
+  signal.throwIfAborted();
+  const call = crypto.randomUUID();
+  let onAbort = () => {};
+  const stopped = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      void invokeImpl("mcp_cancel", { call }).catch(() => undefined);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([send(call), stopped]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 }
 
 function instructionsOf(initialized: unknown): string | undefined {
@@ -427,10 +449,13 @@ class McpHttpClient implements McpClient {
 
   /** A call that needs the user's approval comes back asking; it's asked in the chat and the
    *  same call goes again with the answer and the server's state, unchanged. */
-  async callTool(name: string, args: unknown, ask?: McpApprovalAsk): Promise<unknown> {
+  async callTool(name: string, args: unknown, { ask, signal }: Pick<McpCallOptions, "ask" | "signal"> = {}): Promise<unknown> {
     let retry: Record<string, unknown> = {};
     for (let round = 0; round <= MAX_CONFIRMATION_ROUNDS; round++) {
-      const result = await this.send("mcp_http_request", { method: "tools/call", params: { name, arguments: args ?? {}, ...retry }, timeoutMs: MCP_TIMEOUTS.call });
+      const params = { name, arguments: args ?? {}, ...retry };
+      const result = await stoppable(this.invokeImpl, signal, (call) =>
+        this.send("mcp_http_request", { method: "tools/call", params, timeoutMs: MCP_TIMEOUTS.call, ...(call && { call }) }),
+      );
       if (!isInputRequired(result)) return result;
       const inputResponses = await answerInputRequests(result.inputRequests, ask, { server: this.server.name, tool: name });
       retry = { requestState: result.requestState, inputResponses };
@@ -466,13 +491,13 @@ class McpStdioClient implements McpClient {
     return instructionsOf((status as { initialize?: unknown } | null | undefined)?.initialize);
   }
 
-  private async request(method: string, params: unknown, timeoutMs: number, retried = false): Promise<unknown> {
+  private async request(method: string, params: unknown, timeoutMs: number, call?: string, retried = false): Promise<unknown> {
     try {
-      return await this.invokeImpl("mcp_stdio_request", { id: this.server.id, method, params, timeoutMs });
+      return await this.invokeImpl("mcp_stdio_request", { id: this.server.id, method, params, timeoutMs, ...(call && { call }) });
     } catch (e) {
       if (retried || !errorText(e).startsWith("NOT_RUNNING")) throw hostError(e);
       await this.initialize();
-      return this.request(method, params, timeoutMs, true);
+      return this.request(method, params, timeoutMs, call, true);
     }
   }
 
@@ -480,8 +505,8 @@ class McpStdioClient implements McpClient {
     return collectTools((cursor) => this.request("tools/list", cursor ? { cursor } : {}, MCP_TIMEOUTS.list));
   }
 
-  callTool(name: string, args: unknown): Promise<unknown> {
-    return this.request("tools/call", { name, arguments: args ?? {} }, MCP_TIMEOUTS.call);
+  callTool(name: string, args: unknown, { signal }: Pick<McpCallOptions, "signal"> = {}): Promise<unknown> {
+    return stoppable(this.invokeImpl, signal, (call) => this.request("tools/call", { name, arguments: args ?? {} }, MCP_TIMEOUTS.call, call));
   }
 }
 
@@ -787,13 +812,12 @@ type AiModule = typeof import("ai");
 
 function buildMcpTool({ dynamicTool, jsonSchema }: AiModule, server: McpServer, def: McpToolDef, client: McpClient, toolImages: boolean) {
   rememberMcpAnnotations(mcpToolName(server.name, def.name), def.annotations);
-  // `whole`: for a script, which filters the answer itself and can't parse half a JSON.
-  const call = async (args: unknown, ask?: McpApprovalAsk, whole = false) => formatMcpOutput(convertMcpResult(await client.callTool(def.name, args, ask)), toolImages, whole ? MAX_SCRIPT_OUTPUT : undefined);
+  const call = async (args: unknown, { whole, ...o }: McpCallOptions = {}) => formatMcpOutput(convertMcpResult(await client.callTool(def.name, args, o)), toolImages, whole ? MAX_SCRIPT_OUTPUT : undefined);
   const tool = dynamicTool({
     description: def.description ?? `Tool "${def.name}" from MCP server "${server.name}".`,
     inputSchema: jsonSchema(def.inputSchema ?? { type: "object", properties: {} }),
     // Without a turn to ask in (withMcpApproval), a confirmation is declined.
-    execute: (args: unknown, options: unknown) => call(args, undefined, isScriptCall(options)),
+    execute: (args: unknown, options: unknown) => call(args, mcpCallOptions(options)),
     toModelOutput: ({ output }) => mcpToolModelOutput(output),
   });
   return Object.assign(tool, { [MCP_CALL]: call });

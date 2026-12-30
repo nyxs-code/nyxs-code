@@ -54,6 +54,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     resume?.();
     return;
   }
+  if (message.method === "notifications/cancelled") process.stderr.write(`cancelled: ${message.params.reason}\n`);
   if (message.id === undefined) return;
   switch (message.method) {
     case "initialize":

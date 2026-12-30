@@ -2,6 +2,7 @@
 //! to ask it; the address is checked, its token or keys are added and the answer read here.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE};
@@ -9,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{address, net, on_pool, Connectors};
+use crate::mcp_cancel::Call;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const CLIENT_VERSION: &str = "0.1.0";
@@ -16,6 +18,8 @@ const CLIENT_VERSION: &str = "0.1.0";
 const GOOGLE_PROTOCOL: &str = "2026-07-28";
 /// How long opening a new session may take in the middle of a request.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long telling a server that a call was stopped may take.
+const CANCEL_TIMEOUT: Duration = Duration::from_secs(10);
 const SESSION: &str = "mcp-session-id";
 
 /// A remote server as the interface names it.
@@ -55,6 +59,8 @@ struct Message<'a> {
     /// The app's language, for a server that writes to the user.
     language: Option<&'a str>,
     timeout: Duration,
+    /// The JSON-RPC id it last went with, to cancel it by; 0 until it's sent.
+    sent: AtomicI64,
 }
 
 enum Answer {
@@ -127,6 +133,7 @@ impl Connectors {
             notification: false,
             language,
             timeout,
+            sent: AtomicI64::new(0),
         };
         let Answer::Result(started) = self.exchange(server, &hello).await? else {
             return Err("the MCP server refused a new session".into());
@@ -137,6 +144,7 @@ impl Connectors {
             notification: true,
             language,
             timeout,
+            sent: AtomicI64::new(0),
         };
         self.exchange(server, &ready).await?;
         Ok(started)
@@ -150,6 +158,7 @@ impl Connectors {
         params: Option<Value>,
         language: Option<&str>,
         timeout: Duration,
+        call: &Call,
     ) -> Result<Value, String> {
         let message = Message {
             method,
@@ -157,8 +166,40 @@ impl Connectors {
             notification: false,
             language,
             timeout,
+            sent: AtomicI64::new(0),
         };
-        let expired = match self.exchange(server, &message).await? {
+        tokio::select! {
+            answer = self.answered(server, &message) => answer,
+            () = call.cancelled() => {
+                self.say_cancelled(server, &message).await;
+                Err(format!("CANCELLED: \"{method}\" was stopped"))
+            }
+        }
+    }
+
+    /// Tells the server that nobody waits for `message` any more, so it can stop working on it:
+    /// closing the connection alone doesn't mean that.
+    async fn say_cancelled(&self, server: &Server, message: &Message<'_>) {
+        let id = message.sent.load(Ordering::Relaxed);
+        if id == 0 {
+            return;
+        }
+        let stop = Message {
+            method: "notifications/cancelled",
+            params: Some(json!({ "requestId": id, "reason": "the user stopped it" })),
+            notification: true,
+            language: message.language,
+            timeout: CANCEL_TIMEOUT,
+            sent: AtomicI64::new(0),
+        };
+        if let Err(e) = self.exchange(server, &stop).await {
+            log::info!("mcp: {} wasn't told of a stopped call: {e}", server.id);
+        }
+    }
+
+    async fn answered(&self, server: &Server, message: &Message<'_>) -> Result<Value, String> {
+        let language = message.language;
+        let expired = match self.exchange(server, message).await? {
             Answer::Result(value) => return Ok(value),
             Answer::SessionExpired(session) => session,
         };
@@ -171,7 +212,7 @@ impl Connectors {
                 self.mcp_connect(server, language, CONNECT_TIMEOUT).await?;
             }
         }
-        match self.exchange(server, &message).await? {
+        match self.exchange(server, message).await? {
             Answer::Result(value) => Ok(value),
             Answer::SessionExpired(_) => {
                 Err("the MCP session expired and could not be renewed".into())
@@ -315,6 +356,7 @@ impl Connectors {
         let mut body = json!({ "jsonrpc": "2.0", "method": message.method });
         if !message.notification {
             body["id"] = id.into();
+            message.sent.store(id, Ordering::Relaxed);
         }
         if let Some(params) = params {
             body["params"] = params;

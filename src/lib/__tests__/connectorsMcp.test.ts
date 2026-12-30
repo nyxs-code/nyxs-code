@@ -75,6 +75,26 @@ describe("the user's connectors for Claude Code", () => {
     expect(retry.params.inputResponses).toEqual({ approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } });
   });
 
+  it("stop a call their agent no longer wants, and only that one", async () => {
+    saveMcpServers([gmail]);
+    fakeGmail();
+    const handler = hostedMcpHandler("Gmail")!;
+    const answers = rust.invoke!;
+    const cancelled: unknown[] = [];
+    rust.invoke = (async (cmd: string, args: Record<string, unknown>) => {
+      if (cmd === "mcp_cancel") return void cancelled.push(args.call);
+      return args.method === "tools/call" ? new Promise(() => {}) : answers(cmd, args);
+    }) as typeof answers;
+    const call = handler({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "get_thread", arguments: {} } }, "chat-1");
+    await new Promise((r) => setTimeout(r, 20));
+    const stop = (chat: string) => handler({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 7 } }, chat);
+    await stop("chat-2");
+    expect(cancelled).toEqual([]);
+    await stop("chat-1");
+    expect(((await call) as { result: { isError?: boolean } }).result.isError).toBe(true);
+    expect(cancelled).toHaveLength(1);
+  });
+
   it("don't ask another chat, and stop answering once the connector is turned off", async () => {
     saveMcpServers([gmail]);
     const server = fakeGmail();

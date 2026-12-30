@@ -68,9 +68,9 @@ function httpServer(id: string): McpServer {
   return { id, name: "remote", url: "https://mcp.example.test/mcp", enabled: true };
 }
 
-async function runTool(tools: ToolSet, name: string, input: unknown): Promise<unknown> {
+async function runTool(tools: ToolSet, name: string, input: unknown, abortSignal?: AbortSignal): Promise<unknown> {
   const tool = tools[name] as { execute: (input: unknown, options: unknown) => Promise<unknown> };
-  return tool.execute(input, { toolCallId: "call-1", messages: [] });
+  return tool.execute(input, { toolCallId: "call-1", messages: [], abortSignal });
 }
 
 beforeEach(() => {
@@ -186,6 +186,34 @@ describe("loadMcpTools routing", () => {
     expect(tools).toEqual({});
     expect(errors).toEqual(["fs: No se pudo lanzar «npx»: not found"]);
     expect(getMcpStatuses()["broken-stdio"]).toMatchObject({ state: "error", error: "No se pudo lanzar «npx»: not found" });
+  });
+});
+
+describe("stopping the turn", () => {
+  const never = () => new Promise(() => {});
+
+  it.each([
+    ["mcp_stdio_request", () => stdioServer("stop-stdio")],
+    ["mcp_http_request", () => httpServer("stop-http")],
+  ])("ends a call that is under way and has Rust stop it (%s)", async (cmd, server) => {
+    const { impl, calls } = fakeInvoke((c, args) => {
+      if (c === "mcp_http_connect") return {};
+      return c === "mcp_cancel" ? null : stdioHandler({ "tools/call": never })(c, args);
+    });
+    const { tools } = await loadMcpTools([server()], { invokeImpl: impl });
+    const name = Object.keys(tools)[0];
+    const stop = new AbortController();
+    const call = runTool(tools, name, {}, stop.signal);
+    await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ cmd, args: { method: "tools/call", call: expect.any(String) } }));
+    const sent = calls.at(-1)!.args!.call;
+    stop.abort(new Error("stopped"));
+    await expect(call).rejects.toThrow("stopped");
+    expect(calls.at(-1)).toEqual({ cmd: "mcp_cancel", args: { call: sent } });
+
+    // Stopped before it began: the server never hears of it.
+    const before = calls.length;
+    await expect(runTool(tools, name, {}, stop.signal)).rejects.toThrow("stopped");
+    expect(calls).toHaveLength(before);
   });
 });
 

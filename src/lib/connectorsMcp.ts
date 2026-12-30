@@ -1,7 +1,7 @@
 import { appHas } from "./agentFeatures";
 import type { AskUserFn } from "./agentTools";
 import { CONNECTOR_CATALOG, isMcpServerConfigured, loadMcpServers, loadMergedMcpServers, loadMcpTools, mcpToolName, normalizeNameForMCP, parseMcpToolName, type McpContentOutput, type McpServer } from "./mcp";
-import { askMcpApproval, isGoogleWorkspaceMcp, MCP_CALL, type McpApprovalAsk } from "./mcpElicitation";
+import { askMcpApproval, isGoogleWorkspaceMcp, MCP_CALL, type McpApprovalAsk, type McpCallable } from "./mcpElicitation";
 import { mcpAnnotationsFor } from "./mcpAnnotations";
 import { gatedTurnFor, permissionDenied } from "./chatMcp";
 
@@ -124,10 +124,15 @@ export function connectorMcpHandler(name: string): ((message: Json, chat?: strin
   return (message, chat) => handleConnectorMcp(name, message, chat);
 }
 
+/** The calls under way of the agents with a CLI of their own, which say when one isn't wanted any more. */
+const callsOfClis = new Map<string, AbortController>();
+const callKey = (name: string, chat: string | undefined, id: unknown) => JSON.stringify([name, chat, id]);
+
 /** Answers one JSON-RPC message for the connector hosted as `name`, from the agent of `chat`. */
 export async function handleConnectorMcp(name: string, message: Json, chat?: string): Promise<Json> {
   const { id, method } = message;
   const params = (message.params ?? {}) as Json;
+  if (method === "notifications/cancelled") callsOfClis.get(callKey(name, chat, params.requestId))?.abort();
   if (id === undefined || id === null) return { jsonrpc: "2.0", id: 0, result: {} };
   // Read again on every message: a connector turned off or removed stops answering at once.
   const server = hostedConnectors().get(name);
@@ -161,7 +166,7 @@ export async function handleConnectorMcp(name: string, message: Json, chat?: str
     case "tools/call": {
       const { tools } = await connectorTools(server);
       const fullName = mcpToolName(server.name, String(params.name));
-      const tool = tools[fullName] as { [MCP_CALL]?: (args: unknown, ask?: McpApprovalAsk) => Promise<unknown> } | undefined;
+      const tool = tools[fullName] as McpCallable | undefined;
       const call = tool?.[MCP_CALL];
       if (!call) return failure(id, -32602, `Unknown tool: ${String(params.name)}`);
       // Claude Code asked for permission already, through its own prompt; Codex doesn't ask, so
@@ -169,10 +174,15 @@ export async function handleConnectorMcp(name: string, message: Json, chat?: str
       // known now that its tools are loaded).
       const gate = gatedTurnFor(params, chat)?.gate;
       if (gate && !(await gate(fullName, (params.arguments ?? {}) as Json))) return permissionDenied(id, String(params.name));
+      const key = callKey(name, chat, id);
+      const stop = new AbortController();
+      callsOfClis.set(key, stop);
       try {
-        return reply(id, { content: content(await call(params.arguments ?? {}, askFor(chat))) });
+        return reply(id, { content: content(await call(params.arguments ?? {}, { ask: askFor(chat), signal: stop.signal })) });
       } catch (e) {
         return reply(id, { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true });
+      } finally {
+        if (callsOfClis.get(key) === stop) callsOfClis.delete(key);
       }
     }
     default:

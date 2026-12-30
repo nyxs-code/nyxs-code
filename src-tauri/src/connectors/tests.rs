@@ -14,6 +14,7 @@ use super::sign_in::SignIn;
 use super::store::testing::Mem;
 use super::store::{Private, Secrets, Store, Tokens};
 use super::{stdio_target, Connectors};
+use crate::mcp_cancel::Call;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -229,9 +230,14 @@ pub fn kit_on(mem: Mem) -> Kit {
 
 impl Kit {
     fn list(&self, server: &Server) -> Result<Value, String> {
-        run(self
-            .c
-            .mcp_request(server, "tools/list", Some(json!({})), None, WAIT))
+        run(self.c.mcp_request(
+            server,
+            "tools/list",
+            Some(json!({})),
+            None,
+            WAIT,
+            &Call::new(None),
+        ))
     }
 
     pub fn saved(&self, account: &str) -> Value {
@@ -512,9 +518,38 @@ fn a_request_without_an_answer_times_out() {
         None,
         None,
         Duration::from_millis(300),
+        &Call::new(None),
     ))
     .unwrap_err();
     assert_eq!(err, "MCP request \"tools/list\" timed out after 300 ms");
+}
+
+#[test]
+fn a_stopped_call_ends_at_once_and_the_server_is_told() {
+    let k = kit();
+    let mcp = Fake::new(|r| Reply {
+        hangs: r.json()["method"] == "tools/call",
+        ..reply(202, "")
+    });
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(300));
+        crate::mcp_cancel::mcp_cancel("http-stop".into());
+    });
+    let started = Instant::now();
+    let err = run(k.c.mcp_request(
+        &plain(&mcp.url),
+        "tools/call",
+        None,
+        None,
+        WAIT,
+        &Call::new(Some("http-stop".into())),
+    ))
+    .unwrap_err();
+    assert!(err.starts_with("CANCELLED"), "{err}");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let seen = mcp.requests();
+    assert_eq!(mcp.methods(), ["tools/call", "notifications/cancelled"]);
+    assert_eq!(seen[1].json()["params"]["requestId"], seen[0].json()["id"]);
 }
 
 #[test]
@@ -543,7 +578,10 @@ fn takes_the_answer_of_a_stream_without_waiting_for_its_end() {
 fn says_what_went_wrong() {
     let k = kit();
     let mcp = Fake::new(mcp_answer);
-    let err = run(k.c.mcp_request(&plain(&mcp.url), "x", None, None, WAIT)).unwrap_err();
+    let err = run(k
+        .c
+        .mcp_request(&plain(&mcp.url), "x", None, None, WAIT, &Call::new(None)))
+    .unwrap_err();
     assert_eq!(err, "nope (code -32601)");
     // The interface tells an unreachable server by these words.
     let gone = TcpListener::bind("127.0.0.1:0").unwrap();

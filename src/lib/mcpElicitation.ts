@@ -119,7 +119,22 @@ export function askMcpApproval(askUser: AskUserFn): McpApprovalAsk {
 /** How a cached MCP tool runs with a turn's way of asking the user. */
 export const MCP_CALL = Symbol("mcp-call");
 
-type McpCallable = { [MCP_CALL]?: (args: unknown, ask?: McpApprovalAsk, whole?: boolean) => Promise<unknown> };
+export interface McpCallOptions {
+  /** How the turn asks the user, for a server that wants a confirmation. */
+  ask?: McpApprovalAsk;
+  /** The turn's: stopping it stops the call. */
+  signal?: AbortSignal;
+  /** The answer uncut: for a script, which filters it itself and can't parse half a JSON. */
+  whole?: boolean;
+}
+
+export type McpCallable = { [MCP_CALL]?: (args: unknown, options?: McpCallOptions) => Promise<unknown> };
+
+/** What an MCP call takes from the options its tool runs with. */
+export const mcpCallOptions = (options: unknown): McpCallOptions => ({
+  signal: (options as { abortSignal?: AbortSignal } | undefined)?.abortSignal,
+  whole: isScriptCall(options),
+});
 
 /**
  * The turn's copy of its MCP tools, whose confirmations are asked in its own chat. The tools
@@ -130,7 +145,7 @@ export function withMcpApproval(tools: ToolSet, ask: McpApprovalAsk | undefined)
   const out: ToolSet = {};
   for (const [name, tool] of Object.entries(tools)) {
     const call = (tool as McpCallable)[MCP_CALL];
-    out[name] = call ? ({ ...tool, execute: (args: unknown, options: unknown) => call(args, ask, isScriptCall(options)) } as typeof tool) : tool;
+    out[name] = call ? ({ ...tool, execute: (args: unknown, options: unknown) => call(args, { ...mcpCallOptions(options), ask }) } as typeof tool) : tool;
   }
   return out;
 }

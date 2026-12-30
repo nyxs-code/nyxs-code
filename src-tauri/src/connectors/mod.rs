@@ -29,6 +29,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::agent::CallbackPage;
 use crate::error::CmdError;
+use crate::mcp_cancel::Call;
 use mcp::Server;
 use sign_in::{Flow, SignIn};
 pub use store::is_reserved;
@@ -274,10 +275,19 @@ pub async fn mcp_http_request(
     params: Option<Value>,
     language: Option<String>,
     timeout_ms: u64,
+    call: Option<String>,
 ) -> Result<Value, String> {
     let timeout = Duration::from_millis(timeout_ms);
+    let call = Call::new(call);
     connectors(&app)?
-        .mcp_request(&server, &method, params, language.as_deref(), timeout)
+        .mcp_request(
+            &server,
+            &method,
+            params,
+            language.as_deref(),
+            timeout,
+            &call,
+        )
         .await
 }
 
