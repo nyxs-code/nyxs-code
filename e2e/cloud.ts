@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 
 /** What these tests use of it. Its own types bring the whole app to this folder's typecheck. */
 interface Cloud {
-  sessions: Map<string, { row: { repo: { url: string; branch?: string } | null; handoff?: object | null; readOnly?: string | null }; history?: string }>;
+  sessions: Map<string, { row: { repo: { url: string; branch?: string } | null; repos?: { url: string; branch?: string }[]; handoff?: object | null; readOnly?: string | null }; history?: string }>;
   down: boolean;
   everything: (() => Response) | null;
   fetch: (url: string, init: { method?: string; body?: string; signal?: AbortSignal }) => Promise<Response>;
