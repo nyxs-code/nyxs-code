@@ -147,6 +147,41 @@ pub fn session_worktree_create(
     Ok(path_str)
 }
 
+/// The worktree of a copy of the session that works in `from`: on a branch of its own that starts
+/// where that one is, with what it has uncommitted, so the copy goes on from the same files and
+/// neither touches the other's.
+#[tauri::command(async)]
+pub fn session_worktree_fork(
+    workspace: String,
+    from: String,
+    id: String,
+    branch: String,
+    location: Option<String>,
+) -> Result<String, String> {
+    if crate::remote::is_remote(&workspace) {
+        return Err("A copy's worktree can only be made on this computer.".into());
+    }
+    let source = Path::new(&from);
+    let base = git(source, &["branch", "--show-current"])?;
+    if base.is_empty() {
+        return Err(format!("{from} isn't on a branch."));
+    }
+    let path = session_worktree_create(
+        workspace.clone(),
+        id.clone(),
+        branch.clone(),
+        location,
+        Some(base),
+    )?;
+    if let Err(e) = super::seed::seed(source, Path::new(&path), &id) {
+        // Half filled it would pass for the other session's work.
+        let _ = session_worktree_remove(workspace.clone(), path, Some(true));
+        let _ = git(Path::new(&workspace), &["branch", "-D", &branch]);
+        return Err(e);
+    }
+    Ok(path)
+}
+
 /// Where `session_worktree_create` would put the session's worktree, without making it: a
 /// session that makes it on its first write lets its turns reach this folder beforehand.
 #[tauri::command]

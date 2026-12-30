@@ -28,6 +28,15 @@ export async function createSessionWorktree(workspace: string, sessionId: string
   return { path, branch };
 }
 
+/** The worktree of a copy of the session that works in `from`: its own branch, from where that one is
+ *  and with what it has uncommitted. */
+export async function forkSessionWorktree(workspace: string, from: string, sessionId: string): Promise<{ path: string; branch: string }> {
+  const { location, branchPrefix } = wtConfig();
+  const branch = `${(branchPrefix ?? DEFAULT_BRANCH_PREFIX).replace(/\/+$/, "")}/${sessionId}`;
+  const path = await invoke<string>("session_worktree_fork", { workspace, from, id: `session-${sessionId}`, branch, location });
+  return { path, branch };
+}
+
 /** A session's worktree as `createSessionWorktree` would make it, without making it: where it
  *  goes, its branch and what it starts from. A session that makes it on its first write keeps
  *  this until then (`Chat.worktreePending`). */

@@ -5,7 +5,9 @@ use std::path::Path;
 
 use super::super::git::{git, git_with_config};
 use super::super::pool::pooled_worktrees;
-use super::super::session::{session_worktree_create, session_worktree_remove};
+use super::super::session::{
+    session_worktree_create, session_worktree_fork, session_worktree_remove,
+};
 use super::super::usage::{session_worktrees_measure, WorktreeUsage};
 use super::{dir_link, tmp_location, tmp_repo};
 
@@ -47,6 +49,60 @@ fn measuring_worktrees_adds_up_their_files_and_counts_uncommitted_ones() {
             bytes: 0,
             uncommitted: Some(0)
         }
+    );
+}
+
+#[test]
+fn a_copy_of_a_session_gets_a_worktree_of_its_own_with_the_work_that_wasnt_committed() {
+    let repo = tmp_repo("fork");
+    let ws = repo.to_string_lossy().to_string();
+    let location = Some(tmp_location("fork").to_string_lossy().to_string());
+    let first = session_worktree_create(
+        ws.clone(),
+        "session-one".into(),
+        "Nyxs/one".into(),
+        location.clone(),
+        None,
+    )
+    .unwrap();
+    let first = Path::new(&first);
+    fs::write(first.join("b.txt"), "committed\n").unwrap();
+    git(first, &["add", "-A"]).unwrap();
+    let who = ["user.email=t@t.dev", "user.name=Test"];
+    git_with_config(first, &who, &["commit", "-q", "-m", "b"]).unwrap();
+    fs::write(first.join("a.txt"), "changed\n").unwrap();
+    fs::remove_file(first.join("b.txt")).unwrap();
+    fs::write(first.join("new.txt"), "new\n").unwrap();
+    let before = git(first, &["status", "--porcelain"]).unwrap();
+
+    let copy = session_worktree_fork(
+        ws.clone(),
+        first.to_string_lossy().into_owned(),
+        "session-two".into(),
+        "Nyxs/two".into(),
+        location.clone(),
+    )
+    .unwrap();
+    let copy = Path::new(&copy);
+    assert_eq!(
+        git(copy, &["branch", "--show-current"]).unwrap(),
+        "Nyxs/two"
+    );
+    assert_eq!(git(copy, &["status", "--porcelain"]).unwrap(), before);
+    assert_eq!(git(first, &["status", "--porcelain"]).unwrap(), before);
+    assert_eq!(
+        fs::read_to_string(copy.join("a.txt")).unwrap().trim(),
+        "changed"
+    );
+    // Apart from here on.
+    fs::write(copy.join("a.txt"), "only here\n").unwrap();
+    assert_eq!(
+        fs::read_to_string(first.join("a.txt")).unwrap(),
+        "changed\n"
+    );
+    let gone = repo.join("not-there").to_string_lossy().into_owned();
+    assert!(
+        session_worktree_fork(ws, gone, "session-3".into(), "Nyxs/3".into(), location).is_err()
     );
 }
 

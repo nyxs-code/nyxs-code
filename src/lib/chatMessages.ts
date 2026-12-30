@@ -24,7 +24,8 @@ export const textPayload = (message: string, model: string): SendPayload => ({
 });
 
 /** A copy of `chat` up to and including `messageId`, as a new chat `id`. The summary comes along
- *  only if it covers messages the copy still has. */
+ *  only if it covers messages the copy still has. Its worktree is the caller's to make: two sessions
+ *  never share one. */
 export function forkChat(chat: Chat, messageId: string, id: string, title: string): Chat | null {
   const idx = chat.messages.findIndex((m) => m.id === messageId);
   if (idx < 0) return null;
@@ -37,6 +38,8 @@ export function forkChat(chat: Chat, messageId: string, id: string, title: strin
     messages,
     model: chat.model,
     permissionMode: chat.permissionMode,
+    effort: chat.effort,
+    environmentId: chat.environmentId,
     contextTokens: chat.contextTokens,
     summary: keepSummary ? chat.summary : undefined,
     compactedUpTo: keepSummary ? chat.compactedUpTo : undefined,

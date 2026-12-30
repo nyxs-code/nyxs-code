@@ -14,6 +14,8 @@ const fake = vi.hoisted(() => ({
   kept: [] as string[],
   failDelete: false,
   restores: true,
+  saved: null as Chat | null,
+  failWorktree: false,
   /** The cloud's answer to deleting a thread: null for ok, else the HTTP status. */
   cloudStatus: null as number | null,
 }));
@@ -59,8 +61,16 @@ vi.mock("@/lib/sessionStorage", () => ({
   canRewindSession: () => fake.rewindable,
   sessionRewindPoints: () => [{ fileCount: 3 }],
   rewindSessionFiles: async () => (fake.changed === null ? null : { changed: fake.changed, kept: fake.kept }),
-  saveSession: async (ws: string, chat: Chat) => { fake.calls.push(`save ${ws} ${chat.id}`); },
+  saveSession: async (ws: string, chat: Chat) => { fake.saved = chat; fake.calls.push(`save ${ws} ${chat.id}`); },
 }));
+vi.mock("@/lib/worktree", () => ({
+  forkSessionWorktree: async (_ws: string, from: string, id: string) => {
+    if (fake.failWorktree) throw new Error("busy");
+    fake.calls.push(`worktree ${from} ${id}`);
+    return { path: `/wt/${id}`, branch: `Nyxs/${id}` };
+  },
+}));
+vi.mock("@/lib/workspace", async (orig) => ({ ...(await orig<object>()), allowWorkspaceAccess: async () => {} }));
 
 import * as actions from "@/lib/sessionActions";
 import { deletedNotices, dismissDeletedNotice, undoDeleted } from "@/lib/deletedNotices";
@@ -306,6 +316,27 @@ describe("from a session's menu", () => {
     expect(fake.calls).toEqual([`save /other ${fork!.id}`]);
     // Saved, not put in memory: the caller opens it from disk in its project.
     expect(chats().some((c) => c.id === fork!.id)).toBe(false);
+  });
+
+  it("gives the copy of a session with a worktree its own, and asks when it can't be made", async () => {
+    const chat = { id: "a", title: "A", workspace: "/ws", effort: "high", environmentId: "e1", worktree: { path: "/wt/a", branch: "Nyxs/a" }, messages: [msg("u1", "user")] } as Chat;
+    const { env } = setup({}, [chat]);
+    env.hydrated.add("a");
+    const fork = await actions.forkSession("a", env);
+    expect(fake.calls).toEqual([`worktree /wt/a ${fork!.id}`, `save /other ${fork!.id}`]);
+    expect(fake.saved).toMatchObject({ effort: "high", environmentId: "e1", worktree: { path: `/wt/${fork!.id}` } });
+
+    fake.calls.length = 0;
+    fake.failWorktree = true;
+    const no = setup({ confirm: vi.fn(async () => false) }, [chat]);
+    no.env.hydrated.add("a");
+    expect(await actions.forkSession("a", no.env)).toBeNull();
+    const yes = setup({ confirm: vi.fn(async () => true) }, [chat]);
+    yes.env.hydrated.add("a");
+    expect(await actions.forkSession("a", yes.env)).not.toBeNull();
+    fake.failWorktree = false;
+    expect(fake.saved?.worktree).toBeUndefined();
+    expect(yes.env.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: t.worktree.failedTitle }));
   });
 
   it("moves a session to another project under a new id, its marks with it", async () => {

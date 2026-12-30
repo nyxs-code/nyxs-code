@@ -9,7 +9,11 @@ import { warnUncommittedArchive } from "@/lib/featureSettings";
 import { showDeletedNotice } from "@/lib/deletedNotices";
 import type { FileHistoryState } from "@/lib/fileHistory";
 import { invoke } from "@/lib/ipc";
-import { isCloudPath } from "@/lib/remote";
+import { registerSessionEnvironment } from "@/lib/environments";
+import { localizedError } from "@/lib/i18n";
+import { isCloudPath, isRemotePath } from "@/lib/remote";
+import { allowWorkspaceAccess } from "@/lib/workspace";
+import { forkSessionWorktree, plannedSessionWorktree } from "@/lib/worktree";
 import { isScratchFolder } from "@/lib/scratch";
 import { newChatId } from "@/lib/sendMessage";
 import { carryMarks, forgetSessions, marksOf, restoreMarks } from "@/lib/sessionMarks";
@@ -262,6 +266,30 @@ export async function chatOf(id: string, ws: string, env: SessionActionsEnv): Pr
   return readSession(ws, id);
 }
 
+/** What a copy of `chat` works in: a worktree of its own, with that one's work. Nothing when `chat` has
+ *  none, or when the user goes on without it after it failed; null when they'd rather not copy it. */
+async function worktreeOfCopy(chat: Chat, ws: string, id: string, env: Pick<SessionActionsEnv, "confirm" | "t">): Promise<Pick<Chat, "worktree" | "worktreePending"> | null> {
+  if (isRemotePath(ws)) return {};
+  try {
+    if (chat.worktree) {
+      const worktree = await forkSessionWorktree(ws, chat.worktree.path, id);
+      await allowWorkspaceAccess(worktree.path);
+      return { worktree };
+    }
+    // Not made yet, as nothing was written: the copy's is made on its first write too.
+    return { worktreePending: await plannedSessionWorktree(ws, id, chat.worktreePending?.base) };
+  } catch (e) {
+    const { t } = env;
+    const goOn = await env.confirm({
+      title: t.worktree.failedTitle,
+      message: t.worktree.failedBody.replace("{error}", localizedError(e)),
+      confirmLabel: t.worktree.continueWithout,
+      cancelLabel: t.modals.cancel,
+    });
+    return goOn ? {} : null;
+  }
+}
+
 /** A copy of a whole session, saved next to it; where it is, for the caller to open. */
 export async function forkSession(id: string, env: SessionActionsEnv): Promise<{ id: string; workspace: string } | null> {
   const ws = workspaceOf(id, env);
@@ -271,6 +299,11 @@ export async function forkSession(id: string, env: SessionActionsEnv): Promise<{
   if (!chat || !last) return null;
   const fork = forkChat({ ...chat, workspace: ws }, last.id, newChatId(env.liveChats()), `${chat.title} (${env.t.chatUi.forkSuffix})`);
   if (!fork) return null;
+  if (chat.worktree || chat.worktreePending) {
+    const place = await worktreeOfCopy(chat, ws, fork.id, env);
+    if (!place) return null;
+    Object.assign(fork, place);
+  }
   await saveSession(ws, fork, Date.now());
   env.refreshSessions();
   return { id: fork.id, workspace: ws };
@@ -319,14 +352,20 @@ export async function sessionCopyText(id: string, what: SessionCopy, env: Sessio
 }
 
 /** A new session with the open chat's conversation up to `messageId`, opened and saved. */
-export function forkOpenChat(messageId: string, env: SessionActionsEnv): void {
+export async function forkOpenChat(messageId: string, env: SessionActionsEnv): Promise<void> {
   const chats = env.liveChats();
   const chat = chats.find((c) => c.id === env.activeId);
   const fork = chat && forkChat(chat, messageId, newChatId(chats), `${chat.title} (${env.t.chatUi.forkSuffix})`);
   if (!chat || !fork) return;
+  const ws = chat.workspace ?? env.workspace;
+  if (ws && (chat.worktree || chat.worktreePending)) {
+    const place = await worktreeOfCopy(chat, ws, fork.id, env);
+    if (!place) return;
+    Object.assign(fork, place);
+  }
+  if (fork.environmentId) registerSessionEnvironment(fork.id, fork.environmentId);
   env.hydrated.add(fork.id);
   env.setChats((prev) => [fork, ...prev]);
   env.setActiveId(fork.id);
-  const ws = chat.workspace ?? env.workspace;
   if (ws) void saveSession(ws, fork, Date.now()).then(env.refreshSessions);
 }
