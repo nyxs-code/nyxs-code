@@ -95,6 +95,11 @@ export function projectById(id: string | undefined | null): Project | undefined 
   return id ? state.projects.find((p) => p.id === id) : undefined;
 }
 
+/** The folders the projects' sessions are in: each project's own, or its data folder when it had none. */
+export function projectSessionFolders(): string[] {
+  return [...new Set(state.projects.flatMap((p) => [projectFolder(p), projectHubDir(p.id), ...(p.sessionFolders ?? [])]).filter((f): f is string => !!f))];
+}
+
 export function useProjectHubs(): State {
   return useSyncExternalStore(
     (l) => {

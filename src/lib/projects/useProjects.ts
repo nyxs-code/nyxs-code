@@ -4,7 +4,7 @@ import type { SendPayload } from "@/components/ui/claude-style-chat-input";
 import type { Chat } from "@/lib/chatStore";
 import { stripToolMarkers, textPayload } from "@/lib/chatMessages";
 import { sessionBridge } from "@/lib/sessionBridge";
-import { deleteSession, listSessions, newSessionId, patchSessionMeta, patchSessionProjectFields, readSession, saveSession, type SessionSummary } from "@/lib/sessionStorage";
+import { deleteSession, listSessions, newSessionId, onSessionRestored, patchSessionMeta, patchSessionProjectFields, readSession, saveSession, type SessionSummary } from "@/lib/sessionStorage";
 import { adoptReadSession } from "@/lib/sessionSync";
 import { createSessionWorktree, worktreeSupported } from "@/lib/worktree";
 import { worktreeBaseOf } from "@/lib/worktreeBase";
@@ -20,7 +20,7 @@ import { removeDeletedSessionsWorktrees } from "./threadWorktrees";
 import { showFileNotice } from "@/lib/fileNotices";
 import { buildProjectDirectory, findThread, noteProjectRole, projectRoleOf, setProjectDirectory, type ProjectSessionSource } from "./projectDirectory";
 import { projectHost, setProjectHost, type StartThreadOutcome } from "./projectHost";
-import { addProjectFiles, deleteProject, ensureProjectHubDir, loadProjects, memoryPathOf, newProjectId, projectById, projectFolder, projectHubDir, projectsSnapshot, saveProject, useProjectHubs } from "./projectStore";
+import { addProjectFiles, deleteProject, ensureProjectHubDir, loadProjects, memoryPathOf, newProjectId, projectById, projectFolder, projectHubDir, projectSessionFolders, saveProject, useProjectHubs } from "./projectStore";
 import { trustWorkspace } from "@/lib/globalConfig";
 import { pausedProjectOf, withPausedNotice } from "./projectPause";
 import { limitContinueAt, startLimitContinue } from "./limitContinue";
@@ -102,15 +102,15 @@ export function useProjects(deps: Deps) {
   const listSeq = useRef(0);
   const relist = useCallback(() => {
     const seq = ++listSeq.current;
-    // A project's sessions are in its folder, or in its own data folder when it had none.
-    const folders = [...new Set(projectsSnapshot().flatMap((p) => [projectFolder(p), projectHubDir(p.id), ...(p.sessionFolders ?? [])]).filter((f): f is string => !!f))];
-    void Promise.all(folders.map(async (ws) => (await listSessions(ws)).map((s) => ({ ...s, workspace: ws }))))
+    void Promise.all(projectSessionFolders().map(async (ws) => (await listSessions(ws)).map((s) => ({ ...s, workspace: ws }))))
       .then((lists) => {
         if (seq === listSeq.current) setSaved(lists.flat().filter((s) => s.projectId));
       })
       .catch(() => undefined);
   }, []);
   useEffect(relist, [projects, deps.sessions, relist]);
+  // A thread brought back from the deleted ones: its folder may not be among the app's.
+  useEffect(() => onSessionRestored(relist), [relist]);
 
   const now = useNow();
   const blockedKey = deps.blockedIds.join(" ");

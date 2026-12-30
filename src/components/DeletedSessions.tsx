@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getLanguage, useTranslations } from "@/lib/i18n";
 import { relativeTimeFormat } from "@/lib/intl";
+import { projectById } from "@/lib/projects/projectStore";
 import type { DeletedSession, SessionSummary } from "@/lib/sessionStorage";
 import { useMinuteClock } from "@/lib/time";
 import { workspaceName } from "@/lib/workspace";
@@ -66,7 +67,7 @@ export function DeletedSessions({ query, sessions, archived, load, onRestore }: 
           <li key={`${s.workspace}:${s.id}`} className="flex items-center gap-4 border-b border-bg-300/50 px-3 py-2 last:border-b-0">
             <span className="min-w-0 flex-1 truncate text-[14px] text-text-200">{s.title || t.untitled}</span>
             <span className="flex shrink-0 items-center gap-3 text-[12px] text-text-400">
-              <span className="max-w-[220px] truncate">{workspaceName(s.workspace)}</span>
+              <span className="max-w-[220px] truncate">{projectById(s.projectId)?.name ?? workspaceName(s.workspace)}</span>
               <span className="tabular-nums">{t.goneIn.replace("{when}", timeUntil(s.goneAt, now, locale))}</span>
             </span>
             <Button disabled={restoring} onClick={() => void restore(s)}>{t.restore}</Button>

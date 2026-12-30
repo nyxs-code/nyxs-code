@@ -10,6 +10,7 @@ import { withoutOldToolImages } from "@/lib/toolImageHistory";
 import { messageLine } from "@/lib/messageLine";
 import type { ChatMessage } from "@/components/Message";
 import type { ProjectSessionFields } from "@/lib/projects/types";
+import { projectById, projectSessionFolders } from "@/lib/projects/projectStore";
 import { projectFieldsOf } from "@/lib/projects/sessionFields";
 import { isRemotePath } from "@/lib/remote";
 import { isScratchFolder } from "@/lib/scratch";
@@ -908,19 +909,26 @@ export interface DeletedSession extends SessionSummary {
 
 type RawDeleted = RawSummary & Pick<DeletedSession, "workspace" | "deletedAt" | "goneAt">;
 
+/** Whether bringing it back leaves it somewhere: a project's thread shows in its project only, so not
+ *  once that's gone, and what one in the cloud worked with went from there with it. */
+function hasPlaceToReturn(s: SessionSummary): boolean {
+  if (!s.projectId) return true;
+  return s.projectRole === "thread" && s.threadLocation?.kind !== "cloud" && !!projectById(s.projectId);
+}
+
 /** The sessions deleted in these folders, and those that started without one, that can still come
- *  back: the last deleted first. Not a project's threads, which only their project shows. */
+ *  back: the last deleted first. */
 export async function listDeletedSessions(workspaces: Iterable<string | null>): Promise<DeletedSession[]> {
   if (!isTauri) return [];
   await Promise.allSettled([...deletesUnderWay]);
-  const folders = Array.from(new Set(Array.from(workspaces).filter((w): w is string => !!w && !isScratchFolder(w))));
+  const folders = new Set([...workspaces, ...projectSessionFolders()].filter((w): w is string => !!w && !isScratchFolder(w)));
   const lists = await Promise.all(
     [...folders, null].map((workspace) => invoke<RawDeleted[] | null>("nyxs_list_deleted_sessions", { workspace }).catch(() => null)),
   );
   return lists
     .flatMap((rows) => rows ?? [])
     .map((r) => ({ ...summaryOf(r), workspace: r.workspace, deletedAt: r.deletedAt, goneAt: r.goneAt }))
-    .filter((s) => !s.projectId)
+    .filter(hasPlaceToReturn)
     .sort((a, b) => b.deletedAt - a.deletedAt);
 }
 
@@ -943,6 +951,13 @@ export async function deleteSession(
   refreshRoom(workspace);
 }
 
+const restoredListeners = new Set<() => void>();
+/** Hears when a deleted session came back. */
+export function onSessionRestored(fn: () => void): () => void {
+  restoredListeners.add(fn);
+  return () => void restoredListeners.delete(fn);
+}
+
 /** Brings back a session whose delete the user undid. False when its files are gone already. */
 export async function restoreSession(workspace: string | null, sessionId: string): Promise<boolean> {
   if (!isTauri || !workspace) return false;
@@ -953,6 +968,7 @@ export async function restoreSession(workspace: string | null, sessionId: string
     if (back) {
       deletedSessions.delete(sessionId);
       refreshRoom(workspace);
+      for (const fn of restoredListeners) fn();
     }
     return back;
   });
