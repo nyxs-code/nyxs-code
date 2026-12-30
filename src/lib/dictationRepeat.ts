@@ -14,17 +14,6 @@ function inOrder(a: string[], b: string[]): number {
   return row[b.length];
 }
 
-/** Whether `text` is `pieces` said as a whole, not what came after them. A service rewrites it at
- *  the end ("veinticinco" becomes "25"), so it can be shorter and its words needn't all match. */
-export function isWholeOf(text: string, pieces: string): boolean {
-  const said = wordsOf(pieces);
-  const whole = wordsOf(text);
-  if (!said.length) return true;
-  const start = Math.min(2, said.length);
-  if (whole.length >= start && said.slice(0, start).every((w, i) => w === whole[i])) return true;
-  return inOrder(said, whole) * 2 >= said.length;
-}
-
 /** Whether `text` says `before` again from its start, perhaps with more after it. */
 export function restates(text: string, before: string): boolean {
   const said = wordsOf(before);

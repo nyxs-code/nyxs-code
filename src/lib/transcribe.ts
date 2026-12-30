@@ -39,7 +39,7 @@ export async function listMicrophones(): Promise<MicDevice[]> {
 }
 
 /** The microphone for a dictation; rejects with a `TranscribeError` that says why not. */
-export async function dictationMic(deviceId?: string): Promise<MediaStream> {
+async function dictationMic(deviceId?: string): Promise<MediaStream> {
   try {
     return await openMic(deviceId);
   } catch (e) {

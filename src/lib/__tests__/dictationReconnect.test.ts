@@ -27,10 +27,9 @@ vi.mock("@/lib/claudeVoice/audio", () => ({
 vi.mock("@/lib/auth", () => ({ AUTH_BASE: "https://test", getToken: async () => "t", checkSession: async () => {} }));
 
 const { ClaudeDictation } = await import("@/lib/claudeVoice/dictation");
-const { StreamingDictation } = await import("@/lib/transcribeStream");
 
 beforeEach(() => { vi.useFakeTimers(); sockets.length = 0; refuse = false; });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe("Claude's dictation when the service drops the socket in a pause", () => {
   it("opens another one, sends it the audio that waited and keeps the words heard", async () => {
@@ -70,52 +69,5 @@ describe("Claude's dictation when the service drops the socket in a pause", () =
     d.cancel();
     await vi.advanceTimersByTimeAsync(5000);
     expect(sockets).toHaveLength(1);
-  });
-});
-
-describe("Nyxs' dictation when the stream ends in the middle", () => {
-  it("goes on in another stream with the words heard", async () => {
-    const streams: FakeWebSocket[] = [];
-    class FakeWebSocket {
-      static OPEN = 1;
-      static CONNECTING = 0;
-      readyState = 1;
-      onopen: (() => void) | null = null;
-      onmessage: ((m: { data: string }) => void) | null = null;
-      onclose: (() => void) | null = null;
-      constructor() { streams.push(this); }
-      send(m: unknown) { if (typeof m === "string" && m.includes('"stop"')) this.get({ type: "done" }); }
-      close() {}
-      get(ev: object) { this.onmessage?.({ data: JSON.stringify(ev) }); }
-    }
-    const node = { connect() {}, disconnect() {} };
-    vi.stubGlobal("WebSocket", FakeWebSocket);
-    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
-    vi.stubGlobal("AudioContext", class {
-      sampleRate = 16000;
-      state = "running";
-      destination = node;
-      createMediaStreamSource() { return node; }
-      createAnalyser() { return { ...node, fftSize: 1024 }; }
-      createScriptProcessor() { return { ...node, onaudioprocess: null }; }
-      async close() {}
-    });
-    const texts: string[] = [];
-    const d = new StreamingDictation((t) => texts.push(t));
-    const started = d.start();
-    await vi.advanceTimersByTimeAsync(0);
-    streams[0].get({ type: "ready" });
-    await started;
-    streams[0].get({ type: "partial", text: "revisa el login", is_final: false, speech_final: false });
-    // The server's own ceiling: it finishes the stream and closes it.
-    streams[0].get({ type: "done" });
-    streams[0].onclose?.();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(streams).toHaveLength(2);
-    streams[1].get({ type: "ready" });
-    await vi.advanceTimersByTimeAsync(0);
-    streams[1].get({ type: "partial", text: "y el registro", is_final: true, speech_final: true });
-    expect(texts.at(-1)).toBe("revisa el login y el registro");
-    expect(await d.stop()).toBe("revisa el login y el registro");
   });
 });

@@ -1,6 +1,6 @@
-import { PcmFramer } from "@/lib/transcribeStream";
 import { routeToSpeakers } from "@/lib/audioDevices";
 import { openMic } from "@/lib/micAccess";
+import { PcmFramer } from "./pcmFramer";
 
 /** The rate both voice services work at: the microphone goes up at it, Claude's voice comes
  *  down at it, 16-bit mono. */
