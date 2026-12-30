@@ -2463,21 +2463,11 @@ export interface Translations {
     tryToContinue: string;
   };
   pluginsModal: {
-    noManifest: string;
-    noComponents: string;
-    loading: string;
-    empty: string;
     enableConfirmTitle: string;
     enableConfirmBody: string;
     uninstallConfirm: string;
-    configure: string;
     enable: string;
-    disable: string;
     uninstall: string;
-    validate: string;
-    valid: string;
-    issues: string;
-    trustNote: string;
     configureTitle: string;
     configureNote: string;
     fillRequired: string;
@@ -2488,15 +2478,10 @@ export interface Translations {
     refresh: string;
     noMarketplaces: string;
     removeMarketplace: string;
-    searchPlaceholder: string;
     install: string;
     noDescription: string;
     trustWarning: string;
     cancel: string;
-    installedPlugins: string;
-    update: string;
-    updateTo: string;
-    uninstall: string;
   };
   workflowProgress: {
     noWorkflow: string;

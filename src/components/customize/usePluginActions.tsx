@@ -5,7 +5,7 @@ import { useConfirm } from "@/lib/useConfirm";
 import { checkPluginUpdates, refreshMarketplace, setEnabled, uninstallPlugin, updatePlugin } from "@/lib/plugins";
 import { clearPluginLoaderCache } from "@/lib/plugins/pluginLoader";
 import { getPluginConfigForEdit, hasUserConfig, validateUserConfig } from "@/lib/plugins/userConfig";
-import { UserConfigDialog, type PluginRowState } from "@/components/PluginsModal";
+import { UserConfigDialog } from "./UserConfigDialog";
 import { notifyPluginsChanged, type PluginItem } from "./usePluginsData";
 
 /**
@@ -28,8 +28,6 @@ export function usePluginActions(item: PluginItem, onError: (msg: string | null)
     return () => window.clearTimeout(id);
   }, [notice]);
 
-  const configRow: PluginRowState | null =
-    item.installed && item.manifest ? { installed: item.installed, manifest: item.manifest, enabled: item.enabled } : null;
   const configurable = !!item.manifest && hasUserConfig(item.manifest);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -50,7 +48,7 @@ export function usePluginActions(item: PluginItem, onError: (msg: string | null)
     const p = item.installed;
     if (!p) return;
     if (!item.enabled) {
-      // Turning a plugin on lets its hooks and servers run: ask first, as the plugins dialog does.
+      // Turning a plugin on lets its hooks and servers run: ask first.
       const ok = await confirm({
         title: tr.pluginsModal.enableConfirmTitle.replace("{name}", item.name),
         message: tr.pluginsModal.enableConfirmBody,
@@ -124,15 +122,17 @@ export function usePluginActions(item: PluginItem, onError: (msg: string | null)
   const dialogs = (
     <>
       {confirmElement}
-      {config && configRow && (
+      {config && item.installed && item.manifest && (
         <UserConfigDialog
-          row={configRow}
+          pluginId={item.installed.id}
+          manifest={item.manifest}
           onClose={() => setConfig(null)}
           onSaved={async () => {
             const enableAfter = config.enableAfter;
+            const id = item.installed?.id;
             setConfig(null);
             await run(async () => {
-              if (enableAfter) await setEnabled(configRow.installed.id, true);
+              if (enableAfter && id) await setEnabled(id, true);
             });
           }}
         />
