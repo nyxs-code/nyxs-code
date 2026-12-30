@@ -889,13 +889,20 @@ export const timelineActions = {
     setState({ selection: { clipIds: [], trackId: null, markerId } });
   },
 
-  /** Puts back what `projectResume` saved for this project. */
-  restoreView(saved: { zoom?: number; trackSize?: unknown; trackHeights?: unknown }): void {
+  /** Puts back what `projectResume` saved for this project. The in/out marks only on the composition
+   *  they were on, and as far as it still reaches: it may have changed since. */
+  restoreView(saved: { zoom?: number; trackSize?: unknown; trackHeights?: unknown; compositionId?: string; inPoint?: number; outPoint?: number }): void {
     if (saved.zoom) {
       zoomRestored = true;
       timelineActions.setZoom(saved.zoom);
     }
     setState(sanitizeTrackView(saved));
+    const comp = currentComposition();
+    if (!comp || comp.id !== saved.compositionId) return;
+    const inside = (frame: unknown, last: number) => (Number.isInteger(frame) && (frame as number) >= 0 && (frame as number) <= last ? (frame as number) : null);
+    const inPoint = inside(saved.inPoint, comp.durationInFrames - 1);
+    const outPoint = inside(saved.outPoint, comp.durationInFrames);
+    setState({ inPoint, outPoint: outPoint !== null && outPoint <= (inPoint ?? 0) ? null : outPoint });
   },
   /** Global S/M/L: every track takes that size, so heights set by hand are dropped. */
   setTrackSize(trackSize: TrackSize): void {
