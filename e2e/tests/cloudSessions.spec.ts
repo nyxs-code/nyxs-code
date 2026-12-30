@@ -170,7 +170,8 @@ test("a session started at work goes on live at home", async ({ page, app, brows
   // In light, and its menu.
   await home.evaluate((uid) => { localStorage.setItem("nyxs.theme.v1", "light"); localStorage.setItem(`nyxs.theme.v1::${uid}`, "light"); }, USER.uid);
   await home.reload();
-  const row = home.locator("aside").getByRole("button", { name: /^El login se cae/ });
+  // Unread when the reply ended before the reload: its dot is part of the name then.
+  const row = home.locator("aside").getByRole("button", { name: /^(No leído )?El login se cae/ });
   await row.click();
   await expect(home.getByText("la prueba pasa", { exact: false })).toBeVisible();
   await shot(home, "3i-claro");
