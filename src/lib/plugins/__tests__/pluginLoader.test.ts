@@ -25,6 +25,7 @@ vi.mock("@/lib/secureStore", () => ({ getSecret: async () => null, setSecret: as
 import { createFakeBackend } from "./fakeBackend";
 import { clearPluginLoaderCache, loadPluginComponents } from "../pluginLoader";
 import { parsePluginManifest } from "../schema";
+import { slashed } from "@/lib/hooks";
 
 function writeTree(root: string, files: Record<string, unknown>): void {
   for (const [rel, body] of Object.entries(files)) {
@@ -88,8 +89,8 @@ describe("Claude-format plugins keep their hooks, MCP servers and components", (
     const out = await loadPluginComponents();
 
     expect(out.plugins[0].manifest.author).toEqual({ name: "Jane Doe" });
-    expect(out.hooks.PreToolUse?.[0]).toEqual({ matcher: "Bash", hooks: [hook(`sh "${root}/hooks/check.sh"`)] });
-    expect(out.hooks.Stop?.[0].hooks[0].command).toBe(`${root}/bin/stop`);
+    expect(out.hooks.PreToolUse?.[0]).toEqual({ matcher: "Bash", hooks: [hook(`sh "${slashed(root)}/hooks/check.sh"`, { pluginRoot: slashed(root) })] });
+    expect(out.hooks.Stop?.[0].hooks[0].command).toBe(`${slashed(root)}/bin/stop`);
     expect(out.mcpServers["sec:chat"]).toMatchObject({
       command: "bun",
       args: ["run", "--cwd", root, "start"],
@@ -141,7 +142,7 @@ describe("Claude-format plugins keep their hooks, MCP servers and components", (
 
     const out = await loadPluginComponents();
 
-    expect(out.hooks.PostToolUse).toEqual([{ matcher: "Bash", hooks: [hook("echo always")] }]);
+    expect(out.hooks.PostToolUse).toEqual([{ matcher: "Bash", hooks: [hook("echo always", { pluginRoot: slashed(root) })] }]);
     expect(out.errors.map((e) => e.path)).toEqual(["hooks.PostToolUse.0.hooks.1", "hooks.PostToolUse.0.hooks.2"]);
     expect(out.errors[0].message).toMatch(/"if"/);
   });

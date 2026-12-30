@@ -4,6 +4,7 @@ const invoke = vi.fn();
 vi.mock("@/lib/ipc", () => ({ invoke: (cmd: string, args?: unknown) => invoke(cmd, args) }));
 
 const { runHooks } = await import("@/lib/hooks");
+import type { CommandHook } from "@/lib/hooks";
 
 const config = { PreToolUse: [{ matcher: "Write", hooks: [{ type: "command" as const, command: "node guard.js" }] }] };
 const post = { PostToolUse: [{ matcher: "Write", hooks: [{ type: "command" as const, command: "node log.js" }] }] };
@@ -30,6 +31,28 @@ describe("a guard hook that can't start", () => {
     const res = await runHooks(post, { hook_event_name: "PostToolUse", tool_name: "Write", tool_input: {} }, "E:/ws");
     expect(res.outcomes[0].outcome).toBe("error");
     expect(res.blockingFeedback).toEqual([]);
+  });
+});
+
+describe("where a hook runs", () => {
+  const ran = async (hook: Partial<CommandHook>) => {
+    invoke.mockResolvedValue({ stdout: "", stderr: "", code: 0, timed_out: false });
+    await runHooks({ Stop: [{ hooks: [{ type: "command", command: "x", ...hook }] }] }, { hook_event_name: "Stop" }, "E:\\ws");
+    return invoke.mock.calls.at(-1)![1] as { bash: boolean; env: Record<string, string> };
+  };
+
+  it("gives a plugin's hook its folder and the project's, in bash", async () => {
+    const run = await ran({ pluginRoot: "C:/plugins/sec" });
+    expect(run.bash).toBe(true);
+    expect(run.env).toMatchObject({ CLAUDE_PLUGIN_ROOT: "C:/plugins/sec", CLAUDE_PROJECT_DIR: "E:/ws", NYXS_HOOK_EVENT: "Stop" });
+  });
+
+  it("runs the user's own in the system's shell, and any in the one it asks for", async () => {
+    const own = await ran({});
+    expect(own.bash).toBe(false);
+    expect(own.env.CLAUDE_PLUGIN_ROOT).toBeUndefined();
+    expect((await ran({ shell: "bash" })).bash).toBe(true);
+    expect((await ran({ shell: "powershell", pluginRoot: "C:/p" })).bash).toBe(false);
   });
 });
 

@@ -23,6 +23,8 @@ export const hookCommandSchema = z.object({
   type: z.literal("command"),
   command: z.string(),
   timeout: z.number().int().positive().optional(),
+  /** On Windows, what it's written for; elsewhere it always runs in bash. */
+  shell: z.enum(["bash", "powershell"]).optional(),
 });
 
 export const hookMatcherSchema = z.object({

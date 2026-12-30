@@ -2,7 +2,7 @@
 
 use super::background::{adopt, BgChild, BgInfo};
 use super::capture::{capture_to, kill_tree, Capture, Sink};
-use super::env::shell_command;
+use super::env::{git_bash, shell_command};
 #[cfg(target_os = "windows")]
 use super::host::{persistent_shell_enabled, run_on_host};
 use super::memory_guard::{self, MemoryStop};
@@ -59,6 +59,8 @@ pub(super) struct AgentOpts {
     pub to_background: Option<ToBackground>,
     /// The app's own: takes what the command prints, so the result's `stdout` stays empty.
     pub stdout_to: Option<Sink>,
+    /// In Git Bash on Windows, when it's there.
+    pub bash: bool,
 }
 
 pub(super) struct ToBackground {
@@ -231,6 +233,8 @@ fn run_remote(
 /// move to the background, by `agent_run_to_background` with its `run_id` or at its time limit,
 /// instead of being stopped there; `description` is then its title in Background tasks.
 /// `origin` says who it is from: the user's deny rules hold back the agent's (`command_gate`).
+/// `bash` is for a command written for that shell (a Claude-format plugin's hook): on Windows it runs
+/// in Git Bash, or in PowerShell as the rest when Git isn't installed.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn agent_run(
@@ -245,8 +249,10 @@ pub async fn agent_run(
     to_background: Option<bool>,
     description: Option<String>,
     origin: Option<CommandOrigin>,
+    bash: Option<bool>,
 ) -> Result<RunResult, String> {
     let request = AgentRequest {
+        bash: bash.unwrap_or(false),
         memory_guard: memory_guard.unwrap_or(false),
         to_background: to_background.unwrap_or(false),
         description,
@@ -271,6 +277,7 @@ pub async fn agent_run(
 /// What the agent asked for its command, before it is known where it runs.
 #[derive(Default)]
 struct AgentRequest {
+    bash: bool,
     memory_guard: bool,
     to_background: bool,
     description: Option<String>,
@@ -342,6 +349,7 @@ fn run_command(
         memory_guard: request.memory_guard,
         to_background,
         stdout_to: None,
+        bash: request.bash,
     };
     let result = run_local(
         command,
@@ -374,10 +382,11 @@ fn run_local(
     opts: AgentOpts,
 ) -> Result<RunResult, String> {
     let log = LogRequest::new(log_over_bytes);
+    let git_bash = opts.bash.then(git_bash).flatten();
     // The persistent host has one stdin for every command it runs: one that brings its own runs
     // in a shell of its own.
     #[cfg(target_os = "windows")]
-    if env.is_none() && stdin.is_none() && persistent_shell_enabled() {
+    if git_bash.is_none() && env.is_none() && stdin.is_none() && persistent_shell_enabled() {
         if let Ok(host) = crate::agent::ps_host::acquire() {
             return run_on_host(
                 host,
@@ -393,12 +402,19 @@ fn run_local(
     // Without it PowerShell reads the input in the console's code page: a script reading its
     // stdin would get UTF-8 text garbled. Programs it starts get the bytes as they are.
     #[cfg(target_os = "windows")]
-    let command = if stdin.is_some() {
+    let command = if stdin.is_some() && git_bash.is_none() {
         format!("[Console]::InputEncoding=[System.Text.Encoding]::UTF8\n{command}")
     } else {
         command
     };
-    let mut cmd = shell_command(&command);
+    let mut cmd = match git_bash {
+        Some(bash) => {
+            let mut cmd = Command::new(bash);
+            cmd.args(["-c", &command]);
+            cmd
+        }
+        None => shell_command(&command),
+    };
     if let Some(dir) = cwd.filter(|d| !d.is_empty()) {
         cmd.current_dir(dir);
     }
@@ -734,6 +750,46 @@ mod tests {
     #[cfg(not(target_os = "windows"))]
     const FLOOD: &str =
         "for i in $(seq 1 30000); do echo \"line $i ................................\"; done";
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_command_written_for_bash_runs_in_git_bash_with_its_input_and_variables() {
+        let Some(bash) = git_bash() else {
+            eprintln!("Git Bash isn't installed: nothing to try");
+            return;
+        };
+        assert!(!bash.to_string_lossy().to_lowercase().contains("system32"));
+        let dir = std::env::temp_dir().join(format!("nyxs hook ñ {}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("check.sh"),
+            "printf '%s|%s|' \"$1\" \"$CLAUDE_PLUGIN_ROOT\"; cat; exit 2\n",
+        )
+        .unwrap();
+        let root = dir.to_string_lossy().replace('\\', "/");
+        let env = HashMap::from([("CLAUDE_PLUGIN_ROOT".to_string(), root.clone())]);
+        let r = run_command(
+            format!("sh \"{root}/check.sh\" 'a \"b\"' && echo no"),
+            None,
+            Some(60_000),
+            Some(env),
+            None,
+            None,
+            Some("{\"café\":1}".into()),
+            AgentRequest {
+                bash: true,
+                ..AgentRequest::default()
+            },
+        );
+        let _ = fs::remove_dir_all(&dir);
+        let r = r.unwrap();
+        assert_eq!(
+            (r.stdout.as_str(), r.code),
+            (format!("a \"b\"|{root}|{{\"café\":1}}").as_str(), 2),
+            "{}",
+            r.stderr
+        );
+    }
 
     #[test]
     fn large_output_does_not_deadlock() {

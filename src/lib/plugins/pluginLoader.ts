@@ -13,7 +13,7 @@ import {
 } from "./schema";
 import { getPluginConfig, substituteDeep, substituteUserConfig } from "./userConfig";
 import type { InstalledPlugin } from "./schema";
-import type { HooksConfig, HookEvent, HookMatcher } from "@/lib/hooks";
+import { slashed, type HooksConfig, type HookEvent, type HookMatcher } from "@/lib/hooks";
 import type { McpServerConfig, ConfigError } from "@/lib/configSchema";
 import type { ModRef } from "@/lib/mods/compile";
 
@@ -297,10 +297,12 @@ async function loadHooks(
   pluginId: string,
   pname: string,
   manifest: PluginManifest,
-  sub: <T>(v: T) => T,
+  cfg: Record<string, string>,
   options: Record<string, unknown>,
   out: LoadedPluginComponents,
 ): Promise<void> {
+  // They run in bash, also on Windows.
+  const pluginRoot = slashed(src.root);
   for (const { value, file, inline } of await configSources(src, listOf(manifest.hooks), DEFAULT_HOOKS_FILE, pluginId, out.errors)) {
     const v = value as Record<string, unknown>;
     // A mod: its hooks are functions in a module, not commands.
@@ -313,7 +315,12 @@ async function loadHooks(
     // Inline hooks were already checked when the manifest was parsed.
     const map = inline ? (v as Record<string, HookMatcher[]>) : salvageHooksMap(v.hooks ?? v, file, out.errors);
     for (const [event, matchers] of Object.entries(map ?? {})) {
-      (out.hooks[event as HookEvent] ??= []).push(...matchers.map((m) => sub(m) as HookMatcher));
+      (out.hooks[event as HookEvent] ??= []).push(
+        ...matchers.map((m) => {
+          const filled = substituteDeep(m as HookMatcher, cfg, pluginRoot);
+          return { ...filled, hooks: filled.hooks.map((h) => ({ ...h, pluginRoot })) };
+        }),
+      );
     }
   }
 }
@@ -414,7 +421,7 @@ export async function loadOne(p: InstalledPlugin, out: LoadedPluginComponents, s
     pushStyle(out, pname, p.id, baseName(rel), content, sub);
   }
 
-  await loadHooks(src, p.id, pname, manifest, subDeep, cfg as Record<string, unknown>, out);
+  await loadHooks(src, p.id, pname, manifest, cfg, cfg as Record<string, unknown>, out);
   await loadMcpServers(src, pname, p.id, manifest, subDeep, out);
 }
 

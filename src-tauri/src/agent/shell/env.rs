@@ -190,6 +190,44 @@ pub fn agent_shell_info() -> String {
     }
 }
 
+/// Git for Windows' bash. Never the one in System32, which is WSL's: another system, with other paths.
+/// Looked for each time until it's found, as Git can be installed with the app open. None off Windows,
+/// where every command runs in bash already.
+pub(super) fn git_bash() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        static BASH: OnceLock<PathBuf> = OnceLock::new();
+        if let Some(found) = BASH.get() {
+            return Some(found.clone());
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        // `…\Git\cmd\git.exe`, or `…\Git\mingw64\bin\git.exe`.
+        let by_git = std::env::split_paths(&path)
+            .filter(|dir| dir.join("git.exe").is_file())
+            .flat_map(|dir| {
+                dir.ancestors()
+                    .skip(1)
+                    .take(2)
+                    .map(Path::to_path_buf)
+                    .collect::<Vec<_>>()
+            });
+        let usual = [
+            ("ProgramFiles", "Git"),
+            ("ProgramFiles(x86)", "Git"),
+            ("LocalAppData", "Programs\\Git"),
+        ]
+        .into_iter()
+        .filter_map(|(var, dir)| Some(PathBuf::from(std::env::var_os(var)?).join(dir)));
+        let found = by_git
+            .chain(usual)
+            .map(|git| git.join("bin").join("bash.exe"))
+            .find(|bash| bash.is_file())?;
+        Some(BASH.get_or_init(|| found).clone())
+    }
+    #[cfg(not(target_os = "windows"))]
+    None
+}
+
 pub(super) fn shell_command(command: &str) -> Command {
     #[cfg(target_os = "windows")]
     {

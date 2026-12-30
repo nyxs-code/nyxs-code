@@ -18,6 +18,10 @@ export interface CommandHook {
   command: string;
   timeout?: number;
   statusMessage?: string;
+  /** What it's written for, on Windows: Git Bash for a plugin's, PowerShell for the user's own. */
+  shell?: "bash" | "powershell";
+  /** The folder of the plugin it comes from. */
+  pluginRoot?: string;
 }
 
 export interface HookMatcher {
@@ -40,13 +44,14 @@ function coerceHooksConfig(raw: unknown): HooksConfig {
       const coercedHooks: CommandHook[] = [];
       for (const h of rawHooks) {
         if (!h || typeof h !== "object") continue;
-        const { command, timeout, statusMessage } = h as Record<string, unknown>;
+        const { command, timeout, statusMessage, shell } = h as Record<string, unknown>;
         if (typeof command !== "string" || !command.trim()) continue;
         coercedHooks.push({
           type: "command",
           command,
           ...(typeof timeout === "number" ? { timeout } : {}),
           ...(typeof statusMessage === "string" ? { statusMessage } : {}),
+          ...(shell === "bash" || shell === "powershell" ? { shell } : {}),
         });
       }
       if (coercedHooks.length > 0) {
@@ -185,6 +190,17 @@ function buildEnv(input: HookInput): Record<string, string> {
   return env;
 }
 
+/** A Windows path with `/`, which bash, Python and Node take as it is: a backslash outside quotes is
+ *  lost in bash. Any other path comes back whole. */
+export const slashed = (path: string) => (/^([a-zA-Z]:|\\)\\/.test(path) ? path.replace(/\\/g, "/") : path);
+
+/** What a plugin's hook finds in its environment besides the rest: its own folder and the project's,
+ *  which its scripts read by these names. */
+const pluginEnv = (root: string, workspace: string | null | undefined): Record<string, string> => ({
+  CLAUDE_PLUGIN_ROOT: root,
+  ...(workspace ? { CLAUDE_PROJECT_DIR: slashed(workspace) } : {}),
+});
+
 function matchQueryFor(input: HookInput): string {
   return input.tool_name ?? "";
 }
@@ -218,9 +234,10 @@ export async function runHooks(
           command: hook.command,
           cwd: workspace ?? undefined,
           timeoutMs: (hook.timeout ?? 60) * 1000,
-          env,
+          env: hook.pluginRoot ? { ...env, ...pluginEnv(hook.pluginRoot, workspace) } : env,
           stdin,
           origin: APP_COMMAND,
+          bash: hook.shell ? hook.shell === "bash" : !!hook.pluginRoot,
         });
         const kind = res.code === 0 ? "success" : res.code === 2 ? "blocking" : "error";
         outcome = {
