@@ -13,7 +13,7 @@ const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 
 /** Closing the window, or an update's restart, with work in progress: asks whether to go ahead,
  *  wait for it to end or cancel, and while it waits says so in a card under the title bar. An
- *  update also says that the other app, if it's open, closes with it. How many sessions are working
+ *  update also says that the other app, if it's open, closes with it, and the runs without a window it would cut. How many sessions are working
  *  comes from useStreamingChats, and Nyxs Video's exports from useVideoJobs. */
 export function WorkGuard() {
   const t = useTranslations();
@@ -70,16 +70,18 @@ export function WorkGuard() {
   const fill = (text: string, n: number) => text.replace("{count}", String(n));
   const update = g.asking === "update";
   const otherWorks = update && g.other.working;
+  const runs = (update && g.other.runs) || 0;
   /** Only the other app's closing to tell: nothing to wait for. */
-  const onlyOther = update && !working && !otherWorks;
-  const onlyTurns = g.busy > 0 && !g.jobs && !otherWorks;
+  const onlyOther = update && !working && !otherWorks && !runs;
+  const onlyTurns = g.busy > 0 && !g.jobs && !otherWorks && !runs;
   const body = [
     g.busy > 0 && fill(update ? tw.updateBody : tw.quitBody, g.busy),
     g.jobs > 0 && fill(update ? tw.updateJobs : tw.quitJobs, g.jobs),
+    runs > 0 && fill(tw.updateRuns, runs),
     update && g.other.running && (otherWorks ? tw.otherWorking : tw.otherOpen).replace("{app}", other),
   ].filter(Boolean).join(" ");
   const waitingText =
-    g.busy > 0 && !g.jobs && !(g.waiting === "update" && g.other.working)
+    g.busy > 0 && !g.jobs && !(g.waiting === "update" && (g.other.working || g.other.runs))
       ? fill(g.waiting === "quit" ? tw.waitingQuit : tw.waitingUpdate, g.busy)
       : (g.waiting === "quit" ? tw.waitingQuitWork : tw.waitingUpdateWork).replace("{app}", thisAppName());
   return (

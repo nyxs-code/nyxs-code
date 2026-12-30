@@ -5440,6 +5440,7 @@ export interface Translations {
     otherWorking: string;
     waitingQuitWork: string;
     waitingUpdateWork: string;
+    updateRuns: string;
   };
   /** Routines whose time went by with the app closed or the PC asleep (MissedRoutines, RoutinesPanel). */
   missedRuns: {

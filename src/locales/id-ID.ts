@@ -5485,6 +5485,7 @@ const t: Translations = {
     otherWorking: "{app} sedang terbuka dan bekerja: pembaruan akan menutupnya dan memutus pekerjaannya.",
     waitingQuitWork: "{app} akan ditutup saat pekerjaan yang berjalan selesai.",
     waitingUpdateWork: "{app} akan diperbarui saat pekerjaan yang berjalan selesai.",
+    updateRuns: "Proses tanpa jendela (Nyxs -p) yang berjalan: {count}. Pembaruan akan memutusnya.",
   },
   missedRuns: {
     title: "Rutinitas yang tidak berjalan",

@@ -6,7 +6,7 @@ const h = vi.hoisted(() => {
   // Before the imports: WorkGuard looks for the desktop app as it loads.
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   return {
-  other: { running: false, working: false },
+  other: { running: false, working: false } as { running: boolean; working: boolean; runs?: number },
   told: [] as boolean[],
   close: null as null | ((e: { preventDefault: () => void }) => Promise<void>),
   hidden: 0,
@@ -107,5 +107,13 @@ describe("updating with the other app open", () => {
     expect(screen.getByRole("button", { name: tw.updateWhenFree })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: t.modals.cancel }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("names the runs without a window it would cut, and can wait for them", async () => {
+    h.other = { running: false, working: false, runs: 2 };
+    await act(async () => guardUpdate(() => {}));
+    expect(screen.getByRole("alertdialog", { name: tw.workTitle }).textContent).toContain(tw.updateRuns.replace("{count}", "2"));
+    fireEvent.click(screen.getByRole("button", { name: tw.updateWhenFree }));
+    expect(screen.getByRole("status").textContent).toContain(tw.waitingUpdateWork.replace("{app}", "Nyxs Video"));
   });
 });

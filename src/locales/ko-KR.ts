@@ -5485,6 +5485,7 @@ const t: Translations = {
     otherWorking: "{app}가 열려 있고 작업 중입니다. 업데이트하면 종료되고 하던 작업이 중단됩니다.",
     waitingQuitWork: "진행 중인 작업이 끝나면 {app}가 종료됩니다.",
     waitingUpdateWork: "진행 중인 작업이 끝나면 {app}가 업데이트됩니다.",
+    updateRuns: "창 없이 실행 중인 작업(Nyxs -p): {count}. 업데이트하면 중단됩니다.",
   },
   missedRuns: {
     title: "실행되지 않은 루틴",

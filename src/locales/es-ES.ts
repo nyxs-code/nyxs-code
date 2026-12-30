@@ -5519,6 +5519,7 @@ const t: Translations = {
     otherWorking: "{app} está abierta y trabajando: al actualizar se cierra y se corta lo que esté haciendo.",
     waitingQuitWork: "{app} se cerrará cuando termine el trabajo en marcha.",
     waitingUpdateWork: "{app} se actualizará cuando termine el trabajo en marcha.",
+    updateRuns: "Ejecuciones sin ventana (Nyxs -p) en marcha: {count}. Al actualizar, se cortan.",
   },
   missedRuns: {
     title: "Rutinas que no se ejecutaron",

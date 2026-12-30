@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const other = vi.hoisted(() => ({ state: { running: false, working: false } }));
+const other = vi.hoisted(() => ({ state: { running: false, working: false } as { running: boolean; working: boolean; runs?: number } }));
 vi.mock("@/lib/otherApp", () => ({ OTHER_APP_CLOSED: { running: false, working: false }, otherAppState: async () => other.state }));
 
 import { __workGuardForTests, answerGuard, clearToUpdate, endWaiting, guardUpdate, guardWork, setBusyCount, setJobCount } from "@/lib/workGuard";
@@ -54,6 +54,41 @@ describe("workGuard", () => {
     setBusyCount(1);
     setBusyCount(0);
     expect(go).toHaveBeenCalledOnce();
+  });
+
+  it("asks before an update cuts a run without a window, and waits for it to end", async () => {
+    vi.useFakeTimers();
+    other.state = { running: false, working: false, runs: 1 };
+    const go = vi.fn();
+    await guardUpdate(go);
+    expect(state().asking).toBe("update");
+    answerGuard("wait");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(go).not.toHaveBeenCalled();
+    other.state = { running: false, working: false, runs: 0 };
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(go).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("waits again, without asking, for what starts while an update chosen for when it's free downloads", async () => {
+    setBusyCount(1);
+    await guardUpdate(() => {});
+    answerGuard("wait");
+    setBusyCount(0);
+    setBusyCount(1);
+    const clear = clearToUpdate();
+    await vi.waitFor(() => expect(state().waiting).toBe("update"));
+    expect(state().asking).toBeNull();
+    setBusyCount(0);
+    expect(await clear).toBe(true);
+
+    // Pressed again another day: it asks.
+    await guardUpdate(() => {});
+    setBusyCount(1);
+    const later = clearToUpdate();
+    await vi.waitFor(() => expect(state().asking).toBe("update"));
+    answerGuard("cancel");
+    expect(await later).toBe(false);
   });
 
   it("stops waiting, or goes ahead without waiting more", () => {

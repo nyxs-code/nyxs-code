@@ -9,6 +9,8 @@ export interface OtherApp {
   running: boolean;
   /** It has an agent, an export or a recording under way. */
   working: boolean;
+  /** Runs without a window (`Nyxs -p`) an update would cut, of either app. */
+  runs?: number;
 }
 
 /** What one app asks the other to open. */

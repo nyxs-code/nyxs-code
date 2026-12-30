@@ -5485,6 +5485,7 @@ const t: Translations = {
     otherWorking: "{app} è aperto e sta lavorando: l'aggiornamento lo chiude e interrompe quello che sta facendo.",
     waitingQuitWork: "{app} si chiuderà al termine del lavoro in corso.",
     waitingUpdateWork: "{app} si aggiornerà al termine del lavoro in corso.",
+    updateRuns: "Esecuzioni senza finestra (Nyxs -p) in corso: {count}. L'aggiornamento le interrompe.",
   },
   missedRuns: {
     title: "Routine non eseguite",

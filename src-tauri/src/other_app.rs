@@ -83,6 +83,9 @@ struct Peer {
 pub struct OtherAppState {
     running: bool,
     working: bool,
+    /// Runs without a window (`Nyxs -p`) an update would cut: the installer can't replace a program
+    /// in use, so on Windows they are ended first (`update_prep`).
+    runs: usize,
 }
 
 /// Whether this app has an agent or an export running, as its page says.
@@ -152,6 +155,36 @@ impl Files {
     fn reopen(&self, kind: AppKind) -> PathBuf {
         self.dir
             .join(format!("{}-{}.reopen", kind.key(), self.install))
+    }
+
+    /// How the files of the runs without a window start, one each.
+    fn run_prefix(&self) -> String {
+        format!("headless-{}-", self.install)
+    }
+
+    fn hold_run(&self, pid: u32) -> Option<crate::agent::FileLock> {
+        let path = self.dir.join(format!("{}{pid}.lock", self.run_prefix()));
+        crate::agent::FileLock::acquire(&path, Duration::ZERO)
+    }
+
+    /// How many are going on: the system lets go of a file's lock when its process ends, also one
+    /// that was killed. The files of those that ended go.
+    fn runs(&self) -> usize {
+        let prefix = self.run_prefix();
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return 0;
+        };
+        entries
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
+            .filter(|e| {
+                let ended = crate::agent::FileLock::acquire(&e.path(), Duration::ZERO).is_some();
+                if ended {
+                    let _ = std::fs::remove_file(e.path());
+                }
+                !ended
+            })
+            .count()
     }
 
     fn read_peer(&self, kind: AppKind) -> Option<Peer> {
@@ -496,16 +529,34 @@ pub fn app_working_set(on: bool) {
 
 #[tauri::command(async)]
 pub fn other_app_state() -> OtherAppState {
-    match running() {
-        Some((_, answer)) => OtherAppState {
-            running: true,
-            working: answer.working,
-        },
-        None => OtherAppState {
-            running: false,
-            working: false,
-        },
+    let answer = running().map(|(_, answer)| answer);
+    OtherAppState {
+        running: answer.is_some(),
+        working: answer.is_some_and(|a| a.working),
+        runs: runs_an_update_cuts(),
     }
+}
+
+/// Held while this run without a window lasts, however it ends.
+static OWN_RUN: OnceLock<crate::agent::FileLock> = OnceLock::new();
+
+/// This process is a run without a window: an update asks before it cuts it.
+pub fn note_headless_run() {
+    match Files::of_this_install() {
+        Ok(files) => {
+            if let Some(lock) = files.hold_run(std::process::id()) {
+                let _ = OWN_RUN.set(lock);
+            }
+        }
+        Err(e) => log::warn!("an update won't know of this run: {e}"),
+    }
+}
+
+fn runs_an_update_cuts() -> usize {
+    if !cfg!(windows) {
+        return 0;
+    }
+    Files::of_this_install().map_or(0, |files| files.runs())
 }
 
 /// Asks the other app to close, before an update installs, and waits for its process to end. True
@@ -625,6 +676,21 @@ mod tests {
             }
         });
         (peer, rx)
+    }
+
+    #[test]
+    fn counts_the_runs_without_a_window_that_go_on_and_forgets_those_that_ended() {
+        let temp = Temp::new("runs");
+        let files = temp.files("C:/Nyxs/Nyxs.exe");
+        assert_eq!(files.runs(), 0);
+        let first = files.hold_run(11).unwrap();
+        let _second = files.hold_run(22).unwrap();
+        // Another install's aren't this one's to cut.
+        let _other = temp.files("C:/dev/app.exe").hold_run(33).unwrap();
+        assert_eq!(files.runs(), 2);
+        drop(first);
+        assert_eq!(files.runs(), 1);
+        assert_eq!(std::fs::read_dir(&files.dir).unwrap().count(), 2);
     }
 
     #[test]

@@ -30,6 +30,12 @@ interface Guarded {
 const NOTHING: Guarded = { go: () => {}, cancelled: () => {} };
 const actions: Record<GuardKind, Guarded> = { quit: NOTHING, update: NOTHING };
 let looking: ReturnType<typeof setInterval> | null = null;
+/** The user chose to update once everything is free: what starts while it downloads is waited for too,
+ *  without asking again. */
+let updateWhenFree = false;
+
+/** What an update would cut outside this window: the other app's work, or runs without one. */
+const cutsOthers = (other: OtherApp) => other.working || !!other.runs;
 
 function patch(p: Partial<WorkGuardState>) {
   state = { ...state, ...p };
@@ -61,7 +67,7 @@ function run(kind: GuardKind) {
 /** Nothing in the way any more: what was waiting goes ahead. */
 function goIfFree(): void {
   const kind = state.waiting;
-  if (!kind || isBusy() || (kind === "update" && state.other.working)) return;
+  if (!kind || isBusy() || (kind === "update" && cutsOthers(state.other))) return;
   patch({ waiting: null });
   run(kind);
 }
@@ -96,7 +102,7 @@ export function isBusy(): boolean {
  *  for it to end, or cancel. */
 export function guardWork(kind: GuardKind, go: () => void, cancelled: () => void = () => {}): void {
   actions[kind] = { go, cancelled };
-  if (!isBusy() && !(kind === "update" && state.other.running)) {
+  if (!isBusy() && !(kind === "update" && (state.other.running || cutsOthers(state.other)))) {
     run(kind);
     return;
   }
@@ -106,17 +112,25 @@ export function guardWork(kind: GuardKind, go: () => void, cancelled: () => void
 /** `guardWork` for an update, which closes the other app too: with it open it always asks, so it
  *  never goes away without a word. `go` is told whether the user agreed to cut work in progress. */
 export async function guardUpdate(go: (agreed: boolean) => void): Promise<void> {
+  updateWhenFree = false;
   patch({ other: await otherAppState() });
-  guardWork("update", () => go(isBusy() || state.other.working));
+  guardWork("update", () => go(isBusy() || cutsOthers(state.other)));
 }
 
 /** Right before installing, when nothing was in progress as the user pressed Update: whether that
- *  still holds, or they agree to cut what started while it downloaded. */
+ *  still holds, or they agree to cut what started while it downloaded. When they had chosen to update
+ *  once free, it waits for that too. */
 export async function clearToUpdate(): Promise<boolean> {
   const other = await otherAppState();
   patch({ other });
-  if (!isBusy() && !other.working) return true;
-  return new Promise((resolve) => guardWork("update", () => resolve(true), () => resolve(false)));
+  if (!isBusy() && !cutsOthers(other)) return true;
+  return new Promise((resolve) => {
+    const go = () => resolve(true);
+    const cancelled = () => resolve(false);
+    if (!updateWhenFree) return guardWork("update", go, cancelled);
+    actions.update = { go, cancelled };
+    patch({ waiting: "update" });
+  });
 }
 
 /** The answer to the question on screen. */
@@ -127,6 +141,7 @@ export function answerGuard(choice: "now" | "wait" | "cancel"): void {
   if (choice === "now") run(kind);
   else if (choice === "cancel") actions[kind].cancelled();
   else {
+    if (kind === "update") updateWhenFree = true;
     patch({ waiting: kind });
     // The work may have ended with the question on screen.
     goIfFree();
@@ -151,6 +166,7 @@ export const __workGuardForTests = {
   get: () => state,
   reset: () => {
     patch(INITIAL);
+    updateWhenFree = false;
     actions.quit = NOTHING;
     actions.update = NOTHING;
   },

@@ -5485,6 +5485,7 @@ const t: Translations = {
     otherWorking: "{app} खुला है और काम कर रहा है: अपडेट करने पर वह बंद होगा और उसका काम बीच में रुक जाएगा।",
     waitingQuitWork: "चल रहा काम पूरा होने पर {app} बंद हो जाएगा।",
     waitingUpdateWork: "चल रहा काम पूरा होने पर {app} अपडेट हो जाएगा।",
+    updateRuns: "बिना विंडो के चल रहे रन (Nyxs -p): {count}. अपडेट करने पर वे बीच में रुक जाएँगे।",
   },
   missedRuns: {
     title: "रूटीन जो नहीं चले",

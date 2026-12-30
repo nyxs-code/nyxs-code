@@ -885,6 +885,7 @@ pub fn run() {
             remote::init(app.handle());
             agent::init_path_roots(app.handle());
             if headless::is_headless() {
+                other_app::note_headless_run();
                 if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
                     // A host's window stays open in its display, which nobody sees: the engine slows
                     // a hidden page's timers down to one a second, and the text would come in jerks.
