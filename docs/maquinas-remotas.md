@@ -56,8 +56,9 @@ versiones viejas (otro PC con otra versión la reinstala solo). Lo último que s
 máquina se guarda en `~/.nyxs/remote/targets.json`.
 
 **La conexión.** `remote/conn.rs`: un `ssh -T` persistente por máquina (OpenSSH del sistema,
-el de System32 en Windows), con `StrictHostKeyChecking=accept-new` (la primera vez se acepta
-la clave de la máquina; si cambia después, se rechaza). Contraseñas y frases de clave:
+el de System32 en Windows), con `StrictHostKeyChecking=ask`: la primera vez se
+enseña la huella de la máquina (`hostKey` en `askpass.rs`) y se confía si el usuario quiere; si
+cambia después, se rechaza. Contraseñas y frases de clave:
 `remote/askpass.rs` da a cada `ssh`/`scp`/túnel `SSH_ASKPASS` (+`SSH_ASKPASS_REQUIRE=force`)
 apuntando al ayudante de este PC, que pregunta a Nyxs por un puerto local con un token propio
 de ese `ssh`; Nyxs abre `SshAskpassDialog.tsx` (evento `ssh-askpass`, respuesta
