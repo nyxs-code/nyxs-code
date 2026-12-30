@@ -60,9 +60,48 @@ pub fn agent_read_pdf_text(path: String, scope: Option<String>) -> Result<String
             "This isn't a valid PDF (missing the %PDF- header): {path}"
         ));
     }
-    let text = pdf_extract::extract_text_from_mem(&bytes)
-        .map_err(|e| format!("Couldn't extract the text from the PDF: {e}"))?;
-    Ok(text.trim().to_string())
+    text_in(bytes)
+}
+
+fn text_in(bytes: Vec<u8>) -> Result<String, String> {
+    text_of(PDF_TEXT_WAIT, move || {
+        pdf_extract::extract_text_from_mem(&bytes).map_err(|e| e.to_string())
+    })
+    .map_err(|why| format!("Couldn't extract the text from the PDF: {why}"))
+}
+
+/// How long the text of a PDF may take to come out.
+const PDF_TEXT_WAIT: Duration = Duration::from_secs(60);
+/// A page can nest its content deeper than a thread's usual stack holds.
+const PDF_TEXT_STACK: usize = 32 * 1024 * 1024;
+
+/// The thread it runs on, whose panics aren't the app's (`stall_watch`).
+pub(crate) const PDF_TEXT_THREAD: &str = "pdf-text";
+
+/// Runs `extract` on a thread of its own. The library panics on fonts and encodings it doesn't know,
+/// which on the command's own thread left the agent's Read without an answer.
+fn text_of(
+    wait: Duration,
+    extract: impl FnOnce() -> Result<String, String> + Send + 'static,
+) -> Result<String, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name(PDF_TEXT_THREAD.into())
+        .stack_size(PDF_TEXT_STACK)
+        .spawn(move || {
+            let _ = tx.send(extract());
+        })
+        .map_err(|e| e.to_string())?;
+    match rx.recv_timeout(wait) {
+        Ok(text) => text.map(|t| t.trim().to_string()),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            Err(format!("it took more than {} s", wait.as_secs()))
+        }
+        // It ended without sending anything: it panicked.
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err("it uses something the reader doesn't support".into())
+        }
+    }
 }
 
 #[tauri::command(async)]
@@ -341,6 +380,55 @@ fn run_headless(mut cmd: Command, timeout: Duration) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A PDF of one page that writes "Hi" with the font `font`.
+    fn pdf_with(font: &str) -> Vec<u8> {
+        let text = "BT /F1 12 Tf 10 10 Td (Hi) Tj ET";
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{text}\nendstream", text.len()),
+            font.to_string(),
+        ];
+        let mut out = "%PDF-1.4\n".to_string();
+        let mut at = Vec::new();
+        for (i, body) in objects.iter().enumerate() {
+            at.push(out.len());
+            out += &format!("{} 0 obj\n{body}\nendobj\n", i + 1);
+        }
+        let xref = out.len();
+        out += &format!("xref\n0 {}\n0000000000 65535 f \n", at.len() + 1);
+        for offset in &at {
+            out += &format!("{offset:010} 00000 n \n");
+        }
+        out += &format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            at.len() + 1
+        );
+        out.into_bytes()
+    }
+
+    #[test]
+    fn a_pdf_the_reader_panics_on_answers_with_an_error() {
+        let read = |font: &str| text_in(pdf_with(font));
+        let good = read("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        let bad = read(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /NobodyKnowsThis >>",
+        );
+        assert_eq!(good.as_deref(), Ok("Hi"));
+        let why = bad.unwrap_err();
+        assert!(why.contains("doesn't support"), "{why}");
+    }
+
+    #[test]
+    fn a_pdf_that_never_ends_stops_being_waited_for() {
+        let slow = text_of(Duration::from_millis(50), || {
+            std::thread::sleep(Duration::from_secs(2));
+            Ok("late".into())
+        });
+        assert!(slow.unwrap_err().contains("took more than"));
+    }
 
     #[test]
     fn every_pdf_gets_a_browser_profile_of_its_own() {

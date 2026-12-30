@@ -606,6 +606,10 @@ fn watch_panics(app: &tauri::AppHandle) {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         before(info);
+        // Caught and told to the agent: a file the PDF reader doesn't support.
+        if std::thread::current().name() == Some(crate::agent::PDF_TEXT_THREAD) {
+            return;
+        }
         let at = info.location().map_or("?".to_string(), |l| {
             let file = l.file().rsplit(['/', '\\']).next().unwrap_or_default();
             format!("{file}:{}", l.line())
