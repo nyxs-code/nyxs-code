@@ -86,7 +86,8 @@ import { setCloudRepo } from "@/lib/cloud/cloudPlace";
 import { isCloudPath } from "@/lib/remote";
 import { chosenFolder, isScratchFolder, scratchTaken } from "@/lib/scratch";
 import { lastNewSessionFolder, rememberNewSessionFolder } from "@/lib/newSessionFolder";
-import { loadWorkspace } from "@/lib/workspace";
+import { savedSessionFolder } from "@/lib/sessionStorage";
+import { loadRecentWorkspaces, loadWorkspace } from "@/lib/workspace";
 import { cloudPicksOf } from "@/lib/cloud/cloudPane";
 import { failureText, keysQuestion } from "@/lib/cloud/cloudTexts";
 import { offerGithubToken } from "@/lib/cloud/cloudMoves";
@@ -688,6 +689,11 @@ export default function App() {
     turnRunning: (chatId) => abortControllers.current.has(chatId),
     streaming: (chatId) => streamingIdsRef.current.has(chatId),
     ensureHydrated,
+    openSaved: async (id) => {
+      const known = [...sessions, ...archivedSessions].find((s) => s.id === id)?.workspace;
+      const folder = known ?? (await savedSessionFolder(id, [workspace, ...loadRecentWorkspaces()]));
+      return !!folder && openSession(folder, id, false);
+    },
     setChats,
     buildChatHistory,
     streamTurn: streamAssistantTurn,

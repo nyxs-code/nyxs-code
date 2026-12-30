@@ -25,6 +25,9 @@ export interface WakeEnv {
   /** The chat shows a reply streaming. */
   streaming: (chatId: string) => boolean;
   ensureHydrated: (chatId: string) => Promise<unknown>;
+  /** Brings a saved session that isn't among the chats to memory, without showing it. False when
+   *  there's none with that id. */
+  openSaved: (chatId: string) => Promise<boolean>;
   setChats: Dispatch<SetStateAction<Chat[]>>;
   buildChatHistory: (chatId: string) => Promise<Pick<ChatHistory, "history" | "compaction">>;
   streamTurn: (turn: AssistantTurn) => Promise<void>;
@@ -68,18 +71,35 @@ export async function wakeChatForShells(chatId: string, shells: FinishedShell[],
  *  running when the app's page reloaded comes back the same way (`resumed`): Claude Code kept
  *  working, and its reply is rebuilt from the start in place of the one cut short. The chat may be
  *  out of memory by then (useChatStore lets go of those not opened lately): it's read back first, or
- *  the reply would stand in for its whole conversation. Returns whether a chat took the turn. */
+ *  the reply would stand in for its whole conversation. Nor does it have to be among the chats:
+ *  another Nyxs open on the same account writes that list with its own, and its saved session is
+ *  opened then. Returns whether a chat takes the turn. */
 export function wakeClaudeCodeChat(sessionId: string, opts: { chatKey?: string; resumed: boolean }, env: WakeEnv): boolean {
   const chats = env.liveChats();
   const chat =
     (opts.chatKey ? chats.find((c) => c.id === opts.chatKey) : undefined) ??
     chats.find((c) => claudeCodeSessionOf(c.messages.map((m) => m.responseMessages)) === sessionId);
-  if (!chat || env.streaming(chat.id)) return false;
+  if (!chat) {
+    if (!opts.chatKey) return false;
+    const { chatKey } = opts;
+    void (async () => {
+      if (!(await env.openSaved(chatKey))) return;
+      const saved = env.liveChats().find((c) => c.id === chatKey);
+      if (saved) joinTurn(saved, sessionId, opts.resumed, env);
+    })().catch((e: unknown) => console.warn(`the session ${chatKey} couldn't be opened for its reply`, e));
+    return true;
+  }
+  return joinTurn(chat, sessionId, opts.resumed, env);
+}
+
+/** Shows in `chat` the turn Claude Code is on; whether it can. */
+function joinTurn(chat: Chat, sessionId: string, resumed: boolean, env: WakeEnv): boolean {
+  if (env.streaming(chat.id)) return false;
   const modelId = chat.model && getModel(chat.model, env.settings)?.provider === "claude-code" ? chat.model : env.effectiveModel;
   if (getModel(modelId, env.settings)?.provider !== "claude-code") return false;
   void (async () => {
     await env.ensureHydrated(chat.id);
-    if (opts.resumed) {
+    if (resumed) {
       env.setChats((prev) => prev.map((c) => (c.id === chat.id ? { ...c, messages: dropInterruptedReply(c.messages) } : c)));
     }
     await env.streamTurn({ chatId: chat.id, modelId, history: [], thinking: false, ...turnDirs(chat, env.workspace), attachSession: sessionId });

@@ -889,6 +889,12 @@ export async function listSessionsByState(
   return { active: all.filter((s) => !s.archived), archived: all.filter((s) => s.archived) };
 }
 
+/** The folder a saved session belongs to, among these and the ones of sessions without a folder. */
+export async function savedSessionFolder(id: string, workspaces: Iterable<string | null>): Promise<string | undefined> {
+  const { active, archived } = await listSessionsByState(workspaces);
+  return [...active, ...archived].find((s) => s.id === id)?.workspace;
+}
+
 /** Deletes still writing: what lists the deleted sessions waits for them. */
 const deletesUnderWay = new Set<Promise<unknown>>();
 

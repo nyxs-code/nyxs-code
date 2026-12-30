@@ -40,6 +40,7 @@ function setup(chatList: Chat[], over: Partial<WakeEnv> = {}) {
     turnRunning: () => false,
     streaming: () => false,
     ensureHydrated: async () => {},
+    openSaved: async () => false,
     setChats,
     buildChatHistory: vi.fn(async () => ({ history: [], compaction: { upTo: 0, hadSummary: false } })),
     streamTurn: vi.fn(async () => {}),
@@ -113,6 +114,23 @@ describe("wakeClaudeCodeChat", () => {
     const api = setup([{ id: "k", title: "K", model: "openai:gpt", messages: [] }]);
     expect(wakeClaudeCodeChat("sess-9", { chatKey: "k", resumed: false }, api.env)).toBe(false);
     expect(wakeClaudeCodeChat("sess-9", { resumed: false }, setup([]).env)).toBe(false);
+  });
+
+  // Another Nyxs on the same account had written the list of chats with its own.
+  it("opens the saved session of a chat that isn't among the chats, and does nothing when there's none", async () => {
+    const made = setup([]);
+    const opened = vi.fn(async (id: string) => {
+      made.env.setChats([{ id, title: "K", workspace: "/ws", model: "cc:sonnet", messages: [] }]);
+      return true;
+    });
+    expect(wakeClaudeCodeChat("sess-9", { chatKey: "k", resumed: false }, { ...made.env, openSaved: opened })).toBe(true);
+    await vi.waitFor(() => expect(made.env.streamTurn).toHaveBeenCalled());
+    expect(made.env.streamTurn).toHaveBeenCalledWith(expect.objectContaining({ chatId: "k", workspace: "/ws", attachSession: "sess-9" }));
+
+    const none = setup([]);
+    expect(wakeClaudeCodeChat("sess-9", { chatKey: "gone", resumed: false }, none.env)).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(none.env.streamTurn).not.toHaveBeenCalled();
   });
 });
 

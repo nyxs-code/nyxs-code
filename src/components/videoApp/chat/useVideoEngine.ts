@@ -22,7 +22,8 @@ import { outgoingMessage, type OutgoingMessage } from "@/lib/outgoingMessage";
 import { applyPlanPrompt } from "@/lib/prompts/appActions";
 import { aloneBridge, setSessionBridge } from "@/lib/sessionBridge";
 import { useSessionHost, type SessionHost } from "@/lib/sessionHost";
-import { listSessions, newSessionId } from "@/lib/sessionStorage";
+import { listSessions, newSessionId, savedSessionFolder } from "@/lib/sessionStorage";
+import { loadRecentWorkspaces } from "@/lib/workspace";
 import { hasKey, loadSelectedModel } from "@/lib/settings";
 import { useStableHandlers, useStableSet } from "@/lib/stableProps";
 import { setShownChats } from "@/lib/streamBuffer";
@@ -171,6 +172,10 @@ export function useVideoEngine() {
     turnRunning: (chatId) => abortControllers.current.has(chatId),
     streaming: (chatId) => streamingIdsRef.current.has(chatId),
     ensureHydrated,
+    openSaved: async (id) => {
+      const folder = await savedSessionFolder(id, loadRecentWorkspaces());
+      return !!folder && openSession(folder, id, false);
+    },
     setChats,
     buildChatHistory,
     streamTurn,

@@ -38,7 +38,7 @@ describe("a chat on a model that no longer exists (Nyxs 2.0)", () => {
       liveChats: () => chats,
       turnRunning: () => false,
       streaming: () => false,
-      ensureHydrated: async () => {},
+      ensureHydrated: async () => {}, openSaved: async () => false,
       setChats: () => {},
       buildChatHistory: async () => ({ history: [], compaction: { upTo: 0, hadSummary: false } }),
       streamTurn,

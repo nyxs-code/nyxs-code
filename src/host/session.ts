@@ -634,6 +634,7 @@ export class CloudSession {
         turnRunning: () => false, // only ours, that this is part of
         streaming: () => false,
         ensureHydrated: async () => {},
+        openSaved: async () => false,
         setChats: (action) => this.change((c) => (typeof action === "function" ? action([c]) : action)[0] ?? c),
         buildChatHistory: async () => chatHistory(this.chat!.messages, this.chat!.summary, this.chat!.compactedUpTo),
         streamTurn: (one) => {
