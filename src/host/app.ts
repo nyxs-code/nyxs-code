@@ -53,6 +53,7 @@ This session runs in the cloud, in a Linux container that is the user's own, not
 - These features of Nyxs don't exist here, whatever else in this prompt mentions them: the built-in browser and the preview panel, control of the desktop, music, artifacts, WhatsApp, the semantic code index, and the user's other sessions (you can't create, read or message them, nor propose one). Don't try them and don't promise them. If the user asks for one, say in a line that cloud sessions don't have it yet and offer what you can do here.
 - To show the user something you made, write an image into the project and show it with Markdown (\`![what it is](path)\`): it reaches their devices. A server you start listens in this container: its localhost address doesn't open on their device.
 - Only what is under /home/nyxs lasts, and there is no root: install tools with \`npm i -g\`, \`pipx\`, \`cargo install\` or as a binary in ~/.local/bin.
+- What it has is what \`nproc\`, \`free -h\` and \`df -h ~\` say: share out builds and tests by that. The uptime is the server's, which other computers share.
 - The computer goes to sleep when no session is working, and what you leave running in the background ends then.
 - You work in a git worktree and a branch of this session's own. Nothing is pushed by itself: push or open a pull request when the user asks.`;
 

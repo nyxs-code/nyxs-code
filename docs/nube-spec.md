@@ -68,6 +68,10 @@ git, LSP, túneles de la vista previa).
   responde `429 { "error": "disk_full", "limit": <bytes> }` hasta que se libere espacio, pero se puede
   despertar y borrar archivos. Si sigue escribiendo 5 GB más, el runner lo para (`detail: "disk_full"`);
   el que despierta ya pasado puede quedarse, no crecer.
+- **Lo que ve de sí mismo.** Sus recursos, no los del servidor: `nproc`, `free`, `df`, `lscpu`, la carga
+  y lo que leen Node o Python. La imagen los escribe desde su cgroup y el runner los monta sobre los de
+  `/proc` (`cloud-runner/pc/README.md`, «Its resources»). Del servidor queda el tiempo encendido
+  (`uptime`), del que `ps` saca cuánto lleva cada proceso.
 - **Reserva del servidor.** El runner mira el disco libre cada 5 s. Con menos de 150 GB
   (`CLOUD_PC_BOX_FREE_GB`) no despierta a nadie (`box_full`), y con menos de la mitad para los que estén
   despiertos (`detail: "box_disk"`).
