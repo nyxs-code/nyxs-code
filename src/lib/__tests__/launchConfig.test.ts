@@ -25,7 +25,7 @@ describe("parseLaunchConfig", () => {
         /* api */ { "name": "api", "runtimeExecutable": "node", "runtimeArgs": ["server dir/index.js"], "url": "http://127.0.0.1:8080/health", },
       ],
     }`, "", true);
-    expect(entries).toMatchObject([{ name: "api", command: 'node "server dir/index.js"', url: "http://127.0.0.1:8080/health", port: null, cwd: null }]);
+    expect(entries).toMatchObject([{ name: "api", command: "node 'server dir/index.js'", url: "http://127.0.0.1:8080/health", port: null, cwd: null }]);
   });
 
   it("gives a server with no port 3000, skips an entry with nowhere to open and a broken file", () => {
@@ -51,7 +51,7 @@ describe("parseLaunchConfig", () => {
       ],
     });
     const [e] = parseLaunchConfig(file, "", true);
-    expect(e.command).toBe('& "C:\\Program Files\\nodejs\\node.exe" node_modules/vite/bin/vite.js --port 5174 --strictPort');
+    expect(e.command).toBe("& 'C:\\Program Files\\nodejs\\node.exe' node_modules/vite/bin/vite.js --port 5174 --strictPort");
     // The same file on a Linux machine: its own node, in its shell's syntax.
     const [linux] = parseLaunchConfig(file, "ssh://build-box/home/dev/app", false);
     expect(linux.command).toBe("node node_modules/vite/bin/vite.js --port 5174 --strictPort");
@@ -60,6 +60,12 @@ describe("parseLaunchConfig", () => {
     expect(launchCwd("/home/me/app", { ...e, cwd: "./web" })).toBe("/home/me/app/web");
     expect(launchCwd("C:\\x", { ...e, cwd: "D:\\other" })).toBe("D:\\other");
     expect(launchCwd("C:\\x", { ...e, cwd: null })).toBe("C:\\x");
+  });
+
+  it("hands PowerShell each argument whole: quotes, variables and dots", () => {
+    const args = ['{"a":1}', 'C:\\dir\\"x"', "$HOME; rm", "it's", "@scope/pkg", "-Dfoo.bar=1", "--host=0.0.0.0", ""];
+    const [e] = parseLaunchConfig(JSON.stringify({ configurations: [{ name: "x", runtimeExecutable: "node", runtimeArgs: args, port: 3000 }] }), "", true);
+    expect(e.command).toBe(String.raw`node '{\"a\":1}' 'C:\dir\\\"x\"' '$HOME; rm' 'it''s' '@scope/pkg' '-Dfoo.bar=1' --host=0.0.0.0 ''`);
   });
 
   it("writes a Linux or macOS machine's command line for its shell", () => {

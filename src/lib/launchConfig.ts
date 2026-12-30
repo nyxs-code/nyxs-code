@@ -1,6 +1,6 @@
 import { invoke } from "@/lib/ipc";
 import { parseRemote, remoteHostOf, remoteUri } from "@/lib/remote";
-import { hostPlatform } from "@/tools/env";
+import { defaultToolPromptEnv, hostPlatform } from "@/tools/env";
 
 /** One dev server from `.claude/launch.json`, the same file Claude Code uses:
  *  `{ "configurations": [{ name, runtimeExecutable, runtimeArgs | program, args, port, cwd, env,
@@ -49,15 +49,24 @@ export function stripJsonComments(text: string): string {
   return out;
 }
 
-const quote = (arg: string) => (/[\s"]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg);
+/** One argument for PowerShell. What isn't plain goes in single quotes, where nothing is expanded;
+ *  `-Dfoo.bar=1` counts, as PowerShell splits it at the dot. Windows PowerShell also loses the
+ *  double quotes inside an argument it hands to a program unless they are escaped; PowerShell 7
+ *  keeps them. */
+function quotePowerShell(arg: string): string {
+  if (/^[\w%+=:./\\-]+$/.test(arg) && !/^-[^-].*[.:]/.test(arg)) return arg;
+  const inner = defaultToolPromptEnv().shell === "PowerShell 7" ? arg : arg.replace(/(\\*)"/g, '$1$1\\"');
+  // PowerShell takes the curly ones as single quotes too.
+  return `'${inner.replace(/['‘’‚‛]/g, "$&$&")}'`;
+}
 const quotePosix = (arg: string) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
 
 /** The command line for the shell of the system it runs on. In PowerShell a quoted executable
  *  ("C:\Program Files\…") needs the call operator, or it reads as a string instead of running. */
 function commandLine(exe: string, args: string[], windows: boolean): string {
   if (!windows) return [exe, ...args].map(quotePosix).join(" ");
-  const first = quote(exe);
-  return [first.startsWith('"') ? `& ${first}` : first, ...args.map(quote)].join(" ");
+  const first = quotePowerShell(exe);
+  return [first.startsWith("'") ? `& ${first}` : first, ...args.map(quotePowerShell)].join(" ");
 }
 
 /** launch.json is often committed with this PC's path to a program. On a system that can't have
