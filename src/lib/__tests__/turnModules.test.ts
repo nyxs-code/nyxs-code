@@ -7,6 +7,7 @@ import type { Compacted } from "@/lib/turnContext";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
+const { invoke } = await import("@tauri-apps/api/core");
 const { deferTools } = await import("@/lib/turnTools");
 const { guardWithPreToolUse } = await import("@/lib/turnHooks");
 const { buildTurnInjections } = await import("@/lib/turnInjections");
@@ -669,6 +670,63 @@ describe("createSubagentRunner", () => {
     expect(sent).toContain("parent system");
     expect(sent).toContain("parent progress");
     expect(sent).toContain("check the tests");
+  });
+
+  it("keeps what a sub-agent's command changed, for a rewind to undo it", async () => {
+    const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
+    let step = 0;
+    const model = new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: (step++ === 0
+            ? [
+                { type: "tool-call", toolCallId: "b1", toolName: "Bash", input: JSON.stringify({ command: "npm run codegen", description: "x" }) },
+                { type: "finish", finishReason: { unified: "tool-calls", raw: "tool-calls" }, usage },
+              ]
+            : [
+                { type: "text-start", id: "t" },
+                { type: "text-delta", id: "t", delta: "done" },
+                { type: "text-end", id: "t" },
+                { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
+              ]) as never,
+        }),
+      }),
+    });
+    const trees = ["t0", "t1"];
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "agent_shadow_snapshot") return trees.shift() ?? "t1";
+      if (cmd === "agent_shadow_changed") return ["src/gen.ts"];
+      if (cmd === "agent_run") return { stdout: "ok", stderr: "", code: 0, timed_out: false };
+      return null;
+    });
+    const changes: { files: string[]; before: string; after: string }[] = [];
+    const run = createSubagentRunner({
+      isTauri: true,
+      workspace: "C:/ws",
+      model: sonnet as never,
+      languageModel: model,
+      settings: {} as never,
+      buildModel: () => model,
+      mainSystem: "parent system",
+      getMessages: () => [],
+      extraAgents: [],
+      toolSession: newToolSession(),
+      tools: {
+        planMode: false,
+        confirmBeforeWrite: false,
+        allowPdf: false,
+        allowImages: false,
+        nativeToolImages: true,
+        pathScope: { id: "ws", extraRoots: [] },
+        extract: async () => "",
+      },
+      compatMaxOutputTokens: 8_000,
+      isolateSubagents: false,
+      onShellChange: (c) => changes.push(c),
+    });
+    await run({ description: "gen", prompt: "generate the code", subagentType: "general-purpose", reflect: false });
+    vi.mocked(invoke).mockReset().mockResolvedValue(null);
+    expect(changes).toMatchObject([{ files: ["src/gen.ts"], before: "t0", after: "t1" }]);
   });
 
   it("gives a fresh sub-agent the project's instructions, the date and the user's language", async () => {

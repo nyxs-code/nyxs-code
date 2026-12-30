@@ -9,6 +9,7 @@ const { planShellRestore, restoreShellChanges, fileHistoryRecordShellChange, fil
 const { invoke } = await import("@tauri-apps/api/core");
 const { createFileActivityLog, contestedShellFiles, noteToolActivity } = await import("@/lib/fileActivity");
 const { buildTools } = await import("@/lib/agentTools");
+const { movedLine } = await import("@/lib/commandBackground");
 
 type Disk = Map<string, string>;
 
@@ -158,6 +159,30 @@ describe("trackShellChanges", () => {
     await tracker.finish();
     expect(changes.map((c) => c.files)).toEqual([["dist/out.js"]]);
     expect(shells.unlisten).toHaveBeenCalledOnce();
+  });
+
+  it("keeps what a command changed before and after it moved to the background", async () => {
+    const disk: Disk = new Map([["a.txt", "v1"]]);
+    const shadow = fakeShadow(disk);
+    const shells = fakeShells();
+    shells.statuses.set("bash_7", "running");
+    const changes: { files: string[] }[] = [];
+    const tools = {
+      Bash: {
+        execute: async (_input: unknown, o: RunOptions) => {
+          await o.beforeCommand?.();
+          disk.set("first.txt", "x");
+          return `moved\n${movedLine({ shell_id: "bash_7", by_timeout: true }, 1000)}`;
+        },
+      },
+    } as unknown as ToolSet;
+    const tracker = trackShellChanges(tools, "/ws", (c) => changes.push(c), { ...shadow, status: shells.status, onExit: shells.onExit });
+    await (tools.Bash.execute as unknown as Exec)({ command: "npm run build" }, opts);
+    expect(changes.map((c) => c.files)).toEqual([["first.txt"]]);
+    disk.set("later.txt", "y");
+    shells.exit("bash_7");
+    await tracker.finish();
+    expect(changes.map((c) => c.files)).toEqual([["first.txt"], ["later.txt"]]);
   });
 
   it("attributes a background command that ends on its own shortly after its turn", async () => {

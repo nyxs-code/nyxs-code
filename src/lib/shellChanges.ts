@@ -2,6 +2,7 @@ import { invoke } from "@/lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import type { ToolSet } from "ai";
 import { isAutoApprovableReadOnly } from "./bashSafety";
+import { movedIn } from "./commandBackground";
 
 export interface ShellChange {
   before: string;
@@ -120,12 +121,14 @@ export function trackShellChanges(
     unlisten = undefined;
     (await stop)?.();
   };
+  /** Records what changed since `before`; the tree there is now. */
   const settle = async (before: string, startedAt: number) => {
     const after = await snapshot(workspace);
     const endedAt = now();
-    if (!after || after === before) return;
+    if (!after || after === before) return after;
     const files = await diff(workspace, before, after);
     if (keepsShellChange(files)) record({ before, after, files, startedAt, endedAt });
+    return after;
   };
   // A background command's window closes when its process exits, so edits
   // other people make later in the turn aren't blamed on it.
@@ -143,9 +146,20 @@ export function trackShellChanges(
       if (exitStatus === "killed") return;
     }
     const p: Promise<void> = settle(launch.tree, launch.startedAt)
-      .catch(() => {})
+      .then(() => {}, () => {})
       .finally(() => settling.delete(p));
     settling.add(p);
+  };
+
+  const listenForExits = async () => {
+    unlisten ??= onExit(exited).catch(() => () => {});
+    await unlisten;
+  };
+  /** Follows a command that goes on in the background until it exits. */
+  const follow = async (shellId: string, launch: { tree: string; startedAt: number }) => {
+    background.set(shellId, launch);
+    // It may have exited before we started watching for its id.
+    if (hasEnded(await status(shellId))) exited(shellId);
   };
 
   const bash = tools.Bash;
@@ -161,10 +175,7 @@ export function trackShellChanges(
           // Taken before the snapshot: a change made while it is being taken may or may not be in it.
           const startedAt = now();
           const tree = await snapshot(workspace);
-          if (tree && run_in_background === true) {
-            unlisten ??= onExit(exited).catch(() => () => {});
-            await unlisten;
-          }
+          if (tree && run_in_background === true) await listenForExits();
           // Stopped meanwhile: the tool won't run it.
           if (tree && !options.abortSignal?.aborted) launch = { tree, startedAt };
         };
@@ -173,15 +184,21 @@ export function trackShellChanges(
         const launched = launch as { tree: string; startedAt: number } | undefined;
         if (!launched) return result;
         if (run_in_background !== true) {
-          await settle(launched.tree, launched.startedAt);
+          // Moved to the background meanwhile (Ctrl+B, its time limit): what it did so far is kept
+          // now, and what it does from here on once it exits, like one started there.
+          const moved = typeof result === "string" ? movedIn(result) : undefined;
+          if (!moved) {
+            await settle(launched.tree, launched.startedAt);
+            return result;
+          }
+          await listenForExits();
+          const startedAt = now();
+          const tree = await settle(launched.tree, launched.startedAt);
+          if (tree) await follow(moved.shellId, { tree, startedAt });
           return result;
         }
         const shellId = typeof result === "string" ? SHELL_ID_RE.exec(result)?.[1] : undefined;
-        if (shellId) {
-          background.set(shellId, launched);
-          // It may have exited before we started watching for its id.
-          if (hasEnded(await status(shellId))) exited(shellId);
-        }
+        if (shellId) await follow(shellId, launched);
         return result;
       },
     };

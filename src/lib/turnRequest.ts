@@ -53,6 +53,7 @@ export type TurnRequestOptions = Pick<
   | "permissionMode"
   | "gate"
   | "onFileEdit"
+  | "onShellChange"
   | "confirmBeforeWrite"
   | "askUser"
   | "outputStylePrompt"
@@ -328,6 +329,7 @@ For a multi-dimension code review, or whenever the user asks to "use Workflow", 
         isolateSubagents:
           appHas("workflow") && ((turnSettings as { worktree?: { isolateSubagents?: boolean } }).worktree?.isolateSubagents ?? false),
         onSubagentEdit: o.onSubagentEdit,
+        onShellChange: o.onShellChange,
         signal,
         chatId: sessionKey,
         googleData,

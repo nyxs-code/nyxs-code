@@ -22,6 +22,7 @@ import { BROWSER_TOOLS, builtinBrowserToolName } from "./browserTools";
 import { videoToolsOn } from "./agentFeatures";
 import { BUILTIN_VIDEO_TOOL_NAMES, loadVideoTools } from "./videoToolCatalog";
 import { helperProgressSummarizer, trackSubagentProgress, type ProgressTracker } from "./subagentProgress";
+import { trackShellChanges, type ShellChange, type ShellChangeTracker } from "./shellChanges";
 import { withWorktree, worktreeSupported } from "./worktree";
 import { googleDataProviderOptions, keepsGoogleData } from "./googleDataPolicy";
 import { replyStopNote, replyStopOf, type ReplyStop } from "./replyStop";
@@ -133,6 +134,8 @@ export interface SubagentContext {
   isolateSubagents: boolean;
   /** A sub-agent edited a file: its line counts, for the turn's changes card. */
   onSubagentEdit?: (edit: SubagentEdit) => void;
+  /** What a sub-agent's command changed in the project, for a rewind to undo it with the turn's own. */
+  onShellChange?: (change: ShellChange) => void;
   signal?: AbortSignal;
   /** The parent's chat, whose Workflow view shows its sub-agents. */
   chatId?: string;
@@ -249,6 +252,7 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
     // Stopped from the background tasks view (or TaskStop) while the turn itself goes on.
     const stoppedByUser = () => own.signal.aborted && !ctx.signal?.aborted;
     let progress: ProgressTracker | null = null;
+    let shellTracker: ShellChangeTracker | null = null;
     const reportActivity = (activity: ActivityEvent) => {
       onActivity?.(activity);
       if (reflect) wfStore.dispatch({ kind: "agent:activity", id: wfId, activity });
@@ -317,6 +321,10 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
     const execute = async (effectiveWs: string, onEdit = ctx.onSubagentEdit): Promise<string> => {
       const subSystem = buildSubSystem(effectiveWs);
       const { tools: subTools, session: subSession } = buildSubTools(effectiveWs);
+      // One in a worktree of its own changes nothing here: its patch does, and that is kept apart.
+      if (ctx.isTauri && ctx.onShellChange && !toolOpts.planMode && effectiveWs === workspace) {
+        shellTracker = trackShellChanges(subTools, workspace, ctx.onShellChange);
+      }
       const cacheMarks = usesCacheBreakpoints(subModelInfo);
       const systemMessages: ModelMessage[] = parentReq ? parentReq.messages.slice(0, parentReq.systemCount) : buildSystemMessages([subSystem], 0, cacheMarks);
       // A gateway carrying the parent's Gmail or Calendar data routes only to providers that don't train.
@@ -564,6 +572,7 @@ export function createSubagentRunner(ctx: SubagentContext): SubagentRunner {
       return result;
     } finally {
       for (const s of parentSignals) s.removeEventListener("abort", relay);
+      await (shellTracker as ShellChangeTracker | null)?.finish();
       progress?.stop();
       if (reflect) {
         wfStore.dispatch({
