@@ -3396,6 +3396,7 @@ const t: Translations = {
     create: "Créer l'environnement",
     pickShortcut: "Choisir un environnement enregistré (nouvelle session)",
     saveFailed: "Impossible d’enregistrer : {error}",
+    deleteFailed: "Impossible de supprimer : {error}",
     deleteConfirm: "Supprimer « {name} » et ses variables ?",
     deleteConfirmAction: "Supprimer",
   },

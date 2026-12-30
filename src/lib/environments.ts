@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { accountKey } from "@/lib/accountScope";
 import { getCurrentUserId } from "@/lib/auth";
-import { deleteSecret, getSecret, setSecret } from "@/lib/secureStore";
+import { getSecret, removeSecret, saveSecret } from "@/lib/secureStore";
 import { setSessionWorktreeOn } from "@/lib/sessionWorktree";
 
 /** A saved environment: where new sessions start (a folder, with or
@@ -66,21 +66,24 @@ export async function environmentVariablesText(id: string): Promise<string> {
   return (await getSecret(secretAccount(id))) ?? "";
 }
 
+/** Its variables first: when they can't be saved it throws and the list stays as it was, so trying
+ *  again doesn't leave a second one. */
 export async function saveEnvironment(env: Omit<SavedEnvironment, "id"> & { id?: string }, variables: string): Promise<SavedEnvironment> {
   const id = env.id ?? Math.random().toString(36).slice(2, 10);
   const next: SavedEnvironment = { id, name: env.name.trim() || env.folder, folder: env.folder, worktree: env.worktree };
+  await saveSecret(secretAccount(id), variables);
+  varsCache.delete(id);
   const list = savedEnvironments();
   write(list.some((e) => e.id === id) ? list.map((e) => (e.id === id ? next : e)) : [...list, next]);
-  await setSecret(secretAccount(id), variables);
-  varsCache.delete(id);
   return next;
 }
 
+/** Throws, with the environment still there, when its variables couldn't be deleted. */
 export async function deleteEnvironment(id: string): Promise<void> {
+  await removeSecret(secretAccount(id));
+  varsCache.delete(id);
   write(savedEnvironments().filter((e) => e.id !== id));
   if (pending === id) setPendingEnvironment(null);
-  await deleteSecret(secretAccount(id));
-  varsCache.delete(id);
 }
 
 export const useSavedEnvironments = () =>

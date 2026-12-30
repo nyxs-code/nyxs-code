@@ -70,4 +70,17 @@ describe("EnvironmentDialog", () => {
     expect(env.remove).toHaveBeenCalledWith("e1");
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("says why the environment couldn't be deleted and stays open", async () => {
+    env.remove.mockRejectedValueOnce(new Error("keychain locked"));
+    const { onClose } = await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Borrar entorno" }));
+    });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Eliminar" }));
+    });
+    expect(screen.getByText("No se pudo eliminar: keychain locked")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

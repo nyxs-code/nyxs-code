@@ -3384,6 +3384,7 @@ export interface Translations {
     pickShortcut: string;
     /** The red line under the fields when saving failed; `{error}` is why. */
     saveFailed: string;
+    deleteFailed: string;
     /** Asked before deleting a saved environment; `{name}` is its name. */
     deleteConfirm: string;
     deleteConfirmAction: string;

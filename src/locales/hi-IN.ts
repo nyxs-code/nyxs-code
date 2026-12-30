@@ -3396,6 +3396,7 @@ const t: Translations = {
     create: "एनवायरनमेंट बनाएँ",
     pickShortcut: "सहेजा गया एनवायरनमेंट चुनें (नया सत्र)",
     saveFailed: "सहेजा नहीं जा सका: {error}",
+    deleteFailed: "हटाया नहीं जा सका: {error}",
     deleteConfirm: "“{name}” और उसके वेरिएबल हटाएँ?",
     deleteConfirmAction: "हटाएँ",
   },

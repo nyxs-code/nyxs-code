@@ -29,6 +29,13 @@ export async function removeSecret(account: string): Promise<void> {
   else await invoke("nyxs_secret_delete", { account });
 }
 
+/** `setSecret`, but it throws when it wasn't saved. An empty value removes it. */
+export async function saveSecret(account: string, value: string): Promise<void> {
+  if (!value.trim()) await removeSecret(account);
+  else if (!isTauri) localStorage.setItem(DEV_PREFIX + account, value);
+  else await invoke("nyxs_secret_set", { account, secret: value });
+}
+
 /** Several secrets in one request, in the order asked (null for each one missing or unreadable).
  *  At start-up the provider keys are some 30 reads: one request instead of one each. */
 export async function getSecrets(accounts: string[]): Promise<(string | null)[]> {

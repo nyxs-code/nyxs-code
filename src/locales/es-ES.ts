@@ -3430,6 +3430,7 @@ const t: Translations = {
     create: "Crear entorno",
     pickShortcut: "Elegir un entorno guardado (sesión nueva)",
     saveFailed: "No se pudo guardar: {error}",
+    deleteFailed: "No se pudo eliminar: {error}",
     deleteConfirm: "¿Eliminar «{name}» y sus variables?",
     deleteConfirmAction: "Eliminar",
   },

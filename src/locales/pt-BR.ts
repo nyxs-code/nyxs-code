@@ -3396,6 +3396,7 @@ const t: Translations = {
     create: "Criar ambiente",
     pickShortcut: "Escolher um ambiente salvo (nova sessão)",
     saveFailed: "Não foi possível salvar: {error}",
+    deleteFailed: "Não foi possível excluir: {error}",
     deleteConfirm: "Excluir “{name}” e suas variáveis?",
     deleteConfirmAction: "Excluir",
   },

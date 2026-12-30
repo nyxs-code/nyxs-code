@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyEnvironment,
   deleteEnvironment,
@@ -41,5 +41,19 @@ describe("saved environments", () => {
     expect(savedEnvironments()).toEqual([]);
     expect(pendingEnvironment()).toBeNull();
     expect(await environmentVariablesText(env.id)).toBe("");
+  });
+
+  it("leaves the list as it was when the variables can't be saved or deleted", async () => {
+    const env = await saveEnvironment({ name: "API", folder: "D:\\api", worktree: false }, "PORT=4000");
+    const broken = () => { throw new Error("keychain locked"); };
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(broken);
+    await expect(saveEnvironment({ name: "Web", folder: "D:\\web", worktree: false }, "A=1")).rejects.toThrow("keychain locked");
+    const remove = vi.spyOn(Storage.prototype, "removeItem").mockImplementationOnce(broken);
+    await expect(deleteEnvironment(env.id)).rejects.toThrow("keychain locked");
+    set.mockRestore();
+    remove.mockRestore();
+    expect(savedEnvironments()).toEqual([env]);
+    await deleteEnvironment(env.id);
+    expect(savedEnvironments()).toEqual([]);
   });
 });

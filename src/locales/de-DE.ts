@@ -3396,6 +3396,7 @@ const t: Translations = {
     create: "Umgebung erstellen",
     pickShortcut: "Gespeicherte Umgebung wählen (neue Sitzung)",
     saveFailed: "Konnte nicht gespeichert werden: {error}",
+    deleteFailed: "Konnte nicht gelöscht werden: {error}",
     deleteConfirm: "„{name}“ und seine Variablen löschen?",
     deleteConfirmAction: "Löschen",
   },

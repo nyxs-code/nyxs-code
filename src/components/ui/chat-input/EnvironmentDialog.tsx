@@ -24,7 +24,7 @@ export function EnvironmentDialog({ env, defaultFolder, onClose, onSaved }: {
   const [worktree, setWorktree] = useState(env?.worktree ?? false);
   const [vars, setVars] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [confirm, confirmElement] = useConfirm();
 
   useEffect(() => {
@@ -42,13 +42,13 @@ export function EnvironmentDialog({ env, defaultFolder, onClose, onSaved }: {
   const save = async () => {
     if (!folder || bad.length) return;
     setSaving(true);
-    setSaveError(null);
+    setError(null);
     let saved: SavedEnvironment;
     try {
       saved = await saveEnvironment({ id: env?.id, name: name.trim() || workspaceName(folder), folder, worktree }, vars.trim());
     } catch (e) {
       // Left as it was, with Save back on to try again.
-      setSaveError(t.saveFailed.replace("{error}", localizedError(e)));
+      setError(t.saveFailed.replace("{error}", localizedError(e)));
       return;
     } finally {
       setSaving(false);
@@ -64,7 +64,13 @@ export function EnvironmentDialog({ env, defaultFolder, onClose, onSaved }: {
       danger: true,
     });
     if (!ok) return;
-    await deleteEnvironment(target.id);
+    setError(null);
+    try {
+      await deleteEnvironment(target.id);
+    } catch (e) {
+      setError(t.deleteFailed.replace("{error}", localizedError(e)));
+      return;
+    }
     onClose();
   };
 
@@ -111,7 +117,7 @@ export function EnvironmentDialog({ env, defaultFolder, onClose, onSaved }: {
               {bad.length ? t.badLines.replace("{lines}", bad.join(", ")) : t.variablesDesc}
             </span>
           </label>
-          {saveError && <p role="alert" className="text-[12px] text-red-500">{saveError}</p>}
+          {error && <p role="alert" className="text-[12px] text-red-500">{error}</p>}
         </div>
         <DialogFooter>
           {env && (

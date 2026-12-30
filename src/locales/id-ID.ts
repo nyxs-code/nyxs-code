@@ -3396,6 +3396,7 @@ const t: Translations = {
     create: "Buat lingkungan",
     pickShortcut: "Pilih lingkungan tersimpan (sesi baru)",
     saveFailed: "Tidak dapat menyimpan: {error}",
+    deleteFailed: "Tidak dapat menghapus: {error}",
     deleteConfirm: "Hapus “{name}” beserta variabelnya?",
     deleteConfirmAction: "Hapus",
   },

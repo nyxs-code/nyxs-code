@@ -3396,6 +3396,7 @@ const t: Translations = {
     create: "環境を作成",
     pickShortcut: "保存した環境を選ぶ（新しいセッション）",
     saveFailed: "保存できませんでした: {error}",
+    deleteFailed: "削除できませんでした: {error}",
     deleteConfirm: "「{name}」とその変数を削除しますか?",
     deleteConfirmAction: "削除",
   },
