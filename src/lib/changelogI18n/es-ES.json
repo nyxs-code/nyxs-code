@@ -1,4 +1,28 @@
 {
+ "0.9.29": {
+  "added": [
+   "Sesiones tiene la pestaña Eliminados. Una sesión que borras espera ahí 7 días y Restaurar la trae de vuelta entera. Los hilos borrados de un proyecto también esperan ahí.",
+   "La primera vez que te conectas a una máquina por SSH, Nyxs enseña la huella de su clave y pregunta antes de confiar en ella.",
+   "Las ejecuciones desde la terminal (con -p) aceptan --timeout, los segundos que pueden durar como mucho. Sin él, se detienen a las 6 horas."
+  ],
+  "improved": [
+   "Actualizar pregunta antes si va a cortar trabajo que corre sin ventana, y espera a lo que haya empezado mientras se descargaba la actualización.",
+   "La copia de una sesión conserva su entorno y su esfuerzo, y tiene su propio worktree con los cambios que no habías confirmado.",
+   "Al abrir de nuevo un vídeo vuelven sus marcas de entrada y salida."
+  ],
+  "fixed": [
+   "En Windows, los hooks de un plugin se ejecutan en Git Bash y encuentran la carpeta del plugin, así que los escritos para un shell de Unix funcionan.",
+   "Detener una respuesta detiene también la llamada al conector que estaba esperando.",
+   "Rebobinar hasta aquí deshace también lo que cambiaron los comandos de los subagentes y los que pasaron a segundo plano.",
+   "Un PDF que no se puede leer da un error en vez de dejar al agente esperando, y un PDF que escribe el agente no puede mostrar archivos de fuera de tu proyecto.",
+   "Con Nyxs abierto dos veces en la misma cuenta, la respuesta de una tarea en segundo plano ya no se pierde.",
+   "Los hooks se ejecutan también con lo que hacen los subagentes: uno que bloquea una herramienta la bloquea también ahí.",
+   "El agente no puede saltarse la pregunta sobre cambiar los ajustes de Nyxs usando otro nombre del mismo archivo.",
+   "En Windows, quitar un worktree cierra las terminales abiertas en él, que impedían quitarlo.",
+   "La vista previa pasa enteros los argumentos de launch.json, también con comillas o variables.",
+   "La vista Cambios avisa cuando el diff de una carpeta remota está cortado, y un entorno que no se puede guardar o borrar dice por qué."
+  ]
+ },
  "0.9.28": {
   "added": [
    "El chat lateral admite imágenes, archivos de texto y textos largos pegados: suéltalos, pégalos o pulsa Ctrl+U.",

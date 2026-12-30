@@ -18,6 +18,272 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.29",
+    "date": "December 30, 2026",
+    "added": [
+      "Sessions has a Deleted tab. A session you delete waits there for 7 days, and Restore brings it back whole. The deleted threads of a project wait there too.",
+      "The first time you connect to a machine over SSH, Nyxs shows its key’s fingerprint and asks before trusting it.",
+      "Runs from a terminal (with -p) take --timeout, the most seconds they may last. Without it, they stop after 6 hours."
+    ],
+    "improved": [
+      "Updating asks first when it would cut work that runs without a window, and waits for whatever started while the update downloaded.",
+      "A copy of a session keeps its environment and effort, and gets a worktree of its own with the changes you hadn’t committed.",
+      "Opening a video again brings back its In and Out marks."
+    ],
+    "fixed": [
+      "On Windows, the hooks of a plugin run in Git Bash with the plugin’s folder at hand, so those written for a Unix shell work.",
+      "Stopping a reply also stops the connector call it was waiting for.",
+      "Rewind to here also undoes what the commands of subagents changed, and those that moved to the background.",
+      "A PDF that can’t be read gives an error instead of leaving the agent waiting, and a PDF the agent writes can’t show files from outside your project.",
+      "With Nyxs open twice on the same account, the reply of a background task no longer gets lost.",
+      "Hooks also run around what subagents do: one that blocks a tool blocks it there too.",
+      "The agent can’t skip the question about changing Nyxs’ settings by using another name of the same file.",
+      "On Windows, removing a worktree closes the terminals open in it, which kept it from being removed.",
+      "The preview passes the arguments of launch.json whole, also with quotes or variables.",
+      "The Changes view says when the diff of a remote folder is cut, and an environment that can’t be saved or deleted says why."
+    ],
+    "video": {
+      "improved": [
+        2
+      ]
+    },
+    "card": {
+      "v": 1,
+      "slides": [
+        {
+          "title": {
+            "en-US": "Deleted, but not lost",
+            "es-ES": "Borrar ya no asusta",
+            "fr-FR": "Supprimée, pas perdue",
+            "de-DE": "Gelöscht, nicht verloren",
+            "it-IT": "Eliminata, non persa",
+            "pt-BR": "Excluída, não perdida",
+            "id-ID": "Dihapus, tidak hilang",
+            "ja-JP": "削除しても戻せます",
+            "ko-KR": "지워도 되돌릴 수 있어요",
+            "hi-IN": "हटाया, पर खोया नहीं"
+          },
+          "desc": {
+            "en-US": "Deleted sessions wait 7 days in Sessions, ready to come back whole.",
+            "es-ES": "Las sesiones borradas esperan 7 días en Sesiones y vuelven enteras.",
+            "fr-FR": "Les sessions supprimées attendent 7 jours et reviennent entières.",
+            "de-DE": "Gelöschte Sitzungen warten 7 Tage und kommen vollständig zurück.",
+            "it-IT": "Le sessioni eliminate restano 7 giorni e tornano intere.",
+            "pt-BR": "Sessões excluídas ficam 7 dias e voltam inteiras.",
+            "id-ID": "Sesi yang dihapus disimpan 7 hari dan bisa kembali utuh.",
+            "ja-JP": "削除したセッションは 7 日間残り、元のまま戻せます。",
+            "ko-KR": "삭제한 세션은 7일 동안 남아 온전히 돌아옵니다.",
+            "hi-IN": "हटाए गए सत्र 7 दिन रहते हैं और पूरे लौटते हैं।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "surprised",
+                "label": {
+                  "en-US": "Deleted",
+                  "es-ES": "Eliminada",
+                  "fr-FR": "Supprimée",
+                  "de-DE": "Gelöscht",
+                  "it-IT": "Eliminata",
+                  "pt-BR": "Excluída",
+                  "id-ID": "Dihapus",
+                  "ja-JP": "削除しました",
+                  "ko-KR": "삭제됨",
+                  "hi-IN": "हटाया गया"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "It’s back",
+                  "es-ES": "Ha vuelto",
+                  "fr-FR": "La revoilà",
+                  "de-DE": "Wieder da",
+                  "it-IT": "È tornata",
+                  "pt-BR": "Voltou",
+                  "id-ID": "Kembali lagi",
+                  "ja-JP": "戻りました",
+                  "ko-KR": "돌아왔어요",
+                  "hi-IN": "लौट आया"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Know the machine first",
+            "es-ES": "Conoce antes la máquina",
+            "fr-FR": "Vérifiez la machine",
+            "de-DE": "Erst prüfen, dann los",
+            "it-IT": "Prima verifica chi è",
+            "pt-BR": "Confira a máquina antes",
+            "id-ID": "Kenali mesinnya dulu",
+            "ja-JP": "先にマシンを確認",
+            "ko-KR": "먼저 머신을 확인",
+            "hi-IN": "पहले मशीन पहचानें"
+          },
+          "desc": {
+            "en-US": "The first time over SSH, Nyxs shows the machine’s key and asks you.",
+            "es-ES": "La primera vez por SSH, Nyxs enseña la clave de la máquina y pregunta.",
+            "fr-FR": "Au premier accès SSH, Nyxs montre la clé de la machine et demande.",
+            "de-DE": "Beim ersten SSH-Zugriff zeigt Nyxs den Schlüssel und fragt dich.",
+            "it-IT": "Al primo accesso SSH, Nyxs mostra la chiave e ti chiede.",
+            "pt-BR": "No primeiro acesso SSH, o Nyxs mostra a chave e pergunta.",
+            "id-ID": "Saat pertama lewat SSH, Nyxs menampilkan kuncinya dan bertanya.",
+            "ja-JP": "初めての SSH 接続では、鍵を表示して確認します。",
+            "ko-KR": "처음 SSH로 연결할 때 키를 보여 주고 묻습니다.",
+            "hi-IN": "पहली बार SSH पर Nyxs कुंजी दिखाकर पूछता है।"
+          },
+          "scene": {
+            "kind": "terminal",
+            "lines": [
+              {
+                "kind": "cmd",
+                "text": "ssh dev@server"
+              },
+              {
+                "kind": "out",
+                "text": "SHA256:pX7k…q2Lm"
+              },
+              {
+                "kind": "ok",
+                "text": "trusted"
+              },
+              {
+                "kind": "ok",
+                "text": "connected"
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "Updates wait for you",
+            "es-ES": "Actualizar sin cortes",
+            "fr-FR": "Mise à jour sans coupure",
+            "de-DE": "Updates warten auf dich",
+            "it-IT": "Aggiorna senza stop",
+            "pt-BR": "Atualize sem cortes",
+            "id-ID": "Pembaruan bisa menunggu",
+            "ja-JP": "更新は作業の後で",
+            "ko-KR": "업데이트는 작업 후에",
+            "hi-IN": "अपडेट काम के बाद"
+          },
+          "desc": {
+            "en-US": "Nyxs waits for work that starts during the download, also without a window.",
+            "es-ES": "Nyxs espera también al trabajo que empieza mientras descarga.",
+            "fr-FR": "Nyxs attend aussi le travail lancé pendant le téléchargement.",
+            "de-DE": "Nyxs wartet auch auf Arbeit, die beim Herunterladen beginnt.",
+            "it-IT": "Nyxs aspetta anche il lavoro iniziato durante il download.",
+            "pt-BR": "O Nyxs espera também o que começa durante o download.",
+            "id-ID": "Nyxs juga menunggu pekerjaan yang dimulai saat mengunduh.",
+            "ja-JP": "ダウンロード中に始まった作業も終わるまで待ちます。",
+            "ko-KR": "다운로드 중 시작한 작업도 끝날 때까지 기다립니다.",
+            "hi-IN": "डाउनलोड के दौरान शुरू हुए काम का भी इंतज़ार होता है।"
+          },
+          "scene": {
+            "kind": "mascot",
+            "steps": [
+              {
+                "pose": "code",
+                "label": {
+                  "en-US": "Working",
+                  "es-ES": "Trabajando",
+                  "fr-FR": "Au travail",
+                  "de-DE": "Arbeitet",
+                  "it-IT": "Al lavoro",
+                  "pt-BR": "Trabalhando",
+                  "id-ID": "Bekerja",
+                  "ja-JP": "作業中",
+                  "ko-KR": "작업 중",
+                  "hi-IN": "काम जारी"
+                }
+              },
+              {
+                "pose": "celebrate",
+                "label": {
+                  "en-US": "Now it updates",
+                  "es-ES": "Ahora sí",
+                  "fr-FR": "C’est le moment",
+                  "de-DE": "Jetzt geht’s",
+                  "it-IT": "Ora sì",
+                  "pt-BR": "Agora sim",
+                  "id-ID": "Sekarang bisa",
+                  "ja-JP": "更新できます",
+                  "ko-KR": "이제 업데이트",
+                  "hi-IN": "अब अपडेट"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "title": {
+            "en-US": "And also",
+            "es-ES": "Y además",
+            "fr-FR": "Et aussi",
+            "de-DE": "Und außerdem",
+            "it-IT": "E inoltre",
+            "pt-BR": "E também",
+            "id-ID": "Dan juga",
+            "ja-JP": "そのほか",
+            "ko-KR": "그리고",
+            "hi-IN": "और भी"
+          },
+          "desc": {
+            "en-US": "Fewer surprises when you go back or stop.",
+            "es-ES": "Menos sorpresas al volver atrás o parar.",
+            "fr-FR": "Moins de surprises en revenant en arrière.",
+            "de-DE": "Weniger Überraschungen beim Zurückgehen.",
+            "it-IT": "Meno sorprese quando torni indietro.",
+            "pt-BR": "Menos surpresas ao voltar atrás ou parar.",
+            "id-ID": "Lebih sedikit kejutan saat mundur.",
+            "ja-JP": "戻すときも止めるときも安心です。",
+            "ko-KR": "되돌리거나 멈출 때 더 안심됩니다.",
+            "hi-IN": "पीछे जाने या रोकने में कम हैरानी।"
+          },
+          "scene": {
+            "kind": "list",
+            "items": [
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "Rewind also undoes what subagents’ commands changed",
+                  "es-ES": "Rebobinar deshace también lo de los subagentes",
+                  "fr-FR": "Revenir annule aussi les commandes des sous-agents",
+                  "de-DE": "Zurückspulen macht auch Befehle von Subagenten rückgängig",
+                  "it-IT": "Riavvolgere annulla anche i comandi dei subagenti",
+                  "pt-BR": "Retroceder desfaz também o que os subagentes fizeram",
+                  "id-ID": "Putar ulang juga membatalkan perintah subagen",
+                  "ja-JP": "巻き戻しでサブエージェントの変更も元に戻る",
+                  "ko-KR": "되감으면 하위 에이전트의 변경도 취소",
+                  "hi-IN": "रिवाइंड सबएजेंट के बदलाव भी पलटता है"
+                }
+              },
+              {
+                "tag": "fixed",
+                "text": {
+                  "en-US": "On Windows, plugin hooks run in Git Bash",
+                  "es-ES": "En Windows, los hooks de plugins van en Git Bash",
+                  "fr-FR": "Sous Windows, les hooks de plugins passent par Git Bash",
+                  "de-DE": "Unter Windows laufen Plugin-Hooks in Git Bash",
+                  "it-IT": "Su Windows gli hook dei plugin usano Git Bash",
+                  "pt-BR": "No Windows, hooks de plugins rodam no Git Bash",
+                  "id-ID": "Di Windows, hook plugin berjalan di Git Bash",
+                  "ja-JP": "Windows ではプラグインのフックが Git Bash で動作",
+                  "ko-KR": "Windows에서 플러그인 훅이 Git Bash로 실행",
+                  "hi-IN": "Windows पर प्लगइन हुक Git Bash में चलते हैं"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "version": "0.9.28",
     "date": "December 23, 2026",
     "added": [

@@ -1,4 +1,28 @@
 {
+ "0.9.29": {
+  "added": [
+   "Sessioni ha una scheda Eliminate. Una sessione eliminata resta lì 7 giorni e Ripristina la riporta intera. Ci restano anche i thread eliminati di un progetto.",
+   "La prima volta che ti connetti a una macchina via SSH, Nyxs mostra l’impronta della sua chiave e chiede prima di fidarsi.",
+   "Le esecuzioni dal terminale (con -p) accettano --timeout, i secondi che possono durare al massimo. Senza, si fermano dopo 6 ore."
+  ],
+  "improved": [
+   "L’aggiornamento chiede prima se deve interrompere un lavoro che gira senza finestra, e aspetta ciò che è iniziato durante il download.",
+   "La copia di una sessione mantiene il suo ambiente e il suo sforzo, e riceve un worktree tutto suo con le modifiche di cui non avevi fatto il commit.",
+   "Riaprendo un video tornano i suoi segni di entrata e uscita."
+  ],
+  "fixed": [
+   "Su Windows gli hook di un plugin girano in Git Bash e trovano la cartella del plugin, quindi quelli scritti per una shell Unix funzionano.",
+   "Fermare una risposta ferma anche la chiamata al connettore che stava aspettando.",
+   "Riavvolgi fino a qui annulla anche ciò che hanno cambiato i comandi dei subagenti e quelli passati in background.",
+   "Un PDF illeggibile dà un errore invece di lasciare l’agente in attesa, e un PDF scritto dall’agente non può mostrare file esterni al tuo progetto.",
+   "Con Nyxs aperto due volte sullo stesso account, la risposta di un’attività in background non si perde più.",
+   "Gli hook girano anche per ciò che fanno i subagenti: uno che blocca uno strumento lo blocca anche lì.",
+   "L’agente non può evitare la domanda sulla modifica delle impostazioni di Nyxs usando un altro nome dello stesso file.",
+   "Su Windows, rimuovere un worktree chiude i terminali aperti al suo interno, che ne impedivano la rimozione.",
+   "L’anteprima passa interi gli argomenti di launch.json, anche con virgolette o variabili.",
+   "La vista Modifiche avvisa quando il diff di una cartella remota è tagliato, e un ambiente che non si può salvare o eliminare dice perché."
+  ]
+ },
  "0.9.28": {
   "added": [
    "La chat laterale accetta immagini, file di testo e testi lunghi incollati: trascinali, incollali o premi Ctrl+U.",

@@ -1,4 +1,28 @@
 {
+ "0.9.29": {
+  "added": [
+   "Sessões tem uma aba Excluídas. Uma sessão excluída espera ali por 7 dias, e Restaurar a traz de volta inteira. As conversas excluídas de um projeto também esperam ali.",
+   "Na primeira vez que você se conecta a uma máquina por SSH, o Nyxs mostra a impressão digital da chave dela e pergunta antes de confiar.",
+   "Execuções pelo terminal (com -p) aceitam --timeout, o máximo de segundos que podem durar. Sem ele, param depois de 6 horas."
+  ],
+  "improved": [
+   "A atualização pergunta antes de cortar um trabalho que roda sem janela, e espera o que começou enquanto ela baixava.",
+   "A cópia de uma sessão mantém o ambiente e o esforço, e ganha um worktree próprio com as alterações que você não tinha confirmado.",
+   "Ao reabrir um vídeo, suas marcas de entrada e saída voltam."
+  ],
+  "fixed": [
+   "No Windows, os hooks de um plugin rodam no Git Bash e encontram a pasta do plugin, então os escritos para um shell Unix funcionam.",
+   "Parar uma resposta também para a chamada ao conector que ela esperava.",
+   "Retroceder até aqui também desfaz o que mudaram os comandos dos subagentes e os que passaram para segundo plano.",
+   "Um PDF que não pode ser lido dá um erro em vez de deixar o agente esperando, e um PDF escrito pelo agente não pode mostrar arquivos de fora do seu projeto.",
+   "Com o Nyxs aberto duas vezes na mesma conta, a resposta de uma tarefa em segundo plano não se perde mais.",
+   "Os hooks também rodam no que os subagentes fazem: um que bloqueia uma ferramenta a bloqueia ali também.",
+   "O agente não pode pular a pergunta sobre mudar as configurações do Nyxs usando outro nome do mesmo arquivo.",
+   "No Windows, remover um worktree fecha os terminais abertos nele, que impediam a remoção.",
+   "A prévia passa inteiros os argumentos do launch.json, mesmo com aspas ou variáveis.",
+   "A visualização Alterações avisa quando o diff de uma pasta remota está cortado, e um ambiente que não pode ser salvo ou excluído diz por quê."
+  ]
+ },
  "0.9.28": {
   "added": [
    "O chat lateral aceita imagens, arquivos de texto e textos longos colados: solte, cole ou pressione Ctrl+U.",

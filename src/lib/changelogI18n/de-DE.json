@@ -1,4 +1,28 @@
 {
+ "0.9.29": {
+  "added": [
+   "Sitzungen hat einen Tab Gelöscht. Eine gelöschte Sitzung wartet dort 7 Tage, und Wiederherstellen holt sie vollständig zurück. Gelöschte Threads eines Projekts warten dort auch.",
+   "Wenn du dich zum ersten Mal per SSH mit einem Rechner verbindest, zeigt Nyxs den Fingerabdruck seines Schlüssels und fragt, bevor es ihm vertraut.",
+   "Läufe aus einem Terminal (mit -p) nehmen --timeout an, ihre Höchstdauer in Sekunden. Ohne diese Option enden sie nach 6 Stunden."
+  ],
+  "improved": [
+   "Das Update fragt zuerst, wenn es Arbeit ohne Fenster abbrechen würde, und wartet auf alles, was während des Downloads begonnen hat.",
+   "Die Kopie einer Sitzung behält ihre Umgebung und ihren Aufwand und bekommt einen eigenen Worktree mit deinen nicht committeten Änderungen.",
+   "Beim erneuten Öffnen eines Videos sind seine In- und Out-Marken wieder da."
+  ],
+  "fixed": [
+   "Unter Windows laufen die Hooks eines Plugins in Git Bash und finden den Ordner des Plugins. So funktionieren auch die für eine Unix-Shell geschriebenen.",
+   "Wenn du eine Antwort stoppst, stoppt auch der Connector-Aufruf, auf den sie gewartet hat.",
+   "Bis hierher zurückspulen macht auch rückgängig, was Befehle von Subagenten und in den Hintergrund verschobene Befehle geändert haben.",
+   "Ein unlesbares PDF meldet einen Fehler, statt den Agenten warten zu lassen, und ein vom Agenten geschriebenes PDF kann keine Dateien außerhalb deines Projekts zeigen.",
+   "Ist Nyxs zweimal mit demselben Konto geöffnet, geht die Antwort einer Hintergrundaufgabe nicht mehr verloren.",
+   "Hooks laufen auch bei dem, was Subagenten tun: Einer, der ein Werkzeug blockiert, blockiert es auch dort.",
+   "Der Agent kann die Frage zum Ändern der Nyxs-Einstellungen nicht mehr umgehen, indem er einen anderen Namen derselben Datei nutzt.",
+   "Unter Windows schließt das Entfernen eines Worktrees die darin geöffneten Terminals, die es verhindert haben.",
+   "Die Vorschau übergibt die Argumente aus launch.json vollständig, auch mit Anführungszeichen oder Variablen.",
+   "Die Ansicht Änderungen sagt, wenn der Diff eines entfernten Ordners gekürzt ist, und eine Umgebung, die sich nicht speichern oder löschen lässt, nennt den Grund."
+  ]
+ },
  "0.9.28": {
   "added": [
    "Der Seitenchat nimmt Bilder, Textdateien und lange eingefügte Texte an: hineinziehen, einfügen oder Ctrl+U drücken.",

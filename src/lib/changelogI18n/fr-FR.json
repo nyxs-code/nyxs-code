@@ -1,4 +1,28 @@
 {
+ "0.9.29": {
+  "added": [
+   "Sessions a un onglet Supprimées. Une session supprimée y attend 7 jours et Restaurer la fait revenir entière. Les fils supprimés d’un projet y attendent aussi.",
+   "La première fois que vous vous connectez à une machine en SSH, Nyxs affiche l’empreinte de sa clé et demande avant de lui faire confiance.",
+   "Les exécutions depuis un terminal (avec -p) acceptent --timeout, leur durée maximale en secondes. Sans lui, elles s’arrêtent au bout de 6 heures."
+  ],
+  "improved": [
+   "La mise à jour demande d’abord si elle doit couper un travail qui tourne sans fenêtre, et attend ce qui a commencé pendant le téléchargement.",
+   "La copie d’une session garde son environnement et son effort, et reçoit son propre worktree avec les modifications que vous n’aviez pas validées.",
+   "Rouvrir une vidéo rétablit ses marques d’entrée et de sortie."
+  ],
+  "fixed": [
+   "Sous Windows, les hooks d’un plugin s’exécutent dans Git Bash et trouvent le dossier du plugin : ceux écrits pour un shell Unix fonctionnent.",
+   "Arrêter une réponse arrête aussi l’appel au connecteur qu’elle attendait.",
+   "Revenir ici annule aussi ce qu’ont modifié les commandes des sous-agents et celles passées en arrière-plan.",
+   "Un PDF illisible donne une erreur au lieu de laisser l’agent attendre, et un PDF écrit par l’agent ne peut pas montrer de fichiers extérieurs à votre projet.",
+   "Avec Nyxs ouvert deux fois sur le même compte, la réponse d’une tâche en arrière-plan ne se perd plus.",
+   "Les hooks s’exécutent aussi autour de ce que font les sous-agents : celui qui bloque un outil l’y bloque aussi.",
+   "L’agent ne peut pas éviter la question sur la modification des réglages de Nyxs en utilisant un autre nom du même fichier.",
+   "Sous Windows, retirer un worktree ferme les terminaux qui y sont ouverts et qui empêchaient de le retirer.",
+   "L’aperçu transmet entiers les arguments de launch.json, même avec des guillemets ou des variables.",
+   "La vue Modifications indique quand le diff d’un dossier distant est coupé, et un environnement impossible à enregistrer ou à supprimer dit pourquoi."
+  ]
+ },
  "0.9.28": {
   "added": [
    "Le chat latéral accepte des images, des fichiers texte et de longs textes collés : déposez-les, collez-les ou appuyez sur Ctrl+U.",

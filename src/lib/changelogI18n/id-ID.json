@@ -1,4 +1,28 @@
 {
+ "0.9.29": {
+  "added": [
+   "Sesi punya tab Dihapus. Sesi yang Anda hapus menunggu di sana selama 7 hari, dan Pulihkan mengembalikannya secara utuh. Utas proyek yang dihapus juga menunggu di sana.",
+   "Saat pertama kali terhubung ke sebuah mesin lewat SSH, Nyxs menampilkan sidik jari kuncinya dan bertanya sebelum memercayainya.",
+   "Run dari terminal (dengan -p) menerima --timeout, batas waktunya dalam detik. Tanpa opsi ini, run berhenti setelah 6 jam."
+  ],
+  "improved": [
+   "Pembaruan bertanya dulu jika akan memutus pekerjaan yang berjalan tanpa jendela, dan menunggu apa pun yang dimulai saat pembaruan diunduh.",
+   "Salinan sesi mempertahankan lingkungan dan tingkat upayanya, serta mendapat worktree sendiri dengan perubahan yang belum Anda commit.",
+   "Membuka kembali sebuah video mengembalikan tanda masuk dan keluarnya."
+  ],
+  "fixed": [
+   "Di Windows, hook sebuah plugin berjalan di Git Bash dan menemukan folder plugin, jadi hook yang ditulis untuk shell Unix berfungsi.",
+   "Menghentikan balasan juga menghentikan panggilan konektor yang sedang ditunggunya.",
+   "Putar ulang ke sini juga membatalkan perubahan dari perintah subagen dan perintah yang berpindah ke latar belakang.",
+   "PDF yang tidak bisa dibaca memberi pesan error alih-alih membuat agen menunggu, dan PDF yang ditulis agen tidak bisa menampilkan file dari luar proyek Anda.",
+   "Dengan Nyxs terbuka dua kali di akun yang sama, balasan tugas latar belakang tidak lagi hilang.",
+   "Hook juga berjalan untuk apa yang dilakukan subagen: hook yang memblokir sebuah alat memblokirnya di sana juga.",
+   "Agen tidak bisa melewati pertanyaan tentang mengubah pengaturan Nyxs dengan memakai nama lain dari file yang sama.",
+   "Di Windows, menghapus worktree menutup terminal yang terbuka di dalamnya, yang sebelumnya menghalangi penghapusan.",
+   "Pratinjau meneruskan argumen launch.json secara utuh, juga dengan tanda kutip atau variabel.",
+   "Tampilan Perubahan memberi tahu saat diff folder jarak jauh terpotong, dan lingkungan yang tidak bisa disimpan atau dihapus menjelaskan sebabnya."
+  ]
+ },
  "0.9.28": {
   "added": [
    "Obrolan samping menerima gambar, file teks, dan teks panjang yang ditempel: jatuhkan, tempel, atau tekan Ctrl+U.",
