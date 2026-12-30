@@ -307,8 +307,9 @@ pub fn agent_html_to_pdf(
         }
     }
 
-    let tmp_html = Path::new(&out_path).with_extension("nyxs-tmp.html");
-    fs::write(&tmp_html, html).map_err(|e| format!("Couldn't write the temporary HTML: {e}"))?;
+    let folder = Path::new(&out_path).parent().unwrap_or(Path::new(""));
+    let page = super::pdf_page::PdfPage::serve(&html, folder, scope.as_deref())
+        .map_err(|e| format!("Couldn't hand the HTML to the browser: {e}"))?;
     let udd = pdf_profile_dir();
 
     let mut cmd = Command::new(&browser);
@@ -319,10 +320,10 @@ pub fn agent_html_to_pdf(
         .arg(format!("--user-data-dir={}", udd.display()))
         .arg("--no-pdf-header-footer")
         .arg(format!("--print-to-pdf={out_path}"))
-        .arg(tmp_html.to_string_lossy().to_string());
+        .arg(&page.url);
     let result = run_headless(cmd, PDF_TIMEOUT);
 
-    let _ = fs::remove_file(&tmp_html);
+    drop(page);
     let _ = fs::remove_dir_all(&udd);
 
     let stderr = result?;
@@ -419,6 +420,55 @@ mod tests {
         assert_eq!(good.as_deref(), Ok("Hi"));
         let why = bad.unwrap_err();
         assert!(why.contains("doesn't support"), "{why}");
+    }
+
+    /// With the browser of this computer: Windows always has Edge.
+    #[cfg(windows)]
+    #[test]
+    fn a_pdf_never_shows_a_file_from_outside_the_project() {
+        let base = std::env::temp_dir().join(format!("nyxs-pdf-leak-{}", std::process::id()));
+        let project = base.join("project");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(base.join("secret.txt"), "OUTSIDE").unwrap();
+        fs::write(project.join("note.txt"), "INSIDE").unwrap();
+        let scope = format!("pdf-leak-{}", std::process::id());
+        set_scope_roots_for_tests(&scope, &[project.to_string_lossy().into_owned()]);
+        let url = |p: PathBuf| format!("file:///{}", p.to_string_lossy().replace('\\', "/"));
+        let secret = url(base.join("secret.txt"));
+        let out = project.join("out.pdf");
+        let print = |html: String| {
+            agent_html_to_pdf(
+                out.to_string_lossy().into_owned(),
+                html,
+                Some(scope.clone()),
+            )
+            .unwrap();
+            text_in(fs::read(&out).unwrap()).unwrap()
+        };
+        let framed = print(format!(
+            "<!doctype html><h1>Report</h1><iframe src='{secret}'></iframe><iframe src='{}'></iframe>",
+            url(project.join("note.txt"))
+        ));
+        // Built by the page itself, so nothing in its text names the file.
+        let sent = print(format!(
+            "<!doctype html><h1>Report</h1><script>location.href='fi'+'le:///{}'</script>",
+            secret.trim_start_matches("file:///")
+        ));
+        let left: Vec<_> = fs::read_dir(&project)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        let _ = fs::remove_dir_all(&base);
+        assert!(
+            framed.contains("Report") && framed.contains("INSIDE"),
+            "{framed}"
+        );
+        assert!(
+            !framed.contains("OUTSIDE") && !sent.contains("OUTSIDE"),
+            "{framed}{sent}"
+        );
+        assert_eq!(left.len(), 2, "{left:?}");
     }
 
     #[test]
