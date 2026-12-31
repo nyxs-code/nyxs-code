@@ -274,8 +274,8 @@ mod tests {
         };
         let port = taken.local_addr().unwrap().port();
         assert!(!port_free(port));
-        let free = free_port().unwrap();
-        assert!(port_free(free));
+        // Between the two looks another program may take the port it found: any that stays free will do.
+        assert!((0..20).any(|_| free_port().is_some_and(port_free)));
     }
 
     /// A process that stands in for `ssh -N`.
